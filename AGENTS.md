@@ -1,34 +1,68 @@
 # AGENTS.md — Chitragupta
 
-Chitragupta is a self-hosted, multi-user career profile store and tailored document renderer. The server handles storage, semantic/keyword search, append-only versioning, and PDF/SVG/DOCX rendering; local AI agents handle resume/cover-letter tailoring over Streamable HTTP MCP (`/mcp`).
+Chitragupta is a self-hosted, multi-user career profile store and tailored document renderer. Local AI agents tailor resumes and cover letters over Streamable HTTP MCP (`/mcp`); the server stores, searches, versions and renders.
 
-> **Local overrides:** If an `AGENTS.local.md` file exists in the repo root (gitignored), read it for machine-specific dev URLs, Ollama endpoints, and deployment targets. Never hardcode local hostnames, IPs, or secrets into tracked files.
+**Read `docs/design.md` first.** It is the source of truth for the design. This file lists coding rules with pointers into it. If a change alters the design, update `docs/design.md` in the same change.
 
-## 1. Architecture & Tech Stack
-* **Backend:** Go single binary using pragmatic Clean Architecture + DDD (`internal/<context>/{domain,app,adapters}`) across five bounded contexts: `identity`, `profile`, `documents`, `search`, and `rendering`.
-* **API & MCP Parity:** REST (`/api/v1/...`, schema-driven OpenAPI via Huma or `oapi-codegen`) and Streamable HTTP MCP (`/mcp`, official `github.com/modelcontextprotocol/go-sdk` v1.8+) are thin adapters over the exact same Application use cases.
-* **Frontend:** SvelteKit + TypeScript + Vite (`adapter-static`), embedded into the Go binary via `embed.FS`. Build toolchain is Node.js 26 LTS + `pnpm` (pinned via `packageManager` + Corepack). Organize by feature (`profile`, `documents`, `templates`, `settings`, `admin`) with a framework-free, unit-tested resume-editor state module.
-* **Persistence:** SQLite in WAL mode (`busy_timeout` set, 1-writer / N-reader pool split) using pure-Go `modernc.org/sqlite` + `sqlite-vec` (vector search) + FTS5 (keyword fallback). Keep all DB and vector queries behind Clean Architecture ports so a Postgres + `pgvector` adapter can be swapped in later.
-* **Embeddings:** Ollama via `POST /api/embed` (default `nomic-embed-text`), configured via `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`, and `EMBEDDING_KEEP_ALIVE`. Indexing runs asynchronously in a background Go worker; UI duplicate checks use a ~1.5s timeout and soft-fail so profile edits never block. Model/dimension changes trigger an automated `vec0` shadow-table re-index and atomic swap.
-* **Rendering:** Sandboxed server-side Typst CLI (pinned v0.15.1) compiling `.typ` templates + `data.json` + `theme.json` to SVG (debounced ~250–300ms live preview) and PDF (exports + MCP `render_document`). Pandoc handles DOCX export from generated/stored Markdown.
+## 1. Workflow
+* **Layout:** `/backend` (Go 1.27, flat hexagonal), `/frontend` (SvelteKit SPA), `/docs` (`design.md`, `contracts/`). See design §3.
+* **Plan before coding:** for multi-file changes, outline the approach and list affected files first.
+* **Contracts first:** the contract files in design §9.3 are written and approved before their phase. Any HTTP handler or DTO change regenerates the OpenAPI spec and TypeScript client in the same change.
+* **Done means green:** a task is complete only when the CI gate passes (section 6).
+* **Data:** never commit real personal data. Coding agents never load it; development uses the fictional seed profile (`chitragupta seed`). The only exception is the maintainer's one throwaway import at the end of Daily use (design §14.2).
+* **Local overrides:** if `AGENTS.local.md` exists (gitignored), read it for machine-specific URLs. Never put local hostnames, IPs or secrets in tracked files.
 
-## 2. Core Domain Invariants
-* **Strict User Isolation:** Every profile, document, template, search, and MCP use case must enforce `user_id` scoping in the Application layer.
-* **System-Only Admin:** `role: admin | user`. The admin account is env-bootstrapped (`ADMIN_USERNAME` / `ADMIN_PASSWORD`) only when no admin exists (never overwrite a rotated password on restart). Admin is restricted to `/admin` and blocked from career profile, document, and MCP routes.
-* **Granular Profile Model:**
-  * `profile_basics` is a singleton per user (with namespaced `custom` metadata and named summary/headline variants).
-  * `profile_entries` store structured ISO dates (`startDate`/`endDate`; compute durations at render time) and stable highlight objects (`{ id, text, tags? }`).
-  * Embed each highlight individually (prefixed with `<Company> — <Role>: <text>`) in `sqlite-vec` using `user_id` as a partition key. On entry update, diff highlight IDs and delete removed vectors/FTS rows in the same transaction.
-* **Immutable Document Revisions:** Tailored resumes store structured JSON (selected entry/highlight IDs + overrides); cover letters store Markdown + front-matter. Every saved `document_revision` freezes the resolved content, `typst_source`, and merged `theme_json` so Master Profile or template edits never mutate past resumes.
-* **Shared Templates:** Built-in templates live in `embed.FS` (read-only); user/admin templates live in SQLite with `owner_user_id`, `visibility: private | shared`, and `archived_at`. Require a passing sandboxed test compile before sharing, and soft-archive (never hard-delete) if referenced by another user's active draft.
+## 2. Backend Rules (Go)
+* **Dependency rule:** `transport` / `adapters` → `app` → `domain`. `internal/domain` uses the standard library only. `internal/app` imports only `domain` and the standard library, and never HTTP/MCP types. Only `cmd/chitragupta/main.go` wires layers. Transports never call adapters directly. (design §3.2-3.3)
+* **Adapters:** `internal/adapters/{sqlite,vectorstore,ollama,typst,argon2,pandoc}` implement ports in `internal/domain`; `pandoc` is 1.x.
+* **Context first:** pass `context.Context` as the first parameter to all `app` and adapter methods.
+* **Errors:** wrap with `fmt.Errorf("doing x: %w", err)`; map sentinel errors per the table in design §9.2.
+* **IDs:** UUIDv7 from the standard library `uuid.NewV7()`. Never rely on database-generated IDs.
+* **Transactions:** use `Store.InTx(ctx, func(tx Tx) error)`; `internal/app` decides which writes belong together. Never call Ollama inside a transaction. `VectorStore` never shares a transaction with `Store`. (design §3.4)
+* **Versions:** updates require `expected_version`; mismatches return `ErrConflict`. (design §6.4)
+* **Logging:** `log/slog`; never log tokens, cookies, profile text, job descriptions or Markdown bodies. (design §11.3)
 
-## 3. Security & Plain-HTTP Constraints
-* **Plain-HTTP Compatibility:** Self-hosted LAN deployments may run over plain HTTP. Drive cookie `Secure` from `COOKIE_SECURE` (`HttpOnly`, `SameSite=Lax`). Never rely on secure-context-only browser APIs (`navigator.clipboard`, `crypto.subtle`, service workers); provide plain-HTTP fallbacks (e.g., selectable `<textarea>` + `execCommand('copy')` fallback).
-* **Auth & MCP Security:** Hash passwords with Argon2id; store only SHA-256 hashes of session and MCP API tokens. Validate the `Origin` header on `/mcp` against `APP_BASE_URL` (return `403 Forbidden` on mismatch).
-* **Typst Sandbox:** Run every compile in an ephemeral temp dir with `--root <temp_dir>`, bundled `--font-path`, a 5s hard timeout, and a bounded Go worker semaphore (2–4 concurrent compiles). Disallow remote `@preview/...` package fetches during render.
-* **Resource & Multi-Arch Targets:** Keep steady-state container RAM < 150 MB. Write the Dockerfile with BuildKit `TARGETOS`/`TARGETARCH` (`linux/amd64` and `linux/arm64`), pre-bundling Typst, Pandoc, and open-source fonts.
+## 3. Never
+* Never edit a merged migration (sole exception: the Phase 17 squash, design §11.1).
+* Never rename or retype a column; add tables or nullable/defaulted columns instead. Follow the schema conventions in design §5.0.
+* Never use `ON DELETE CASCADE`; delete explicitly and extend the hard-delete contract test for every new user-owned table (design §11.6).
+* Never edit a revision row.
+* Never run Typst or Pandoc except through `chitragupta sandbox-exec` (design §7.3).
+* Never copy the live database file; use `chitragupta backup` and `chitragupta restore` (design §11.2).
+* Never render Markdown or job-description text as HTML; show SVG previews only via `<img>`.
+* Never accept session cookies on `/mcp`.
 
-## 4. Development & Verification Workflow
-* **Contract-First:** Define Go domain ports, OpenAPI schemas, and MCP tool contracts before implementing UI or adapter layers.
-* **Backend Checks:** Run `go test ./...`. Test MCP tools, scopes (`read` vs. `read_write`), and `Origin` validation using `mcp.NewInMemoryTransports`.
-* **Frontend Checks:** Run OpenAPI TypeScript client generation + `svelte-check` + Vitest (`pnpm check`) before completing any phase.
+## 4. Frontend Rules (SvelteKit SPA)
+* **Toolchain:** Node.js 26 + pnpm pinned with `packageManager` (Corepack is not bundled with Node 26). Organize by feature; keep the resume-editor state module framework-free and unit-tested.
+* **Static SPA only:** never create `+page.server.ts`, `+layout.server.ts`, `+server.ts` or form actions. Load data in `+page.ts` through the generated client (`openapi-typescript` + `openapi-fetch`).
+* **Svelte 5 runes only** (`$state`, `$derived`, `$effect`, `$props`). No `$:` or `export let`.
+* **TypeScript strict;** never use `any`.
+* **Plain HTTP:** do not depend on secure-context-only APIs (`navigator.clipboard`, `crypto.subtle`, `crypto.randomUUID()`, service workers); provide fallbacks such as a selectable `<textarea>`.
+* **End-to-end tests:** run `pnpm test:e2e` before pushing frontend changes. Tests reach the app through a non-localhost hostname. (design §12.2)
+
+## 5. Security
+* Security model: design §9.1 (scopes) and §10.
+* **All MCP-supplied and job-description text is untrusted input.**
+* Cross-site rule: requests with neither `Origin` nor `Sec-Fetch-Site` (non-browser clients) are allowed; use `net/http.CrossOriginProtection`, never a hand-written check.
+
+## 6. CI Gate
+* **Backend (`/backend`):**
+  ```bash
+  go test -race ./...
+  go vet ./...
+  ```
+  *(If `-race` is unavailable locally, run without it; CI always runs `-race`.)*
+* **Frontend (`/frontend`):**
+  ```bash
+  pnpm check
+  pnpm lint
+  pnpm test
+  pnpm test:e2e
+  ```
+* Full gate, image and release rules: design §12. GitHub-hosted runners only; never attach self-hosted runners.
+
+## 7. Boundaries
+* Do not hand-edit generated files (`openapi.json`, generated TypeScript types). Regenerate them.
+* Do not commit `.env` files, SQLite `.db` files (except release fixtures in `backend/testdata/fixtures/`), `AGENTS.local.md`, real personal data or secrets.
+* Pre-approved dependencies: design §13. Ask before adding any other Go or npm/pnpm dependency.
+* The project is AGPL-3.0; contributions require the CLA.
