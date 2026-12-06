@@ -1,0 +1,164 @@
+package httptransport
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func newTestHandler(logs io.Writer) http.Handler {
+	return NewHandler(Config{
+		BaseURL: &url.URL{Scheme: "http", Host: "app.test"},
+		Version: "v1.2.3",
+		Logger:  slog.New(slog.NewJSONHandler(logs, nil)),
+	})
+}
+
+func do(handler http.Handler, method, target string, body io.Reader) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, target, body)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	return w
+}
+
+func assertError(t *testing.T, w *httptest.ResponseRecorder, status int, code string) {
+	t.Helper()
+	if w.Code != status {
+		t.Errorf("status = %d, want %d", w.Code, status)
+	}
+	if got := w.Header().Get("Content-Type"); got != "application/json" {
+		t.Errorf("Content-Type = %q", got)
+	}
+	var body struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q: %v", w.Body, err)
+	}
+	if body.Code != code || body.Message == "" {
+		t.Errorf("body = %q, want code %q with a message", w.Body, code)
+	}
+}
+
+func TestProbes(t *testing.T) {
+	handler := newTestHandler(io.Discard)
+	cases := map[string]string{
+		"/health": `{"status":"ok"}`,
+		"/ready":  `{"status":"ok","build_version":"v1.2.3"}`,
+	}
+	// A probe reaches the container by address, so the Host does not match APP_BASE_URL.
+	for path, want := range cases {
+		w := do(handler, http.MethodGet, "http://127.0.0.1:8080"+path, nil)
+		if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != want {
+			t.Errorf("%s = %d %s, want 200 %s", path, w.Code, w.Body, want)
+		}
+	}
+}
+
+func TestSPAFallback(t *testing.T) {
+	handler := newTestHandler(io.Discard)
+	for _, path := range []string{"/", "/profile", "/documents/abc", "/apix"} {
+		w := do(handler, http.MethodGet, "http://app.test"+path, nil)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "<!-- chitragupta-placeholder -->") {
+			t.Errorf("%s = %d %s, want the placeholder page", path, w.Code, w.Body)
+		}
+		if got := w.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
+			t.Errorf("%s Content-Type = %q", path, got)
+		}
+	}
+	w := do(handler, http.MethodPost, "http://app.test/profile", nil)
+	assertError(t, w, http.StatusMethodNotAllowed, "method_not_allowed")
+	if got := w.Header().Get("Allow"); got != "GET, HEAD" {
+		t.Errorf("Allow = %q", got)
+	}
+}
+
+func TestReservedRoutes(t *testing.T) {
+	handler := newTestHandler(io.Discard)
+	for _, path := range []string{"/api", "/api/", "/api/v1/nope", "/api/other", "/mcp", "/mcp/"} {
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			t.Run(method+" "+path, func(t *testing.T) {
+				assertError(t, do(handler, method, "http://app.test"+path, nil), http.StatusNotFound, "not_found")
+			})
+		}
+	}
+}
+
+func TestMismatchedHost(t *testing.T) {
+	handler := newTestHandler(io.Discard)
+	for _, path := range []string{"/", "/api/v1/nope", "/mcp"} {
+		assertError(t, do(handler, http.MethodGet, "http://evil.test"+path, nil),
+			http.StatusMisdirectedRequest, "misdirected_request")
+	}
+}
+
+func TestOversizedBody(t *testing.T) {
+	handler := newTestHandler(io.Discard)
+	for _, path := range []string{"/api/v1/nope", "/mcp"} {
+		body := strings.NewReader(strings.Repeat("a", maxBodyBytes+1))
+		assertError(t, do(handler, http.MethodPost, "http://app.test"+path, body),
+			http.StatusRequestEntityTooLarge, "invalid_input")
+
+		atLimit := strings.NewReader(strings.Repeat("a", maxBodyBytes))
+		assertError(t, do(handler, http.MethodPost, "http://app.test"+path, atLimit),
+			http.StatusNotFound, "not_found")
+	}
+}
+
+func TestRequestLog(t *testing.T) {
+	cases := map[string]struct {
+		target string
+		route  string
+		status int
+	}{
+		"served":              {"http://app.test/api/v1/secret-path?q=secret-query", "/api/", 404},
+		"rejected before mux": {"http://evil.test/mcp?q=secret-query", "/mcp", 421},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			r := httptest.NewRequest(http.MethodPost, tc.target, strings.NewReader("secret-body"))
+			r.Header.Set("Authorization", "Bearer secret-token")
+			r.Header.Set("Cookie", "session=secret-cookie")
+			r.Header.Set("X-Request-ID", "secret-client-id")
+			r.Header.Set("X-Forwarded-For", "198.51.100.1")
+			r.RemoteAddr = "203.0.113.9:5000"
+			w := httptest.NewRecorder()
+			newTestHandler(&logs).ServeHTTP(w, r)
+
+			if strings.Contains(logs.String(), "secret") {
+				t.Errorf("log leaks request content: %s", &logs)
+			}
+			var record map[string]any
+			if err := json.Unmarshal(logs.Bytes(), &record); err != nil {
+				t.Fatalf("want exactly one JSON record, got %q: %v", &logs, err)
+			}
+			id := w.Header().Get("X-Request-ID")
+			if id == "" || id == "secret-client-id" {
+				t.Errorf("X-Request-ID = %q, want a server-issued ID", id)
+			}
+			want := map[string]any{
+				"request_id": id,
+				"method":     "POST",
+				"route":      tc.route,
+				"status":     float64(tc.status),
+				"client_ip":  "203.0.113.9",
+			}
+			for key, value := range want {
+				if record[key] != value {
+					t.Errorf("%s = %v, want %v", key, record[key], value)
+				}
+			}
+			if _, ok := record["duration"]; !ok {
+				t.Error("duration is missing")
+			}
+		})
+	}
+}

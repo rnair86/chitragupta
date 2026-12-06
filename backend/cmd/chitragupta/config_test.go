@@ -1,0 +1,89 @@
+package main
+
+import (
+	"math"
+	"net/netip"
+	"runtime/debug"
+	"slices"
+	"testing"
+)
+
+func env(values map[string]string) func(string) string {
+	return func(key string) string { return values[key] }
+}
+
+func TestListenAddr(t *testing.T) {
+	if got := listenAddr(env(nil)); got != ":8080" {
+		t.Errorf("default = %q, want :8080", got)
+	}
+	if got := listenAddr(env(map[string]string{"LISTEN_ADDR": "0.0.0.0:9000"})); got != "0.0.0.0:9000" {
+		t.Errorf("override = %q", got)
+	}
+}
+
+func TestLoadServeConfig(t *testing.T) {
+	cfg, err := loadServeConfig(env(map[string]string{
+		"APP_BASE_URL":    "https://resume.example:8443",
+		"TRUSTED_PROXIES": "10.0.0.0/8, fd00::/8",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.baseURL.String(); got != "https://resume.example:8443" {
+		t.Errorf("baseURL = %q", got)
+	}
+	want := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("fd00::/8")}
+	if !slices.Equal(cfg.trustedProxies, want) {
+		t.Errorf("trustedProxies = %v, want %v", cfg.trustedProxies, want)
+	}
+}
+
+func TestLoadServeConfigTrustsNoProxyByDefault(t *testing.T) {
+	cfg, err := loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.trustedProxies) != 0 {
+		t.Errorf("trustedProxies = %v, want empty", cfg.trustedProxies)
+	}
+}
+
+func TestLoadServeConfigRejects(t *testing.T) {
+	cases := map[string]map[string]string{
+		"missing base URL":  {},
+		"other scheme":      {"APP_BASE_URL": "ftp://host"},
+		"no scheme":         {"APP_BASE_URL": "host:8080"},
+		"no host":           {"APP_BASE_URL": "http://"},
+		"port only":         {"APP_BASE_URL": "http://:8080"},
+		"port out of range": {"APP_BASE_URL": "http://host:70000"},
+		"trailing slash":    {"APP_BASE_URL": "http://host/"},
+		"path":              {"APP_BASE_URL": "http://host/app"},
+		"query":             {"APP_BASE_URL": "http://host?a=1"},
+		"empty query":       {"APP_BASE_URL": "http://host?"},
+		"fragment":          {"APP_BASE_URL": "http://host#top"},
+		"user info":         {"APP_BASE_URL": "http://me@host"},
+		"proxy not a CIDR":  {"APP_BASE_URL": "http://host", "TRUSTED_PROXIES": "10.0.0.1"},
+	}
+	for name, values := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := loadServeConfig(env(values)); err == nil {
+				t.Errorf("loadServeConfig(%v) succeeded, want error", values)
+			}
+		})
+	}
+}
+
+func TestApplyMemoryLimit(t *testing.T) {
+	previous := debug.SetMemoryLimit(math.MaxInt64)
+	t.Cleanup(func() { debug.SetMemoryLimit(previous) })
+
+	applyMemoryLimit(env(map[string]string{"GOMEMLIMIT": "1GiB"}))
+	if got := debug.SetMemoryLimit(-1); got != math.MaxInt64 {
+		t.Errorf("with GOMEMLIMIT set, limit changed to %d", got)
+	}
+
+	applyMemoryLimit(env(nil))
+	if got := debug.SetMemoryLimit(-1); got != 100<<20 {
+		t.Errorf("limit = %d, want 100 MiB", got)
+	}
+}
