@@ -65,7 +65,7 @@ Verify your setup (it installs nothing):
 pwsh -File scripts/check-dev-tools.ps1
 ```
 
-It names each failed check and exits nonzero. Checks for pnpm and fonts are reported as skipped until `frontend/package.json` and `build/fonts.lock` exist. Bundled fonts are fetched into the gitignored `build/.cache/` by `build/fetch.sh fonts build/.cache/fonts` once that script lands.
+It names each failed check and exits nonzero. Checks for pnpm and fonts are reported as skipped until `frontend/package.json` and `build/fonts.lock` exist. Bundled fonts are fetched into the gitignored `build/.cache/` by `build/fetch.sh fonts build/.cache/fonts` once that script lands. It is a shell script, so run it from Git Bash or WSL, not directly from PowerShell.
 
 `go test -race` needs CGO and a C compiler. If none is installed, run `go test ./...` locally and rely on CI, which always runs `-race`.
 

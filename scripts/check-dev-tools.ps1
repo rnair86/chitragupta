@@ -27,7 +27,11 @@ function Write-Result([string]$Status, [string]$Name, [string]$Detail) {
 
 function Get-ToolVersion([string]$Command, [string[]]$VersionArgs, [string]$Pattern) {
     if (-not (Get-Command $Command -ErrorAction SilentlyContinue)) { return $null }
-    $output = (& $Command @VersionArgs 2>&1 | Out-String)
+    try {
+        $output = (& $Command @VersionArgs 2>&1 | Out-String)
+    } catch {
+        return ''
+    }
     if ($output -match $Pattern) { return $Matches[1] }
     return ''
 }
@@ -45,20 +49,29 @@ function Test-Tool([string]$Name, [string]$Command, [string[]]$VersionArgs, [str
     }
 }
 
-Test-Tool 'go' 'go' @('version') 'go(\d+\.\d+(?:\.\d+)?)' '1.27.x' { param($v) $v -match '^1\.27(\.|$)' }
-Test-Tool 'node' 'node' @('--version') 'v(\d+\.\d+\.\d+)' '26.x' { param($v) $v -match '^26\.' }
-Test-Tool 'typst' 'typst' @('--version') 'typst (\d+\.\d+\.\d+)' '0.15.1' { param($v) $v -eq '0.15.1' }
+Test-Tool 'go' 'go' @('version') 'go(\d+\.\d+(?:\.\d+)?)(?=\s)' '1.27.x' { param($v) $v -match '^1\.27(\.|$)' }
+Test-Tool 'node' 'node' @('--version') 'v(\d+\.\d+\.\d+)(?=\s|$)' '26.x' { param($v) $v -match '^26\.' }
+Test-Tool 'typst' 'typst' @('--version') 'typst (\d+\.\d+\.\d+)(?=\s|$)' '0.15.1' { param($v) $v -eq '0.15.1' }
 
 # pnpm: compare against the version pinned by packageManager.
 if (-not (Test-Path $packageJson)) {
     Write-Result 'SKIP' 'pnpm' 'frontend/package.json does not exist yet'
 } else {
-    $pinned = (Get-Content $packageJson -Raw | ConvertFrom-Json).packageManager
-    if ($pinned -notmatch '^pnpm@(\d+\.\d+\.\d+)') {
-        Write-Result 'FAIL' 'pnpm' "frontend/package.json packageManager is '$pinned', expected 'pnpm@<version>'"
-    } else {
-        $want = $Matches[1]
-        Test-Tool 'pnpm' 'pnpm' @('--version') '(\d+\.\d+\.\d+)' $want { param($v) $v -eq $want }
+    $pinned = $null
+    $jsonOk = $true
+    try {
+        $pinned = (Get-Content -LiteralPath $packageJson -Raw | ConvertFrom-Json).packageManager
+    } catch {
+        $jsonOk = $false
+        Write-Result 'FAIL' 'pnpm' 'frontend/package.json is not valid JSON'
+    }
+    if ($jsonOk) {
+        if ($pinned -notmatch '^pnpm@(\d+\.\d+\.\d+)') {
+            Write-Result 'FAIL' 'pnpm' "frontend/package.json packageManager is '$pinned', expected 'pnpm@<version>'"
+        } else {
+            $want = $Matches[1]
+            Test-Tool 'pnpm' 'pnpm' @('--version') '(\d+\.\d+\.\d+)(?=\s|$)' $want { param($v) $v -eq $want }
+        }
     }
 }
 
@@ -66,8 +79,12 @@ if (-not (Test-Path $packageJson)) {
 if (-not (Test-Path $fontLock)) {
     Write-Result 'SKIP' 'fonts' 'build/fonts.lock does not exist yet'
 } else {
-    $entries = Get-Content $fontLock | Where-Object { $_.Trim() -ne '' -and -not $_.StartsWith('#') }
+    $entries = @(Get-Content -LiteralPath $fontLock | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' -and -not $_.StartsWith('#') })
     $bad = 0
+    if ($entries.Count -eq 0) {
+        Write-Result 'FAIL' 'fonts' 'build/fonts.lock lists no fonts'
+        $bad++
+    }
     foreach ($line in $entries) {
         if ($line -notmatch '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
             Write-Result 'FAIL' 'fonts' "unreadable line in build/fonts.lock: $line"
@@ -77,10 +94,10 @@ if (-not (Test-Path $fontLock)) {
         $hash = $Matches[1].ToLowerInvariant()
         $relative = $Matches[2].Trim()
         $path = Join-Path $fontDir $relative
-        if (-not (Test-Path $path)) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
             Write-Result 'FAIL' "font $relative" 'missing'
             $bad++
-        } elseif ((Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) {
+        } elseif ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) {
             Write-Result 'FAIL' "font $relative" 'SHA-256 does not match build/fonts.lock'
             $bad++
         }
@@ -88,7 +105,7 @@ if (-not (Test-Path $fontLock)) {
     if ($bad -gt 0) {
         Write-Host "      Fetch the fonts with: $fontFetchCommand"
     } else {
-        Write-Result 'OK' 'fonts' "$(@($entries).Count) files match build/fonts.lock"
+        Write-Result 'OK' 'fonts' "$($entries.Count) files match build/fonts.lock"
     }
 }
 
