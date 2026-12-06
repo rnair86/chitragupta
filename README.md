@@ -11,7 +11,7 @@ Chitragupta is at 0.x and the app is not built yet. Until 1.0:
 
 ## Quick start (Docker)
 
-The image and these settings arrive with the Phase 1 pipeline. The settings below are the ones the app requires, so you can plan your deployment now.
+The image and these settings arrive with the Phase 1 pipeline. Before v1.0.0 the registry has no `:latest` or `:stable` tag; use `:edge` or a `vX.Y.Z-rc.N` tag. The settings below are the ones the app requires, so you can plan your deployment now.
 
 ```bash
 docker run -d --name chitragupta \
@@ -20,7 +20,7 @@ docker run -d --name chitragupta \
   -e APP_BASE_URL=http://localhost:8080 \
   -e ADMIN_USERNAME=admin \
   -e ADMIN_PASSWORD='choose-a-long-password' \
-  ghcr.io/rnair86/chitragupta:latest
+  ghcr.io/rnair86/chitragupta:edge
 ```
 
 | Setting | Required | Meaning |

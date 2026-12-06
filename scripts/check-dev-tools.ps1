@@ -29,6 +29,7 @@ function Get-ToolVersion([string]$Command, [string[]]$VersionArgs, [string]$Patt
     if (-not (Get-Command $Command -ErrorAction SilentlyContinue)) { return $null }
     try {
         $output = (& $Command @VersionArgs 2>&1 | Out-String)
+        if ($LASTEXITCODE -ne 0) { return '' }
     } catch {
         return ''
     }
@@ -54,7 +55,7 @@ Test-Tool 'node' 'node' @('--version') 'v(\d+\.\d+\.\d+)(?=\s|$)' '26.x' { param
 Test-Tool 'typst' 'typst' @('--version') 'typst (\d+\.\d+\.\d+)(?=\s|$)' '0.15.1' { param($v) $v -eq '0.15.1' }
 
 # pnpm: compare against the version pinned by packageManager.
-if (-not (Test-Path $packageJson)) {
+if (-not (Test-Path -LiteralPath $packageJson -PathType Leaf)) {
     Write-Result 'SKIP' 'pnpm' 'frontend/package.json does not exist yet'
 } else {
     $pinned = $null
@@ -66,17 +67,17 @@ if (-not (Test-Path $packageJson)) {
         Write-Result 'FAIL' 'pnpm' 'frontend/package.json is not valid JSON'
     }
     if ($jsonOk) {
-        if ($pinned -notmatch '^pnpm@(\d+\.\d+\.\d+)') {
+        if ($pinned -notmatch '^pnpm@(\d+\.\d+\.\d+)(?:\+|$)') {
             Write-Result 'FAIL' 'pnpm' "frontend/package.json packageManager is '$pinned', expected 'pnpm@<version>'"
         } else {
             $want = $Matches[1]
-            Test-Tool 'pnpm' 'pnpm' @('--version') '(\d+\.\d+\.\d+)(?=\s|$)' $want { param($v) $v -eq $want }
+            Test-Tool 'pnpm' 'pnpm' @('--version') '(?m)^\s*(\d+\.\d+\.\d+)\s*$' $want { param($v) $v -eq $want }
         }
     }
 }
 
 # Fonts: compare each locked file against its SHA-256.
-if (-not (Test-Path $fontLock)) {
+if (-not (Test-Path -LiteralPath $fontLock -PathType Leaf)) {
     Write-Result 'SKIP' 'fonts' 'build/fonts.lock does not exist yet'
 } else {
     $entries = @(Get-Content -LiteralPath $fontLock | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' -and -not $_.StartsWith('#') })
