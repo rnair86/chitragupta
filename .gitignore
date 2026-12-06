@@ -1,3 +1,22 @@
 private/
 AGENTS.local.md
 /.scratch/
+.worktrees/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# SQLite databases (0.x files are disposable); release fixtures are the only exception
+*.db
+*.db-wal
+*.db-shm
+!backend/testdata/fixtures/*.db
+
+# Embedded SPA output; keep only the placeholder that lets the backend build before the frontend does
+backend/internal/transport/http/web/dist/*
+!backend/internal/transport/http/web/dist/index.html
+
+# Fetched build assets (fonts, Typst); see build/fetch.sh
+build/.cache/

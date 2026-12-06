@@ -34,6 +34,7 @@ Chitragupta is a self-hosted, multi-user career profile store and tailored docum
 * Never use `ON DELETE CASCADE`; delete explicitly and extend the hard-delete contract test for every new user-owned table (design §11.6).
 * Never edit a revision row.
 * Never run Typst or Pandoc except through `chitragupta sandbox-exec` (design §7.3).
+  * Only two direct Typst calls are approved: `scripts/smoke.sh` (the Phase 1 image probe) and `backend/templates/builtin_test.go` (the Phase 6 template test). Every application compile and every Phase 7 adapter compile goes through `sandbox-exec`.
 * Never copy the live database file; use `chitragupta backup` and `chitragupta restore` (design §11.2).
 * Never render Markdown or job-description text as HTML; show SVG previews only via `<img>`.
 * Never accept session cookies on `/mcp`.
