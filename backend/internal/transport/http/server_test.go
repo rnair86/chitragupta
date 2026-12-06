@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/rnair86/chitragupta/backend/internal/transport/http/web"
 )
 
 func newTestHandler(logs io.Writer) http.Handler {
@@ -63,11 +66,15 @@ func TestProbes(t *testing.T) {
 }
 
 func TestSPAFallback(t *testing.T) {
+	wantIndex, err := fs.ReadFile(web.Dist, "dist/index.html")
+	if err != nil {
+		t.Fatalf("read embedded index.html: %v", err)
+	}
 	handler := newTestHandler(io.Discard)
 	for _, path := range []string{"/", "/profile", "/documents/abc", "/apix"} {
 		w := do(handler, http.MethodGet, "http://app.test"+path, nil)
-		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "<!-- chitragupta-placeholder -->") {
-			t.Errorf("%s = %d %s, want the placeholder page", path, w.Code, w.Body)
+		if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), wantIndex) {
+			t.Errorf("%s = %d, body did not match embedded index.html", path, w.Code)
 		}
 		if got := w.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
 			t.Errorf("%s Content-Type = %q", path, got)
@@ -78,6 +85,8 @@ func TestSPAFallback(t *testing.T) {
 	if got := w.Header().Get("Allow"); got != "GET, HEAD" {
 		t.Errorf("Allow = %q", got)
 	}
+	assertError(t, do(handler, http.MethodGet, "http://app.test/_app/immutable/missing.js", nil),
+		http.StatusNotFound, "not_found")
 }
 
 func TestReservedRoutes(t *testing.T) {

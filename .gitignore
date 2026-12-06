@@ -20,3 +20,9 @@ backend/internal/transport/http/web/dist/*
 
 # Fetched build assets (fonts, Typst); see build/fetch.sh
 build/.cache/
+
+# Frontend build, dependencies, and test artifacts
+frontend/node_modules/
+frontend/.svelte-kit/
+frontend/playwright-report/
+frontend/test-results/
