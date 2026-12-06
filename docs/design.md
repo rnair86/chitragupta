@@ -253,7 +253,7 @@ Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (
 
 ### 7.3 Rendering sandbox
 
-Every Typst compile runs through the hidden `chitragupta sandbox-exec` helper, which:
+Every Typst compile in the application and in the Phase 7 adapter runs through the hidden `chitragupta sandbox-exec` helper. The only approved direct Typst calls are `scripts/smoke.sh` (the Phase 1 image probe) and `backend/templates/builtin_test.go` (the Phase 6 template test). The helper:
 
 * clears the child environment and sets `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` to `http://127.0.0.1:9` with `NO_PROXY` empty;
 * raises `oom_score_adj` and prepares everything the exec needs, then applies memory limits (`setrlimit`, `RENDER_MEM_MB`), `RLIMIT_CPU` as a backstop (twice `RENDER_TIMEOUT` plus 2 seconds, because CPU time adds up across Typst's threads) and `RLIMIT_FSIZE` (a 20 MB output cap), and calls `execve` at once through raw system calls, with nothing allocated in between (a Go process already reserves more address space than the limit);

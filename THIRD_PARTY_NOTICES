@@ -1,0 +1,39 @@
+Chitragupta third-party notices
+================================
+
+Chitragupta is licensed under GPL-3.0 (see LICENSE). This file is maintained
+by hand. A CI step (added with the Phase 1 pipeline) builds the binary and
+fails when `go version -m` lists a linked module that this file does not
+mention.
+
+Each entry gives the component, its license, and where the license text and
+any NOTICE file can be read. Entries below are the components design section 13
+names for the shipped image; Go modules and the frontend runtime are added as
+they become linked into the binary.
+
+Typst (Apache-2.0)
+  Compiles documents to PDF and SVG. Shipped as the musl build in the image.
+  Source and license: https://github.com/typst/typst
+  The Apache-2.0 license text and the project NOTICE file ship with the image.
+
+sqlite-vec (MIT)
+  Vector search extension for SQLite.
+  Source and license: https://github.com/asg017/sqlite-vec
+
+modernc.org/sqlite (BSD-3-Clause, SQLite itself is public domain)
+  Pure-Go SQLite driver.
+  Source and license: https://gitlab.com/cznic/sqlite
+
+Bundled fonts (SIL Open Font License 1.1)
+  Inter, Source Sans 3, Source Serif 4, IBM Plex Serif and Lato.
+  Each font's license text ships beside its files in the image.
+
+Pandoc (GPL-2.0-or-later) - 1.x only
+  Used for DOCX conversion once added in 1.x.
+  Source: https://github.com/jgm/pandoc
+
+Go modules linked into the binary
+  To be listed here as they are added.
+
+Bundled frontend runtime
+  To be listed here once the SvelteKit shell is embedded.
