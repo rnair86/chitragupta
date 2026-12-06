@@ -33,7 +33,7 @@ func NewHandler(cfg Config) http.Handler {
 		}{"ok", cfg.Version})
 	})
 	// Reserved so unknown API and MCP paths never fall through to the SPA.
-	for _, pattern := range []string{"/api/", "/mcp", "/mcp/"} {
+	for _, pattern := range []string{"/api", "/api/", "/mcp", "/mcp/"} {
 		mux.HandleFunc(pattern, notFound)
 	}
 	mux.Handle("/", spaHandler())

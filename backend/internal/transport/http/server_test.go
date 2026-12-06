@@ -82,7 +82,7 @@ func TestSPAFallback(t *testing.T) {
 
 func TestReservedRoutes(t *testing.T) {
 	handler := newTestHandler(io.Discard)
-	for _, path := range []string{"/api/", "/api/v1/nope", "/api/other", "/mcp", "/mcp/"} {
+	for _, path := range []string{"/api", "/api/", "/api/v1/nope","/api/other", "/mcp", "/mcp/"} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
 			t.Run(method+" "+path, func(t *testing.T) {
 				assertError(t, do(handler, method, "http://app.test"+path, nil), http.StatusNotFound, "not_found")
