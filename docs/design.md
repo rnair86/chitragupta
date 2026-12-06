@@ -569,7 +569,7 @@ The release workflow runs on a pushed tag matching `v*.*.*`, including `-rc.N`.
 
 ## 13. Dependencies and License
 
-* **License:** AGPL-3.0. Outside contributors accept a Contributor License Agreement before their first merge.
+* **License:** GPL-3.0.
 * **Third-party notices** (`THIRD_PARTY_NOTICES`, hand-maintained; a CI step builds the binary and fails when `go version -m` lists a linked module the file does not mention): Typst (Apache-2.0, license and NOTICE), sqlite-vec (MIT), modernc SQLite (BSD-3 / public domain), Go modules linked into the binary, the bundled frontend runtime, bundled fonts (OFL), and Pandoc in 1.x (GPL-2.0+, with a source link).
 * **Pre-approved dependencies:**
   * Go: `github.com/modelcontextprotocol/go-sdk`, `golang.org/x/crypto`, `modernc.org/sqlite` (with `/vec`), `github.com/danielgtaylor/huma/v2`, `github.com/google/jsonschema-go`.
@@ -598,7 +598,7 @@ The release workflow runs on a pushed tag matching `v*.*.*`, including `-rc.N`.
 
 | # | Phase | What gets built | Exit |
 | --- | --- | --- | --- |
-| 1 | Repo and pipeline | Module layout; SvelteKit shell embedded per §3.1 (real 404 for `/api/*` and `/mcp`); `/health`, `/ready`, `slog`, the `healthcheck` subcommand (the image's `HEALTHCHECK`); Host check and CSP with the static hash test; Playwright e2e scaffold; distroless image (UID 65532) with Typst and fonts, SHA-pinned; native-runner CI and release workflows; `LICENSE`, CLA, `THIRD_PARTY_NOTICES`; `.gitignore` for `.env`, `*.db`, `*.db-wal`, `*.db-shm` (except fixtures); ghcr package made public. | Image boots on amd64 and arm64 in CI; the CSP hash test and a Playwright smoke page pass; a mismatched `Host` is rejected; idle RAM recorded. |
+| 1 | Repo and pipeline | Module layout; SvelteKit shell embedded per §3.1 (real 404 for `/api/*` and `/mcp`); `/health`, `/ready`, `slog`, the `healthcheck` subcommand (the image's `HEALTHCHECK`); Host check and CSP with the static hash test; Playwright e2e scaffold; distroless image (UID 65532) with Typst and fonts, SHA-pinned; native-runner CI and release workflows; `LICENSE`, `THIRD_PARTY_NOTICES`; `.gitignore` for `.env`, `*.db`, `*.db-wal`, `*.db-shm` (except fixtures); ghcr package made public. | Image boots on amd64 and arm64 in CI; the CSP hash test and a Playwright smoke page pass; a mismatched `Host` is rejected; idle RAM recorded. |
 | 2 | Storage foundation | WAL, one writer (`BEGIN IMMEDIATE`) and reader pool; schema conventions (§5.0); migration runner (`user_version` from 1, `application_id`, `.sql` and Go steps, refuse newer and foreign schemas); `Store.InTx`; UUIDv7; sentinel errors; server lock; `backup` and `restore` subcommands; upgrade backup at startup; storage contract tests. | Contract tests pass; a failing migration step exits non-zero, leaves `user_version` at the last successful step, and a restart creates no second pre-upgrade backup; restore round-trips a backup and refuses while the server runs. |
 | 3 | Admin and login | `rest-routes.md`, `errors.v1`; admin bootstrap; `PasswordHasher` with Argon2id; sessions; login throttling with `TRUSTED_PROXIES`; admin creates users; `must_change_password`, `disabled_at`, `can_edit_templates`; `admin set-password` and `create-user`; Huma, OpenAPI and TypeScript client with CI diff check; `CrossOriginProtection`. | Admin creates a user who logs in; admin gets 403 on a user-only test route; a changed `ADMIN_PASSWORD` does not overwrite a rotated one; the CLI recovers a forgotten admin password; a temporary password forces a change. |
 | 4 | Profile core | `profile-snapshot.v1`; `profile_basics`, `profile_sections` (defaults on user creation and for existing non-admin users), `profile_entries` with hand-written and field-definition types and soft delete; plain forms; revision append on every save; version columns with 409; `chitragupta seed` with its guard. | The seed profile loads and survives a restart; another user cannot see it; admin gets 403 on profile routes; an identical save creates no revision; a stale version returns 409. |
@@ -662,7 +662,7 @@ At the end of Daily use, the maintainer imports a real resume into a throwaway d
 * **PDFs as files on disk:** rejected; backups, restore and deletion would have to keep files and database in sync.
 * **Single-runner QEMU or copy-only builds:** rejected in favour of native runners per architecture.
 * **NoSQL-compatible ports and `DB_DRIVER`:** dropped; they complicated the SQLite design with no planned adapter.
-* **Apache-2.0 / MIT or FSL licenses:** AGPL-3.0 with a CLA chosen to keep the project open while protecting a possible managed service.
+* **Apache-2.0 / MIT, AGPL-3.0 or FSL licenses:** GPL-3.0 chosen to keep distributed derivatives copyleft and compatible with Apache-2.0 dependencies (such as Typst) without AGPL/CLA overhead while the maintainer is the sole contributor.
 
 ## 16. Open Items
 

@@ -4,6 +4,12 @@ Chitragupta is a self-hosted, multi-user career profile store and tailored docum
 
 **Read `docs/design.md` first.** It is the source of truth for the design. This file lists coding rules with pointers into it. If a change alters the design, update `docs/design.md` in the same change.
 
+## Project context
+
+* **Jira.** Use Atlassian MCP with `cloudId` set to `rnair86.atlassian.net`. The space is `Chitraguptha` (`CHIT`, project ID `10005`, board ID `6`). Fetch a referenced work item by its `CHIT-…` key or scope JQL searches with `project = CHIT`. [CHIT board](https://rnair86.atlassian.net/jira/software/projects/CHIT/boards/6)
+* **GitHub.** Use GitHub MCP with owner `rnair86` and repo `chitragupta` (default branch `main`). Fetch referenced pull requests, review comments, and check results from this repository. [rnair86/chitragupta](https://github.com/rnair86/chitragupta)
+* When a task spans a Jira work item and a GitHub pull request, fetch both so the ticket requirements and the pull request status are in context.
+
 ## 1. Workflow
 * **Layout:** `/backend` (Go 1.27, flat hexagonal), `/frontend` (SvelteKit SPA), `/docs` (`design.md`, `contracts/`). See design §3.
 * **Plan before coding:** for multi-file changes, outline the approach and list affected files first.
@@ -65,4 +71,4 @@ Chitragupta is a self-hosted, multi-user career profile store and tailored docum
 * Do not hand-edit generated files (`openapi.json`, generated TypeScript types). Regenerate them.
 * Do not commit `.env` files, SQLite `.db` files (except release fixtures in `backend/testdata/fixtures/`), `AGENTS.local.md`, real personal data or secrets.
 * Pre-approved dependencies: design §13. Ask before adding any other Go or npm/pnpm dependency.
-* The project is AGPL-3.0; contributions require the CLA.
+* The project is licensed under GPL-3.0.
