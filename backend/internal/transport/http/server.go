@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"path"
+	"strings"
 
 	"github.com/rnair86/chitragupta/backend/internal/transport/http/web"
 )
@@ -20,6 +22,19 @@ type Config struct {
 }
 
 func NewHandler(cfg Config) http.Handler {
+	index, err := fs.ReadFile(web.Dist, "dist/index.html")
+	if err != nil {
+		panic(err) // embedded at build time
+	}
+	csp, err := buildCSP(index)
+	if err != nil {
+		panic(err) // invalid embedded index.html
+	}
+	distFS, err := fs.Sub(web.Dist, "dist")
+	if err != nil {
+		panic(err)
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, struct {
@@ -36,28 +51,47 @@ func NewHandler(cfg Config) http.Handler {
 	for _, pattern := range []string{"/api", "/api/", "/mcp", "/mcp/"} {
 		mux.HandleFunc(pattern, notFound)
 	}
-	mux.Handle("/", spaHandler())
+	mux.Handle("/", spaHandler(distFS, index, csp))
 
-	return logRequests(cfg.Logger, mux, cfg.TrustedProxies, checkHost(cfg.BaseURL, limitBody(mux)))
+	return logRequests(cfg.Logger, mux, cfg.TrustedProxies,
+		checkHost(cfg.BaseURL, setNoSniff(limitBody(mux))))
 }
 
 func notFound(w http.ResponseWriter, _ *http.Request) {
 	writeError(w, http.StatusNotFound, "not_found", "not found")
 }
 
-func spaHandler() http.Handler {
-	index, err := fs.ReadFile(web.Dist, "dist/index.html")
-	if err != nil {
-		panic(err) // embedded at build time
-	}
+func spaHandler(distFS fs.FS, index []byte, csp string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
 			return
 		}
+
+		w.Header().Set("Content-Security-Policy", csp)
+
+		cleaned := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if cleaned != "" && cleaned != "index.html" {
+			if info, err := fs.Stat(distFS, cleaned); err == nil && !info.IsDir() {
+				if strings.HasPrefix(cleaned, "_app/immutable/") {
+					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				http.ServeFileFS(w, r, distFS, cleaned)
+				return
+			}
+			if underPrefix(r.URL.Path, "/_app") {
+				notFound(w, r)
+				return
+			}
+		}
+
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(index)
+		w.Header().Set("Cache-Control", "no-cache")
+		w.WriteHeader(http.StatusOK)
+		if r.Method != http.MethodHead {
+			_, _ = w.Write(index)
+		}
 	})
 }
 

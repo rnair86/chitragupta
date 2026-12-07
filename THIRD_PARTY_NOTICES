@@ -36,4 +36,10 @@ Go modules linked into the binary
   To be listed here as they are added.
 
 Bundled frontend runtime
-  To be listed here once the SvelteKit shell is embedded.
+  Svelte (MIT)
+    Component compiler and runtime bundled into the embedded SPA.
+    Source and license: https://github.com/sveltejs/svelte
+
+  SvelteKit (MIT)
+    Client-side router and application runtime bundled into the embedded SPA.
+    Source and license: https://github.com/sveltejs/kit
