@@ -283,7 +283,7 @@ In 1.x, Pandoc runs through the same helper with its own runtime cap (`+RTS -M<s
 ### 7.4 Stored PDFs and download links
 
 * The first PDF export of each revision is rendered and stored in `document_artifacts`, then returned for every later download. Artifact writes are insert-or-ignore followed by a re-read, so concurrent first exports return the same bytes.
-* Typst gets a fixed creation timestamp (the revision's `created_at`), so a re-render on the same toolchain is byte-identical.
+* Typst gets a fixed creation timestamp (`--creation-timestamp`, the revision's `created_at` in seconds), so a re-render on the same toolchain is byte-identical.
 * `font_fingerprint` is the SHA-256 of the sorted (relative path, SHA-256) list of every font file on `--font-path`. A stored PDF is from an older toolchain when its `typst_version` or `font_fingerprint` differs from the current values; the preview then shows a notice and offers the stored PDF. If an old revision no longer compiles, the user can re-render it with the current template as a new revision.
 * REST export and `render_document` render a saved revision (default: latest), store it and report compile errors to the caller. `render_document` never saves a draft. Only REST export from a dirty web editor saves a revision first.
 * REST export is `POST /api/v1/documents/{id}/export` and returns `{download_url, expires_at}`, the same signed link as `render_document`; the browser then navigates to it. There is one download endpoint, so browsers (including iOS Safari) and agents get the same headers. Two concurrent first exports may both compile; insert-or-ignore keeps one, and the export button disables itself while a request is pending.
@@ -545,7 +545,7 @@ Every key marked "env" is read from the environment on every start. "Constant" r
 
 * Runtime base `gcr.io/distroless/static:nonroot` (pinned by digest), running as UID/GID 65532. This UID is permanent; any later base image must keep it. Bind-mounted data folders must be owned by 65532.
 * Contents: the static Go binary, Typst musl build, bundled fonts (static regular, italic, bold and bold italic files of Inter, Source Sans 3, Source Serif 4, IBM Plex Serif and Lato, all OFL; Typst's built-in fonts remain available), `LICENSE`, `THIRD_PARTY_NOTICES`. Pandoc's static build is added in 1.x.
-* Every downloaded archive is pinned by SHA-256.
+* Every downloaded archive is pinned by SHA-256, and base images are pinned by digest. `build/typst.lock` and `build/fonts.lock` hold the URLs and hashes; `build/fetch.sh` is the only downloader for Docker, CI and development.
 
 ### 12.2 CI gate
 
@@ -574,6 +574,7 @@ The release workflow runs on a pushed tag matching `v*.*.*`, including `-rc.N`.
 ### 12.4 Smoke test (staged)
 
 * From Phase 1: `/health` returns 200; a mismatched `Host` is rejected on a non-health route; the image's Typst compiles a tiny fixture with the bundled fonts and a fixed timestamp.
+* Typst 0.15.1 timestamp probe (Phase 1): `--creation-timestamp <unix seconds>` gives byte-identical PDFs for one value and different bytes for another, and `SOURCE_DATE_EPOCH` gives the same bytes as the flag. Use the flag (§7.4).
 * From Phase 5, `seed` runs before any `admin create-user`, because `seed` refuses once another non-admin user exists.
 * From Phase 5: unauthenticated POST `/mcp` returns 401; bad `Origin` returns 403; missing `Origin` is not rejected; a user and token created with `chitragupta admin create-user` and `create-token --scopes … --print` can run `initialize` and `tools/list`.
 * From Phase 7: a sample PDF compiles inside the container.
@@ -687,7 +688,6 @@ Resolve each item by the listed phase. Run probes before the decisions they info
 | --- | --- |
 | `VACUUM INTO` on a reader connection with modernc | Phase 2 |
 | go-sdk and common clients accept `type: object` + `oneOf` output schemas and `structuredContent` on `isError` results | Phase 5 |
-| Typst flag for a fixed creation timestamp (`--creation-timestamp` or `SOURCE_DATE_EPOCH`), probed by the Phase 1 smoke compile | Phase 1 |
 | Typst 0.15.1 honors proxy environment variables (a one-off probe with a writable package cache checks whether it connects to the test listener) | Phase 7 |
 | Built-in PDF viewers display an inline PDF under the download CSP `default-src 'none'` (manual check; fallback: send only `frame-ancestors 'none'`) | Phase 7 |
 | Calibrated `RENDER_MEM_MB`, `GOMEMLIMIT` and `cache_size` on both architectures | Phase 7 |

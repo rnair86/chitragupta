@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Checksum and notices checks reject bad input
+        run: sh scripts/test-checks.sh
+      - name: Fetch Typst and bundled fonts
+        run: |
+          sh build/fetch.sh typst "$RUNNER_TEMP/typst"
+          sh build/fetch.sh fonts "$RUNNER_TEMP/fonts"
+          echo "$RUNNER_TEMP/typst" >>"$GITHUB_PATH"
+          echo "BUNDLED_FONTS_DIR=$RUNNER_TEMP/fonts" >>"$GITHUB_ENV"
+      - name: Vet
+        run: go vet ./...
+        working-directory: backend
+      - name: Test
+        run: go test -race ./...
+        working-directory: backend
+        env:
+          CHITRAGUPTA_REQUIRE_TYPST: '1'
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - run: pnpm check
+        working-directory: frontend
+      - run: pnpm lint
+        working-directory: frontend
+      - run: pnpm test
+        working-directory: frontend
+      - run: pnpm build
+        working-directory: frontend
+      - name: CSP test against the built SPA
+        run: go test ./internal/transport/http -run TestCSP
+        working-directory: backend
+        env:
+          CHITRAGUPTA_REQUIRE_WEB_DIST: '1'
+
+  image:
+    name: image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image (not pushed)
+        run: docker build --build-arg VERSION="$GITHUB_SHA" -t chitragupta:ci .
+      - name: Smoke test
+        run: scripts/smoke.sh chitragupta:ci
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Linked modules are listed in THIRD_PARTY_NOTICES
+        run: |
+          container=$(docker create chitragupta:ci)
+          docker cp "$container:/usr/local/bin/chitragupta" "$RUNNER_TEMP/chitragupta"
+          docker rm "$container"
+          sh scripts/check-notices.sh "$RUNNER_TEMP/chitragupta"
+      # Browser tests run once, against the amd64 image.
+      - if: matrix.arch == 'amd64'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - if: matrix.arch == 'amd64'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install Playwright browsers
+        if: matrix.arch == 'amd64'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium webkit
+          echo '127.0.0.1 chitragupta.test' | sudo tee -a /etc/hosts
+        working-directory: frontend
+      - name: End-to-end tests against the image
+        if: matrix.arch == 'amd64'
+        run: |
+          pnpm test:e2e
+          echo 'Playwright (Chromium, WebKit) with CSP checks against the image: passed' >>"$GITHUB_STEP_SUMMARY"
+        working-directory: frontend
+        env:
+          E2E_IMAGE: chitragupta:ci
+          E2E_BASE_URL: http://chitragupta.test:8090
+      - name: Upload browser traces
+        if: failure() && matrix.arch == 'amd64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 7

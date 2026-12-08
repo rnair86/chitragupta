@@ -6,8 +6,8 @@
 .DESCRIPTION
   Checks Go 1.27.x, Node 26.x and Typst 0.15.1 (exact). When the files exist it
   also checks the pnpm version pinned by "packageManager" in frontend/package.json
-  and the SHA-256 of every font listed in build/fonts.lock (sha256sum format:
-  "<hash>  <path relative to build/.cache/fonts>"). Checks whose input files do
+  and the SHA-256 of every file listed in build/fonts.lock (each line starts with
+  "<hash>  <path relative to build/.cache/fonts>"; download columns follow). Checks whose input files do
   not exist yet are reported as skipped. Exits 1 if any check fails.
 #>
 $ErrorActionPreference = 'Stop'
@@ -87,13 +87,13 @@ if (-not (Test-Path -LiteralPath $fontLock -PathType Leaf)) {
         $bad++
     }
     foreach ($line in $entries) {
-        if ($line -notmatch '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+        if ($line -notmatch '^([0-9a-fA-F]{64})\s+(\S+)') {
             Write-Result 'FAIL' 'fonts' "unreadable line in build/fonts.lock: $line"
             $bad++
             continue
         }
         $hash = $Matches[1].ToLowerInvariant()
-        $relative = $Matches[2].Trim()
+        $relative = $Matches[2]
         $path = Join-Path $fontDir $relative
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
             Write-Result 'FAIL' "font $relative" 'missing'
