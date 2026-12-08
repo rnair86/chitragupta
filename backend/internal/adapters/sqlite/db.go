@@ -14,6 +14,8 @@ import (
 type Options struct {
 	BusyTimeoutMS int
 	Readers       int
+	// Version is the running release, compared with the one that last started this database.
+	Version string
 }
 
 const cacheSizeKiB = 2000

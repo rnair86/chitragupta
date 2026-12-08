@@ -19,6 +19,7 @@ type serveConfig struct {
 	trustedProxies []netip.Prefix
 	dataDir        string
 	database       sqlite.Options
+	keepPreUpgrade int
 }
 
 // listenAddr is separate from serveConfig because healthcheck needs it and must run without APP_BASE_URL.
@@ -46,7 +47,12 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	if err != nil {
 		return serveConfig{}, err
 	}
+	keepPreUpgrade, err := intSetting(getenv, "BACKUP_KEEP_PRE_UPGRADE", 5, 1)
+	if err != nil {
+		return serveConfig{}, err
+	}
 	return serveConfig{
+		keepPreUpgrade: keepPreUpgrade,
 		baseURL:        baseURL,
 		trustedProxies: proxies,
 		dataDir:        dataDirectory(getenv),

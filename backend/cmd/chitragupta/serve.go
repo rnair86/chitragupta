@@ -17,7 +17,8 @@ import (
 
 const databaseFile = "chitragupta.db"
 
-// serve locks and migrates the data directory before it listens, and holds the lock until it returns.
+// serve locks, backs up before an upgrade and migrates the data directory before it listens,
+// and holds the lock until it returns.
 func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger) error {
 	cfg, err := loadServeConfig(getenv)
 	if err != nil {
@@ -33,15 +34,23 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 		return fmt.Errorf("locking the data directory: %w", err)
 	}
 	defer lock.Close()
+	cfg.database.Version = version
 	store, err := sqlite.Open(ctx, filepath.Join(cfg.dataDir, databaseFile), cfg.database)
 	if err != nil {
 		return fmt.Errorf("opening storage: %w", err)
 	}
 	defer store.Close()
+	if store.UpgradeBackup != "" {
+		logger.Info("pre-upgrade backup written", "path", store.UpgradeBackup)
+	}
 
 	listener, err := net.Listen("tcp", listenAddr(getenv))
 	if err != nil {
 		return fmt.Errorf("listening: %w", err)
+	}
+	// Retention waits for a successful start. A failure leaves extra copies, so serving goes on.
+	if err := sqlite.PrunePreUpgradeBackups(ctx, cfg.dataDir, cfg.keepPreUpgrade); err != nil {
+		logger.Warn("pruning pre-upgrade backups failed", "error", err)
 	}
 	server := &http.Server{
 		Handler: httptransport.NewHandler(httptransport.Config{

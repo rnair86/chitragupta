@@ -110,7 +110,11 @@ func TestStorageSettings(t *testing.T) {
 		t.Errorf("overrides = %q %+v", cfg.dataDir, cfg.database)
 	}
 
-	for key, value := range map[string]string{"DB_BUSY_TIMEOUT_MS": "-1", "DB_READERS": "0"} {
+	if cfg.keepPreUpgrade != 5 {
+		t.Errorf("keepPreUpgrade = %d, want the default 5", cfg.keepPreUpgrade)
+	}
+
+	for key, value := range map[string]string{"DB_BUSY_TIMEOUT_MS": "-1", "DB_READERS": "0", "BACKUP_KEEP_PRE_UPGRADE": "0"} {
 		for _, bad := range []string{value, "many"} {
 			_, err := loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost", key: bad}))
 			if err == nil || !strings.Contains(err.Error(), key) {

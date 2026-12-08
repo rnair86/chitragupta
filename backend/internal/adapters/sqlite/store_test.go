@@ -52,6 +52,27 @@ func TestInTxReadsItsOwnWritesAndCommits(t *testing.T) {
 	assertSetting(t, store, "k", "second")
 }
 
+func TestDeleteSetting(t *testing.T) {
+	store := newStore(t)
+	err := store.InTx(t.Context(), func(tx domain.Tx) error {
+		if err := tx.SetSetting(t.Context(), "k", "v"); err != nil {
+			return err
+		}
+		// The second call covers a key that does not exist.
+		for range 2 {
+			if err := tx.DeleteSetting(t.Context(), "k"); err != nil {
+				return err
+			}
+			assertSetting(t, tx, "k", "")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSetting(t, store, "k", "")
+}
+
 func TestInTxRollsBack(t *testing.T) {
 	store := newStore(t)
 	boom := errors.New("boom")
