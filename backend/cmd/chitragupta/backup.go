@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -19,13 +18,14 @@ func backup(ctx context.Context, getenv func(string) string, stdout io.Writer) e
 	if err != nil {
 		return err
 	}
-	path, err := sqlite.Backup(ctx, filepath.Join(dataDirectory(getenv), databaseFile), sqlite.BackupOptions{
+	_, err = sqlite.Backup(ctx, filepath.Join(dataDirectory(getenv), databaseFile), sqlite.BackupOptions{
 		Kind: sqlite.ManualBackup, KeepManual: keep, BusyTimeoutMS: timeout,
+		Report: func(path string) error {
+			if _, err := fmt.Fprintln(stdout, path); err != nil {
+				return fmt.Errorf("printing the backup path: %w", err)
+			}
+			return nil
+		},
 	})
-	if path != "" {
-		if _, writeErr := fmt.Fprintln(stdout, path); writeErr != nil {
-			err = errors.Join(err, fmt.Errorf("printing the backup path: %w", writeErr))
-		}
-	}
 	return err
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -22,9 +23,13 @@ const (
 	PreUpgradeBackup BackupKind = "pre-upgrade"
 
 	backupTimestamp = "20060102T150405.000Z"
+	backupLockFile  = ".backup.lock"
+	backupRelease   = `(dev|v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?)`
 )
 
-var backupVersion = regexp.MustCompile(`^(dev|v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?)$`)
+var backupVersion = regexp.MustCompile("^" + backupRelease + "$")
+var backupTempName = regexp.MustCompile(`^(manual|pre-upgrade-` + backupRelease + `-to-` + backupRelease +
+	`)-[0-9]{8}T[0-9]{6}\.[0-9]{3}Z\.tmp(-journal|-wal|-shm)?$`)
 
 type BackupOptions struct {
 	Kind          BackupKind
@@ -32,6 +37,8 @@ type BackupOptions struct {
 	KeepManual    int
 	BusyTimeoutMS int
 	Now           func() time.Time
+	// Report runs under the backup lock after publication and retention.
+	Report func(path string) error
 }
 
 // Backup publishes a verified snapshot of an existing, supported database.
@@ -91,7 +98,33 @@ func Backup(ctx context.Context, path string, opts BackupOptions) (string, error
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("creating the backup directory: %w", err)
 	}
-	copyPath, err := publishBackup(ctx, dir, prefix, now(), state.Version, func(ctx context.Context, tempPath string) error {
+	lock, err := lockBackups(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	defer lock.Close()
+	if err := cleanBackupTemps(dir); err != nil {
+		return "", err
+	}
+	stamp := now().UTC()
+	var previous []string
+	if opts.Kind == ManualBackup {
+		previous, err = backupNames(dir, prefix, func(version string) bool { return version == "" })
+		if err != nil {
+			return "", err
+		}
+		if len(previous) != 0 {
+			date := strings.TrimSuffix(strings.TrimPrefix(previous[0], prefix), ".db")
+			latest, err := time.Parse(backupTimestamp, date)
+			if err != nil {
+				return "", fmt.Errorf("reading the latest manual backup timestamp: %w", err)
+			}
+			if !stamp.Truncate(time.Millisecond).After(latest) {
+				stamp = latest.Add(time.Millisecond)
+			}
+		}
+	}
+	copyPath, err := publishBackup(ctx, dir, prefix, stamp, state.Version, func(ctx context.Context, tempPath string) error {
 		dest, err := fileURI(tempPath, nil)
 		if err != nil {
 			return err
@@ -99,17 +132,48 @@ func Backup(ctx context.Context, path string, opts BackupOptions) (string, error
 		_, err = source.ExecContext(ctx, "VACUUM INTO ?", dest)
 		return err
 	})
-	if err != nil || opts.Kind != ManualBackup {
-		return copyPath, err
+	if err == nil && opts.Kind == ManualBackup {
+		err = pruneManualBackups(dir, previous, opts.KeepManual-1)
 	}
-	err = pruneManualBackups(dir, opts.KeepManual)
-	if _, statErr := os.Stat(copyPath); statErr != nil {
-		if errors.Is(statErr, os.ErrNotExist) {
-			return "", errors.Join(err, errors.New("backup was older than the retained copies; check the system clock"))
-		}
-		return "", errors.Join(err, fmt.Errorf("checking the retained backup: %w", statErr))
+	if copyPath != "" && opts.Report != nil {
+		err = errors.Join(err, opts.Report(copyPath))
 	}
 	return copyPath, err
+}
+
+func lockBackups(ctx context.Context, dir string) (io.Closer, error) {
+	path := filepath.Join(dir, backupLockFile)
+	retry := time.NewTicker(25 * time.Millisecond)
+	defer retry.Stop()
+	for ctx.Err() == nil {
+		lock, err := tryLock(path)
+		if !errors.Is(err, errLockBusy) {
+			if err != nil {
+				return nil, fmt.Errorf("locking the backup directory: %w", err)
+			}
+			return lock, nil
+		}
+		select {
+		case <-ctx.Done():
+		case <-retry.C:
+		}
+	}
+	return nil, ctx.Err()
+}
+
+func cleanBackupTemps(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("listing temporary backups: %w", err)
+	}
+	for _, entry := range entries {
+		if entry.Type().IsRegular() && backupTempName.MatchString(entry.Name()) {
+			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("removing abandoned backup %s: %w", entry.Name(), err)
+			}
+		}
+	}
+	return nil
 }
 
 func (opts BackupOptions) prefix() (string, error) {
@@ -237,11 +301,7 @@ func LatestPreUpgradeBackup(dataDir, from string) (string, error) {
 	return filepath.Join(dir, names[0]), nil
 }
 
-func pruneManualBackups(dir string, keep int) error {
-	names, err := backupNames(dir, "manual-", func(version string) bool { return version == "" })
-	if err != nil {
-		return err
-	}
+func pruneManualBackups(dir string, names []string, keep int) error {
 	for _, name := range names[min(keep, len(names)):] {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("pruning manual backup %s: %w", name, err)

@@ -107,7 +107,7 @@ func TestBackupCopiesCommittedWALData(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT value FROM system_settings WHERE key='probe'").Scan(&value); err != nil || value != "fictional" {
 		t.Fatalf("copied value = %q, error = %v", value, err)
 	}
-	assertBackupFiles(t, filepath.Dir(copyPath), []string{filepath.Base(copyPath)})
+	assertBackupFiles(t, filepath.Dir(copyPath), []string{".backup.lock", filepath.Base(copyPath)})
 }
 
 func TestBackupKeepsNewestManualFiles(t *testing.T) {
@@ -134,7 +134,17 @@ func TestBackupKeepsNewestManualFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, unrelated), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, offset := range []int{1, 3, 2} {
+	for _, name := range []string{
+		"manual-20261208T190505.000Z.tmp",
+		"manual-20261208T190505.000Z.tmp-journal",
+		"pre-upgrade-dev-to-v0.11.0-20261208T190505.000Z.tmp",
+		"manual-not-a-timestamp.tmp",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, offset := range []int{1, 3, 2, 0} {
 		if _, err := Backup(ctx, path, BackupOptions{
 			Kind: ManualBackup, KeepManual: 2, Now: when(offset),
 		}); err != nil {
@@ -142,32 +152,39 @@ func TestBackupKeepsNewestManualFiles(t *testing.T) {
 		}
 	}
 	assertBackupFiles(t, dir, []string{
-		"manual-20261208T190508.712Z.db",
-		"manual-20261208T190509.712Z.db",
+		".backup.lock",
+		"manual-20261208T190509.713Z.db",
+		"manual-20261208T190509.714Z.db",
 		unrelated,
+		"manual-not-a-timestamp.tmp",
 		filepath.Base(newerUpgrade),
 		filepath.Base(olderUpgrade),
 	})
-	pathPruned, err := Backup(ctx, path, BackupOptions{
-		Kind: ManualBackup, KeepManual: 2, Now: when(0),
-	})
-	if pathPruned != "" || err == nil || !strings.Contains(err.Error(), "older than the retained copies") {
-		t.Fatalf("backup with an older clock = %q, %v, want a retention error", pathPruned, err)
-	}
 	latest, err := LatestPreUpgradeBackup(filepath.Dir(path), "v0.9.0")
 	if err != nil || latest != newerUpgrade || filepath.Base(latest) != "pre-upgrade-v0.9.0-to-v0.10.1-20261208T190515.712Z.db" {
 		t.Fatalf("latest upgrade backup = %q, %v, want %q", latest, err, newerUpgrade)
 	}
 }
 
-func TestBackupSameTimestampKeepsBothCopies(t *testing.T) {
+func TestBackupSameTimestampReportsBothCopiesBeforeRotation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "db")
 	openTest(t, path)
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Go(func() {
 			if _, err := Backup(t.Context(), path, BackupOptions{
-				Kind: ManualBackup, KeepManual: 5, BusyTimeoutMS: 5000, Now: func() time.Time { return backupTime },
+				Kind: ManualBackup, KeepManual: 1, BusyTimeoutMS: 5000, Now: func() time.Time { return backupTime },
+				Report: func(path string) error {
+					assertBackupFiles(t, filepath.Dir(path), []string{".backup.lock", filepath.Base(path)})
+					lock, err := tryLock(filepath.Join(filepath.Dir(path), backupLockFile))
+					if lock != nil {
+						lock.Close()
+					}
+					if !errors.Is(err, errLockBusy) {
+						t.Errorf("backup lock while reporting = %v, want it held", err)
+					}
+					return nil
+				},
 			}); err != nil {
 				t.Error(err)
 			}
@@ -175,7 +192,7 @@ func TestBackupSameTimestampKeepsBothCopies(t *testing.T) {
 	}
 	wg.Wait()
 	assertBackupFiles(t, filepath.Join(filepath.Dir(path), "backups"), []string{
-		"manual-20261208T190506.712Z.db",
+		".backup.lock",
 		"manual-20261208T190506.713Z.db",
 	})
 }
