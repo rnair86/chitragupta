@@ -15,11 +15,11 @@ fi
 
 # "=>" lines name a replacement module; local directory replacements are not modules.
 modules=$(printf '%s\n' "$info" | awk '($1 == "dep" || $1 == "=>") && $2 !~ /^[.\/]/ && $2 !~ /^[A-Za-z]:/ { print $2 }')
-words=$(tr -s '[:space:]' '\n' <"$notices")
 
 missing=0
 for module in $modules; do
-	if ! printf '%s\n' "$words" | grep -qxF -- "$module"; then
+	# Only an entry heading, "<module> (<license>)", counts; a mention in prose does not.
+	if ! awk -v m="$module" '$1 == m && $2 ~ /^\(/ { found = 1 } END { exit !found }' "$notices"; then
 		echo "linked module missing from $notices: $module" >&2
 		missing=1
 	fi

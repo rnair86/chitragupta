@@ -40,7 +40,8 @@ fetch_typst() {
 	aarch64) arch=arm64 ;;
 	esac
 	found=
-	while read -r lock_arch sha dest url; do
+	# "|| [ -n ... ]" keeps a last line that has no trailing newline.
+	while read -r lock_arch sha dest url || [ -n "$lock_arch" ]; do
 		[ "$lock_arch" = "$arch" ] || continue
 		found=yes
 		download "$url" "$tmp/typst.tar.xz"
@@ -59,7 +60,7 @@ fetch_typst() {
 
 fetch_fonts() {
 	count=0
-	while read -r sha dest url member archive_sha; do
+	while read -r sha dest url member archive_sha || [ -n "$sha" ]; do
 		case $sha in '' | '#'*) continue ;; esac
 		if [ -z "$member" ]; then
 			download "$url" "$tmp/file"

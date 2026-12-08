@@ -43,12 +43,17 @@ done
 [ "$health" = healthy ] || fail "container HEALTHCHECK is '$health'"
 
 # No -o /dev/null: with path conversion off, Windows curl cannot open it.
-status() { curl -sS -w '
-%{http_code}' "$@" | tail -n 1; }
+status() { curl -sS -w '\n%{http_code}' "$@" | tail -n 1; }
 [ "$(status "$base/health")" = 200 ] || fail "/health did not return 200"
 [ "$(status -H 'Host: evil.test' "$base/")" = 421 ] || fail "a mismatched Host was not rejected with 421"
 page=$(curl -fsS "$base/")
 [[ $page != *chitragupta-placeholder* ]] || fail "the image serves the placeholder page, not the built SPA"
+# Browser tests run on amd64 only, so check on every architecture that the page's scripts are served.
+assets=$(grep -oE '/_app/immutable/[^"]+\.js' <<<"$page" | sort -u) || fail "the page references no built scripts"
+for asset in $assets; do
+	served=$(curl -sS -w '\n%{http_code} %{content_type}' "$base$asset" | tail -n 1)
+	[[ $served == "200 text/javascript"* ]] || fail "$asset was served as '$served'"
+done
 ids=$(docker top "$name" -o uid,gid,pid | awk 'NR == 2 { print $1 ":" $2 }')
 [ "$ids" = "65532:65532" ] || fail "server runs as $ids, want 65532:65532"
 
@@ -105,7 +110,7 @@ cmp -s "$work/flag-a.pdf" "$work/flag-a2.pdf" || fail "--creation-timestamp does
 if cmp -s "$work/flag-a.pdf" "$work/flag-b.pdf"; then
 	fail "--creation-timestamp has no effect on the output"
 fi
-if cmp -s "$work/env-a.pdf" "$work/flag-a.pdf" && ! cmp -s "$work/env-a.pdf" "$work/env-b.pdf"; then
+if cmp -s "$work/env-a.pdf" "$work/flag-a.pdf" && cmp -s "$work/env-b.pdf" "$work/flag-b.pdf"; then
 	source_date_epoch="supported (same bytes as the flag)"
 else
 	source_date_epoch="not equivalent to the flag"

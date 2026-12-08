@@ -29,6 +29,12 @@ fi
 grep -q 'checksum mismatch' "$tmp/log" || fail "fetch failed for a reason other than the checksum"
 [ ! -e "$tmp/bad/bad.txt" ] || fail "a file with a wrong checksum was installed"
 
+printf '%s  last.txt  file://%s/asset' "$bad" "$tmp_url" >"$tmp/build/fonts.lock"
+if sh "$tmp/build/fetch.sh" fonts "$tmp/unterminated" >"$tmp/log" 2>&1; then
+	fail "a lock line without a trailing newline was skipped"
+fi
+grep -q 'checksum mismatch' "$tmp/log" || fail "the unterminated lock line was not checked"
+
 mkdir -p "$tmp/mod/dep"
 printf 'module example.test/app\n\ngo 1.27\n\nrequire example.test/dep v0.0.0\n\nreplace example.test/dep => ./dep\n' >"$tmp/mod/go.mod"
 printf 'package main\n\nimport "example.test/dep"\n\nfunc main() { dep.Do() }\n' >"$tmp/mod/main.go"
@@ -40,7 +46,11 @@ printf 'nothing here\nexample.test/dependency\n' >"$tmp/notices"
 if sh "$root/scripts/check-notices.sh" "$tmp/mod/app" "$tmp/notices" >/dev/null 2>&1; then
 	fail "an unlisted linked module was accepted"
 fi
-echo 'example.test/dep (MIT)' >>"$tmp/notices"
+echo 'Another component, which also uses example.test/dep (see above).' >>"$tmp/notices"
+if sh "$root/scripts/check-notices.sh" "$tmp/mod/app" "$tmp/notices" >/dev/null 2>&1; then
+	fail "a mention in prose was accepted as a notice entry"
+fi
+echo '  example.test/dep (MIT)' >>"$tmp/notices"
 sh "$root/scripts/check-notices.sh" "$tmp/mod/app" "$tmp/notices" >/dev/null || fail "a listed module was rejected"
 
 echo "checksum and notices checks reject bad input"

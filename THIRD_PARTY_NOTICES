@@ -41,7 +41,8 @@ Pandoc (GPL-2.0-or-later) - 1.x only
   Source: https://github.com/jgm/pandoc
 
 Go modules linked into the binary
-  To be listed here as they are added.
+  To be listed here as they are added, one entry per module, headed
+  "<module path> (<license>)" so the CI check can find it.
 
 Bundled frontend runtime
   Svelte (MIT)
