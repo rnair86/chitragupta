@@ -682,7 +682,7 @@ At the end of Daily use, the maintainer imports a real resume into a throwaway d
 
 ## 16. Open Items
 
-Resolve each item by the listed phase. Run probes before the decisions they inform. Checks that require a working feature are phase exit criteria. Record settled outcomes in the relevant sections and remove their rows from this table. 
+Resolve each item by the listed phase. Run probes before the decisions they inform. Checks that require a working feature are phase exit criteria. Record settled outcomes in the relevant sections and remove their rows from this table.
 
 | Item | Phase |
 | --- | --- |
