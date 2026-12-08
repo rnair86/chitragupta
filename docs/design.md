@@ -454,7 +454,9 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 ### 11.2 Backups and restore
 
 * **Files:** main database `DATA_DIR/chitragupta.db`; backups in `DATA_DIR/backups/` as `nightly-<ts>.db`, `manual-<ts>.db` and `pre-upgrade-<from>-to-<to>-<ts>.db`.
-* `chitragupta backup` writes a consistent copy with `VACUUM INTO`, then requires `PRAGMA integrity_check` to return `ok`. Files are written as `*.tmp` and renamed.
+* `chitragupta backup` runs alongside the server and prints the saved file path. It writes a consistent copy with `VACUUM INTO`, then requires `PRAGMA integrity_check` to return `ok` before renaming the temporary file. Backup names use UTC timestamps with millisecond precision (`20060102T150405.000Z`). Treat backups as sensitive because they contain the instance's data.
+* The Phase 2 probe confirmed that modernc SQLite can run `VACUUM INTO` on the server's reader pool and on a separate connection opened with `mode=ro`. Both copied committed WAL data during an active write transaction. The CLI uses a read-only connection so it can run without the server lock or migrations.
+* If a nonempty WAL has no shared-memory index, backup leaves the files untouched. Start the database with a compatible Chitragupta server so SQLite can recover the index.
 * **Upgrade backup:** at startup, if a database exists and is not fresh (§11.1), the app first checks its schema. If the schema is newer than the binary (or 0.x), it refuses to start without taking a backup. A database with tables but no `last_started_version` is a first install interrupted mid-migration; migrations resume without a backup. Otherwise, if the running version differs from `last_started_version` or migration steps are pending, it writes a pre-upgrade backup and then stores `pre_upgrade_pending=<from>-><to>` in `system_settings`; a restart with a matching marker (after a failed migration) skips the backup. A restored backup never contains the marker, so upgrading again after a rollback writes a new backup. If the backup fails, it exits without touching the database. `last_started_version` is written, and the marker cleared, only after all migrations succeed. Version strings are semver tags or `dev`, so they are safe in file names. Pre-upgrade retention runs only after a successful start.
 * **Other backups:** admin button (also downloads the file), optional nightly schedule (`BACKUP_NIGHTLY_AT`).
 * **Retention:** `BACKUP_KEEP_NIGHTLY`, `BACKUP_KEEP_PRE_UPGRADE`, `BACKUP_KEEP_MANUAL`.
@@ -687,7 +689,6 @@ Resolve each item by the listed phase. Run probes before the decisions they info
 
 | Item | Phase |
 | --- | --- |
-| `VACUUM INTO` on a reader connection with modernc | Phase 2 |
 | go-sdk and common clients accept `type: object` + `oneOf` output schemas and `structuredContent` on `isError` results | Phase 5 |
 | Typst 0.15.1 honors proxy environment variables (a one-off probe with a writable package cache checks whether it connects to the test listener) | Phase 7 |
 | Built-in PDF viewers display an inline PDF under the download CSP `default-src 'none'` (manual check; fallback: send only `frame-ancestors 'none'`) | Phase 7 |

@@ -33,6 +33,16 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
 	switch args[0] {
+	case "backup":
+		if len(args) != 1 {
+			logger.Error("backup takes no arguments")
+			return 2
+		}
+		if err := backup(ctx, getenv, stdout); err != nil {
+			logger.Error("backup failed", "error", err)
+			return 1
+		}
+		return 0
 	case "healthcheck":
 		if err := healthcheck(ctx, listenAddr(getenv)); err != nil {
 			logger.Error("healthcheck failed", "error", err)
