@@ -21,6 +21,7 @@ var (
 	ErrForeignDatabase = errors.New("not a Chitragupta database")
 	ErrNewerSchema     = errors.New("database schema is newer than this binary")
 	ErrOrphanedLog     = errors.New("a write-ahead log exists without its database")
+	ErrSymlink         = errors.New("the database file must not be a symlink")
 )
 
 //go:embed migrations/*.sql
@@ -40,6 +41,9 @@ type State struct {
 // SchemaState reads the identity of the file at path over a read-only connection.
 // A missing or empty file is fresh. A file belonging to something else returns ErrForeignDatabase.
 func SchemaState(ctx context.Context, path string) (State, error) {
+	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return State{}, ErrSymlink
+	}
 	size, err := fileSize(path)
 	if err != nil {
 		return State{}, err

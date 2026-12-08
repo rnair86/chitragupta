@@ -186,6 +186,29 @@ func TestOpenRefusesOrphanedLog(t *testing.T) {
 	}
 }
 
+// SQLite follows the link and looks for the log beside the target, past the check above.
+func TestOpenRefusesSymlinkedDatabase(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	log := []byte("committed pages")
+	for path, content := range map[string][]byte{target: nil, target + "-wal": log} {
+		if err := os.WriteFile(path, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(dir, "db")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("this user cannot create symlinks: %v", err)
+	}
+
+	if _, err := Open(t.Context(), link, testOptions); !errors.Is(err, ErrSymlink) {
+		t.Errorf("Open = %v, want ErrSymlink", err)
+	}
+	if after, err := os.ReadFile(target + "-wal"); err != nil || !bytes.Equal(log, after) {
+		t.Errorf("the log changed: now %d bytes, %v", len(after), err)
+	}
+}
+
 // SQLite silently opens an unwritable file read-only, which would otherwise report ready.
 func TestOpenRefusesReadOnlyDatabase(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "db")
