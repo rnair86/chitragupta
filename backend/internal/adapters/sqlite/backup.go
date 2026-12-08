@@ -333,7 +333,7 @@ func LatestPreUpgradeBackup(ctx context.Context, dataDir, from string, supported
 			return "", ctx.Err()
 		}
 		// A damaged copy is no use for a rollback either, so the search goes on.
-		if err == nil && !state.Fresh && state.Version <= supported {
+		if err == nil && !state.Fresh && state.Version <= supported && verifyBackup(ctx, path, state.Version) == nil {
 			return path, nil
 		}
 	}

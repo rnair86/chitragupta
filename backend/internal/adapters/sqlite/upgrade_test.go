@@ -422,3 +422,30 @@ func TestManualBackupDropsUpgradeMarker(t *testing.T) {
 		t.Errorf("manual copy carries the marker %q", got)
 	}
 }
+
+// The schema header of a damaged copy can still read, so the suggestion needs a full check.
+func TestNewerSchemaSkipsDamagedBackup(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "chitragupta.db")
+	mustStart(t, path, "v0.1.0", testSteps(t, 0, 0))
+	mustStart(t, path, "v0.2.0", testSteps(t, 1, 0))
+	backup := upgradeBackups(t, path)[0]
+	content, err := os.ReadFile(backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Everything after the first page, which holds the schema.
+	for i := 4096; i < len(content); i++ {
+		content[i] = 0xff
+	}
+	if err := os.WriteFile(backup, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := SchemaState(t.Context(), backup); err != nil || state.Version != 1 {
+		t.Fatalf("the damaged copy must still report its schema: %+v, %v", state, err)
+	}
+
+	err = startRelease(t, path, "v0.1.0", testSteps(t, 0, 0))
+	if !errors.Is(err, ErrNewerSchema) || !strings.Contains(err.Error(), "no pre-upgrade backup") {
+		t.Errorf("start = %v, want no suggestion", err)
+	}
+}
