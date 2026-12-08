@@ -329,11 +329,13 @@ func LatestPreUpgradeBackup(ctx context.Context, dataDir, from string, supported
 	for _, name := range names {
 		path := filepath.Join(dir, name)
 		state, err := schemaState(ctx, path, url.Values{"mode": {"ro"}, "immutable": {"1"}})
+		// A damaged copy is no use for a rollback either, so the search goes on.
+		usable := err == nil && !state.Fresh && state.Version <= supported && verifyBackup(ctx, path, state.Version) == nil
+		// A canceled check must not read as a damaged copy.
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		// A damaged copy is no use for a rollback either, so the search goes on.
-		if err == nil && !state.Fresh && state.Version <= supported && verifyBackup(ctx, path, state.Version) == nil {
+		if usable {
 			return path, nil
 		}
 	}
