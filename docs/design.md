@@ -569,7 +569,7 @@ One gate, run on every push and pull request to `main`, on GitHub-hosted runners
 The release workflow runs on a pushed tag matching `v*.*.*`, including `-rc.N`.
 
 1. Each architecture job builds its image, pushes it by digest only, and runs the smoke test against `<repo>@sha256:<digest>`. The amd64 job also runs the Playwright suite.
-2. The merge job creates the multi-arch manifest and tags it `:sha-<commit>`, `:vX.Y.Z` (or `:vX.Y.Z-rc.N`) and `:edge`. From v1.0.0, final releases also move `:stable`.
+2. The merge job first checks the GHCR package is public and fails closed with make-public instructions when it is not; the maintainer makes it public and re-runs the job. It then creates the multi-arch manifest and tags it `:sha-<commit>`, `:vX.Y.Z` (or `:vX.Y.Z-rc.N`) and `:edge`. From v1.0.0, final releases also move `:stable`.
 
 ### 12.4 Smoke test (staged)
 
@@ -682,7 +682,7 @@ At the end of Daily use, the maintainer imports a real resume into a throwaway d
 
 ## 16. Open Items
 
-Resolve each item by the listed phase. Run probes before the decisions they inform. Checks that require a working feature are phase exit criteria. Record settled outcomes in the relevant design sections and remove their rows from this table.
+Resolve each item by the listed phase. Run probes before the decisions they inform. Checks that require a working feature are phase exit criteria. Record settled outcomes in the relevant sections and remove their rows from this table.
 
 | Item | Phase |
 | --- | --- |
