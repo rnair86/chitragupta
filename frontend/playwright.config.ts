@@ -8,7 +8,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   globalSetup: './e2e/global-setup.ts',
   use: {
-    baseURL: process.env.E2E_BASE_URL || 'http://chitragupta.test:8080',
+    baseURL: process.env.E2E_BASE_URL || 'http://chitragupta.test:8090',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure'
   },

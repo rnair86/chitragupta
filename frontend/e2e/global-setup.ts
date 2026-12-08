@@ -19,7 +19,7 @@ const distIndexPath = path.join(
   'index.html'
 );
 const placeholderMarker = '<!-- chitragupta-placeholder -->';
-const defaultBaseURL = 'http://chitragupta.test:8080';
+const defaultBaseURL = 'http://chitragupta.test:8090';
 const maxLogBytes = 16 * 1024;
 const shutdownGraceMs = 10_000;
 
