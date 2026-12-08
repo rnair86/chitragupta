@@ -43,8 +43,40 @@
   --space-12: 3rem;
 }
 
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-canvas: #121316;
+  --bg-surface: #1a1c1e;
+  --bg-subtle: #1e2022;
+  --code-surface: #1e2229;
+  --border-subtle: #43474e;
+  --header-border: #2d3037;
+  --border-strong: #8e9199;
+
+  --ink-primary: #e3e2e6;
+  --ink-secondary: #c4c6cf;
+  --ink-muted: #c4c6cf;
+
+  --accent: #adc8f5;
+  --accent-hover: #d5e3ff;
+  --accent-soft: #1e3a5f;
+
+  --status-ok: #86efac;
+  --status-ok-bg: #092917;
+  --status-ok-border: #166534;
+  --status-degraded: #fcd34d;
+  --status-degraded-bg: #2d2106;
+  --status-degraded-border: #78350f;
+  --status-error: #ffb4ab;
+  --status-error-bg: #93000a;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg-canvas: #121316;
     --bg-surface: #1a1c1e;
     --bg-subtle: #1e2022;
@@ -158,6 +190,49 @@ p {
   color: var(--ink-primary);
   text-decoration: none;
   letter-spacing: -0.01em;
+}
+
+.theme-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.theme-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  min-width: 44px;
+  padding: 0 0.625rem;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-md) - 2px);
+  background-color: transparent;
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+
+.theme-option:hover {
+  color: var(--ink-primary);
+}
+
+.theme-option[aria-pressed='true'] {
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  border-color: var(--border-subtle);
+  box-shadow: var(--shadow-card);
 }
 
 .content {
@@ -338,6 +413,11 @@ p {
     padding-right: var(--space-6);
   }
 
+  .theme-option {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
   .meta-list {
     grid-template-columns: 1fr;
     gap: var(--space-1);
@@ -354,7 +434,8 @@ p {
     opacity: 0.8;
   }
 
-  .button {
+  .button,
+  .theme-option {
     transition: none;
   }
 }

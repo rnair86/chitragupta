@@ -114,6 +114,27 @@ test('loads SPA shell over plain HTTP on a non-localhost host without CSP, cross
   await expect(buildVersion).not.toBeEmpty();
   await expect(buildVersion).not.toHaveText('unknown');
 
+  // Verify Light / Dark / System theme switcher updates the root theme and persists on reload.
+  const themeGroup = page.getByRole('group', { name: 'Theme' });
+  await expect(themeGroup.getByRole('button', { name: 'System' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await themeGroup.getByRole('button', { name: 'Dark' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(themeGroup.getByRole('button', { name: 'Dark' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+
+  await themeGroup.getByRole('button', { name: 'Light' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+  await themeGroup.getByRole('button', { name: 'System' }).click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme');
+
   guards.assertClean();
 });
 
@@ -154,6 +175,16 @@ test('meets 44x44 CSS px touch target size on mobile viewport without CSP or cro
   expect(returnBox).not.toBeNull();
   expect(returnBox!.width).toBeGreaterThanOrEqual(44);
   expect(returnBox!.height).toBeGreaterThanOrEqual(44);
+
+  for (const label of ['Light', 'Dark', 'System']) {
+    const box = await page
+      .getByRole('group', { name: 'Theme' })
+      .getByRole('button', { name: label })
+      .boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
 
   // Stub a failed /ready response to measure the home screen's retry button on mobile.
   await page.route('**/ready', (route) =>
