@@ -2,6 +2,7 @@
 package httptransport
 
 import (
+	"context"
 	"encoding/json"
 	"io/fs"
 	"log/slog"
@@ -19,6 +20,8 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	Version        string
 	Logger         *slog.Logger
+	// Ready returns the schema version, or an error while storage cannot serve requests.
+	Ready func(context.Context) (int, error)
 }
 
 func NewHandler(cfg Config) http.Handler {
@@ -41,12 +44,7 @@ func NewHandler(cfg Config) http.Handler {
 			Status string `json:"status"`
 		}{"ok"})
 	})
-	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, struct {
-			Status       string `json:"status"`
-			BuildVersion string `json:"build_version"`
-		}{"ok", cfg.Version})
-	})
+	mux.HandleFunc("GET /ready", readyHandler(cfg))
 	// Reserved so unknown API and MCP paths never fall through to the SPA.
 	for _, pattern := range []string{"/api", "/api/", "/mcp", "/mcp/"} {
 		mux.HandleFunc(pattern, notFound)
@@ -55,6 +53,23 @@ func NewHandler(cfg Config) http.Handler {
 
 	return logRequests(cfg.Logger, mux, cfg.TrustedProxies,
 		checkHost(cfg.BaseURL, setNoSniff(limitBody(mux))))
+}
+
+func readyHandler(cfg Config) http.HandlerFunc {
+	type body struct {
+		Status        string `json:"status"`
+		SchemaVersion int    `json:"schema_version,omitempty"`
+		BuildVersion  string `json:"build_version"`
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		version, err := cfg.Ready(r.Context())
+		if err != nil {
+			cfg.Logger.Warn("storage is not ready", "error", err)
+			writeJSON(w, http.StatusServiceUnavailable, body{Status: "unavailable", BuildVersion: cfg.Version})
+			return
+		}
+		writeJSON(w, http.StatusOK, body{"ok", version, cfg.Version})
+	}
 }
 
 func notFound(w http.ResponseWriter, _ *http.Request) {

@@ -444,6 +444,7 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 
 * Numbered steps embedded in the binary, each in its own transaction, recorded in `PRAGMA user_version`. A step is a `.sql` file or a registered Go function; each number is exactly one step, so a phase that needs both takes two numbers.
 * Every database sets `PRAGMA application_id` to the fixed constant `0x43484750` ("CHGP", step `0001`); a file with a different `application_id` is refused. A new file (no tables, `user_version` 0, `application_id` 0) is fresh: it is migrated without a pre-upgrade backup.
+* Startup also refuses a symlinked database file, a non-empty `-wal` file beside a missing or empty database (SQLite would discard it), a database file it cannot write, and the app's `application_id` with `user_version` below 1.
 * 0.x migrations use `user_version` 1-999. The 1.0 baseline sets 1000. From Phase 17, a database with `user_version` 1-999 is refused with a "start fresh" message, before any backup.
 * Before 1.0, merged migrations are not edited; changes add new steps. Phase 17 replaces all 0.x steps once with the 1.0 baseline. From v1.0.0, migration files never change after merge.
 * A failed migration exits non-zero, leaving `user_version` at the last successful step. If the database is newer than the binary, the app refuses to start and names the newest `pre-upgrade-<running version>-to-*` backup to restore (or says none exists).

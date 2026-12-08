@@ -1,0 +1,106 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+
+	"github.com/rnair86/chitragupta/backend/internal/domain"
+)
+
+// Store implements domain.Store with one writer connection and a pool of readers.
+type Store struct {
+	reader
+	writer    *sql.DB
+	readers   *sql.DB
+	supported int
+}
+
+// Open classifies the file, brings its schema up to date and returns the store.
+// A foreign or newer file is refused before any writable connection is opened.
+func Open(ctx context.Context, path string, opts Options) (*Store, error) {
+	steps, err := loadSteps()
+	if err != nil {
+		return nil, err
+	}
+	return openWithSteps(ctx, path, opts, steps)
+}
+
+func openWithSteps(ctx context.Context, path string, opts Options, steps []step) (_ *Store, err error) {
+	state, err := SchemaState(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	supported := len(steps)
+	if state.Version > supported {
+		return nil, fmt.Errorf("%w: file is at version %d, this binary supports %d", ErrNewerSchema, state.Version, supported)
+	}
+
+	store := &Store{supported: supported}
+	opened := false
+	// Deferred rather than per return, so a panicking step also releases the connections.
+	defer func() {
+		if !opened {
+			_ = store.Close()
+		}
+	}()
+
+	if store.writer, err = openPool(path, opts, 1, url.Values{"_txlock": {"immediate"}}); err != nil {
+		return nil, err
+	}
+	for _, s := range steps[state.Version:] {
+		if err := applyStep(ctx, store.writer, s); err != nil {
+			return nil, fmt.Errorf("migrating to version %d: %w", s.version, err)
+		}
+	}
+	// SQLite opens an unwritable file read-only without complaint, and only a write statement
+	// reveals it. This one changes no rows.
+	if _, err := store.writer.ExecContext(ctx, "UPDATE system_settings SET value = value WHERE 0"); err != nil {
+		return nil, fmt.Errorf("checking that the database is writable: %w", err)
+	}
+	if store.readers, err = openPool(path, opts, opts.Readers, nil); err != nil {
+		return nil, err
+	}
+	store.reader = reader{store.readers}
+	opened = true
+	return store, nil
+}
+
+func (s *Store) InTx(ctx context.Context, fn func(domain.Tx) error) error {
+	tx, err := s.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("beginning a transaction: %w", err)
+	}
+	defer tx.Rollback()
+	if err := fn(writer{reader{tx}}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing: %w", err)
+	}
+	return nil
+}
+
+// Ready returns the schema version when the database answers and is at the version this binary expects.
+func (s *Store) Ready(ctx context.Context) (int, error) {
+	var version int
+	if err := s.readers.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return 0, fmt.Errorf("reading the schema version: %w", err)
+	}
+	if version != s.supported {
+		return 0, fmt.Errorf("schema is at version %d, want %d", version, s.supported)
+	}
+	return version, nil
+}
+
+func (s *Store) Close() error {
+	var errs []error
+	for _, db := range []*sql.DB{s.readers, s.writer} {
+		if db != nil {
+			errs = append(errs, db.Close())
+		}
+	}
+	return errors.Join(errs...)
+}

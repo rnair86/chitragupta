@@ -1,0 +1,77 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/rnair86/chitragupta/backend/internal/adapters/sqlite"
+	httptransport "github.com/rnair86/chitragupta/backend/internal/transport/http"
+)
+
+const databaseFile = "chitragupta.db"
+
+// serve locks and migrates the data directory before it listens, and holds the lock until it returns.
+func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger) error {
+	cfg, err := loadServeConfig(getenv)
+	if err != nil {
+		return err
+	}
+	applyMemoryLimit(getenv)
+
+	if err := os.MkdirAll(cfg.dataDir, 0o700); err != nil {
+		return fmt.Errorf("creating the data directory: %w", err)
+	}
+	lock, err := sqlite.Lock(cfg.dataDir)
+	if err != nil {
+		return fmt.Errorf("locking the data directory: %w", err)
+	}
+	defer lock.Close()
+	store, err := sqlite.Open(ctx, filepath.Join(cfg.dataDir, databaseFile), cfg.database)
+	if err != nil {
+		return fmt.Errorf("opening storage: %w", err)
+	}
+	defer store.Close()
+
+	listener, err := net.Listen("tcp", listenAddr(getenv))
+	if err != nil {
+		return fmt.Errorf("listening: %w", err)
+	}
+	server := &http.Server{
+		Handler: httptransport.NewHandler(httptransport.Config{
+			BaseURL:        cfg.baseURL,
+			TrustedProxies: cfg.trustedProxies,
+			Version:        version,
+			Logger:         logger,
+			Ready:          store.Ready,
+		}),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	}
+
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(listener) }()
+	logger.Info("listening", "address", listener.Addr().String(), "version", version)
+
+	select {
+	case err := <-served:
+		return fmt.Errorf("serving: %w", err)
+	case <-ctx.Done():
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutting down: %w", err)
+	}
+	if err := <-served; !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("serving: %w", err)
+	}
+	return nil
+}
