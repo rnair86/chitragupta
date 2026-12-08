@@ -121,6 +121,17 @@ Store.InTx(ctx, func(tx Tx) error) error
 
 All entity IDs are UUIDv7 strings minted in the app with the standard library `uuid.NewV7()` (package `uuid`). The database never generates entity IDs; `profile_chunks.rowid` is an internal FTS key, not an entity ID.
 
+### 3.6 Web UX
+
+The [web UX guidelines](ux/DESIGN.md) specify the palette, type scale, layout and interaction patterns.
+
+* **Visual system.** Use a quiet, ledger-like layout with a navy primary action (`#1E3A5F` in light mode, `#ADC8F5` in dark mode), a cool neutral canvas (`#F8F9FA` / `#121316`), and card surfaces (`#FFFFFF` / `#1A1C1E`). Use semantic CSS tokens for text, surfaces, borders, actions and status. Cards use hairline borders and a subtle shadow. Use a 4/8 px spacing grid, 8 px control corners, 12 px card corners, a 400 px maximum width for authentication cards and a 1040 px maximum width for the workspace below a 56 px top bar.
+* **Theme and assets.** The app shell follows the system color scheme by default and offers Light, Dark and System in the theme control. Remember the choice locally in the browser. Use Wix Madefor Display for headings, Instrument Sans for UI text and Red Hat Mono for credentials and technical metadata, with system fallbacks. Serve the licensed WOFF2 files and any icons from the embedded SPA and record font notices per §13. Web UI fonts are separate from the Typst font bundle in §12.1.
+* **Responsive and accessible.** Stack forms and record cards on narrow screens, use full-width primary actions where appropriate and give mobile controls at least 44 × 44 CSS px of hit area. Provide visible keyboard focus, accessible names for icon controls and text for each status. Check text, control boundaries and focus indicators against both themes. Use short state transitions and respect reduced-motion preferences. Give errors and empty states calm, sentence-case copy that explains the next action.
+* **Role-based navigation.** Use centered authentication forms at `/login` and `/change-password`. The member workspace exposes Profile (`/profile`, Phase 4), API Tokens (`/tokens`, Phase 5) and Documents (`/documents`, Phase 6) as each becomes available. The admin workspace exposes Users (`/admin`); `/api/v1/admin/users` is the REST endpoint. Signed-in menus offer Change Password and Sign Out. While a password change is required, the SPA keeps the user on the change-password screen with sign-out available. Server-side role checks and the password gate are defined in §4 and §10.
+* **Plain-HTTP credentials.** Temporary passwords and API token values are shown once in selectable, read-only textareas. Offer a select action and manual copy instructions that work on plain HTTP. On token creation, offer a minimal MCP configuration using the instance’s `/mcp` URL and the Bearer credential. Keep credential values and any snippet containing them in transient page state.
+* **Document display.** The walking skeleton lists saved documents and shows a read-only view of the selected revision’s frozen content and revision metadata (§7.1). Phase 7 adds PDF export. The browser navigates directly to the returned signed URL (§7.4). The in-app Typst preview arrives in Phase 11 and displays SVG pages through `<img>` on white paper with a subtle shadow in either app theme. PDF colors come from the saved document theme.
+
 ## 4. Core Rules
 
 1. **User isolation.** Every use case scopes reads and writes by `user_id` in `internal/app`. Unknown IDs and other users' IDs return the same error.
@@ -547,6 +558,7 @@ One gate, run on every push and pull request to `main`, on GitHub-hosted runners
 * Migrations: upgrade every fixture database (`backend/testdata/fixtures/vX.Y.Z.db`, from v1.0.0 on) with the current binary and check row counts, snapshot upgrades and a completed rebuild.
 * Images: build natively on `ubuntu-24.04` (x64) and `ubuntu-24.04-arm`, boot each, and run the smoke test (no push). The arm64 job also reruns the Typst-dependent tests with `-race`, so render limits are tested on both architectures.
 * End-to-end: as a step of the amd64 image job, against the image it built, Playwright (Chromium and WebKit) runs `frontend/e2e` against the built container (its global setup starts the image named by `E2E_IMAGE`, or the local binary outside CI, and seeds the fixtures), reached through a non-localhost hostname so plain-HTTP behavior is real, with retries and traces on failure.
+* Web UX checks: as each walking-skeleton screen ships, use Playwright at a mobile viewport to verify at least 44 × 44 CSS px hit areas for its interactive controls (§3.6). On the built SPA served over plain HTTP, fail if the screen requests UI assets from another origin or emits a CSP violation. Verify credential selection and manual copying in real iOS Safari.
 * sqlite-vec contract tests and `vectorstoretest` on both architectures.
 * Embedder tests use a fake `Embedder`; an optional job runs real Ollama.
 * On a Typst upgrade, compile every built-in template and a set of stored sample revisions.
@@ -577,6 +589,7 @@ The release workflow runs on a pushed tag matching `v*.*.*`, including `-rc.N`.
   * Dev and CI only: `@playwright/test`.
   * Anything else needs maintainer approval.
 * **pnpm:** pinned with `packageManager`; `pnpm/action-setup` in CI; `npm i -g pnpm@<version>` in the Docker build stage.
+* **UI styling:** use plain CSS with semantic custom properties and Svelte scoped styles. Tailwind CSS, Sass/SCSS and UI component libraries are outside the frontend stack. Ship CSS from the SPA origin under §10.
 
 ## 14. Roadmap
 
@@ -595,6 +608,8 @@ The release workflow runs on a pushed tag matching `v*.*.*`, including `-rc.N`.
 ### 14.2 Phases
 
 #### Walking skeleton (1.0)
+
+The web UX follows §3.6. Phase 3 covers Sign In, Change Password and Admin Users. Phases 4 and 5 add the Master Profile and API Tokens. Phase 6 adds the Documents list and read-only document detail. Phase 7 adds Download PDF to the detail page.
 
 | # | Phase | What gets built | Exit |
 | --- | --- | --- | --- |
@@ -666,7 +681,9 @@ At the end of Daily use, the maintainer imports a real resume into a throwaway d
 
 ## 16. Open Items
 
-| Item | Decide or verify before |
+Resolve each item by the listed phase. Run probes before the decisions they inform. Checks that require a working feature are phase exit criteria. Record settled outcomes in the relevant design sections and remove their rows from this table.
+
+| Item | Phase |
 | --- | --- |
 | `VACUUM INTO` on a reader connection with modernc | Phase 2 |
 | go-sdk and common clients accept `type: object` + `oneOf` output schemas and `structuredContent` on `isError` results | Phase 5 |
