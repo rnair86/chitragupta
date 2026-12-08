@@ -183,115 +183,7 @@ The [web UX guidelines](ux/DESIGN.md) specify the palette, type scale, layout an
 * FTS5 external-content index `fts5(search_text, content='profile_chunks', content_rowid='rowid')`, kept in sync by AFTER INSERT / DELETE / UPDATE triggers. Phase 14.
 * `duplicate_pairs` (`user_id`, `a_id`, `b_id`, `a_hash`, `b_hash`, `distance`, `dismissed_at`). Phase 16.
 * In `vectors.db` (owned by `adapters/vectorstore`; derived and disposable): generation records with state and the active marker, per-chunk embedding state (`chunk_id`, `generation_id`, `text_hash`, `failures`), and `vec0` tables from a fixed name set (`vec_a`, `vec_b`) with a `user_id` partition key and `distance_metric=cosine`. Phase 15.
-
-## 6. Master Profile
-
-### 6.1 Sections
-
-Default sections are inserted when a non-admin user is created, and by the Phase 4 migration for existing non-admin users: Work, Education, Projects, Skills, Certificates, Awards, Publications, Volunteer, Languages, Interests.
-
-* `slug` is a stable machine name; `title` is the renamable heading.
-* Standard sections can be renamed, reordered and hidden, not deleted.
-* Custom sections (Phase 9) use the `generic` entry type and can be deleted only when empty.
-* Hidden sections are left out of new resumes by default; `get_profile` returns them only when asked.
-* Basics (name, contact, summary variants) are not a section.
-
-### 6.2 Entry types
-
-Hand-written types (typed Go views in `internal/domain`), with JSON Resume keys. Their field definitions use the `enum` kind for `employment_type` and `status`, so one generic validator, one form and `get_profile` cover every type; the Go types are decoded after validation, and a test keeps each Go type and its definition in step:
-
-| Type | Fields (* required) |
-| --- | --- |
-| work | `name`* (company), `position`*, `employment_type` (`full_time` / `part_time` / `contract` / `internship` / `freelance` / `career_break` / `other`), `location`, `url`, `startDate`*, `endDate`, `summary`, `highlights` |
-| education | `institution`*, `area`, `studyType`, `startDate`, `endDate`, `score`, `courses` (list), `highlights` |
-| project | `name`*, `description`, `url`, `startDate`, `endDate`, `status` (`active` / `coming_soon` / `archived`), `category`, `keywords` (list), `highlights` |
-| skill | one entry per group: `name`* (group label), `level`, `keywords` (list) |
-
-Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (`YYYY[-MM[-DD]]`), `url`, `list`, `enum` (fixed values), `highlights`):
-
-| Type | Fields (* required) |
-| --- | --- |
-| certificate | `name`*, `issuer`, `date`, `url` |
-| award | `title`*, `awarder`, `date`, `summary` |
-| publication | `name`*, `publisher`, `releaseDate`, `url`, `summary` |
-| volunteer | `organization`*, `position`, `url`, `startDate`, `endDate`, `summary`, `highlights` |
-| language | `language`*, `fluency` |
-| interest | `name`*, `keywords` |
-| generic | `title`*, `subtitle`, `organization`, `startDate`, `endDate`, `url`, `summary`, `highlights` |
-
-* One generic validator and one definition-driven form serve all eleven types (the Go types for the four hand-written ones are typed views decoded after validation) (a type gets its own form only when it needs a custom layout, such as grouped and featured skills in Phase 9). Keys outside the definition and outside `custom{}` are rejected with `unsupported_field`.
-* `get_profile` includes the definitions for every type so agents use the right keys.
-* Every entry may carry a free-form `custom{}` map for extras.
-* Definitions change only by adding optional fields; a rename or retype needs a Go migration step and a `snapshot_schema_version` bump.
-* Dates are ISO strings; durations are computed at render time.
-* `display_style` and `is_featured` are profile defaults that each document can override.
-* An entry's `entry_type` must match its section's type; entries move only between sections of the same type.
-
-### 6.3 Revisions
-
-* Every explicit save (form submit or agent call) appends one `profile_revisions` row in the same transaction. There is no autosave of the Master Profile.
-* Snapshots are canonical JSON (sorted keys) and include basics, sections and live entries. They exclude `version`, `updated_at` and `deleted_at`. A save whose `content_hash` equals the previous revision's is skipped.
-* `batch_upsert_profile_entries` produces exactly one revision.
-* **Restore** is forward-only and appends a new revision ("Restored from vN"):
-  * entries absent from the snapshot are soft-deleted;
-  * entries in the snapshot but deleted since are un-deleted with their original IDs;
-  * sections that did not exist in the snapshot are hidden, not deleted;
-  * every touched entry and section gets a higher version.
-* Snapshots carry `snapshot_schema_version`; pure upgrade functions in `internal/domain` read older snapshots.
-
-### 6.4 Concurrent edits and deletion
-
-* Entries, basics and documents carry a `version`. Updates must send `expected_version`; a mismatch returns `ErrConflict` (HTTP 409, MCP `conflict`). Versions only increase for an ID and never reset.
-* Deleting an entry sets `deleted_at`, bumps its version and removes its chunks. Repositories filter deleted rows everywhere.
-
-## 7. Documents, Templates and Rendering
-
-### 7.1 Documents, drafts and saving
-
-* **Resumes** store structured JSON (`content_json`, contract `resume-content.v1`): selected entry and highlight IDs, `summary_variant_id`, optional `headline_override` and `summary_override`, and per-document overrides (text, section order and titles, `display_style`, `is_featured`). Saving resolves references and freezes the content.
-* **Cover letters** store `{ markdown, front_matter, blocks }` in `content_json`. The Markdown is limited to a subset (paragraphs, bold, italic, bullet and numbered lists, links); unsupported syntax is rejected at save. Go code in `internal/app` parses it into JSON blocks, which the template prints as text. Front matter uses a format the Go standard library can parse (§16).
-* **Drafts:** unsaved edits live only in the browser (the Phase 10 editor state module), with browser-local autosave. Preview requests carry them; nothing is stored on the server. The `documents` row changes only in the transaction that appends a revision, so `version` always equals the latest revision number.
-* **Save targeting:** `save_resume` / `save_cover_letter` with `document_id` + `expected_version` append a revision to that document. With `base_document_id` they create a new document copying the base's template version and theme. With neither, they create a new document on the built-in template of its kind. Supplying both is `invalid_input`.
-* **New documents** use the built-in template of their kind. A per-user default template arrives with custom templates (Phase 18).
-* **Document restore** appends a new revision copying `content_json`, `template_version` and `theme_snapshot_json` from the chosen revision.
-
-### 7.2 Templates
-
-* Built-in templates ship in the binary under a stable `builtin_key`. At startup, a built-in whose embedded source hash or default `theme.json` differs from its latest version gets a new version under the same key.
-* Each document points at a specific template version. When a newer version exists, the document shows "Update available" with a before/after preview; the user decides.
-* Templates receive data through the template-data contract (`template-data.v1`): `data.json` (basics, ordered sections with title, type and entries, cover-letter blocks) and `theme.json`.
-* 1.x: custom templates (gated by `can_edit_templates`, new version on each explicit save), sharing (compile check with sample data on every shared version), unshare hides from pickers while referenced versions remain usable, and admin moderation (§16).
-
-### 7.3 Rendering sandbox
-
-Every Typst compile in the application and in the Phase 7 adapter runs through the hidden `chitragupta sandbox-exec` helper. The only approved direct Typst calls are `scripts/smoke.sh` (the Phase 1 image probe) and `backend/templates/builtin_test.go` (the Phase 6 template test). The helper:
-
-* clears the child environment and sets `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` to `http://127.0.0.1:9` with `NO_PROXY` empty;
-* raises `oom_score_adj` and prepares everything the exec needs, then applies memory limits (`setrlimit`, `RENDER_MEM_MB`), `RLIMIT_CPU` as a backstop (twice `RENDER_TIMEOUT` plus 2 seconds, because CPU time adds up across Typst's threads) and `RLIMIT_FSIZE` (a 20 MB output cap), and calls `execve` at once through raw system calls, with nothing allocated in between (a Go process already reserves more address space than the limit);
-* passes `CHITRAGUPTA_REQUEST_ID` for logging;
-* execs Typst with `--root <temp dir>`, `--ignore-system-fonts`, `--font-path` (bundled fonts from `BUNDLED_FONTS_DIR`, plus `CUSTOM_FONTS_DIR` from Phase 11), empty read-only `--package-path` and `--package-cache-path`, and `--jobs 2`;
-* is a no-op wrapper on non-Linux development hosts (limits are enforced in CI and production). Local development runs a native Typst 0.15.1 on `PATH`, so render tests run locally. The bundled fonts are fetched for local tests and CI runners by the same pinned script the image build uses (`build/fetch.sh`, into the gitignored `build/.cache/`). Tests that need Typst skip when it or the fonts are missing, except in CI (`CHITRAGUPTA_REQUIRE_TYPST=1`), where they fail. The renderer builds the Typst argument list, which the helper passes on unchanged. On Linux it starts the helper with only `PATH`, `GOMAXPROCS=1`, `GOGC=off` and `GOMEMLIMIT=off` in its environment (elsewhere the helper inherits the environment with those three added) and deletes the per-compile work folder (root and package folders) after every compile, including after a timeout or kill. Tests run a small non-race helper built from the same package, never the `-race` test binary. The proxy black-hole test points the proxy at an ephemeral loopback listener that closes every connection; production always uses `127.0.0.1:9`.
-
-Each compile has a timeout (`RENDER_TIMEOUT`) and runs under the worker limit (`RENDER_WORKERS`).
-
-**Failure categories:** context deadline or the `RLIMIT_CPU` signal means `timeout`; allocation failure under the memory limit means `memory_limit`; exit status 1 with diagnostics means `template_error`; a missing Typst binary (the helper exits 127) means `missing_binary`; `SIGXFSZ` or a PDF over 20 MB (checked before it is read into memory) means `output_too_large`. Phase 7 confirms the memory-limit signature with a heavy fixture.
-
-**Admission control:** one preview in flight per user per document (latest wins), exports before previews, a bounded queue (`RENDER_QUEUE`) then 429/503 with `Retry-After`, and a per-user export rate (`RENDER_RATE`, shared by `render_document` and the REST export). An export checks the rate first, then looks for a stored artifact on a reader; a hit returns at once and never waits for the queue or a worker.
-
-In 1.x, Pandoc runs through the same helper with its own runtime cap (`+RTS -M<size> -RTS` plus `RLIMIT_DATA`, not `RLIMIT_AS`), `--sandbox`, and raw formats disabled.
-
-### 7.4 Stored PDFs and download links
-
-* The first PDF export of each revision is rendered and stored in `document_artifacts`, then returned for every later download. Artifact writes are insert-or-ignore followed by a re-read, so concurrent first exports return the same bytes.
-* Typst gets a fixed creation timestamp (`--creation-timestamp`, the revision's `created_at` in seconds), so a re-render on the same toolchain is byte-identical.
-* `font_fingerprint` is the SHA-256 of the sorted (relative path, SHA-256) list of every font file on `--font-path`. A stored PDF is from an older toolchain when its `typst_version` or `font_fingerprint` differs from the current values; the preview then shows a notice and offers the stored PDF. If an old revision no longer compiles, the user can re-render it with the current template as a new revision.
-* REST export and `render_document` render a saved revision (default: latest), store it and report compile errors to the caller. `render_document` never saves a draft. Only REST export from a dirty web editor saves a revision first.
-* REST export is `POST /api/v1/documents/{id}/export` and returns `{download_url, expires_at}`, the same signed link as `render_document`; the browser then navigates to it. There is one download endpoint, so browsers (including iOS Safari) and agents get the same headers. Two concurrent first exports may both compile; insert-or-ignore keeps one, and the export button disables itself while a request is pending.
-* `render_document` returns a signed link scoped to (user, document, version, format), valid for `LINK_TTL`. With `include_file: true` it also returns the file as an MCP embedded resource.
-* The link is served at `/dl/<payload>.<signature>`: the payload is base64url JSON `{u, d, v, f, exp}` (user, document, version, format, expiry) and the signature is base64url HMAC-SHA256 over it with `signing_key` (details in `render_document.v1` and `rest-routes.md`). It needs no session: the signature is the credential. The Host check applies; `must_change_password` does not. Expired, tampered, wrong-user (the payload's user no longer owns the document) and disabled-user links all get the same 404 `not_found`, so a response reveals nothing about the document or the account. It serves stored bytes only.
-* Download responses set `Content-Type: application/pdf`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer` and `Content-Disposition: inline`. The filename is built on the server from the document title (ASCII letters, digits, `-` and `_`, with spaces turned into `-` and other characters dropped, at most 80 characters, plus `.pdf`; fallback `resume.pdf`); no `filename*` form is sent.
-
-## 8. Search
+* The embedder adds `nomic-embed-text` task prefixes (`search_document:` / `search_query:`).
 
 ### 8.1 Chunks and keyword search
 
@@ -357,7 +249,7 @@ To support another vector database (pgvector, Qdrant, LanceDB):
 Tokens hold a set of scopes. Write scopes imply `read`.
 
 | Scope | Tools and prompts |
-| --- | --- |
+| --- | --- | --- |
 | `read` | `get_profile`, `search_profile`, `match_job_description`, `list_documents`, `get_document`, `render_document` |
 | `documents:write` | `save_resume`, `save_cover_letter`; prompts `tailor_resume_for_jd`, `write_cover_letter` |
 | `profile:write` | `add_or_update_profile_entry`, `batch_upsert_profile_entries`; prompt `improve_profile` |
@@ -392,7 +284,7 @@ Sentinel error mapping:
 The other codes in rule 4 are carried by the coded `domain.Error`. MCP returns every error as a tool result with `isError: true`; REST uses these statuses:
 
 | Code | HTTP |
-| --- | --- |
+| --- | --- | --- |
 | `unsupported_schema_version`, `unsupported_field` | 400 |
 | `invalid_input` for a body over the 1 MB cap | 413 |
 | `idempotency_key_reused` | 409 |
@@ -460,7 +352,7 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 * **Off-host copy** is the operator's job; the download button supports it.
 * **Server lock:** the server holds an exclusive `flock` on `DATA_DIR/chitragupta.lock` for its lifetime.
 * **Restore:** `chitragupta restore <file>` takes the lock or exits with "server is running", and passes the held lock to the adapter's restore, which cannot run without it. It checks the backup, moves the current `chitragupta.db`, `-wal` and `-shm` to `DATA_DIR/replaced-<ts>/`, copies the backup in, and (from Phase 15, in the composition root, because the vector adapter owns the file) deletes `vectors.db`. Run it with the service stopped, for example `docker compose run --rm app restore <file>`. Rollback: restore the pre-upgrade backup, then start the older tag.
-* **Subcommands** never migrate. `seed`, `admin set-password`, `admin create-user`, `admin create-token` and `admin rotate-signing-key` refuse unless `user_version` equals the binary's ("start the server once first"). `backup` and `restore` work on any supported schema. `seed` and the `admin` subcommands take no lock and run beside a live server (their writes use the same `BEGIN IMMEDIATE` transactions); `seed --force-dev` and `restore` take the lock.
+* **Subcommands** never migrate. `seed`, `admin set-password`, `admin create-user`, `admin create-token` and `admin rotate-signing-key` refuse unless `user_version` equals the binary's ("start the server once first"). `seed` and the `admin` subcommands take no lock and run beside a live server (their writes use the same `BEGIN IMMEDIATE` transactions); `seed --force-dev` and `restore` take the lock.
 * **`seed`** creates the fictional user `demo` (it writes only the password to stdout, once; logs go to stderr) and loads the fixture embedded from `backend/seeddata/` through `internal/app` use cases. It refuses when any non-admin user exists unless `--force-dev`, which replaces only `demo` (delete, then recreate) and takes the server lock, so a destructive dev reset needs the server deliberately stopped. `demo` is created with `must_change_password = 0`.
 * **CLI passwords** are read from stdin, never arguments. `admin set-password` does not set `must_change_password` on the admin's own account.
 * **`admin rotate-signing-key`** replaces `signing_key`; the new key takes effect at the next start and invalidates outstanding links.
@@ -569,7 +461,7 @@ One gate, run on every push and pull request to `main`, on GitHub-hosted runners
 The release workflow runs on a pushed tag matching `v*.*.*`, including `-rc.N`.
 
 1. Each architecture job builds its image, pushes it by digest only, and runs the smoke test against `<repo>@sha256:<digest>`. The amd64 job also runs the Playwright suite.
-2. The merge job creates the multi-arch manifest and tags it `:sha-<commit>`, `:vX.Y.Z` (or `:vX.Y.Z-rc.N`) and `:edge`. From v1.0.0, final releases also move `:stable`.
+2. The merge job first checks the GHCR package is public and fails closed with make-public instructions when it is not; the maintainer makes it public and re-runs the job. It then creates the multi-arch manifest and tags it `:sha-<commit>`, `:vX.Y.Z` (or `:vX.Y.Z-rc.N`) and `:edge`. From v1.0.0, final releases also move `:stable`.
 
 ### 12.4 Smoke test (staged)
 
@@ -620,7 +512,7 @@ The web UX follows §3.6. Phase 3 covers Sign In, Change Password and Admin User
 | 4 | Profile core | `profile-snapshot.v1`; `profile_basics`, `profile_sections` (defaults on user creation and for existing non-admin users), `profile_entries` with hand-written and field-definition types and soft delete; plain forms; revision append on every save; version columns with 409; `chitragupta seed` with its guard. | The seed profile loads and survives a restart; another user cannot see it; admin gets 403 on profile routes; an identical save creates no revision; a stale version returns 409. |
 | 5 | MCP connection | `mcp-tools.md`, `get_profile.v1`; API tokens with scope sets, presets and expiry; `/mcp` stateless, Bearer-only, scope interception; `get_profile` (full and summary views, versions, field definitions); token page with copy fallback and a minimal agent snippet; MCP request log; `admin create-token`. | An agent reads the profile with a token; wrong `Origin` gets 403; `tools/list` hides a test-only `documents:write` tool from a `read` token and calling it returns `forbidden`. |
 | 6 | Tailored resume save | `save_resume.v1`, `resume-content.v1`, `template-data.v1`; `template_sources`, `templates`, `template_versions`; one built-in resume template (source and default theme); `documents`, `document_revisions`, `idempotency_keys`; `save_resume`, `list_documents`, `get_document`; read-only document page. | An agent saves a tailored resume that appears in the UI; editing the profile afterwards does not change it; a `read` token cannot save; a retried call with the same idempotency key returns the original result. |
-| 7 | PDF rendering | `render_document.v1`; `sandbox-exec` with calibrated cap and proxy black hole; compile and calibrate the built-in template; `document_artifacts`; fixed creation timestamp; `render_document` with signed link and `include_file`; admission control; failure categories. | A re-render on the same toolchain is byte-identical; expired, tampered, wrong-user and disabled-user links are rejected; a memory-heavy template fails on its own; an `@preview` import fails and gets no package; the PDF link opens inline in iOS Safari, desktop Chrome and Firefox (manual). |
+| 7 | PDF rendering | `render_document.v1`; `sandbox-exec` with calibrated cap and proxy black hole; compile and calibrate the built-in template; `document_artifacts`; fixed creation timestamp; admission control; failure categories. | A re-render on the same toolchain is byte-identical; expired, tampered, wrong-user and disabled-user links are rejected; a memory-heavy template fails on its own; an `@preview` import fails and gets no package; the PDF link opens inline in iOS Safari, desktop Chrome and Firefox (manual). |
 
 #### Daily use (1.0)
 
@@ -656,8 +548,8 @@ At the end of Daily use, the maintainer imports a real resume into a throwaway d
 
 #### 1.x
 
-| # | Phase | What gets built |
-| --- | --- | --- |
+| # | Phase | What gets built | Exit |
+| --- | --- | --- | --- |
 | 18 | Custom templates | Upload, clone, `.typ` editor with compiler errors; new versions on explicit save; template permission UI and permission matrix; per-user default templates. |
 | 19 | Template sharing | `private` / `shared`; compile check per shared version; hide on unshare; deletion rule for referenced versions when a user is deleted; admin moderation. |
 | 20 | Open signup | `/signup` with admin toggle; "new signups can edit templates" setting with warning; per-user quotas; signup throttling. |
@@ -669,7 +561,6 @@ At the end of Daily use, the maintainer imports a real resume into a throwaway d
 * **FTS-only 1.0 or brute-force vectors in Go:** rejected once `modernc.org/sqlite/vec` was verified pure Go on both architectures.
 * **Separate embedding job queue with highlight-diff cleanup:** replaced by one reconcile loop over a rebuildable index.
 * **ATTACHing `vectors.db` to the main connections:** rejected; it cannot be detached from every pooled connection, blocks runtime rebuilds on Windows, and shares the main writer.
-* **Instant on-save duplicate check:** rejected; needs a shared vector handoff that reintroduces write races.
 * **Server-side document drafts:** rejected; needs a separate draft version and rules for agent saves during an open draft.
 * **Pandoc for cover letters:** rejected for 1.0; a Markdown subset rendered as data needs no escaping or extra process.
 * **Host-side `sqlite3 .backup`:** rejected; SQLite locks are unreliable across container VM file shares and the image has no `sqlite3`.
@@ -682,7 +573,7 @@ At the end of Daily use, the maintainer imports a real resume into a throwaway d
 
 ## 16. Open Items
 
-Resolve each item by the listed phase. Run probes before the decisions they inform. Checks that require a working feature are phase exit criteria. Record settled outcomes in the relevant design sections and remove their rows from this table.
+Resolve each item by the listed phase. Run probes before the decisions they inform. Checks that require a working feature are phase exit criteria. Record settled outcomes in the relevant sections and remove their rows from this table.
 
 | Item | Phase |
 | --- | --- |
