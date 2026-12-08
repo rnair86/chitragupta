@@ -2,7 +2,9 @@ package httptransport
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -20,6 +22,7 @@ func newTestHandler(logs io.Writer) http.Handler {
 		BaseURL: &url.URL{Scheme: "http", Host: "app.test"},
 		Version: "v1.2.3",
 		Logger:  slog.New(slog.NewJSONHandler(logs, nil)),
+		Ready:   func(context.Context) (int, error) { return 7, nil },
 	})
 }
 
@@ -54,7 +57,7 @@ func TestProbes(t *testing.T) {
 	handler := newTestHandler(io.Discard)
 	cases := map[string]string{
 		"/health": `{"status":"ok"}`,
-		"/ready":  `{"status":"ok","build_version":"v1.2.3"}`,
+		"/ready":  `{"status":"ok","schema_version":7,"build_version":"v1.2.3"}`,
 	}
 	// A probe reaches the container by address, so the Host does not match APP_BASE_URL.
 	for path, want := range cases {
@@ -62,6 +65,28 @@ func TestProbes(t *testing.T) {
 		if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != want {
 			t.Errorf("%s = %d %s, want 200 %s", path, w.Code, w.Body, want)
 		}
+	}
+}
+
+func TestReadyWithUnavailableStorage(t *testing.T) {
+	var logs bytes.Buffer
+	handler := NewHandler(Config{
+		BaseURL: &url.URL{Scheme: "http", Host: "app.test"},
+		Version: "v1.2.3",
+		Logger:  slog.New(slog.NewJSONHandler(&logs, nil)),
+		Ready:   func(context.Context) (int, error) { return 0, errors.New("disk-detail") },
+	})
+
+	w := do(handler, http.MethodGet, "http://app.test/ready", nil)
+	want := `{"status":"unavailable","build_version":"v1.2.3"}`
+	if w.Code != http.StatusServiceUnavailable || strings.TrimSpace(w.Body.String()) != want {
+		t.Errorf("/ready = %d %s, want 503 %s", w.Code, w.Body, want)
+	}
+	if !strings.Contains(logs.String(), "disk-detail") {
+		t.Errorf("the cause was not logged: %s", &logs)
+	}
+	if live := do(handler, http.MethodGet, "http://app.test/health", nil); live.Code != http.StatusOK {
+		t.Errorf("/health = %d, want 200 while storage is down", live.Code)
 	}
 }
 

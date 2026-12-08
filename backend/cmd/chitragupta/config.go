@@ -8,6 +8,8 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+
+	"github.com/rnair86/chitragupta/backend/internal/adapters/sqlite"
 )
 
 const defaultMemoryLimit = 100 << 20
@@ -15,6 +17,8 @@ const defaultMemoryLimit = 100 << 20
 type serveConfig struct {
 	baseURL        *url.URL
 	trustedProxies []netip.Prefix
+	dataDir        string
+	database       sqlite.Options
 }
 
 // listenAddr is separate from serveConfig because healthcheck needs it and must run without APP_BASE_URL.
@@ -34,7 +38,39 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	if err != nil {
 		return serveConfig{}, fmt.Errorf("reading TRUSTED_PROXIES: %w", err)
 	}
-	return serveConfig{baseURL: baseURL, trustedProxies: proxies}, nil
+	dataDir := getenv("DATA_DIR")
+	if dataDir == "" {
+		dataDir = "/data"
+	}
+	busyTimeout, err := intSetting(getenv, "DB_BUSY_TIMEOUT_MS", 5000, 0)
+	if err != nil {
+		return serveConfig{}, err
+	}
+	readers, err := intSetting(getenv, "DB_READERS", 4, 1)
+	if err != nil {
+		return serveConfig{}, err
+	}
+	return serveConfig{
+		baseURL:        baseURL,
+		trustedProxies: proxies,
+		dataDir:        dataDir,
+		database:       sqlite.Options{BusyTimeoutMS: busyTimeout, Readers: readers},
+	}, nil
+}
+
+func intSetting(getenv func(string) string, key string, fallback, minimum int) (int, error) {
+	raw := getenv(key)
+	if raw == "" {
+		return fallback, nil
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, fmt.Errorf("reading %s: %w", key, err)
+	}
+	if value < minimum {
+		return 0, fmt.Errorf("reading %s: must be at least %d", key, minimum)
+	}
+	return value, nil
 }
 
 func parseBaseURL(raw string) (*url.URL, error) {

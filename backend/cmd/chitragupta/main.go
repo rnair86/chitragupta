@@ -3,18 +3,11 @@ package main
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"io"
 	"log/slog"
-	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
-
-	httptransport "github.com/rnair86/chitragupta/backend/internal/transport/http"
 )
 
 // version is set at release time with -ldflags "-X main.version=...".
@@ -50,47 +43,4 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		logger.Error("unknown subcommand", "subcommand", args[0])
 		return 2
 	}
-}
-
-func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger) error {
-	cfg, err := loadServeConfig(getenv)
-	if err != nil {
-		return err
-	}
-	applyMemoryLimit(getenv)
-
-	listener, err := net.Listen("tcp", listenAddr(getenv))
-	if err != nil {
-		return fmt.Errorf("listening: %w", err)
-	}
-	server := &http.Server{
-		Handler: httptransport.NewHandler(httptransport.Config{
-			BaseURL:        cfg.baseURL,
-			TrustedProxies: cfg.trustedProxies,
-			Version:        version,
-			Logger:         logger,
-		}),
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       2 * time.Minute,
-		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
-	}
-
-	served := make(chan error, 1)
-	go func() { served <- server.Serve(listener) }()
-	logger.Info("listening", "address", listener.Addr().String(), "version", version)
-
-	select {
-	case err := <-served:
-		return fmt.Errorf("serving: %w", err)
-	case <-ctx.Done():
-	}
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("shutting down: %w", err)
-	}
-	if err := <-served; !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("serving: %w", err)
-	}
-	return nil
 }

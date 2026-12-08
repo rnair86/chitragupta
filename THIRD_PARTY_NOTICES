@@ -41,8 +41,29 @@ Pandoc (GPL-2.0-or-later) - 1.x only
   Source: https://github.com/jgm/pandoc
 
 Go modules linked into the binary
-  To be listed here as they are added, one entry per module, headed
-  "<module path> (<license>)" so the CI check can find it.
+  One entry per module, headed "<module path> (<license>)" so the CI check
+  can find it. modernc.org/sqlite is listed above.
+
+  github.com/dustin/go-humanize (MIT)
+    Source and license: https://github.com/dustin/go-humanize
+
+  github.com/google/uuid (BSD-3-Clause)
+    Source and license: https://github.com/google/uuid
+
+  github.com/remyoudompheng/bigfft (BSD-3-Clause)
+    Source and license: https://github.com/remyoudompheng/bigfft
+
+  golang.org/x/sys (BSD-3-Clause)
+    Source and license: https://go.googlesource.com/sys
+
+  modernc.org/libc (BSD-3-Clause, with third-party parts listed in LICENSE-3RD-PARTY.md)
+    Source and license: https://gitlab.com/cznic/libc
+
+  modernc.org/mathutil (BSD-3-Clause)
+    Source and license: https://gitlab.com/cznic/mathutil
+
+  modernc.org/memory (BSD-3-Clause)
+    Source and license: https://gitlab.com/cznic/memory
 
 Bundled frontend runtime
   Svelte (MIT)

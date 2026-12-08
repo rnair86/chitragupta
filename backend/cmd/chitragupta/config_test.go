@@ -5,7 +5,10 @@ import (
 	"net/netip"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/rnair86/chitragupta/backend/internal/adapters/sqlite"
 )
 
 func env(values map[string]string) func(string) string {
@@ -85,5 +88,34 @@ func TestApplyMemoryLimit(t *testing.T) {
 	applyMemoryLimit(env(nil))
 	if got := debug.SetMemoryLimit(-1); got != 100<<20 {
 		t.Errorf("limit = %d, want 100 MiB", got)
+	}
+}
+
+func TestStorageSettings(t *testing.T) {
+	cfg, err := loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (sqlite.Options{BusyTimeoutMS: 5000, Readers: 4}); cfg.dataDir != "/data" || cfg.database != want {
+		t.Errorf("defaults = %q %+v", cfg.dataDir, cfg.database)
+	}
+
+	cfg, err = loadServeConfig(env(map[string]string{
+		"APP_BASE_URL": "http://localhost", "DATA_DIR": "elsewhere", "DB_BUSY_TIMEOUT_MS": "0", "DB_READERS": "9",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (sqlite.Options{BusyTimeoutMS: 0, Readers: 9}); cfg.dataDir != "elsewhere" || cfg.database != want {
+		t.Errorf("overrides = %q %+v", cfg.dataDir, cfg.database)
+	}
+
+	for key, value := range map[string]string{"DB_BUSY_TIMEOUT_MS": "-1", "DB_READERS": "0"} {
+		for _, bad := range []string{value, "many"} {
+			_, err := loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost", key: bad}))
+			if err == nil || !strings.Contains(err.Error(), key) {
+				t.Errorf("%s=%q: err = %v", key, bad, err)
+			}
+		}
 	}
 }
