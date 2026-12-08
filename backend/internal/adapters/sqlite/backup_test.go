@@ -148,6 +148,12 @@ func TestBackupKeepsNewestManualFiles(t *testing.T) {
 		filepath.Base(newerUpgrade),
 		filepath.Base(olderUpgrade),
 	})
+	pathPruned, err := Backup(ctx, path, BackupOptions{
+		Kind: ManualBackup, KeepManual: 2, Now: when(0),
+	})
+	if pathPruned != "" || err == nil || !strings.Contains(err.Error(), "older than the retained copies") {
+		t.Fatalf("backup with an older clock = %q, %v, want a retention error", pathPruned, err)
+	}
 	latest, err := LatestPreUpgradeBackup(filepath.Dir(path), "v0.9.0")
 	if err != nil || latest != newerUpgrade || filepath.Base(latest) != "pre-upgrade-v0.9.0-to-v0.10.1-20261208T190515.712Z.db" {
 		t.Fatalf("latest upgrade backup = %q, %v, want %q", latest, err, newerUpgrade)

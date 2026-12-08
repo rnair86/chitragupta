@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -34,7 +35,7 @@ type BackupOptions struct {
 }
 
 // Backup publishes a verified snapshot of an existing, supported database.
-// A nonempty result with an error means the copy was published but retention failed.
+// A nonempty result with an error means the copy was published but finalization failed.
 func Backup(ctx context.Context, path string, opts BackupOptions) (string, error) {
 	prefix, err := opts.prefix()
 	if err != nil {
@@ -45,7 +46,7 @@ func Backup(ctx context.Context, path string, opts BackupOptions) (string, error
 		return "", err
 	}
 	query := url.Values{
-		"mode": {"ro"}, "_pragma": {fmt.Sprintf("busy_timeout(%d)", opts.BusyTimeoutMS)},
+		"mode": {"ro"}, "_pragma": {fmt.Sprintf("busy_timeout(%d)", opts.BusyTimeoutMS), "synchronous(FULL)"},
 	}
 	probe := query
 	walSize, err := fileSize(path + "-wal")
@@ -101,7 +102,14 @@ func Backup(ctx context.Context, path string, opts BackupOptions) (string, error
 	if err != nil || opts.Kind != ManualBackup {
 		return copyPath, err
 	}
-	return copyPath, pruneManualBackups(dir, opts.KeepManual)
+	err = pruneManualBackups(dir, opts.KeepManual)
+	if _, statErr := os.Stat(copyPath); statErr != nil {
+		if errors.Is(statErr, os.ErrNotExist) {
+			return "", errors.Join(err, errors.New("backup was older than the retained copies; check the system clock"))
+		}
+		return "", errors.Join(err, fmt.Errorf("checking the retained backup: %w", statErr))
+	}
+	return copyPath, err
 }
 
 func (opts BackupOptions) prefix() (string, error) {
@@ -127,8 +135,9 @@ func publishBackup(ctx context.Context, dir, prefix string, timestamp time.Time,
 	if err != nil {
 		return "", err
 	}
+	published := false
 	defer func() {
-		if err == nil {
+		if err == nil || published {
 			return
 		}
 		if removeErr := os.Remove(temp); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
@@ -146,6 +155,17 @@ func publishBackup(ctx context.Context, dir, prefix string, timestamp time.Time,
 	}
 	if err := os.Rename(temp, final); err != nil {
 		return "", fmt.Errorf("publishing the backup: %w", err)
+	}
+	published = true
+	// Go's Windows file handles cannot sync a directory.
+	if runtime.GOOS != "windows" {
+		directory, err := os.Open(dir)
+		if err != nil {
+			return final, fmt.Errorf("opening the backup directory for sync: %w", err)
+		}
+		if err := errors.Join(directory.Sync(), directory.Close()); err != nil {
+			return final, fmt.Errorf("syncing the backup directory: %w", err)
+		}
 	}
 	return final, nil
 }
