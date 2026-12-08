@@ -2,6 +2,8 @@ package httptransport
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
 	stdhtml "html"
 	"io"
 	"io/fs"
@@ -29,11 +31,7 @@ func auditHTMLForInlineExecution(html []byte) []string {
 		i += lt
 
 		if strings.HasPrefix(src[i:], "<!--") {
-			end := strings.Index(src[i+4:], "-->")
-			if end < 0 {
-				break
-			}
-			i += 4 + end + 3
+			i = skipHTMLComment(src, i)
 			continue
 		}
 		if i+1 >= len(src) || src[i+1] == '/' || src[i+1] == '!' {
@@ -63,7 +61,7 @@ func auditHTMLForInlineExecution(html []byte) []string {
 			if strings.HasPrefix(attr.name, "on") && len(attr.name) > 2 {
 				findings = append(findings, "inline event handler attribute "+attr.name+" on <"+tagName+">")
 			}
-			decoded := strings.ToLower(strings.TrimSpace(stdhtml.UnescapeString(attr.value)))
+			decoded := stripURLControlAndSpace(strings.ToLower(stdhtml.UnescapeString(attr.value)))
 			if strings.HasPrefix(decoded, "javascript:") {
 				findings = append(findings, "javascript: URL in "+attr.name+" on <"+tagName+">")
 			}
@@ -102,7 +100,7 @@ func parseCSPDirectives(header string) map[string][]string {
 	return out
 }
 
-func TestEmbeddedCSP(t *testing.T) {
+func TestCSP(t *testing.T) {
 	index, err := fs.ReadFile(web.Dist, "dist/index.html")
 	if err != nil {
 		t.Fatalf("read embedded index.html: %v", err)
@@ -134,9 +132,15 @@ func TestEmbeddedCSP(t *testing.T) {
 		}
 	}
 
-	wantHashes, err := inlineScriptHashes(index)
-	if err != nil {
-		t.Fatalf("inlineScriptHashes: %v", err)
+	// Compute expected hashes independently of inlineScriptHashes so a bug in
+	// the production hasher cannot mask itself on both sides of the assertion.
+	wantHashes := make([]string, 0, len(inlineScripts))
+	for _, body := range inlineScripts {
+		sum := sha256.Sum256([]byte(body))
+		token := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+		if !slices.Contains(wantHashes, token) {
+			wantHashes = append(wantHashes, token)
+		}
 	}
 
 	w := do(newTestHandler(io.Discard), http.MethodGet, "http://app.test/", nil)
@@ -162,6 +166,9 @@ func TestEmbeddedCSP(t *testing.T) {
 		if !slices.Equal(directives[name], want) {
 			t.Errorf("CSP %s = %v, want %v", name, directives[name], want)
 		}
+	}
+	if len(directives) != len(wantStatic)+1 {
+		t.Errorf("unexpected CSP directives in %q (got %d, want %d)", csp, len(directives), len(wantStatic)+1)
 	}
 
 	wantScriptSrc := append([]string{"'self'"}, wantHashes...)
@@ -224,11 +231,30 @@ func TestCSPInlineScriptsAndAuditor(t *testing.T) {
 		}
 	})
 
-	t.Run("auditor flags inline event handlers and entity-encoded javascript URLs", func(t *testing.T) {
-		bad := []byte(`<script>const x = 1;</script id="x"><a href="javascript&#58;alert(1)" onclick="evil()">x</a>`)
+	t.Run("auditor flags inline event handlers, abrupt comments, and control-char javascript URLs", func(t *testing.T) {
+		bad := []byte(`<!--><script>const x = 1;</script id="x"><!---><a href="java&#9;script&#58;alert(1)" onclick="evil()">x</a>`)
 		findings := auditHTMLForInlineExecution(bad)
 		if len(findings) != 2 {
 			t.Fatalf("findings = %v, want 2", findings)
 		}
+		hashes, err := inlineScriptHashes(bad)
+		if err != nil {
+			t.Fatalf("inlineScriptHashes: %v", err)
+		}
+		if len(hashes) != 1 {
+			t.Fatalf("hashes after abrupt comment = %v, want 1", hashes)
+		}
 	})
+}
+
+func stripURLControlAndSpace(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		if s[i] <= 0x20 || s[i] == 0x7f {
+			continue
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }

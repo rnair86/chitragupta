@@ -1,6 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,68 +19,93 @@ const distIndexPath = path.join(
   'index.html'
 );
 const placeholderMarker = '<!-- chitragupta-placeholder -->';
+const defaultBaseURL = 'http://chitragupta.test:8090';
 const maxLogBytes = 16 * 1024;
+const shutdownGraceMs = 10_000;
 
-function isLinkLocalIPv4(address: string): boolean {
-  return address.startsWith('169.254.');
+interface TargetEndpoint {
+  origin: string;
+  hostname: string;
+  port: number;
 }
 
-function isVirtualAdapterName(name: string): boolean {
-  return /(vethernet|wsl|docker|virbr|br-|tailscale|tun|tap|vmware|virtualbox|vbox)/i.test(name);
+function isLoopbackHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === 'localhost' ||
+    lower.endsWith('.localhost') ||
+    lower === '127.0.0.1' ||
+    lower === '::1' ||
+    lower === '[::1]'
+  );
 }
 
-function pickNonLocalhostHost(): string {
-  if (process.env.E2E_HOST && process.env.E2E_HOST.trim() !== '') {
-    return process.env.E2E_HOST.trim();
+function parseBaseURL(): TargetEndpoint {
+  const raw = process.env.E2E_BASE_URL?.trim() || defaultBaseURL;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`Invalid E2E_BASE_URL: ${raw}`);
   }
-  const preferred: string[] = [];
-  const fallback: string[] = [];
-  const interfaces = os.networkInterfaces();
-  for (const [name, entries] of Object.entries(interfaces)) {
-    if (!entries) continue;
-    for (const entry of entries) {
-      if (entry.family !== 'IPv4' || entry.internal || !entry.address) continue;
-      if (isLinkLocalIPv4(entry.address)) continue;
-      if (isVirtualAdapterName(name)) {
-        fallback.push(entry.address);
-      } else {
-        preferred.push(entry.address);
-      }
-    }
+  if (parsed.protocol !== 'http:') {
+    throw new Error(`E2E_BASE_URL must use plain http:, got ${parsed.protocol}`);
   }
-  const chosen = preferred[0] ?? fallback[0];
-  if (!chosen) {
+  if (isLoopbackHost(parsed.hostname)) {
     throw new Error(
-      'Could not find a non-loopback IPv4 interface for plain-HTTP E2E testing. Set E2E_HOST explicitly.'
+      `E2E_BASE_URL must use a non-localhost hostname so plain-HTTP behavior is exercised, got ${parsed.hostname}`
     );
   }
-  return chosen;
+  const port = parsed.port ? Number(parsed.port) : 80;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Invalid E2E_BASE_URL port: ${parsed.port}`);
+  }
+  return {
+    origin: parsed.origin,
+    hostname: parsed.hostname,
+    port
+  };
 }
 
-async function allocatePort(): Promise<number> {
-  return await new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.unref();
-    server.on('error', reject);
-    server.listen(0, '0.0.0.0', () => {
-      const address = server.address();
-      if (!address || typeof address === 'string') {
-        server.close(() => reject(new Error('Failed to allocate TCP port')));
-        return;
-      }
-      const { port } = address;
-      server.close((err) => (err ? reject(err) : resolve(port)));
-    });
-  });
+async function verifyHostResolves(hostname: string): Promise<void> {
+  try {
+    await dns.lookup(hostname);
+  } catch (err) {
+    throw new Error(
+      `Cannot resolve E2E hostname "${hostname}" (${String(err)}). ` +
+        `Map "127.0.0.1 ${hostname}" in your hosts file or set E2E_BASE_URL to a reachable non-localhost plain-HTTP origin.`
+    );
+  }
 }
 
-async function waitForReady(url: string, timeoutMs: number): Promise<void> {
+interface ReadyCheckOptions {
+  earlyExit?: () => string | null;
+}
+
+async function waitForReady(
+  url: string,
+  timeoutMs: number,
+  options: ReadyCheckOptions = {}
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   let lastError: unknown;
   while (Date.now() < deadline) {
+    const exitReason = options.earlyExit?.();
+    if (exitReason) {
+      throw new Error(`Server exited before becoming ready (${exitReason})`);
+    }
     try {
-      const res = await fetch(url);
-      if (res.ok) return;
+      const remaining = Math.max(250, Math.min(2_000, deadline - Date.now()));
+      const res = await fetch(url, { signal: AbortSignal.timeout(remaining) });
+      if (res.ok) {
+        const postExitReason = options.earlyExit?.();
+        if (postExitReason) {
+          throw new Error(
+            `Spawned server exited (${postExitReason}), so ${url} was answered by another process`
+          );
+        }
+        return;
+      }
       lastError = new Error(`HTTP ${res.status}`);
     } catch (err) {
       lastError = err;
@@ -109,36 +134,98 @@ function appendTail(current: string, chunk: Buffer): string {
   return next.length > maxLogBytes ? next.slice(next.length - maxLogBytes) : next;
 }
 
-export default async function globalSetup(): Promise<() => Promise<void>> {
-  const host = pickNonLocalhostHost();
-  const port = await allocatePort();
-  const baseURL = `http://${host}:${port}`;
-  // Probe through the chosen non-localhost host so setup fails fast if that address is unreachable.
-  const readyURL = `${baseURL}/ready`;
+async function stopChild(child: ChildProcess | null): Promise<void> {
+  if (!child || child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+  const exited = new Promise<void>((resolve) => {
+    child.once('exit', () => resolve());
+  });
+  child.kill('SIGTERM');
+  const graceful = await Promise.race([
+    exited.then(() => true),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), shutdownGraceMs))
+  ]);
+  if (!graceful && child.exitCode === null && child.signalCode === null) {
+    child.kill('SIGKILL');
+    await Promise.race([exited, new Promise<void>((resolve) => setTimeout(resolve, 2_000))]);
+  }
+}
 
+function dockerResourceExists(kind: 'container' | 'volume', name: string): boolean {
+  try {
+    execFileSync('docker', [kind, 'inspect', name], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function cleanupDocker(containerName: string, volumeName: string): void {
+  const errors: string[] = [];
+  if (dockerResourceExists('container', containerName)) {
+    try {
+      execFileSync('docker', ['rm', '-f', containerName], { stdio: 'ignore' });
+    } catch (err) {
+      errors.push(`remove container ${containerName}: ${String(err)}`);
+    }
+  }
+  if (dockerResourceExists('volume', volumeName)) {
+    try {
+      execFileSync('docker', ['volume', 'rm', '-f', volumeName], { stdio: 'ignore' });
+    } catch (err) {
+      errors.push(`remove volume ${volumeName}: ${String(err)}`);
+    }
+  }
+  if (errors.length > 0) {
+    throw new Error(`Docker E2E cleanup failed: ${errors.join('; ')}`);
+  }
+}
+
+export default async function globalSetup(): Promise<() => Promise<void>> {
+  const target = parseBaseURL();
+  await verifyHostResolves(target.hostname);
+
+  const baseURL = target.origin;
+  const readyURL = `${baseURL}/ready`;
   process.env.E2E_BASE_URL = baseURL;
 
   const e2eImage = process.env.E2E_IMAGE?.trim();
   if (e2eImage) {
-    const containerName = `chitragupta-e2e-${process.pid}-${port}`;
-    execFileSync(
-      'docker',
-      [
-        'run',
-        '--rm',
-        '-d',
-        '--name',
-        containerName,
-        '-p',
-        `${port}:8080`,
-        '-e',
-        `APP_BASE_URL=${baseURL}`,
-        e2eImage
-      ],
-      { stdio: 'inherit' }
-    );
+    const suffix = `${process.pid}-${target.port}-${Date.now()}`;
+    const containerName = `chitragupta-e2e-${suffix}`;
+    const volumeName = `chitragupta-e2e-data-${suffix}`;
+    const onSignal = () => {
+      try {
+        cleanupDocker(containerName, volumeName);
+      } catch {
+        // best-effort on signal
+      }
+      process.exit(1);
+    };
+    process.once('SIGINT', onSignal);
+    process.once('SIGTERM', onSignal);
 
     try {
+      execFileSync('docker', ['volume', 'create', volumeName], { stdio: 'inherit' });
+      execFileSync(
+        'docker',
+        [
+          'run',
+          '--rm',
+          '-d',
+          '--name',
+          containerName,
+          '-v',
+          `${volumeName}:/data`,
+          '-p',
+          `${target.port}:8080`,
+          '-e',
+          `APP_BASE_URL=${baseURL}`,
+          e2eImage
+        ],
+        { stdio: 'inherit' }
+      );
       await waitForReady(readyURL, 30_000);
     } catch (err) {
       try {
@@ -146,20 +233,15 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       } catch {
         // ignore log errors
       }
-      try {
-        execFileSync('docker', ['stop', containerName], { stdio: 'ignore' });
-      } catch {
-        // ignore stop errors
-      }
+      cleanupDocker(containerName, volumeName);
       throw err;
+    } finally {
+      process.off('SIGINT', onSignal);
+      process.off('SIGTERM', onSignal);
     }
 
     return async () => {
-      try {
-        execFileSync('docker', ['stop', containerName], { stdio: 'ignore' });
-      } catch {
-        // ignore stop errors
-      }
+      cleanupDocker(containerName, volumeName);
     };
   }
 
@@ -170,41 +252,59 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       savedPlaceholder = existing;
     }
   }
+  let placeholderRestored = false;
   const restorePlaceholder = () => {
-    if (savedPlaceholder !== null) {
+    if (savedPlaceholder !== null && !placeholderRestored) {
       fs.writeFileSync(distIndexPath, savedPlaceholder);
+      placeholderRestored = true;
     }
   };
 
   let tempDir: string | null = null;
   let child: ChildProcess | null = null;
+  const onBuildSignal = () => {
+    restorePlaceholder();
+    process.exit(1);
+  };
+  process.once('SIGINT', onBuildSignal);
+  process.once('SIGTERM', onBuildSignal);
 
   try {
-    buildSPA();
-
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chitragupta-e2e-'));
     const binName = process.platform === 'win32' ? 'chitragupta.exe' : 'chitragupta';
     const binPath = path.join(tempDir, binName);
     const dataDir = path.join(tempDir, 'data');
     fs.mkdirSync(dataDir, { recursive: true });
 
-    execFileSync('go', ['build', '-o', binPath, './cmd/chitragupta'], {
-      cwd: backendDir,
-      stdio: 'inherit'
-    });
+    try {
+      buildSPA();
+      execFileSync('go', ['build', '-o', binPath, './cmd/chitragupta'], {
+        cwd: backendDir,
+        stdio: 'inherit'
+      });
+    } finally {
+      // Always restore the tracked placeholder once the Go binary has embedded dist/ or on build failure.
+      restorePlaceholder();
+      process.off('SIGINT', onBuildSignal);
+      process.off('SIGTERM', onBuildSignal);
+    }
 
-    // Restore the tracked placeholder immediately once the Go binary has embedded dist/.
-    restorePlaceholder();
-
+    let earlyExitReason: string | null = null;
     child = spawn(binPath, [], {
       cwd: tempDir,
       env: {
         ...process.env,
-        LISTEN_ADDR: `:${port}`,
+        LISTEN_ADDR: `:${target.port}`,
         APP_BASE_URL: baseURL,
         DATA_DIR: dataDir
       },
       stdio: ['ignore', 'pipe', 'pipe']
+    });
+    child.once('exit', (code, signal) => {
+      earlyExitReason = signal ? `signal ${signal}` : `code ${String(code)}`;
+    });
+    child.once('error', (err) => {
+      earlyExitReason = `spawn error: ${err.message}`;
     });
 
     // Drain both stdout (slog request logs) and stderr so the pipe buffer never blocks HTTP keep-alive.
@@ -217,14 +317,14 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     });
 
     try {
-      await waitForReady(readyURL, 20_000);
+      await waitForReady(readyURL, 20_000, { earlyExit: () => earlyExitReason });
     } catch (err) {
       throw new Error(`${String(err)}\nServer output:\n${outputTail}`);
     }
   } catch (err) {
-    if (child && !child.killed) {
-      child.kill();
-    }
+    process.off('SIGINT', onBuildSignal);
+    process.off('SIGTERM', onBuildSignal);
+    await stopChild(child);
     if (tempDir) {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
@@ -233,16 +333,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   }
 
   return async () => {
-    if (child && !child.killed) {
-      child.kill();
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 3_000);
-        child.once('exit', () => {
-          clearTimeout(timer);
-          resolve();
-        });
-      });
-    }
+    await stopChild(child);
     if (tempDir) {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
