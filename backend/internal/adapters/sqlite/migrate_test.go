@@ -138,6 +138,10 @@ func TestOpenRefusesWithoutWriting(t *testing.T) {
 		"newer schema": {[]string{
 			"PRAGMA application_id = 0x43484750", "CREATE TABLE system_settings (key, value)", "PRAGMA user_version = 999",
 		}, ErrNewerSchema},
+		"negative user_version": {[]string{
+			"PRAGMA application_id = 0x43484750", "PRAGMA user_version = -1",
+		}, ErrForeignDatabase},
+		"our application_id at version 0": {[]string{"PRAGMA application_id = 0x43484750"}, ErrForeignDatabase},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -155,6 +159,56 @@ func TestOpenRefusesWithoutWriting(t *testing.T) {
 				t.Errorf("the refused file changed (%v)", err)
 			}
 		})
+	}
+}
+
+// SQLite discards a log beside an empty database, and it may hold the only copy of committed data.
+func TestOpenRefusesOrphanedLog(t *testing.T) {
+	for _, name := range []string{"missing database", "empty database"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "db")
+			if name == "empty database" {
+				if err := os.WriteFile(path, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			log := []byte("committed pages")
+			if err := os.WriteFile(path+"-wal", log, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Open(t.Context(), path, testOptions); !errors.Is(err, ErrOrphanedLog) {
+				t.Errorf("Open = %v, want ErrOrphanedLog", err)
+			}
+			if after, err := os.ReadFile(path + "-wal"); err != nil || !bytes.Equal(log, after) {
+				t.Errorf("the log changed: now %d bytes, %v", len(after), err)
+			}
+		})
+	}
+}
+
+// SQLite silently opens an unwritable file read-only, which would otherwise report ready.
+func TestOpenRefusesReadOnlyDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db")
+	store, err := Open(t.Context(), path, testOptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+	if writable, err := os.OpenFile(path, os.O_WRONLY, 0); err == nil {
+		writable.Close()
+		t.Skip("this user can write a read-only file")
+	}
+
+	store, err = Open(t.Context(), path, testOptions)
+	if err == nil {
+		store.Close()
+		t.Fatal("Open accepted a database it cannot write")
 	}
 }
 
@@ -178,16 +232,18 @@ func TestFailingStepKeepsLastVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	create := func(ctx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "CREATE TABLE half_done (x)")
-		return err
+	create := func(ctx context.Context, tx *sql.Tx) {
+		if _, err := tx.ExecContext(ctx, "CREATE TABLE half_done (x)"); err != nil {
+			t.Errorf("creating the table the step should leave behind: %v", err)
+		}
 	}
 	cases := map[string]func(context.Context, *sql.Tx) error{
 		"error": func(ctx context.Context, tx *sql.Tx) error {
-			return errors.Join(create(ctx, tx), boom)
+			create(ctx, tx)
+			return boom
 		},
 		"panic": func(ctx context.Context, tx *sql.Tx) error {
-			_ = create(ctx, tx)
+			create(ctx, tx)
 			panic(boom)
 		},
 	}
@@ -196,7 +252,13 @@ func TestFailingStepKeepsLastVersion(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "db")
 			steps := append(base[:len(base):len(base)], step{version: 2, run: failing})
 			func() {
-				defer func() { _ = recover() }()
+				if name == "panic" {
+					defer func() {
+						if got := recover(); got != boom {
+							t.Errorf("recovered %v, want the step's panic", got)
+						}
+					}()
+				}
 				if _, err := openWithSteps(t.Context(), path, testOptions, steps); !errors.Is(err, boom) {
 					t.Errorf("Open = %v, want the step error", err)
 				}

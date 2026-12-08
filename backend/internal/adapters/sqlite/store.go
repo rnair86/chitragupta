@@ -55,9 +55,10 @@ func openWithSteps(ctx context.Context, path string, opts Options, steps []step)
 			return nil, fmt.Errorf("migrating to version %d: %w", s.version, err)
 		}
 	}
-	// An up-to-date database runs no step, so connect now to surface an unusable file at startup.
-	if err := store.writer.PingContext(ctx); err != nil {
-		return nil, fmt.Errorf("connecting to the database: %w", err)
+	// SQLite opens an unwritable file read-only without complaint, and only a write statement
+	// reveals it. This one changes no rows.
+	if _, err := store.writer.ExecContext(ctx, "UPDATE system_settings SET value = value WHERE 0"); err != nil {
+		return nil, fmt.Errorf("checking that the database is writable: %w", err)
 	}
 	if store.readers, err = openPool(path, opts, opts.Readers, nil); err != nil {
 		return nil, err

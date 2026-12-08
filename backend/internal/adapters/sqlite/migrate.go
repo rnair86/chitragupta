@@ -20,6 +20,7 @@ const applicationID = 0x43484750
 var (
 	ErrForeignDatabase = errors.New("not a Chitragupta database")
 	ErrNewerSchema     = errors.New("database schema is newer than this binary")
+	ErrOrphanedLog     = errors.New("a write-ahead log exists without its database")
 )
 
 //go:embed migrations/*.sql
@@ -37,12 +38,22 @@ type State struct {
 }
 
 // SchemaState reads the identity of the file at path over a read-only connection.
-// A missing file is fresh. A file belonging to something else returns ErrForeignDatabase.
+// A missing or empty file is fresh. A file belonging to something else returns ErrForeignDatabase.
 func SchemaState(ctx context.Context, path string) (State, error) {
-	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+	size, err := fileSize(path)
+	if err != nil {
+		return State{}, err
+	}
+	if size == 0 {
+		// SQLite would discard a log left beside it, so refuse and leave that to the operator.
+		logSize, err := fileSize(path + "-wal")
+		if err != nil {
+			return State{}, err
+		}
+		if logSize > 0 {
+			return State{}, ErrOrphanedLog
+		}
 		return State{Fresh: true}, nil
-	} else if err != nil {
-		return State{}, fmt.Errorf("checking the database file: %w", err)
 	}
 	dsn, err := fileURI(path, url.Values{"mode": {"ro"}})
 	if err != nil {
@@ -65,10 +76,23 @@ func SchemaState(ctx context.Context, path string) (State, error) {
 	switch {
 	case id == 0 && version == 0 && objects == 0:
 		return State{Fresh: true}, nil
-	case id != applicationID:
+	// Step 1 sets both pragmas in one transaction, so our ID never goes with a version below 1.
+	case id != applicationID || version < 1:
 		return State{}, ErrForeignDatabase
 	}
 	return State{Version: version}, nil
+}
+
+// fileSize treats a missing file as empty.
+func fileSize(path string) (int64, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("checking %s: %w", path, err)
+	}
+	return info.Size(), nil
 }
 
 func loadSteps() ([]step, error) {
