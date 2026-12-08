@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -72,5 +73,19 @@ func TestServeBacksUpEachUpgradeAndPrunes(t *testing.T) {
 		if strings.Contains(name, "pre-upgrade-v0.1.0-") {
 			t.Errorf("the oldest backup survived: %s", name)
 		}
+	}
+}
+
+func TestServeContinuesWhenPruningFails(t *testing.T) {
+	dir := t.TempDir()
+	// A file where the backup directory belongs makes retention fail.
+	if err := os.WriteFile(filepath.Join(dir, "backups"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logs := serveOnce(t, "v0.1.0", map[string]string{
+		"APP_BASE_URL": "http://localhost", "LISTEN_ADDR": "127.0.0.1:0", "DATA_DIR": dir, "GOMEMLIMIT": "off",
+	})
+	if !strings.Contains(logs, "pruning pre-upgrade backups failed") {
+		t.Errorf("logs = %s", logs)
 	}
 }

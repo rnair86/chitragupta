@@ -88,9 +88,9 @@ func (u *upgrade) rollbackHint(path string, cause error) error {
 	return fmt.Errorf("%w (to roll back, restore %s)", cause, filepath.Join(dir, names[0]))
 }
 
-func newerSchemaError(path, running string, version, supported int) error {
+func newerSchemaError(ctx context.Context, path, running string, version, supported int) error {
 	cause := fmt.Errorf("%w: file is at version %d, this binary supports %d", ErrNewerSchema, version, supported)
-	backup, err := LatestPreUpgradeBackup(filepath.Dir(path), releaseName(running))
+	backup, err := LatestPreUpgradeBackup(ctx, filepath.Dir(path), releaseName(running), supported)
 	switch {
 	case err != nil:
 		return errors.Join(cause, err)

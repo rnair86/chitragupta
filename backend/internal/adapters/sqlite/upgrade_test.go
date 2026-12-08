@@ -369,3 +369,56 @@ func TestUpgradeBacksUpUnindexedWAL(t *testing.T) {
 		t.Errorf("backups = %v, want one holding the logged row", backups)
 	}
 }
+
+// A clock that moved backwards must not make the newest upgrade backup the first one pruned.
+func TestPreUpgradeBackupTimestampsNeverGoBackwards(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "chitragupta.db")
+	mustStart(t, path, "v0.1.0", testSteps(t, 0, 0))
+	backups := filepath.Join(filepath.Dir(path), "backups")
+	if err := os.Mkdir(backups, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	future := "pre-upgrade-v0.0.1-to-v0.1.0-29990101T000000.000Z.db"
+	if err := os.WriteFile(filepath.Join(backups, future), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustStart(t, path, "v0.2.0", testSteps(t, 0, 0))
+	if err := PrunePreUpgradeBackups(t.Context(), filepath.Dir(path), 1); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(backups, "pre-upgrade-v0.1.0-to-v0.2.0-29990101T000000.001Z.db")
+	if got := upgradeBackups(t, path); len(got) != 1 || got[0] != want {
+		t.Errorf("backups = %v, want %s", got, want)
+	}
+}
+
+// B stops half way and C finishes. The copy taken for C is too new for A, so A must be sent to B's.
+func TestNewerSchemaSkipsBackupsThisBinaryCannotOpen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "chitragupta.db")
+	mustStart(t, path, "v0.1.0", testSteps(t, 0, 0))
+	if err := startRelease(t, path, "v0.2.0", testSteps(t, 1, 1)); !errors.Is(err, errStep) {
+		t.Fatal(err)
+	}
+	usable := upgradeBackups(t, path)[0]
+	mustStart(t, path, "v0.3.0", testSteps(t, 2, 0))
+
+	err := startRelease(t, path, "v0.1.0", testSteps(t, 0, 0))
+	if !errors.Is(err, ErrNewerSchema) || !strings.Contains(err.Error(), usable) {
+		t.Errorf("start = %v, want ErrNewerSchema naming %s", err, usable)
+	}
+}
+
+func TestManualBackupDropsUpgradeMarker(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "chitragupta.db")
+	mustStart(t, path, "v0.1.0", testSteps(t, 0, 0))
+	if err := startRelease(t, path, "v0.2.0", testSteps(t, 0, 1)); !errors.Is(err, errStep) {
+		t.Fatal(err)
+	}
+	copyPath, err := Backup(t.Context(), path, BackupOptions{Kind: ManualBackup, KeepManual: 1, BusyTimeoutMS: 5000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := settingAt(t, copyPath, preUpgradePendingKey); got != "" {
+		t.Errorf("manual copy carries the marker %q", got)
+	}
+}

@@ -38,7 +38,7 @@ func openWithSteps(ctx context.Context, path string, opts Options, steps []step)
 	}
 	supported := len(steps)
 	if state.Version > supported {
-		return nil, newerSchemaError(path, opts.Version, state.Version, supported)
+		return nil, newerSchemaError(ctx, path, opts.Version, state.Version, supported)
 	}
 	pending, err := prepareUpgrade(ctx, path, opts, state, supported)
 	if err != nil {
@@ -75,12 +75,8 @@ func openWithSteps(ctx context.Context, path string, opts Options, steps []step)
 			return nil, err
 		}
 	}
-	// SQLite opens an unwritable file read-only without complaint, and only a write statement
-	// reveals it. This one changes no rows.
-	if _, err := store.writer.ExecContext(ctx, "UPDATE system_settings SET value = value WHERE 0"); err != nil {
-		return nil, fmt.Errorf("checking that the database is writable: %w", err)
-	}
-	// Only a start that ran every step records its release and drops the marker.
+	// Only a start that ran every step records its release and drops the marker. The write also
+	// reveals an unwritable file, which SQLite opens read-only without complaint.
 	err = store.InTx(ctx, func(tx domain.Tx) error {
 		if err := tx.SetSetting(ctx, lastStartedVersionKey, releaseName(opts.Version)); err != nil {
 			return err

@@ -115,18 +115,21 @@ func writeBackup(ctx context.Context, path string, opts BackupOptions, supported
 	var previous []string
 	if opts.Kind == ManualBackup {
 		previous, err = backupNames(dir, prefix, func(version string) bool { return version == "" })
+	} else {
+		previous, err = preUpgradeBackupNames(dir)
+	}
+	if err != nil {
+		return "", err
+	}
+	// Retention goes by filename timestamp, so a clock that moved back must not age the new copy.
+	if len(previous) != 0 {
+		date := strings.TrimSuffix(previous[0], ".db")
+		latest, err := time.Parse(backupTimestamp, date[len(date)-len(backupTimestamp):])
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("reading the latest backup timestamp: %w", err)
 		}
-		if len(previous) != 0 {
-			date := strings.TrimSuffix(strings.TrimPrefix(previous[0], prefix), ".db")
-			latest, err := time.Parse(backupTimestamp, date)
-			if err != nil {
-				return "", fmt.Errorf("reading the latest manual backup timestamp: %w", err)
-			}
-			if !stamp.Truncate(time.Millisecond).After(latest) {
-				stamp = latest.Add(time.Millisecond)
-			}
+		if !stamp.Truncate(time.Millisecond).After(latest) {
+			stamp = latest.Add(time.Millisecond)
 		}
 	}
 	copyPath, err := publishBackup(ctx, dir, prefix, stamp, state.Version, func(ctx context.Context, tempPath string) error {
@@ -310,19 +313,31 @@ func verifyBackup(ctx context.Context, path string, version int) error {
 	return nil
 }
 
-// LatestPreUpgradeBackup returns the newest upgrade backup made from the given release.
-// An empty path means there is no match.
-func LatestPreUpgradeBackup(dataDir, from string) (string, error) {
+// LatestPreUpgradeBackup returns the newest upgrade backup made from the given release whose
+// schema is at most supported. An interrupted upgrade can leave later copies that the release
+// cannot open. An empty path means there is no match.
+func LatestPreUpgradeBackup(ctx context.Context, dataDir, from string, supported int) (string, error) {
 	if !backupVersion.MatchString(from) {
 		return "", errors.New("pre-upgrade backup lookup requires a release tag or dev")
 	}
 	dir := filepath.Join(dataDir, "backups")
 	prefix := "pre-upgrade-" + from + "-to-"
 	names, err := backupNames(dir, prefix, backupVersion.MatchString)
-	if err != nil || len(names) == 0 {
+	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, names[0]), nil
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		state, err := schemaState(ctx, path, url.Values{"mode": {"ro"}, "immutable": {"1"}})
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		// A damaged copy is no use for a rollback either, so the search goes on.
+		if err == nil && !state.Fresh && state.Version <= supported {
+			return path, nil
+		}
+	}
+	return "", nil
 }
 
 func preUpgradeBackupNames(dir string) ([]string, error) {

@@ -48,10 +48,6 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 	if err != nil {
 		return fmt.Errorf("listening: %w", err)
 	}
-	// Retention waits for a successful start. A failure leaves extra copies, so serving goes on.
-	if err := sqlite.PrunePreUpgradeBackups(ctx, cfg.dataDir, cfg.keepPreUpgrade); err != nil {
-		logger.Warn("pruning pre-upgrade backups failed", "error", err)
-	}
 	server := &http.Server{
 		Handler: httptransport.NewHandler(httptransport.Config{
 			BaseURL:        cfg.baseURL,
@@ -67,6 +63,11 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
+	// Retention waits for a successful start, and for any running backup, while requests are
+	// already served. A failure only leaves extra copies.
+	if err := sqlite.PrunePreUpgradeBackups(ctx, cfg.dataDir, cfg.keepPreUpgrade); err != nil {
+		logger.Warn("pruning pre-upgrade backups failed", "error", err)
+	}
 	logger.Info("listening", "address", listener.Addr().String(), "version", version)
 
 	select {
