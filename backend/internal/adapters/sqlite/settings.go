@@ -40,3 +40,11 @@ func (w writer) SetSetting(ctx context.Context, key, value string) error {
 	}
 	return nil
 }
+
+// DeleteSetting succeeds when the key was never set.
+func (w writer) DeleteSetting(ctx context.Context, key string) error {
+	if _, err := w.q.ExecContext(ctx, "DELETE FROM system_settings WHERE key = ?", key); err != nil {
+		return fmt.Errorf("deleting setting %s: %w", key, err)
+	}
+	return nil
+}

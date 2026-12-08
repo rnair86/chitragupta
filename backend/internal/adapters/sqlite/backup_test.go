@@ -117,14 +117,15 @@ func TestBackupKeepsNewestManualFiles(t *testing.T) {
 	when := func(offset int) func() time.Time {
 		return func() time.Time { return backupTime.Add(time.Duration(offset) * time.Second) }
 	}
-	newerUpgrade, err := Backup(ctx, path, BackupOptions{
-		Kind: PreUpgradeBackup, From: "v0.9.0", To: "v0.10.1", Now: when(9),
+	// The older copy names the higher version, so ordering by name would pick it.
+	olderUpgrade, err := Backup(ctx, path, BackupOptions{
+		Kind: PreUpgradeBackup, From: "v0.9.0", To: "v0.10.9", Now: when(0),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	olderUpgrade, err := Backup(ctx, path, BackupOptions{
-		Kind: PreUpgradeBackup, From: "v0.9.0", To: "v0.10.9", Now: when(0),
+	newerUpgrade, err := Backup(ctx, path, BackupOptions{
+		Kind: PreUpgradeBackup, From: "v0.9.0", To: "v0.10.1", Now: when(9),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -160,7 +161,7 @@ func TestBackupKeepsNewestManualFiles(t *testing.T) {
 		filepath.Base(newerUpgrade),
 		filepath.Base(olderUpgrade),
 	})
-	latest, err := LatestPreUpgradeBackup(filepath.Dir(path), "v0.9.0")
+	latest, err := LatestPreUpgradeBackup(ctx, filepath.Dir(path), "v0.9.0", 1)
 	if err != nil || latest != newerUpgrade || filepath.Base(latest) != "pre-upgrade-v0.9.0-to-v0.10.1-20261208T190515.712Z.db" {
 		t.Fatalf("latest upgrade backup = %q, %v, want %q", latest, err, newerUpgrade)
 	}

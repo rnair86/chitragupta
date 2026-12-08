@@ -16,6 +16,7 @@ type Reader interface {
 type Tx interface {
 	Reader
 	SetSetting(ctx context.Context, key, value string) error
+	DeleteSetting(ctx context.Context, key string) error
 }
 
 // Store runs Reader calls outside any transaction. InTx commits when fn returns nil

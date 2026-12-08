@@ -28,6 +28,7 @@ const (
 )
 
 var backupVersion = regexp.MustCompile("^" + backupRelease + "$")
+var backupVersionPair = regexp.MustCompile("^" + backupRelease + "-to-" + backupRelease + "$")
 var backupTempName = regexp.MustCompile(`^(manual|pre-upgrade-` + backupRelease + `-to-` + backupRelease +
 	`)-[0-9]{8}T[0-9]{6}\.[0-9]{3}Z\.tmp(-journal|-wal|-shm)?$`)
 
@@ -44,11 +45,15 @@ type BackupOptions struct {
 // Backup publishes a verified snapshot of an existing, supported database.
 // A nonempty result with an error means the copy was published but finalization failed.
 func Backup(ctx context.Context, path string, opts BackupOptions) (string, error) {
-	prefix, err := opts.prefix()
+	steps, err := loadSteps()
 	if err != nil {
 		return "", err
 	}
-	steps, err := loadSteps()
+	return writeBackup(ctx, path, opts, len(steps))
+}
+
+func writeBackup(ctx context.Context, path string, opts BackupOptions, supported int) (string, error) {
+	prefix, err := opts.prefix()
 	if err != nil {
 		return "", err
 	}
@@ -77,8 +82,8 @@ func Backup(ctx context.Context, path string, opts BackupOptions) (string, error
 	if state.Fresh {
 		return "", errors.New("no initialized Chitragupta database to back up")
 	}
-	if state.Version > len(steps) {
-		return "", fmt.Errorf("%w: file is at version %d, this binary supports %d", ErrNewerSchema, state.Version, len(steps))
+	if state.Version > supported {
+		return "", fmt.Errorf("%w: file is at version %d, this binary supports %d", ErrNewerSchema, state.Version, supported)
 	}
 	dsn, err := fileURI(path, query)
 	if err != nil {
@@ -110,18 +115,21 @@ func Backup(ctx context.Context, path string, opts BackupOptions) (string, error
 	var previous []string
 	if opts.Kind == ManualBackup {
 		previous, err = backupNames(dir, prefix, func(version string) bool { return version == "" })
+	} else {
+		previous, err = preUpgradeBackupNames(dir)
+	}
+	if err != nil {
+		return "", err
+	}
+	// Retention goes by filename timestamp, so a clock that moved back must not age the new copy.
+	if len(previous) != 0 {
+		date := strings.TrimSuffix(previous[0], ".db")
+		latest, err := time.Parse(backupTimestamp, date[len(date)-len(backupTimestamp):])
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("reading the latest backup timestamp: %w", err)
 		}
-		if len(previous) != 0 {
-			date := strings.TrimSuffix(strings.TrimPrefix(previous[0], prefix), ".db")
-			latest, err := time.Parse(backupTimestamp, date)
-			if err != nil {
-				return "", fmt.Errorf("reading the latest manual backup timestamp: %w", err)
-			}
-			if !stamp.Truncate(time.Millisecond).After(latest) {
-				stamp = latest.Add(time.Millisecond)
-			}
+		if !stamp.Truncate(time.Millisecond).After(latest) {
+			stamp = latest.Add(time.Millisecond)
 		}
 	}
 	copyPath, err := publishBackup(ctx, dir, prefix, stamp, state.Version, func(ctx context.Context, tempPath string) error {
@@ -129,16 +137,35 @@ func Backup(ctx context.Context, path string, opts BackupOptions) (string, error
 		if err != nil {
 			return err
 		}
-		_, err = source.ExecContext(ctx, "VACUUM INTO ?", dest)
-		return err
+		if _, err := source.ExecContext(ctx, "VACUUM INTO ?", dest); err != nil {
+			return err
+		}
+		return dropUpgradeMarker(ctx, tempPath)
 	})
 	if err == nil && opts.Kind == ManualBackup {
-		err = pruneManualBackups(dir, previous, opts.KeepManual-1)
+		err = pruneBackups(dir, previous, opts.KeepManual-1)
 	}
 	if copyPath != "" && opts.Report != nil {
 		err = errors.Join(err, opts.Report(copyPath))
 	}
 	return copyPath, err
+}
+
+// A restored copy must not claim that an upgrade backup was already taken for it.
+func dropUpgradeMarker(ctx context.Context, path string) error {
+	dsn, err := fileURI(path, url.Values{"_pragma": {"synchronous(FULL)"}})
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return fmt.Errorf("opening the copied database: %w", err)
+	}
+	_, err = db.ExecContext(ctx, "DELETE FROM system_settings WHERE key = ?", preUpgradePendingKey)
+	if err := errors.Join(err, db.Close()); err != nil {
+		return fmt.Errorf("clearing the upgrade marker in the copy: %w", err)
+	}
+	return nil
 }
 
 func lockBackups(ctx context.Context, dir string) (io.Closer, error) {
@@ -286,25 +313,44 @@ func verifyBackup(ctx context.Context, path string, version int) error {
 	return nil
 }
 
-// LatestPreUpgradeBackup returns the newest upgrade backup made from the given release.
-// An empty path means there is no match.
-func LatestPreUpgradeBackup(dataDir, from string) (string, error) {
+// LatestPreUpgradeBackup returns the newest upgrade backup made from the given release whose
+// schema is at most supported. An interrupted upgrade can leave later copies that the release
+// cannot open. An empty path means there is no match.
+func LatestPreUpgradeBackup(ctx context.Context, dataDir, from string, supported int) (string, error) {
 	if !backupVersion.MatchString(from) {
 		return "", errors.New("pre-upgrade backup lookup requires a release tag or dev")
 	}
 	dir := filepath.Join(dataDir, "backups")
 	prefix := "pre-upgrade-" + from + "-to-"
 	names, err := backupNames(dir, prefix, backupVersion.MatchString)
-	if err != nil || len(names) == 0 {
+	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, names[0]), nil
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		state, err := schemaState(ctx, path, url.Values{"mode": {"ro"}, "immutable": {"1"}})
+		// A damaged copy is no use for a rollback either, so the search goes on.
+		usable := err == nil && !state.Fresh && state.Version <= supported && verifyBackup(ctx, path, state.Version) == nil
+		// A canceled check must not read as a damaged copy.
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if usable {
+			return path, nil
+		}
+	}
+	return "", nil
 }
 
-func pruneManualBackups(dir string, names []string, keep int) error {
+func preUpgradeBackupNames(dir string) ([]string, error) {
+	return backupNames(dir, "pre-upgrade-", backupVersionPair.MatchString)
+}
+
+// pruneBackups removes the names after the first keep. The names are ordered newest first.
+func pruneBackups(dir string, names []string, keep int) error {
 	for _, name := range names[min(keep, len(names)):] {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("pruning manual backup %s: %w", name, err)
+			return fmt.Errorf("pruning backup %s: %w", name, err)
 		}
 	}
 	return nil

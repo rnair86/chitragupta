@@ -16,10 +16,13 @@ type Store struct {
 	writer    *sql.DB
 	readers   *sql.DB
 	supported int
+	// UpgradeBackup is the pre-upgrade backup this open wrote, empty when it wrote none.
+	UpgradeBackup string
 }
 
 // Open classifies the file, brings its schema up to date and returns the store.
-// A foreign or newer file is refused before any writable connection is opened.
+// A foreign or newer file is refused before any writable connection is opened,
+// and an upgrade is backed up before one is.
 func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	steps, err := loadSteps()
 	if err != nil {
@@ -35,7 +38,11 @@ func openWithSteps(ctx context.Context, path string, opts Options, steps []step)
 	}
 	supported := len(steps)
 	if state.Version > supported {
-		return nil, fmt.Errorf("%w: file is at version %d, this binary supports %d", ErrNewerSchema, state.Version, supported)
+		return nil, newerSchemaError(ctx, path, opts.Version, state.Version, supported)
+	}
+	pending, err := prepareUpgrade(ctx, path, opts, state, supported)
+	if err != nil {
+		return nil, err
 	}
 
 	store := &Store{supported: supported}
@@ -50,15 +57,34 @@ func openWithSteps(ctx context.Context, path string, opts Options, steps []step)
 	if store.writer, err = openPool(path, opts, 1, url.Values{"_txlock": {"immediate"}}); err != nil {
 		return nil, err
 	}
-	for _, s := range steps[state.Version:] {
-		if err := applyStep(ctx, store.writer, s); err != nil {
-			return nil, fmt.Errorf("migrating to version %d: %w", s.version, err)
+	if pending != nil {
+		store.UpgradeBackup = pending.backup
+		err := store.InTx(ctx, func(tx domain.Tx) error {
+			return tx.SetSetting(ctx, preUpgradePendingKey, pending.marker)
+		})
+		if err != nil {
+			return nil, fmt.Errorf("marking the upgrade as backed up: %w", err)
 		}
 	}
-	// SQLite opens an unwritable file read-only without complaint, and only a write statement
-	// reveals it. This one changes no rows.
-	if _, err := store.writer.ExecContext(ctx, "UPDATE system_settings SET value = value WHERE 0"); err != nil {
-		return nil, fmt.Errorf("checking that the database is writable: %w", err)
+	for _, s := range steps[state.Version:] {
+		if err := applyStep(ctx, store.writer, s); err != nil {
+			err = fmt.Errorf("migrating to version %d: %w", s.version, err)
+			if pending != nil {
+				err = pending.rollbackHint(path, err)
+			}
+			return nil, err
+		}
+	}
+	// Only a start that ran every step records its release and drops the marker. The write also
+	// reveals an unwritable file, which SQLite opens read-only without complaint.
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		if err := tx.SetSetting(ctx, lastStartedVersionKey, releaseName(opts.Version)); err != nil {
+			return err
+		}
+		return tx.DeleteSetting(ctx, preUpgradePendingKey)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("recording the started version: %w", err)
 	}
 	if store.readers, err = openPool(path, opts, opts.Readers, nil); err != nil {
 		return nil, err
