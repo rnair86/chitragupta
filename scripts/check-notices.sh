@@ -19,7 +19,7 @@ modules=$(printf '%s\n' "$info" | awk '($1 == "dep" || $1 == "=>") && $2 !~ /^[.
 missing=0
 for module in $modules; do
 	# Only an entry heading, "<module> (<license>)", counts; a mention in prose does not.
-	if ! awk -v m="$module" '$1 == m && $2 ~ /^\(/ { found = 1 } END { exit !found }' "$notices"; then
+	if ! awk -v m="$module" '$1 == m && $2 ~ /^\(/ && /\)[[:space:]]*$/ { found = 1 } END { exit !found }' "$notices"; then
 		echo "linked module missing from $notices: $module" >&2
 		missing=1
 	fi

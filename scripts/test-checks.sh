@@ -50,6 +50,10 @@ echo 'Another component, which also uses example.test/dep (see above).' >>"$tmp/
 if sh "$root/scripts/check-notices.sh" "$tmp/mod/app" "$tmp/notices" >/dev/null 2>&1; then
 	fail "a mention in prose was accepted as a notice entry"
 fi
+echo 'example.test/dep (used by the renderer) is optional.' >>"$tmp/notices"
+if sh "$root/scripts/check-notices.sh" "$tmp/mod/app" "$tmp/notices" >/dev/null 2>&1; then
+	fail "prose that starts with a module path was accepted as a notice entry"
+fi
 echo '  example.test/dep (MIT)' >>"$tmp/notices"
 sh "$root/scripts/check-notices.sh" "$tmp/mod/app" "$tmp/notices" >/dev/null || fail "a listed module was rejected"
 

@@ -49,10 +49,11 @@ status() { curl -sS -w '\n%{http_code}' "$@" | tail -n 1; }
 page=$(curl -fsS "$base/")
 [[ $page != *chitragupta-placeholder* ]] || fail "the image serves the placeholder page, not the built SPA"
 # Browser tests run on amd64 only, so check on every architecture that the page's scripts are served.
-assets=$(grep -oE '/_app/immutable/[^"]+\.js' <<<"$page" | sort -u) || fail "the page references no built scripts"
+assets=$(grep -oE '"[^"]*_app/immutable/[^"]+\.js"' <<<"$page" | tr -d '"' | sort -u) || fail "the page references no built scripts"
 for asset in $assets; do
+	[[ $asset == /_app/immutable/* ]] || fail "unexpected script URL in the page: $asset"
 	served=$(curl -sS -w '\n%{http_code} %{content_type}' "$base$asset" | tail -n 1)
-	[[ $served == "200 text/javascript"* ]] || fail "$asset was served as '$served'"
+	[[ ${served%%;*} == "200 text/javascript" ]] || fail "$asset was served as '$served'"
 done
 ids=$(docker top "$name" -o uid,gid,pid | awk 'NR == 2 { print $1 ":" $2 }')
 [ "$ids" = "65532:65532" ] || fail "server runs as $ids, want 65532:65532"
