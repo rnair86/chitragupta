@@ -2,7 +2,7 @@
 
 Chitragupta is a self-hosted, multi-user career profile store and tailored document renderer. Local AI agents tailor resumes and cover letters over Streamable HTTP MCP (`/mcp`); the server stores, searches, versions and renders.
 
-**Read `docs/design.md` first.** It is the source of truth for the design. This file lists coding rules with pointers into it. If a change alters the design, update `docs/design.md` in the same change.
+**Read `docs/design.md` first** (source of truth for architecture, contracts and phases), and read **`docs/ux/DESIGN.md`** for all frontend visual and UX work. This file lists coding rules with pointers into them. If a change alters the design, update `docs/design.md` in the same change.
 
 ## Project context
 
@@ -11,18 +11,19 @@ Chitragupta is a self-hosted, multi-user career profile store and tailored docum
 * When a task spans a Jira work item and a GitHub pull request, fetch both so the ticket requirements and the pull request status are in context.
 
 ## 1. Workflow
-* **Layout:** `/backend` (Go 1.27, flat hexagonal), `/frontend` (SvelteKit SPA), `/docs` (`design.md`, `contracts/`). See design §3.
+* **Layout:** `/backend` (Go 1.27, flat hexagonal), `/frontend` (SvelteKit SPA), `/docs` (`design.md`, `ux/DESIGN.md`, `contracts/`). See design §3.
 * **Plan before coding:** for multi-file changes, outline the approach and list affected files first.
 * **Contracts first:** the contract files in design §9.3 are written and approved before their phase. Any HTTP handler or DTO change regenerates the OpenAPI spec and TypeScript client in the same change.
+* **Probe gate (§16):** verify each open item in the first phase that depends on it. Run probes before making the design or implementation decisions they inform. Complete checks that need a working feature by the relevant phase exit. Record the outcome in the relevant section of `docs/design.md` and remove the settled row from §16.
 * **Done means green:** a task is complete only when the CI gate passes (section 6).
 * **Data:** never commit real personal data. Coding agents never load it; development uses the fictional seed profile (`chitragupta seed`). The only exception is the maintainer's one throwaway import at the end of Daily use (design §14.2).
-* **Local overrides:** if `AGENTS.local.md` exists (gitignored), read it for machine-specific URLs. Never put local hostnames, IPs or secrets in tracked files.
+* **Local overrides:** if `AGENTS.local.md` exists (gitignored), read it for machine-specific URLs and workstation setup. Never put local hostnames, IPs or secrets in tracked files.
 
 ## 2. Backend Rules (Go)
-* **Dependency rule:** `transport` / `adapters` → `app` → `domain`. `internal/domain` uses the standard library only. `internal/app` imports only `domain` and the standard library, and never HTTP/MCP types. Only `cmd/chitragupta/main.go` wires layers. Transports never call adapters directly. (design §3.2-3.3)
+* **Dependency rule:** `transport` / `adapters` → `app` → `domain`. `internal/domain` uses the standard library only. `internal/app` imports only `domain` and the standard library, and never HTTP/MCP types. Only `cmd/chitragupta/main.go` wires layers. Transports never call adapters directly. (design §3.2–3.3)
 * **Adapters:** `internal/adapters/{sqlite,vectorstore,ollama,typst,argon2,pandoc}` implement ports in `internal/domain`; `pandoc` is 1.x.
 * **Context first:** pass `context.Context` as the first parameter to all `app` and adapter methods.
-* **Errors:** wrap with `fmt.Errorf("doing x: %w", err)`; map sentinel errors per the table in design §9.2.
+* **Errors:** wrap with `fmt.Errorf("doing x: %w", err)`; map sentinel errors and coded `domain.Error` values per design §9.2.
 * **IDs:** UUIDv7 from the standard library `uuid.NewV7()`. Never rely on database-generated IDs.
 * **Transactions:** use `Store.InTx(ctx, func(tx Tx) error)`; `internal/app` decides which writes belong together. Never call Ollama inside a transaction. `VectorStore` never shares a transaction with `Store`. (design §3.4)
 * **Versions:** updates require `expected_version`; mismatches return `ErrConflict`. (design §6.4)
@@ -44,8 +45,10 @@ Chitragupta is a self-hosted, multi-user career profile store and tailored docum
 * **Static SPA only:** never create `+page.server.ts`, `+layout.server.ts`, `+server.ts` or form actions. Load data in `+page.ts` through the generated client (`openapi-typescript` + `openapi-fetch`).
 * **Svelte 5 runes only** (`$state`, `$derived`, `$effect`, `$props`). No `$:` or `export let`.
 * **TypeScript strict;** never use `any`.
-* **Plain HTTP:** do not depend on secure-context-only APIs (`navigator.clipboard`, `crypto.subtle`, `crypto.randomUUID()`, service workers); provide fallbacks such as a selectable `<textarea>`.
-* **End-to-end tests:** run `pnpm test:e2e` before pushing frontend changes. Tests reach the app through a non-localhost hostname. (design §12.2)
+* **Styling & UX (`docs/ux/DESIGN.md`, design §3.6):** use **pure Vanilla Modern CSS** with semantic CSS custom properties (`frontend/src/app.css` and modular `.css` imports) plus Svelte's scoped `<style>` blocks. Do not add Tailwind CSS, SCSS/Sass, or UI component libraries. Reference semantic tokens rather than hardcoded hex values so Light, Dark, System and future themes switch cleanly.
+* **Self-hosted UI fonts:** bundle licensed `.woff2` files locally in `frontend/static/fonts/` (`Wix Madefor Display`, `Instrument Sans`, `Red Hat Mono`) with zero external font CDN requests; record OFL notices in `THIRD_PARTY_NOTICES`.
+* **Plain HTTP:** do not depend on secure-context-only APIs (`navigator.clipboard`, `crypto.subtle`, `crypto.randomUUID()`, service workers); show one-time credentials in visible, selectable read-only `<textarea>` elements with manual copy instructions.
+* **End-to-end & UX checks:** starting with Phase 3, add or extend Playwright coverage as each screen ships. Use a mobile viewport to verify at least 44 × 44 CSS px hit areas. Serve the built SPA over plain HTTP at the non-localhost test hostname (`chitragupta.test`) and fail on cross-origin UI asset requests or CSP violations. Run `pnpm test:e2e` before pushing frontend changes. Verify one-time credential selection and manual copy separately in real iOS Safari (design §12.2).
 
 ## 5. Security
 * Security model: design §9.1 (scopes) and §10.
@@ -58,7 +61,7 @@ Chitragupta is a self-hosted, multi-user career profile store and tailored docum
   go test -race ./...
   go vet ./...
   ```
-  *(If `-race` is unavailable locally, run without it; CI always runs `-race`.)*
+  *(If `-race` is unavailable locally, run without it; CI always runs `-race` with `CHITRAGUPTA_REQUIRE_TYPST=1` and verifies `THIRD_PARTY_NOTICES` against `go version -m`.)*
 * **Frontend (`/frontend`):**
   ```bash
   pnpm check
@@ -66,10 +69,12 @@ Chitragupta is a self-hosted, multi-user career profile store and tailored docum
   pnpm test
   pnpm test:e2e
   ```
+  *(CI also builds the SPA and runs `CHITRAGUPTA_REQUIRE_WEB_DIST=1 go test ./internal/transport/http -run TestCSP` against the real `index.html`.)*
 * Full gate, image and release rules: design §12. GitHub-hosted runners only; never attach self-hosted runners.
 
 ## 7. Boundaries
 * Do not hand-edit generated files (`openapi.json`, generated TypeScript types). Regenerate them.
+* Keep private Stitch mockups and prototype assets outside the application build and served files (`docs/ux/DESIGN.md` §7).
 * Do not commit `.env` files, SQLite `.db` files (except release fixtures in `backend/testdata/fixtures/`), `AGENTS.local.md`, real personal data or secrets.
 * Pre-approved dependencies: design §13. Ask before adding any other Go or npm/pnpm dependency.
 * The project is licensed under GPL-3.0.
