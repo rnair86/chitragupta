@@ -41,6 +41,10 @@ type State struct {
 // SchemaState reads the identity of the file at path over a read-only connection.
 // A missing or empty file is fresh. A file belonging to something else returns ErrForeignDatabase.
 func SchemaState(ctx context.Context, path string) (State, error) {
+	return schemaState(ctx, path, url.Values{"mode": {"ro"}})
+}
+
+func schemaState(ctx context.Context, path string, query url.Values) (State, error) {
 	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		return State{}, ErrSymlink
 	}
@@ -59,7 +63,7 @@ func SchemaState(ctx context.Context, path string) (State, error) {
 		}
 		return State{Fresh: true}, nil
 	}
-	dsn, err := fileURI(path, url.Values{"mode": {"ro"}})
+	dsn, err := fileURI(path, query)
 	if err != nil {
 		return State{}, err
 	}
@@ -69,8 +73,12 @@ func SchemaState(ctx context.Context, path string) (State, error) {
 	}
 	defer db.Close()
 
+	return readSchemaState(ctx, db)
+}
+
+func readSchemaState(ctx context.Context, db *sql.DB) (State, error) {
 	var id, version, objects int
-	err = db.QueryRowContext(ctx, `SELECT
+	err := db.QueryRowContext(ctx, `SELECT
 		(SELECT application_id FROM pragma_application_id),
 		(SELECT user_version FROM pragma_user_version),
 		(SELECT count(*) FROM sqlite_schema)`).Scan(&id, &version, &objects)

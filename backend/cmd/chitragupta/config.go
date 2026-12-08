@@ -38,11 +38,7 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	if err != nil {
 		return serveConfig{}, fmt.Errorf("reading TRUSTED_PROXIES: %w", err)
 	}
-	dataDir := getenv("DATA_DIR")
-	if dataDir == "" {
-		dataDir = "/data"
-	}
-	busyTimeout, err := intSetting(getenv, "DB_BUSY_TIMEOUT_MS", 5000, 0)
+	busyTimeout, err := databaseBusyTimeout(getenv)
 	if err != nil {
 		return serveConfig{}, err
 	}
@@ -53,9 +49,20 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	return serveConfig{
 		baseURL:        baseURL,
 		trustedProxies: proxies,
-		dataDir:        dataDir,
+		dataDir:        dataDirectory(getenv),
 		database:       sqlite.Options{BusyTimeoutMS: busyTimeout, Readers: readers},
 	}, nil
+}
+
+func dataDirectory(getenv func(string) string) string {
+	if dir := getenv("DATA_DIR"); dir != "" {
+		return dir
+	}
+	return "/data"
+}
+
+func databaseBusyTimeout(getenv func(string) string) (int, error) {
+	return intSetting(getenv, "DB_BUSY_TIMEOUT_MS", 5000, 0)
 }
 
 func intSetting(getenv func(string) string, key string, fallback, minimum int) (int, error) {

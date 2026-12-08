@@ -37,9 +37,9 @@ The admin account manages the instance: it creates users, resets passwords and d
 
 ## Backups and recovery
 
-Backups are SQLite files in `DATA_DIR/backups/`.
+Backups are SQLite files in `DATA_DIR/backups/`. Treat them as sensitive because they contain the instance's data.
 
-* `chitragupta backup` writes a verified copy of a running instance.
+* `chitragupta backup` writes a verified copy of a running instance and prints its path. It keeps the newest five manual backups by default. Set `BACKUP_KEEP_MANUAL` to change that count.
 * The app takes one pre-upgrade backup automatically when a new version first starts on an existing database.
 * `chitragupta restore <file>` restores a backup. Stop the server first; it exits with "server is running" otherwise. For example: `docker compose run --rm app restore <file>`.
 * To roll back an upgrade, restore the pre-upgrade backup and start the older image tag.
