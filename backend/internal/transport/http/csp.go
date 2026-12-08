@@ -83,13 +83,9 @@ func extractInlineScripts(html []byte) ([]string, error) {
 		}
 		i += lt
 
-		// Skip HTML comments.
+		// Skip HTML comments, including abrupt closing forms <!--> and <!--->.
 		if strings.HasPrefix(src[i:], "<!--") {
-			end := strings.Index(src[i+4:], "-->")
-			if end < 0 {
-				break
-			}
-			i += 4 + end + 3
+			i = skipHTMLComment(src, i)
 			continue
 		}
 
@@ -238,6 +234,23 @@ func hasAttr(raw, name string) bool {
 		}
 	}
 	return false
+}
+
+// skipHTMLComment advances past an HTML comment starting at i ("<!--"),
+// handling abrupt closing forms ("<!-->" and "<!--->").
+func skipHTMLComment(src string, i int) int {
+	rest := src[i+4:]
+	if strings.HasPrefix(rest, ">") {
+		return i + 5
+	}
+	if strings.HasPrefix(rest, "->") {
+		return i + 6
+	}
+	end := strings.Index(rest, "-->")
+	if end < 0 {
+		return len(src)
+	}
+	return i + 4 + end + 3
 }
 
 // normalizeHTMLLineEndings matches the HTML parser's CR/CRLF -> LF preprocessing
