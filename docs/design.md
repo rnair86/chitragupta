@@ -183,7 +183,6 @@ The [web UX guidelines](ux/DESIGN.md) specify the palette, type scale, layout an
 * FTS5 external-content index `fts5(search_text, content='profile_chunks', content_rowid='rowid')`, kept in sync by AFTER INSERT / DELETE / UPDATE triggers. Phase 14.
 * `duplicate_pairs` (`user_id`, `a_id`, `b_id`, `a_hash`, `b_hash`, `distance`, `dismissed_at`). Phase 16.
 * In `vectors.db` (owned by `adapters/vectorstore`; derived and disposable): generation records with state and the active marker, per-chunk embedding state (`chunk_id`, `generation_id`, `text_hash`, `failures`), and `vec0` tables from a fixed name set (`vec_a`, `vec_b`) with a `user_id` partition key and `distance_metric=cosine`. Phase 15.
-* The embedder adds `nomic-embed-text` task prefixes (`search_document:` / `search_query:`).
 
 ## 6. Master Profile
 
@@ -393,7 +392,7 @@ Sentinel error mapping:
 The other codes in rule 4 are carried by the coded `domain.Error`. MCP returns every error as a tool result with `isError: true`; REST uses these statuses:
 
 | Code | HTTP |
-| --- | --- | --- |
+| --- | --- |
 | `unsupported_schema_version`, `unsupported_field` | 400 |
 | `invalid_input` for a body over the 1 MB cap | 413 |
 | `idempotency_key_reused` | 409 |
@@ -683,7 +682,7 @@ At the end of Daily use, the maintainer imports a real resume into a throwaway d
 
 ## 16. Open Items
 
-Resolve each item by the listed phase. Run probes before the decisions they inform. Checks that require a working feature are phase exit criteria. Record settled outcomes in the relevant sections and remove their rows from this table.
+Resolve each item by the listed phase. Run probes before the decisions they inform. Checks that require a working feature are phase exit criteria. Record settled outcomes in the relevant sections and remove their rows from this table. 
 
 | Item | Phase |
 | --- | --- |
