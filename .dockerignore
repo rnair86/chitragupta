@@ -1,0 +1,19 @@
+# Allowlist: only what the Dockerfile copies reaches the build context.
+*
+!LICENSE
+!THIRD_PARTY_NOTICES
+!build/fetch.sh
+!build/typst.lock
+!build/fonts.lock
+!backend
+!frontend
+
+backend/internal/transport/http/web/dist
+frontend/node_modules
+frontend/.svelte-kit
+frontend/playwright-report
+frontend/test-results
+**/.env*
+**/*.db
+**/*.db-wal
+**/*.db-shm

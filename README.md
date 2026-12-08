@@ -11,7 +11,7 @@ Chitragupta is at 0.x and the app is not built yet. Until 1.0:
 
 ## Quick start (Docker)
 
-The image and these settings arrive with the Phase 1 pipeline. Before v1.0.0 the registry has no `:latest` or `:stable` tag; use `:edge` or a `vX.Y.Z-rc.N` tag. The settings below are the ones the app requires, so you can plan your deployment now.
+CI builds and tests the image but does not publish it yet, and the admin settings below arrive with Phase 3. Before v1.0.0 the registry has no `:latest` or `:stable` tag; use `:edge` or a `vX.Y.Z-rc.N` tag. The settings below are the ones the app requires, so you can plan your deployment now.
 
 ```bash
 docker run -d --name chitragupta \
@@ -65,7 +65,7 @@ Verify your setup (it installs nothing):
 pwsh -File scripts/check-dev-tools.ps1
 ```
 
-It names each failed check and exits nonzero. Checks for pnpm and fonts are reported as skipped until `frontend/package.json` and `build/fonts.lock` exist. Bundled fonts are fetched into the gitignored `build/.cache/` by `build/fetch.sh fonts build/.cache/fonts` once that script lands. It is a shell script, so run it from Git Bash or WSL, not directly from PowerShell.
+It names each failed check and exits nonzero. Bundled fonts are fetched into the gitignored `build/.cache/` by `build/fetch.sh fonts build/.cache/fonts`. It is a shell script, so run it from Git Bash or WSL, not directly from PowerShell.
 
 `go test -race` needs CGO and a C compiler. If none is installed, run `go test ./...` locally and rely on CI, which always runs `-race`.
 

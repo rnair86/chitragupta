@@ -2,9 +2,9 @@ Chitragupta third-party notices
 ================================
 
 Chitragupta is licensed under GPL-3.0 (see LICENSE). This file is maintained
-by hand. A CI step (added with the Phase 1 pipeline) builds the binary and
-fails when `go version -m` lists a linked module that this file does not
-mention.
+by hand. A CI step (scripts/check-notices.sh) reads the binary in each built
+image and fails when `go version -m` lists a linked module that this file does
+not mention.
 
 Each entry gives the component, its license, and where the license text and
 any NOTICE file can be read. Entries below are the components design section 13
@@ -14,7 +14,9 @@ they become linked into the binary.
 Typst (Apache-2.0)
   Compiles documents to PDF and SVG. Shipped as the musl build in the image.
   Source and license: https://github.com/typst/typst
-  The Apache-2.0 license text and the project NOTICE file ship with the image.
+  The Apache-2.0 license text and the project NOTICE file ship with the image
+  in /usr/share/chitragupta/licenses/typst/. Version and checksums:
+  build/typst.lock.
 
 sqlite-vec (MIT)
   Vector search extension for SQLite.
@@ -26,14 +28,21 @@ modernc.org/sqlite (BSD-3-Clause, SQLite itself is public domain)
 
 Bundled fonts (SIL Open Font License 1.1)
   Inter, Source Sans 3, Source Serif 4, IBM Plex Serif and Lato.
-  Each font's license text ships beside its files in the image.
+  Each font's license text ships beside its files in the image, under
+  /usr/share/chitragupta/fonts/. Sources and checksums: build/fonts.lock.
+    https://github.com/rsms/inter
+    https://github.com/adobe-fonts/source-sans
+    https://github.com/adobe-fonts/source-serif
+    https://github.com/IBM/plex
+    https://github.com/google/fonts/tree/main/ofl/lato
 
 Pandoc (GPL-2.0-or-later) - 1.x only
   Used for DOCX conversion once added in 1.x.
   Source: https://github.com/jgm/pandoc
 
 Go modules linked into the binary
-  To be listed here as they are added.
+  To be listed here as they are added, one entry per module, headed
+  "<module path> (<license>)" so the CI check can find it.
 
 Bundled frontend runtime
   Svelte (MIT)
