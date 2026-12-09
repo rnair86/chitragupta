@@ -1,0 +1,120 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          check-latest: true
+          cache: false
+      - name: Check for reachable Go vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        working-directory: backend
+        env:
+          CGO_ENABLED: '0'
+
+  pnpm-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: pnpm audit --audit-level high
+        working-directory: frontend
+
+  gitleaks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch Gitleaks
+        run: sh build/fetch.sh gitleaks "$RUNNER_TEMP/gitleaks"
+      - name: Scan history for secrets
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          case $EVENT_NAME in
+          schedule | workflow_dispatch) refs=--all ;;
+          *) refs=HEAD ;;
+          esac
+          "$RUNNER_TEMP/gitleaks/gitleaks" git --no-banner --verbose \
+            --redact=100 --ignore-gitleaks-allow \
+            --log-opts="--diff-merges=first-parent $refs" .
+
+  # Report only: findings never fail the job, a scanner failure does.
+  opengrep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch Opengrep and its rules
+        run: |
+          sh build/fetch.sh opengrep "$RUNNER_TEMP/opengrep"
+          sh build/fetch.sh opengrep-rules "$RUNNER_TEMP/rules"
+      # The console output and raw JSON quote source lines, so neither is published.
+      - name: Scan
+        run: |
+          rules=$RUNNER_TEMP/rules
+          "$RUNNER_TEMP/opengrep/opengrep" scan \
+            --config "$rules/go" \
+            --config "$rules/javascript" \
+            --config "$rules/typescript" \
+            --config "$rules/dockerfile" \
+            --config "$rules/yaml/github-actions/security" \
+            --json-output="$RUNNER_TEMP/opengrep-raw.json" . >/dev/null
+      - name: Report
+        run: |
+          jq '{
+            results: [.results[] | {
+              rule: (.check_id | sub("^.*[.]rules[.]"; "")),
+              path,
+              line: .start.line,
+              severity: .extra.severity
+            }],
+            scanner_warnings: (.errors | length)
+          }' "$RUNNER_TEMP/opengrep-raw.json" >opengrep-report.json
+          jq -r '
+            "### Opengrep: \(.results | length) findings, \(.scanner_warnings) scanner warnings",
+            "",
+            (.results[] | "- `\(.rule)` \(.path):\(.line)")
+          ' opengrep-report.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opengrep-report
+          path: opengrep-report.json
+          if-no-files-found: error
+          retention-days: 14

@@ -549,7 +549,7 @@ Every key marked "env" is read from the environment on every start. "Constant" r
 
 * Runtime base `gcr.io/distroless/static:nonroot` (pinned by digest), running as UID/GID 65532. This UID is permanent; any later base image must keep it. Bind-mounted data folders must be owned by 65532.
 * Contents: the static Go binary, Typst musl build, bundled fonts (static regular, italic, bold and bold italic files of Inter, Source Sans 3, Source Serif 4, IBM Plex Serif and Lato, all OFL; Typst's built-in fonts remain available), `LICENSE`, `THIRD_PARTY_NOTICES`. Pandoc's static build is added in 1.x.
-* Every downloaded archive is pinned by SHA-256, and base images are pinned by digest. `build/typst.lock` and `build/fonts.lock` hold the URLs and hashes; `build/fetch.sh` is the only downloader for Docker, CI and development.
+* Every downloaded archive is pinned by SHA-256, and base images are pinned by digest. `build/typst.lock`, `build/fonts.lock` and `build/scanners.lock` hold the URLs and hashes; `build/fetch.sh` is the only downloader for Docker, CI and development.
 
 ### 12.2 CI gate
 
@@ -567,6 +567,13 @@ One gate, run on every push and pull request to `main`, on GitHub-hosted runners
 * Embedder tests use a fake `Embedder`; an optional job runs real Ollama.
 * On a Typst upgrade, compile every built-in template and a set of stored sample revisions.
 * Exits marked "(manual)" are checked by the maintainer and recorded in the pull request.
+
+Security scans run in a second workflow (`security.yml`) on every push and pull request to `main` and weekly:
+
+* `govulncheck` (reachable Go vulnerabilities), `pnpm audit --audit-level high` and Gitleaks (history reachable from the checkout; every ref on weekly and manual runs) fail the run. An ignored advisory is listed with its reason in `frontend/pnpm-workspace.yaml`; a Gitleaks false positive is allowlisted by fingerprint in `.gitleaksignore`.
+* Opengrep reports findings without failing. Its community rules are pinned, have had no commit since January 2025, and do not analyze `.svelte` files.
+* Dependabot opens weekly update pull requests. GitHub's dependency graph does not read pnpm 12's two-document lockfile, so frontend advisories come from `pnpm audit`.
+* CodeQL and GitHub secret scanning are added when the repository is public.
 
 ### 12.3 Release workflow
 

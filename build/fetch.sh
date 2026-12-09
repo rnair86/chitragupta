@@ -1,10 +1,10 @@
 #!/bin/sh
 # Downloads the pinned build assets for Docker, CI and development.
-# Usage: build/fetch.sh <typst|fonts> <target-dir> [amd64|arm64]
+# Usage: build/fetch.sh <typst|fonts|gitleaks|opengrep|opengrep-rules> <target-dir> [amd64|arm64]
 set -eu
 
 usage() {
-	echo "usage: $0 <typst|fonts> <target-dir> [amd64|arm64]" >&2
+	echo "usage: $0 <typst|fonts|gitleaks|opengrep|opengrep-rules> <target-dir> [amd64|arm64]" >&2
 	exit 2
 }
 
@@ -83,8 +83,42 @@ fetch_fonts() {
 	echo "fetched $count font files into $target"
 }
 
+fetch_scanner() { # name arch
+	arch=${2:-$(uname -m)}
+	case $1:$arch in
+	opengrep-rules:* | *:amd64 | *:x86_64) ;;
+	*)
+		echo "no $1 build locked for architecture: $arch" >&2
+		exit 1
+		;;
+	esac
+	found=
+	while read -r name sha url || [ -n "$name" ]; do
+		[ "$name" = "$1" ] || continue
+		found=yes
+		download "$url" "$tmp/scanner"
+		verify "$tmp/scanner" "$sha" "$url"
+		case $1 in
+		gitleaks)
+			tar -xzf "$tmp/scanner" -C "$tmp" gitleaks
+			install_file "$tmp/gitleaks" "$target/gitleaks" 755
+			;;
+		opengrep) install_file "$tmp/scanner" "$target/opengrep" 755 ;;
+		opengrep-rules)
+			mkdir -p "$target"
+			tar -xzf "$tmp/scanner" -C "$target" --strip-components=1
+			;;
+		esac
+	done <"$locks/scanners.lock"
+	if [ -z "$found" ]; then
+		echo "scanners.lock has no entry for $1" >&2
+		exit 1
+	fi
+}
+
 case $kind in
 typst) fetch_typst "${3:-}" ;;
 fonts) fetch_fonts ;;
+gitleaks | opengrep | opengrep-rules) fetch_scanner "$kind" "${3:-}" ;;
 *) usage ;;
 esac
