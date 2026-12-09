@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"sync/atomic"
+	"sync"
 )
 
 // ErrLocked means another process, normally the running server, holds the data directory.
@@ -19,7 +19,8 @@ var errLockBusy = errors.New("lock is held")
 type DataLock struct {
 	dir    string
 	closer io.Closer
-	closed atomic.Bool
+	mu     sync.Mutex // held for a whole restore, so Close cannot release the lock mid-operation
+	closed bool
 }
 
 // Lock takes the server lock in dir. Closing the result, or the process exiting, releases it.
@@ -39,14 +40,28 @@ func Lock(dir string) (*DataLock, error) {
 }
 
 func (l *DataLock) Close() error {
-	if l.closed.Swap(true) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
 		return nil
 	}
+	l.closed = true
 	return l.closer.Close()
 }
 
-// holds reports whether l is still held and covers dir.
-func (l *DataLock) holds(dir string) bool {
+// use reports whether l is still held and covers dir. On success the caller must call l.mu.Unlock.
+func (l *DataLock) use(dir string) bool {
+	if l == nil {
+		return false
+	}
 	abs, err := filepath.Abs(dir)
-	return l != nil && !l.closed.Load() && err == nil && abs == l.dir
+	if err != nil || abs != l.dir {
+		return false
+	}
+	l.mu.Lock()
+	if l.closed {
+		l.mu.Unlock()
+		return false
+	}
+	return true
 }

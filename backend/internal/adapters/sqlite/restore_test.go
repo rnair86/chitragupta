@@ -276,15 +276,19 @@ func TestRestoreNeverReturnsTheDatabaseWithoutItsWALWhenRollbackFails(t *testing
 		t.Fatal(err)
 	}
 	rename := func(from, to string) error {
-		if strings.Contains(from, ".restore-") || strings.HasSuffix(from, "-wal") && strings.Contains(from, "replaced-") {
+		// Fail the move of the database back, after its sidecars were returned.
+		if strings.Contains(from, ".restore-") || filepath.Base(from) == databaseName && strings.Contains(from, "replaced-") {
 			return errors.New("injected failure")
 		}
 		return os.Rename(from, to)
 	}
 	_, err := restoreWith(t, dir, newBackup(t, "backup.db", "new"), rename)
 	replaced := filepath.Join(dir, "replaced-20261209T010203.000Z")
-	if err == nil || !strings.Contains(err.Error(), replaced) || !strings.Contains(err.Error(), "chitragupta.db-wal") {
-		t.Fatalf("err = %v, want the stranded files and directory named", err)
+	if err == nil || !strings.Contains(err.Error(), replaced) {
+		t.Fatalf("err = %v, want the recovery directory named", err)
+	}
+	if _, statErr := os.Stat(live + "-wal"); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("a WAL was left beside the missing database: %v", statErr)
 	}
 	for _, name := range []string{databaseName, databaseName + "-wal"} {
 		if _, statErr := os.Stat(filepath.Join(replaced, name)); statErr != nil {

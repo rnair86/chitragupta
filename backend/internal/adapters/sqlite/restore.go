@@ -38,9 +38,10 @@ func Restore(ctx context.Context, held *DataLock, dataDir, source string, opts R
 
 func restore(ctx context.Context, held *DataLock, dataDir, source string, supported int, opts RestoreOptions,
 	rename func(oldPath, newPath string) error) (_ string, err error) {
-	if !held.holds(dataDir) {
+	if !held.use(dataDir) {
 		return "", errors.New("restore requires the held lock of the data directory")
 	}
+	defer held.mu.Unlock()
 	now := opts.Now
 	if now == nil {
 		now = time.Now
@@ -95,12 +96,19 @@ func restore(ctx context.Context, held *DataLock, dataDir, source string, suppor
 		// rollback, so a database is never put back without its WAL.
 		for i := len(moved) - 1; i >= 0; i-- {
 			if err := rename(moved[i][1], moved[i][0]); err != nil {
-				var stranded []string
-				for _, m := range moved[:i+1] {
-					stranded = append(stranded, filepath.Base(m[0]))
+				// Sidecars already returned would sit beside a missing database, so send them back.
+				var stuck []string
+				for _, m := range moved[i+1:] {
+					if undoErr := rename(m[0], m[1]); undoErr != nil {
+						stuck = append(stuck, filepath.Base(m[0]))
+					}
 				}
-				return fmt.Errorf("%w; moving the originals back failed (%w); %s remain in %s, move them back together",
-					cause, err, strings.Join(stranded, ", "), replaced)
+				msg := fmt.Errorf("%w; moving the originals back failed (%w); the original files are in %s, move them back together",
+					cause, err, replaced)
+				if len(stuck) > 0 {
+					msg = fmt.Errorf("%w; %s could not be returned there and remain in %s", msg, strings.Join(stuck, ", "), dataDir)
+				}
+				return msg
 			}
 		}
 		if replaced != "" {
