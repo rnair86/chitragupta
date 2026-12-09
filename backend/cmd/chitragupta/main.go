@@ -43,6 +43,16 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 			return 1
 		}
 		return 0
+	case "restore":
+		if len(args) != 2 {
+			logger.Error("usage: restore <backup file>")
+			return 2
+		}
+		if err := restore(ctx, getenv, args[1], stdout); err != nil {
+			logger.Error("restore failed", "error", err)
+			return 1
+		}
+		return 0
 	case "healthcheck":
 		if err := healthcheck(ctx, listenAddr(getenv)); err != nil {
 			logger.Error("healthcheck failed", "error", err)
