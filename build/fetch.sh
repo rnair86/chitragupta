@@ -86,7 +86,7 @@ fetch_fonts() {
 fetch_scanner() { # name arch
 	arch=${2:-$(uname -m)}
 	case $1:$arch in
-	opengrep-rules:* | *:amd64 | *:x86_64) ;;
+	*:amd64 | *:x86_64) ;;
 	*)
 		echo "no $1 build locked for architecture: $arch" >&2
 		exit 1

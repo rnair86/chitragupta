@@ -570,7 +570,7 @@ One gate, run on every push and pull request to `main`, on GitHub-hosted runners
 
 Security scans run in a second workflow (`security.yml`) on every push and pull request to `main` and weekly:
 
-* `govulncheck` (reachable Go vulnerabilities), `pnpm audit --audit-level high` and Gitleaks (history reachable from the checkout; every ref on weekly and manual runs) fail the run. An ignored advisory is listed with its reason in `frontend/pnpm-workspace.yaml`; a Gitleaks false positive is allowlisted by fingerprint in `.gitleaksignore`.
+* `govulncheck` (reachable Go vulnerabilities), `pnpm audit --audit-level high` and Gitleaks (history reachable from the checkout; every branch and tag on weekly and manual runs) fail the run. An ignored advisory is listed with its reason in `frontend/pnpm-workspace.yaml`; a Gitleaks false positive is allowlisted by fingerprint in `.gitleaksignore`.
 * Opengrep reports findings without failing. Its community rules are pinned, have had no commit since January 2025, and do not analyze `.svelte` files.
 * Dependabot opens weekly update pull requests. GitHub's dependency graph does not read pnpm 12's two-document lockfile, so frontend advisories come from `pnpm audit`.
 * CodeQL and GitHub secret scanning are added when the repository is public.

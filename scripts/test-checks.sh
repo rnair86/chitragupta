@@ -58,6 +58,9 @@ if sh "$tmp/build/fetch.sh" gitleaks "$tmp/arm" arm64 >"$tmp/log" 2>&1; then
 	fail "an unlocked scanner architecture was accepted"
 fi
 grep -q 'no gitleaks build locked' "$tmp/log" || fail "the architecture error was not reported"
+if sh "$tmp/build/fetch.sh" opengrep-rules "$tmp/rules-arch" nonsense >"$tmp/log" 2>&1; then
+	fail "an invalid architecture was accepted for the rules"
+fi
 if sh "$tmp/build/fetch.sh" nosuchkind "$tmp/unknown" >"$tmp/log" 2>&1; then
 	fail "an unknown kind was accepted"
 fi
