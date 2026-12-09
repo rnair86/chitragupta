@@ -572,7 +572,7 @@ Security scans run in a second workflow (`security.yml`) on every push and pull 
 
 * `govulncheck` (reachable Go vulnerabilities), `pnpm audit --audit-level high` and Gitleaks (history reachable from the checkout; every branch and tag on weekly and manual runs) fail the run. An ignored advisory is listed with its reason in `frontend/pnpm-workspace.yaml`; a Gitleaks false positive is allowlisted by fingerprint in `.gitleaksignore`.
 * Opengrep reports findings without failing. Its community rules are pinned, have had no commit since January 2025, and do not analyze `.svelte` files.
-* Dependabot opens weekly update pull requests. GitHub's dependency graph does not read pnpm 12's two-document lockfile, so frontend advisories come from `pnpm audit`.
+* Dependabot opens weekly update pull requests. Dependabot alerts cover Go modules and the frontend lockfile; an advisory ignored for `pnpm audit` still appears there until it is dismissed on GitHub.
 * CodeQL and GitHub secret scanning are added when the repository is public.
 
 ### 12.3 Release workflow

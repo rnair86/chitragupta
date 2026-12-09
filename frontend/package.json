@@ -27,7 +27,7 @@
     "eslint-plugin-svelte": "^3.15.0",
     "globals": "^16.5.0",
     "prettier": "^3.8.1",
-    "prettier-plugin-svelte": "^3.4.1",
+    "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.49.2",
     "svelte-check": "^4.3.6",
     "typescript": "^5.9.3",
