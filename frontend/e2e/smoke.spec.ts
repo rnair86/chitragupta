@@ -156,6 +156,30 @@ test('serves SPA fallback on deep links without CSP, cross-origin, or runtime er
   guards.assertClean();
 });
 
+test('loads and reloads a nested deep link without failed asset requests', async ({ page }) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/Not found: \/profile\/example/]
+  });
+  const failedRequests: string[] = [];
+  page.on('requestfailed', (req) => {
+    failedRequests.push(`${req.method()} ${req.url()}`);
+  });
+  page.on('response', (res) => {
+    if (res.status() >= 400) {
+      failedRequests.push(`${res.status()} ${res.url()}`);
+    }
+  });
+
+  await page.goto(`${baseURL}/profile/example`);
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+
+  expect(failedRequests).toEqual([]);
+  guards.assertClean();
+});
+
 test('meets 44x44 CSS px touch target size on mobile viewport without CSP or cross-origin errors', async ({
   page
 }) => {

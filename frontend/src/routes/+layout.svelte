@@ -7,7 +7,7 @@
     readThemePreference,
     writeThemePreference,
     type ThemePreference
-  } from '$lib/theme';
+  } from '#lib/theme.ts';
   import '../app.css';
 
   let { children }: { children: Snippet } = $props();
