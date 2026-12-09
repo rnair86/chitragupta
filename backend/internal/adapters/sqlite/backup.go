@@ -287,7 +287,11 @@ func reserveBackup(ctx context.Context, dir, prefix string, timestamp time.Time)
 }
 
 func verifyBackup(ctx context.Context, path string, version int) error {
-	dsn, err := fileURI(path, url.Values{"mode": {"ro"}})
+	return verifyBackupWith(ctx, path, version, url.Values{"mode": {"ro"}})
+}
+
+func verifyBackupWith(ctx context.Context, path string, version int, query url.Values) error {
+	dsn, err := fileURI(path, query)
 	if err != nil {
 		return err
 	}
