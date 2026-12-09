@@ -1,4 +1,4 @@
-import { parseReadyStatus, type ReadyStatus } from '$lib/ready';
+import { parseReadyStatus, type ReadyStatus } from '#lib/ready.ts';
 import type { PageLoad } from './$types';
 
 export interface ReadyPageData {
