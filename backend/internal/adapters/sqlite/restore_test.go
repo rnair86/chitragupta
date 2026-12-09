@@ -195,9 +195,40 @@ func TestRestoreRefusesTheLiveDatabaseAsSource(t *testing.T) {
 	}
 }
 
-func TestRestoreNeedsTheHeldLock(t *testing.T) {
-	if _, err := Restore(t.Context(), nil, t.TempDir(), newBackup(t, "b.db", "x"), RestoreOptions{}); err == nil {
-		t.Error("Restore without a lock succeeded")
+func TestRestoreNeedsTheHeldLockOfTheDataDirectory(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	source := newBackup(t, "b.db", "x")
+	released, err := Lock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	released.Close()
+	wrongDir, err := Lock(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wrongDir.Close()
+	for name, held := range map[string]*DataLock{"nil": nil, "released": released, "other directory": wrongDir} {
+		if _, err := Restore(t.Context(), held, dir, source, RestoreOptions{}); err == nil {
+			t.Errorf("%s: Restore succeeded", name)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, databaseName)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("database installed without the lock: %v", err)
+	}
+}
+
+func TestRestoreRefusesABackupWithAWALBesideIt(t *testing.T) {
+	source := newBackup(t, "b.db", "x")
+	if err := os.WriteFile(source+"-wal", []byte("committed data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if _, err := restoreWith(t, dir, source, nil); err == nil || !strings.Contains(err.Error(), "-wal") {
+		t.Errorf("err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, databaseName)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("database installed: %v", err)
 	}
 }
 
@@ -237,22 +268,31 @@ func TestRestoreKeepsOriginalRecoverableWhenInstallFails(t *testing.T) {
 	}
 }
 
-func TestRestoreReportsWhereOriginalsAreWhenRollbackFails(t *testing.T) {
+func TestRestoreNeverReturnsTheDatabaseWithoutItsWALWhenRollbackFails(t *testing.T) {
 	dir := t.TempDir()
 	live := filepath.Join(dir, databaseName)
 	writeDB(t, live, strings.Replace(validSchema, "%s", "old", 1))
+	if err := os.WriteFile(live+"-wal", []byte("wal"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	rename := func(from, to string) error {
-		if strings.Contains(from, ".restore-") || strings.Contains(from, "replaced-") {
+		if strings.Contains(from, ".restore-") || strings.HasSuffix(from, "-wal") && strings.Contains(from, "replaced-") {
 			return errors.New("injected failure")
 		}
 		return os.Rename(from, to)
 	}
 	_, err := restoreWith(t, dir, newBackup(t, "backup.db", "new"), rename)
-	if err == nil || !strings.Contains(err.Error(), "replaced-20261209T010203.000Z") {
-		t.Fatalf("err = %v, want the recovery directory named", err)
+	replaced := filepath.Join(dir, "replaced-20261209T010203.000Z")
+	if err == nil || !strings.Contains(err.Error(), replaced) || !strings.Contains(err.Error(), "chitragupta.db-wal") {
+		t.Fatalf("err = %v, want the stranded files and directory named", err)
 	}
-	if _, statErr := os.Stat(filepath.Join(dir, "replaced-20261209T010203.000Z", databaseName)); statErr != nil {
-		t.Errorf("original not kept: %v", statErr)
+	for _, name := range []string{databaseName, databaseName + "-wal"} {
+		if _, statErr := os.Stat(filepath.Join(replaced, name)); statErr != nil {
+			t.Errorf("%s not kept in the recovery directory: %v", name, statErr)
+		}
+	}
+	if _, statErr := os.Stat(live); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("database was put back without its WAL: %v", statErr)
 	}
 }
 

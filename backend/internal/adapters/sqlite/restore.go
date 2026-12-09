@@ -28,7 +28,7 @@ type RestoreOptions struct {
 // can never run beside a server. The current database and its sidecars are moved to a
 // replaced-<timestamp> directory, whose path is returned (empty when there was nothing to move).
 // Migrations are left to the next start.
-func Restore(ctx context.Context, held io.Closer, dataDir, source string, opts RestoreOptions) (string, error) {
+func Restore(ctx context.Context, held *DataLock, dataDir, source string, opts RestoreOptions) (string, error) {
 	steps, err := loadSteps()
 	if err != nil {
 		return "", err
@@ -36,10 +36,10 @@ func Restore(ctx context.Context, held io.Closer, dataDir, source string, opts R
 	return restore(ctx, held, dataDir, source, len(steps), opts, os.Rename)
 }
 
-func restore(ctx context.Context, held io.Closer, dataDir, source string, supported int, opts RestoreOptions,
+func restore(ctx context.Context, held *DataLock, dataDir, source string, supported int, opts RestoreOptions,
 	rename func(oldPath, newPath string) error) (_ string, err error) {
-	if held == nil {
-		return "", errors.New("restore requires the held data-directory lock")
+	if !held.holds(dataDir) {
+		return "", errors.New("restore requires the held lock of the data directory")
 	}
 	now := opts.Now
 	if now == nil {
@@ -49,7 +49,7 @@ func restore(ctx context.Context, held io.Closer, dataDir, source string, suppor
 	if err := checkRestoreSource(source, live); err != nil {
 		return "", err
 	}
-	if err := checkRestoreCandidate(ctx, source, supported, true); err != nil {
+	if err := checkRestoreCandidate(ctx, source, supported); err != nil {
 		return "", err
 	}
 
@@ -68,7 +68,7 @@ func restore(ctx context.Context, held io.Closer, dataDir, source string, suppor
 		}
 	}()
 	// The staged file is what gets installed, so it is the one that must be sound.
-	if err := checkRestoreCandidate(ctx, staged, supported, false); err != nil {
+	if err := checkRestoreCandidate(ctx, staged, supported); err != nil {
 		return "", fmt.Errorf("checking the staged copy: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
@@ -91,15 +91,17 @@ func restore(ctx context.Context, held io.Closer, dataDir, source string, suppor
 	}
 	var moved [][2]string // original, new location
 	rollback := func(cause error) error {
-		var failures []error
+		// Sidecars go back first and the database last, and the first failure stops the
+		// rollback, so a database is never put back without its WAL.
 		for i := len(moved) - 1; i >= 0; i-- {
 			if err := rename(moved[i][1], moved[i][0]); err != nil {
-				failures = append(failures, err)
+				var stranded []string
+				for _, m := range moved[:i+1] {
+					stranded = append(stranded, filepath.Base(m[0]))
+				}
+				return fmt.Errorf("%w; moving the originals back failed (%w); %s remain in %s, move them back together",
+					cause, err, strings.Join(stranded, ", "), replaced)
 			}
-		}
-		if len(failures) > 0 {
-			return fmt.Errorf("%w; the original files are in %s and could not all be moved back: %w",
-				cause, replaced, errors.Join(failures...))
 		}
 		if replaced != "" {
 			if err := os.Remove(replaced); err != nil {
@@ -140,17 +142,22 @@ func checkRestoreSource(source, live string) error {
 	if liveInfo, err := os.Stat(live); err == nil && os.SameFile(info, liveInfo) {
 		return errors.New("the backup is the live database")
 	}
+	// A backup is one standalone file; a log beside it holds data the copy would lose.
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if _, err := os.Lstat(source + suffix); err == nil {
+			return fmt.Errorf("the backup has a %s file beside it; restore a standalone backup", suffix)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("checking the backup sidecars: %w", err)
+		}
+	}
 	return nil
 }
 
 // checkRestoreCandidate opens path read-only and requires a supported, sound Chitragupta database.
 // The connection is closed before it returns. immutable stops SQLite from creating sidecars
-// beside the user's backup file.
-func checkRestoreCandidate(ctx context.Context, path string, supported int, immutable bool) error {
-	query := url.Values{"mode": {"ro"}}
-	if immutable {
-		query.Set("immutable", "1")
-	}
+// beside the user's backup file or reading from one.
+func checkRestoreCandidate(ctx context.Context, path string, supported int) error {
+	query := url.Values{"mode": {"ro"}, "immutable": {"1"}}
 	state, err := schemaState(ctx, path, query)
 	if err != nil {
 		return err
@@ -161,7 +168,7 @@ func checkRestoreCandidate(ctx context.Context, path string, supported int, immu
 	if state.Version > supported {
 		return fmt.Errorf("%w: file is at version %d, this binary supports %d", ErrNewerSchema, state.Version, supported)
 	}
-	return verifyBackup(ctx, path, state.Version)
+	return verifyBackupWith(ctx, path, state.Version, query)
 }
 
 func makeReplacedDir(dataDir string, stamp time.Time) (string, error) {
