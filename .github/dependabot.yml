@@ -12,6 +12,10 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
+    ignore:
+      # svelte-check and typescript-eslint do not support TypeScript 7 yet.
+      - dependency-name: typescript
+        versions: ['>=7']
     groups:
       minor-and-patch:
         update-types: [minor, patch]
