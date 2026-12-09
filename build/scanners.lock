@@ -1,0 +1,4 @@
+# name sha256 url. Linux amd64 binaries for CI; build/fetch.sh verifies each download.
+gitleaks 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+opengrep d6a68a84c01a3d8ee933f60847decf1b4d0fd7791a26833b32b95922baf28974 https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_linux_x86
+opengrep-rules 9a5f1cd5c625418cc1c776120123e2d4371df9bb66e099426b17c3488e13619d https://codeload.github.com/opengrep/opengrep-rules/tar.gz/f1d2b562b414783763fd02a6ed2736eaed622efa

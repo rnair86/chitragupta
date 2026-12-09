@@ -35,6 +35,36 @@ if sh "$tmp/build/fetch.sh" fonts "$tmp/unterminated" >"$tmp/log" 2>&1; then
 fi
 grep -q 'checksum mismatch' "$tmp/log" || fail "the unterminated lock line was not checked"
 
+mkdir -p "$tmp/pack/top/go"
+printf 'binary\n' >"$tmp/pack/gitleaks"
+printf 'rule\n' >"$tmp/pack/top/go/rule.yaml"
+(cd "$tmp/pack" && tar -czf ../gitleaks.tar.gz gitleaks && tar -czf ../rules.tar.gz top)
+for entry in 'gitleaks gitleaks.tar.gz gitleaks' 'opengrep asset opengrep' 'opengrep-rules rules.tar.gz go/rule.yaml'; do
+	# shellcheck disable=SC2086
+	set -- $entry
+	sum=$(sha256sum <"$tmp/$2" | cut -d' ' -f1)
+	echo "$1 $sum file://$tmp_url/$2" >"$tmp/build/scanners.lock"
+	sh "$tmp/build/fetch.sh" "$1" "$tmp/$1-good" amd64 >/dev/null || fail "$1: a correct checksum was rejected"
+	[ -f "$tmp/$1-good/$3" ] || fail "$1: $3 was not installed"
+
+	echo "$1 $bad file://$tmp_url/$2" >"$tmp/build/scanners.lock"
+	if sh "$tmp/build/fetch.sh" "$1" "$tmp/$1-bad" amd64 >"$tmp/log" 2>&1; then
+		fail "$1: a wrong checksum was accepted"
+	fi
+	grep -q 'checksum mismatch' "$tmp/log" || fail "$1: fetch failed for a reason other than the checksum"
+	[ ! -e "$tmp/$1-bad" ] || fail "$1: a download with a wrong checksum was installed"
+done
+if sh "$tmp/build/fetch.sh" gitleaks "$tmp/arm" arm64 >"$tmp/log" 2>&1; then
+	fail "an unlocked scanner architecture was accepted"
+fi
+grep -q 'no gitleaks build locked' "$tmp/log" || fail "the architecture error was not reported"
+if sh "$tmp/build/fetch.sh" opengrep-rules "$tmp/rules-arch" nonsense >"$tmp/log" 2>&1; then
+	fail "an invalid architecture was accepted for the rules"
+fi
+if sh "$tmp/build/fetch.sh" nosuchkind "$tmp/unknown" >"$tmp/log" 2>&1; then
+	fail "an unknown kind was accepted"
+fi
+
 mkdir -p "$tmp/mod/dep"
 printf 'module example.test/app\n\ngo 1.27\n\nrequire example.test/dep v0.0.0\n\nreplace example.test/dep => ./dep\n' >"$tmp/mod/go.mod"
 printf 'package main\n\nimport "example.test/dep"\n\nfunc main() { dep.Do() }\n' >"$tmp/mod/main.go"

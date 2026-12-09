@@ -70,6 +70,7 @@ Chitragupta is a self-hosted, multi-user career profile store and tailored docum
   pnpm test:e2e
   ```
   *(CI also builds the SPA and runs `CHITRAGUPTA_REQUIRE_WEB_DIST=1 go test ./internal/transport/http -run TestCSP` against the real `index.html`.)*
+* **Security (`security.yml`, design §12.2):** `govulncheck`, `pnpm audit` and Gitleaks fail the run; Opengrep reports only.
 * Full gate, image and release rules: design §12. GitHub-hosted runners only; never attach self-hosted runners.
 
 ## 7. Boundaries

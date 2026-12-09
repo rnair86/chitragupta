@@ -1,2 +1,7 @@
 allowBuilds:
   esbuild: true
+auditConfig:
+  ignoreGhsas:
+    # SvelteKit remote-function form parsing. This static SPA runs no SvelteKit server.
+    # Remove when moving to SvelteKit 3.1.1 or later.
+    - GHSA-3r8g-jcqq-3p5j
