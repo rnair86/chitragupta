@@ -1,5 +1,13 @@
 # Chitragupta
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/logo-stacked-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="images/logo_stacked_light.jpeg">
+    <img alt="Chitragupta" src="images/logo.png" width="360">
+  </picture>
+</p>
+
 Chitragupta is a self-hosted, multi-user career profile store and tailored document renderer. Local AI agents tailor resumes and cover letters over Streamable HTTP MCP (`/mcp`); the server stores, searches, versions and renders. The design is in [`docs/design.md`](docs/design.md).
 
 ## Status: pre-release
