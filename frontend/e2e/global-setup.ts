@@ -73,7 +73,8 @@ async function verifyHostResolves(hostname: string): Promise<void> {
   } catch (err) {
     throw new Error(
       `Cannot resolve E2E hostname "${hostname}" (${String(err)}). ` +
-        `Map "127.0.0.1 ${hostname}" in your hosts file or set E2E_BASE_URL to a reachable non-localhost plain-HTTP origin.`
+        `Map "127.0.0.1 ${hostname}" in your hosts file or set E2E_BASE_URL to a reachable non-localhost plain-HTTP origin.`,
+      { cause: err }
     );
   }
 }
@@ -319,7 +320,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     try {
       await waitForReady(readyURL, 20_000, { earlyExit: () => earlyExitReason });
     } catch (err) {
-      throw new Error(`${String(err)}\nServer output:\n${outputTail}`);
+      throw new Error(`${String(err)}\nServer output:\n${outputTail}`, { cause: err });
     }
   } catch (err) {
     process.off('SIGINT', onBuildSignal);
