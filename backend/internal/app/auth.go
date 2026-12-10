@@ -237,6 +237,13 @@ func (a *App) ChangePassword(ctx context.Context, session domain.Session, curren
 	if user.DisabledAt != nil {
 		return domain.ErrUnauthorized
 	}
+	// A session revoked since it authenticated must not learn whether a guess matched, so check it
+	// before verifying. The write transaction below re-checks it to close the remaining window.
+	if _, err := a.store.SessionByTokenHash(ctx, session.TokenHash); errors.Is(err, domain.ErrNotFound) {
+		return domain.ErrUnauthorized
+	} else if err != nil {
+		return fmt.Errorf("re-checking session: %w", err)
+	}
 	ok, err := a.hasher.Verify(ctx, currentPassword, user.PasswordHash)
 	if err != nil {
 		return fmt.Errorf("verifying current password: %w", err)

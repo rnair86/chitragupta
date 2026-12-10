@@ -10,19 +10,25 @@ export interface AdminPageData {
 export const load: PageLoad = async ({ fetch, parent }): Promise<AdminPageData> => {
   // Layout and page loads run in parallel; wait so a redirected non-admin never fires the request.
   await parent();
+  let result: Awaited<ReturnType<typeof fetchUsers>>;
   try {
-    const { data, error, response } = await createApiClient(fetch).GET('/api/v1/admin/users');
-    if (isPasswordChangeGate(response.status, error)) {
-      redirect(302, '/change-password');
-    }
-    if (!response.ok || !data) {
-      return { users: [], error: `Could not load users (HTTP ${response.status}).` };
-    }
-    return { users: data.users, error: null };
+    result = await fetchUsers(fetch);
   } catch {
     return {
       users: [],
       error: 'Could not reach the server. Verify the service is running and try again.'
     };
   }
+  // redirect() throws, so it must stay outside the try block above.
+  if (isPasswordChangeGate(result.response.status, result.error)) {
+    redirect(302, '/change-password');
+  }
+  if (!result.response.ok || !result.data) {
+    return { users: [], error: `Could not load users (HTTP ${result.response.status}).` };
+  }
+  return { users: result.data.users, error: null };
 };
+
+function fetchUsers(fetchFn: typeof fetch) {
+  return createApiClient(fetchFn).GET('/api/v1/admin/users');
+}

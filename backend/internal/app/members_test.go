@@ -230,6 +230,11 @@ func TestChangePasswordRejectsARevokedSession(t *testing.T) {
 	if !errors.Is(err, domain.ErrUnauthorized) {
 		t.Fatalf("err = %v, want ErrUnauthorized", err)
 	}
+	// A wrong guess must not be distinguishable from a right one once the session is gone.
+	err = application.ChangePassword(ctx, session, "a-wrong-guess-here", "brand-new-password")
+	if !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("wrong guess err = %v, want ErrUnauthorized", err)
+	}
 	stored, _ := store.UserByUsername(ctx, "demo")
 	if stored.PasswordHash != "phc:temporary-pass-1" || !stored.MustChangePassword {
 		t.Errorf("revoked session changed the password: %+v", stored)

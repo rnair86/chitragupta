@@ -32,6 +32,9 @@ var overrideHumaErrorOnce sync.Once
 func initHumaErrorModel() {
 	overrideHumaErrorOnce.Do(func() {
 		huma.NewError = newHumaAPIError
+		// Reject JSON keys that match a field only case-insensitively (errors.v1: unknown fields are 400).
+		// Set once: Huma reads this global while validating, so it must not be written per API build.
+		huma.ValidateStrictCasing = true
 	})
 }
 

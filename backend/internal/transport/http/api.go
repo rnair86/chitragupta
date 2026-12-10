@@ -20,8 +20,6 @@ type apiDeps struct {
 
 func newHumaAPI(mux *http.ServeMux, deps apiDeps) huma.API {
 	initHumaErrorModel()
-	// Reject JSON keys that match a field only case-insensitively (errors.v1: unknown fields are 400).
-	huma.ValidateStrictCasing = true
 
 	humaCfg := huma.DefaultConfig("Chitragupta API", "1.0.0")
 	// Runtime docs, OpenAPI and schema pages are disabled; specs are generated offline.
