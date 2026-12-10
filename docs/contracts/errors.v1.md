@@ -1,6 +1,6 @@
 # errors.v1
 
-* **Status:** Draft, pending maintainer approval (see Approval).
+* **Status:** Approved (see Approval).
 * **Binding source:** `docs/design.md` §9.2 (contract rules), §10 (security) and §11.5 (limits). If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** every `/api/v1` route and `/mcp`. Phase 3 is the first phase that returns these errors over REST.
 
@@ -258,8 +258,8 @@ Allow: GET
 
 ## Approval
 
-Not approved. Phase 3 implementation stays blocked until the maintainer records approval of this file and `rest-routes.md` in the contract PR.
+Approved together with `rest-routes.md`. Phase 3 implementation may begin. Any later change to this file needs the maintainer's approval in its own pull request.
 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
-| maintainer | pending | |
+| rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/26 | 2026-12-10 |
