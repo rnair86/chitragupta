@@ -598,3 +598,126 @@ p {
     transition: none;
   }
 }
+
+.field-hint {
+  font-size: 0.8125rem;
+  color: var(--ink-secondary);
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+
+.inline-form .field {
+  flex: 1 1 14rem;
+}
+
+.check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  font-size: 0.875rem;
+  color: var(--ink-secondary);
+}
+
+.check-row input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.secret-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--accent-soft);
+}
+
+.secret-box h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.secret-field {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  resize: none;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--code-surface);
+  color: var(--ink-primary);
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.secret-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.data-table th,
+.data-table td {
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  border-bottom: 1px solid var(--header-border);
+}
+
+.data-table thead th {
+  background-color: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.data-table tbody th {
+  font-weight: 600;
+}
+
+.card-list {
+  display: none;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  gap: var(--space-3);
+}
+
+.user-card {
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+}
+
+@media (max-width: 600px) {
+  .table-wrap {
+    display: none;
+  }
+
+  .card-list {
+    display: grid;
+  }
+
+  .inline-form .button,
+  .secret-actions .button {
+    flex: 1 1 100%;
+  }
+}

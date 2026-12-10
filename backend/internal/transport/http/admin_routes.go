@@ -40,7 +40,7 @@ type listUsersInput struct{}
 
 type listUsersOutput struct {
 	Body struct {
-		Users []adminUserResponse `json:"users"`
+		Users []adminUserResponse `json:"users" nullable:"false"`
 	}
 }
 

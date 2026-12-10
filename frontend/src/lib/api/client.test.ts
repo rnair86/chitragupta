@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { computeRouteRedirect, formatLoginError, type AuthUser } from './client.ts';
+import {
+  computeRouteRedirect,
+  formatChangePasswordError,
+  formatCreateUserError,
+  formatLoginError,
+  resolvePostAuthPath,
+  type AuthUser
+} from './client.ts';
 
 const adminUser: AuthUser = {
   id: '01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e60',
@@ -53,5 +60,79 @@ describe('formatLoginError', () => {
         details: [{ retry_after_s: 1 }]
       })
     ).toBe('Too many sign-in attempts. Try again in 1 second.');
+  });
+});
+
+describe('forced password change', () => {
+  const gatedMember: AuthUser = { ...memberUser, must_change_password: true };
+  const gatedAdmin: AuthUser = { ...adminUser, must_change_password: true };
+
+  it('keeps a gated user on /change-password from every other route', () => {
+    for (const user of [gatedMember, gatedAdmin]) {
+      expect(computeRouteRedirect(user, '/')).toBe('/change-password');
+      expect(computeRouteRedirect(user, '/login')).toBe('/change-password');
+      expect(computeRouteRedirect(user, '/admin')).toBe('/change-password');
+      expect(computeRouteRedirect(user, '/change-password')).toBeNull();
+    }
+  });
+
+  it('lets a signed-in user open /change-password voluntarily, but not a signed-out one', () => {
+    expect(computeRouteRedirect(memberUser, '/change-password')).toBeNull();
+    expect(computeRouteRedirect(adminUser, '/change-password')).toBeNull();
+    expect(computeRouteRedirect(null, '/change-password')).toBe('/login');
+  });
+
+  it('sends a gated user to /change-password after sign-in', () => {
+    expect(resolvePostAuthPath(gatedMember)).toBe('/change-password');
+    expect(resolvePostAuthPath(gatedAdmin)).toBe('/change-password');
+    expect(resolvePostAuthPath(memberUser)).toBe('/');
+    expect(resolvePostAuthPath(adminUser)).toBe('/admin');
+  });
+});
+
+describe('formatChangePasswordError', () => {
+  it('maps each rejected field to a specific message', () => {
+    const detail = (field: string) => ({
+      code: 'invalid_input',
+      message: 'x',
+      details: [{ field }]
+    });
+    expect(formatChangePasswordError(400, detail('current_password'))).toBe(
+      'Current password is not correct.'
+    );
+    expect(formatChangePasswordError(400, detail('new_password'))).toBe(
+      'New password must be at least 12 characters and different from the current one.'
+    );
+  });
+
+  it('does not describe a lost session as a wrong password', () => {
+    expect(formatChangePasswordError(401, undefined)).toBe(
+      'Your session has ended. Sign in again.'
+    );
+    expect(formatChangePasswordError(500, undefined)).toBe(
+      'Could not change the password. Try again.'
+    );
+  });
+});
+
+describe('formatCreateUserError', () => {
+  it('explains a taken or invalid username', () => {
+    expect(formatCreateUserError(409, { code: 'conflict', message: 'taken' })).toBe(
+      'That username is already taken. Choose a different one.'
+    );
+    expect(
+      formatCreateUserError(400, {
+        code: 'invalid_input',
+        message: 'x',
+        details: [{ field: 'username' }]
+      })
+    ).toBe(
+      'Username must be 3 to 32 characters using lowercase letters, numbers, underscores, dots, or hyphens.'
+    );
+  });
+
+  it('falls back for other failures', () => {
+    expect(formatCreateUserError(403, undefined)).toBe('You do not have access to create users.');
+    expect(formatCreateUserError(500, undefined)).toBe('Could not create the user. Try again.');
   });
 });

@@ -139,7 +139,7 @@ export interface components {
       retry_after_s?: number;
     };
     ListUsersOutputBody: {
-      users: components['schemas']['AdminUserResponse'][] | null;
+      users: components['schemas']['AdminUserResponse'][];
     };
     LoginInputBody: {
       password: string;

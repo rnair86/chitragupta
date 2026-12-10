@@ -150,7 +150,7 @@
             "items": {
               "$ref": "#/components/schemas/AdminUserResponse"
             },
-            "type": ["array", "null"]
+            "type": "array"
           }
         },
         "required": ["users"],
