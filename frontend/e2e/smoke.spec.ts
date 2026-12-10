@@ -1,102 +1,14 @@
 import http from 'node:http';
-import { expect, test, type Page } from '@playwright/test';
-
-function getBaseURL(): string {
-  const url = process.env.E2E_BASE_URL;
-  if (!url) {
-    throw new Error('E2E_BASE_URL was not set by globalSetup');
-  }
-  return url;
-}
-
-interface BrowserGuards {
-  assertClean: () => void;
-}
-
-interface BrowserGuardOptions {
-  allowedConsoleErrors?: RegExp[];
-}
-
-async function attachBrowserGuards(
-  page: Page,
-  expectedOrigin: string,
-  options: BrowserGuardOptions = {}
-): Promise<BrowserGuards> {
-  const consoleIssues: string[] = [];
-  const pageErrors: string[] = [];
-  const cspViolations: string[] = [];
-  const externalRequests: string[] = [];
-  const allowedConsoleErrors = options.allowedConsoleErrors ?? [];
-
-  page.on('console', (msg) => {
-    const type = msg.type();
-    const text = msg.text();
-    if (type === 'warning' && /content security policy|csp/i.test(text)) {
-      consoleIssues.push(`${type}: ${text}`);
-      return;
-    }
-    if (type === 'error' && !allowedConsoleErrors.some((pattern) => pattern.test(text))) {
-      consoleIssues.push(`${type}: ${text}`);
-    }
-  });
-  page.on('pageerror', (err) => {
-    pageErrors.push(err.message);
-  });
-  page.on('request', (req) => {
-    const reqURL = req.url();
-    if (/^(https?|wss?):\/\//i.test(reqURL)) {
-      const origin = new URL(reqURL).origin;
-      if (origin !== expectedOrigin) {
-        externalRequests.push(`${req.method()} ${reqURL}`);
-      }
-    }
-  });
-
-  await page.exposeFunction('__recordCspViolation', (detail: string) => {
-    cspViolations.push(detail);
-  });
-  await page.addInitScript(() => {
-    window.addEventListener('securitypolicyviolation', (event) => {
-      const record = (window as unknown as { __recordCspViolation?: (detail: string) => void })
-        .__recordCspViolation;
-      if (!record) {
-        throw new Error('__recordCspViolation binding is missing');
-      }
-      record(`${event.effectiveDirective}: ${event.blockedURI}`);
-    });
-  });
-
-  return {
-    assertClean() {
-      expect(consoleIssues).toEqual([]);
-      expect(pageErrors).toEqual([]);
-      expect(cspViolations).toEqual([]);
-      expect(externalRequests).toEqual([]);
-    }
-  };
-}
-
-function assertCSPHeader(header: string | undefined): void {
-  expect(header).toBeDefined();
-  const directives = new Map<string, string[]>();
-  for (const part of header!.split(';')) {
-    const tokens = part.trim().split(/\s+/).filter(Boolean);
-    if (tokens.length > 0) {
-      directives.set(tokens[0], tokens.slice(1));
-    }
-  }
-  expect(directives.get('default-src')).toEqual(["'self'"]);
-  expect(directives.get('base-uri')).toEqual(["'none'"]);
-  expect(directives.get('frame-ancestors')).toEqual(["'none'"]);
-  expect(directives.get('script-src')).not.toContain("'unsafe-inline'");
-  expect(directives.get('script-src')).not.toContain("'unsafe-eval'");
-}
+import { expect, test } from '@playwright/test';
+import { assertCSPHeader, attachBrowserGuards, getBaseURL } from './helpers.ts';
 
 test('loads SPA shell over plain HTTP on a non-localhost host without CSP, cross-origin, or runtime errors', async ({
   page
 }) => {
   const baseURL = getBaseURL();
-  const guards = await attachBrowserGuards(page, new URL(baseURL).origin);
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
 
   const response = await page.goto(`${baseURL}/`);
   expect(response?.status()).toBe(200);
@@ -105,14 +17,8 @@ test('loads SPA shell over plain HTTP on a non-localhost host without CSP, cross
   const isSecureContext = await page.evaluate(() => window.isSecureContext);
   expect(isSecureContext).toBe(false);
 
-  await expect(
-    page.getByRole('heading', { name: 'Career profile & tailored documents' })
-  ).toBeVisible();
-  await expect(page.getByTestId('server-status')).toHaveText('Ready');
-
-  const buildVersion = page.getByTestId('build-version');
-  await expect(buildVersion).not.toBeEmpty();
-  await expect(buildVersion).not.toHaveText('unknown');
+  await expect(page).toHaveURL(`${baseURL}/login`);
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
 
   // Verify Light / Dark / System theme switcher updates the root theme and persists on reload.
   const themeGroup = page.getByRole('group', { name: 'Theme' });
@@ -138,20 +44,21 @@ test('loads SPA shell over plain HTTP on a non-localhost host without CSP, cross
   guards.assertClean();
 });
 
-test('serves SPA fallback on deep links without CSP, cross-origin, or runtime errors', async ({
+test('serves SPA fallback on deep links and redirects unauthenticated users to /login', async ({
   page
 }) => {
   const baseURL = getBaseURL();
   const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
-    allowedConsoleErrors: [/Not found: \/profile/]
+    allowedConsoleErrors: [/status of 401/]
   });
 
   const response = await page.goto(`${baseURL}/profile`);
   expect(response?.status()).toBe(200);
   assertCSPHeader(response?.headers()['content-security-policy']);
 
+  await expect(page).toHaveURL(`${baseURL}/login`);
   await expect(page.getByRole('link', { name: 'Chitragupta' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
 
   guards.assertClean();
 });
@@ -159,22 +66,22 @@ test('serves SPA fallback on deep links without CSP, cross-origin, or runtime er
 test('loads and reloads a nested deep link without failed asset requests', async ({ page }) => {
   const baseURL = getBaseURL();
   const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
-    allowedConsoleErrors: [/Not found: \/profile\/example/]
+    allowedConsoleErrors: [/status of 401/]
   });
   const failedRequests: string[] = [];
   page.on('requestfailed', (req) => {
     failedRequests.push(`${req.method()} ${req.url()}`);
   });
   page.on('response', (res) => {
-    if (res.status() >= 400) {
+    if (res.status() >= 400 && !res.url().endsWith('/api/v1/auth/me')) {
       failedRequests.push(`${res.status()} ${res.url()}`);
     }
   });
 
   await page.goto(`${baseURL}/profile/example`);
-  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(page).toHaveURL(`${baseURL}/login`);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
 
   expect(failedRequests).toEqual([]);
   guards.assertClean();
@@ -185,20 +92,15 @@ test('meets 44x44 CSS px touch target size on mobile viewport without CSP or cro
 }) => {
   const baseURL = getBaseURL();
   const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
-    allowedConsoleErrors: [/Not found: \/profile/, /status of 503/]
+    allowedConsoleErrors: [/status of 401/]
   });
   await page.setViewportSize({ width: 390, height: 844 });
 
-  await page.goto(`${baseURL}/profile`);
+  await page.goto(`${baseURL}/login`);
   const brandBox = await page.getByRole('link', { name: 'Chitragupta' }).boundingBox();
   expect(brandBox).not.toBeNull();
   expect(brandBox!.width).toBeGreaterThanOrEqual(44);
   expect(brandBox!.height).toBeGreaterThanOrEqual(44);
-
-  const returnBox = await page.getByRole('link', { name: 'Return to overview' }).boundingBox();
-  expect(returnBox).not.toBeNull();
-  expect(returnBox!.width).toBeGreaterThanOrEqual(44);
-  expect(returnBox!.height).toBeGreaterThanOrEqual(44);
 
   for (const label of ['Light', 'Dark', 'System']) {
     const box = await page
@@ -209,18 +111,6 @@ test('meets 44x44 CSS px touch target size on mobile viewport without CSP or cro
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
   }
-
-  // Stub a failed /ready response to measure the home screen's retry button on mobile.
-  await page.route('**/ready', (route) =>
-    route.fulfill({ status: 503, contentType: 'application/json', body: '{"status":"error"}' })
-  );
-  await page.goto(`${baseURL}/`);
-  const retryButton = page.getByRole('button', { name: 'Check again' });
-  await expect(retryButton).toBeVisible();
-  const retryBox = await retryButton.boundingBox();
-  expect(retryBox).not.toBeNull();
-  expect(retryBox!.width).toBeGreaterThanOrEqual(44);
-  expect(retryBox!.height).toBeGreaterThanOrEqual(44);
 
   guards.assertClean();
 });

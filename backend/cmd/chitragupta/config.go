@@ -8,8 +8,10 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/adapters/sqlite"
+	"github.com/rnair86/chitragupta/backend/internal/app"
 )
 
 const defaultMemoryLimit = 100 << 20
@@ -20,6 +22,9 @@ type serveConfig struct {
 	dataDir        string
 	database       sqlite.Options
 	keepPreUpgrade int
+	cookieSecure   bool
+	sessionTTL     time.Duration
+	loginRate      int
 }
 
 // listenAddr is separate from serveConfig because healthcheck needs it and must run without APP_BASE_URL.
@@ -51,12 +56,27 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	if err != nil {
 		return serveConfig{}, err
 	}
+	cookieSecure, err := boolSetting(getenv, "COOKIE_SECURE", false)
+	if err != nil {
+		return serveConfig{}, err
+	}
+	sessionTTL, err := durationSetting(getenv, "SESSION_TTL", app.DefaultSessionTTL)
+	if err != nil {
+		return serveConfig{}, err
+	}
+	loginRate, err := intSetting(getenv, "LOGIN_RATE", app.DefaultLoginRate, 1)
+	if err != nil {
+		return serveConfig{}, err
+	}
 	return serveConfig{
 		keepPreUpgrade: keepPreUpgrade,
 		baseURL:        baseURL,
 		trustedProxies: proxies,
 		dataDir:        dataDirectory(getenv),
 		database:       sqlite.Options{BusyTimeoutMS: busyTimeout, Readers: readers},
+		cookieSecure:   cookieSecure,
+		sessionTTL:     sessionTTL,
+		loginRate:      loginRate,
 	}, nil
 }
 
@@ -82,6 +102,33 @@ func intSetting(getenv func(string) string, key string, fallback, minimum int) (
 	}
 	if value < minimum {
 		return 0, fmt.Errorf("reading %s: must be at least %d", key, minimum)
+	}
+	return value, nil
+}
+
+func boolSetting(getenv func(string) string, key string, fallback bool) (bool, error) {
+	raw := getenv(key)
+	if raw == "" {
+		return fallback, nil
+	}
+	value, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf("reading %s: %w", key, err)
+	}
+	return value, nil
+}
+
+func durationSetting(getenv func(string) string, key string, fallback time.Duration) (time.Duration, error) {
+	raw := getenv(key)
+	if raw == "" {
+		return fallback, nil
+	}
+	value, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("reading %s: %w", key, err)
+	}
+	if value <= 0 {
+		return 0, fmt.Errorf("reading %s: must be positive", key)
 	}
 	return value, nil
 }

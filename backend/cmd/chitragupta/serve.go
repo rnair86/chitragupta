@@ -46,7 +46,10 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 		logger.Info("pre-upgrade backup written", "path", store.UpgradeBackup)
 	}
 
-	application := app.New(store, argon2.New())
+	application := app.NewWithOptions(store, argon2.New(), app.Options{
+		SessionTTL: cfg.sessionTTL,
+		LoginRate:  cfg.loginRate,
+	})
 	bootstrappedUser, created, err := application.BootstrapAdmin(ctx, func() (string, string) {
 		return getenv("ADMIN_USERNAME"), getenv("ADMIN_PASSWORD")
 	})
@@ -67,12 +70,25 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 			TrustedProxies: cfg.trustedProxies,
 			Version:        version,
 			Logger:         logger,
+			App:            application,
+			CookieSecure:   cfg.cookieSecure,
 			Ready:          store.Ready,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
+
+	maintCtx, stopMaint := context.WithCancel(ctx)
+	maintDone := make(chan struct{})
+	go func() {
+		defer close(maintDone)
+		application.RunMaintenance(maintCtx, app.DefaultMaintenanceInterval, logger)
+	}()
+	defer func() {
+		stopMaint()
+		<-maintDone
+	}()
 
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
