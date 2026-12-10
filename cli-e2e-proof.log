@@ -1,0 +1,21 @@
+﻿=== AC4: Missing/invalid bootstrap inputs on fresh DB ===
+missing-env: exit=1 out={"time":"2026-12-09T19:52:19.6256627-05:00","level":"ERROR","msg":"serving failed","error":"bootstrapping admin: admin bootstrap username and password are required when no admin exists: invalid input"}
+invalid-username-env: exit=1 out={"time":"2026-12-09T19:52:19.7187553-05:00","level":"ERROR","msg":"serving failed","error":"bootstrapping admin: validating bootstrap admin username: username must be 3 to 32 characters from a-z, 0-9, _ . -: invalid input"}
+=== AC1: Fresh DB with valid bootstrap values ===
+GET /ready => 200 {"status":"ok","schema_version":2,"build_version":"dev"}
+=== AC2: admin set-password while serve is running ===
+admin set-password (live): exit=0 out=password updated for admin err=
+=== AC3: Invalid username, short password, schema mismatch ===
+invalid-username: exit=1 out= err={"time":"2026-12-09T19:52:20.1323241-05:00","level":"ERROR","msg":"admin set-password failed","error":"username must be 3 to 32 characters from a-z, 0-9, _ . -: invalid input"}
+short-password: exit=1 out= err={"time":"2026-12-09T19:52:20.1612859-05:00","level":"ERROR","msg":"admin set-password failed","error":"password must be at least 12 characters: invalid input"}
+missing-db-schema-mismatch: exit=1 out= err={"time":"2026-12-09T19:52:20.1876239-05:00","level":"ERROR","msg":"admin set-password failed","error":"opening storage: database schema version does not match this binary: database is not initialized, want version 2"}
+=== AC1 serve stdout ===
+{"time":"2026-12-09T19:52:19.8417083-05:00","level":"INFO","msg":"bootstrapped admin account","username":"admin"}
+{"time":"2026-12-09T19:52:19.8489289-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:18095","version":"dev"}
+{"time":"2026-12-09T19:52:19.9313267-05:00","level":"INFO","msg":"request","request_id":"H2TWWOQARCTBTHGOZOR73GT56P","method":"GET","route":"GET /ready","status":200,"duration":761800,"client_ip":"127.0.0.1"}
+=== AC2: Restart with missing bootstrap env ===
+Restart (missing env) GET /ready => 200 {"status":"ok","schema_version":2,"build_version":"dev"}
+{"time":"2026-12-09T19:52:20.4690111-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:18096","version":"dev"}
+{"time":"2026-12-09T19:52:20.5447771-05:00","level":"INFO","msg":"request","request_id":"2ML3IEOFRIDI73O63JGG5ADRUQ","method":"GET","route":"GET /ready","status":200,"duration":517800,"client_ip":"127.0.0.1"}
+=== Plaintext & PHC Verification ===
+contains_initial_plaintext=False contains_recovered_plaintext=False contains_argon2id_phc=True
