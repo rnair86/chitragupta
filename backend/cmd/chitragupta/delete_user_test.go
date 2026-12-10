@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -144,10 +145,15 @@ func replaceIdentifier(name string) string {
 }
 
 func checkUserFixtures(before, after map[string]int) error {
+	var missing []string
 	for name, count := range after {
 		if count <= before[name] {
-			return fmt.Errorf("table %s lacks a fixture for each user", name)
+			missing = append(missing, name)
 		}
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return fmt.Errorf("tables lack a fixture for each user: %s", strings.Join(missing, ", "))
 	}
 	return nil
 }
