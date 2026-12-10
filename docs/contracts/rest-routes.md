@@ -1,0 +1,185 @@
+# rest-routes
+
+* **Status:** Draft, pending maintainer approval (see Approval).
+* **Binding source:** `docs/design.md` §4 (core rules), §9.2 and §9.3 (contract rules and files), §10 (security), §11.5 (limits) and §11.6 (user lifecycle). If this file and the design disagree, the design wins and this file is corrected.
+* **Errors:** every failure uses the body in `errors.v1.md`. This file says which status and code a route returns; that file defines the shape.
+* **Scope:** Phase 3 routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
+
+## 1. Conventions
+
+* All routes are under `/api/v1` unless the table says otherwise. JSON in and out (`Content-Type: application/json`), UTF-8.
+* **Auth modes**
+
+| Mode | Meaning |
+| --- | --- |
+| `none` | No credentials. |
+| `session` | A valid session cookie from `POST /auth/login`. The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when `COOKIE_SECURE` is true, lifetime `SESSION_TTL`. Session cookies are never accepted on `/mcp`. |
+| `session`, role `admin` | As `session`, and the user's role is `admin`. |
+| `session`, role `user` | As `session`, and the user's role is `user`. The admin gets 403 on these routes (design §4 rule 2). |
+| `bearer` | API token on `/mcp` only. |
+| `signed` | Signed link; the signature is the credential. |
+
+* **Gate:** while the user's `must_change_password` is true, every `session` route returns the 403 in `errors.v1.md` section 4, except `POST /auth/change-password`, `POST /auth/logout` and `GET /auth/me`. `POST /auth/login` is `none` and is never gated: it ignores any session cookie the request carries, gated or not.
+* **Roles:** a `session` route with no role named is open to both `admin` and `user`. `none` routes have no role.
+* **Cross-origin:** every state-changing route (`POST`, `PUT`, `PATCH`, `DELETE`) is wrapped by `net/http.CrossOriginProtection`; a failure is 403 `forbidden`. Requests with neither `Origin` nor `Sec-Fetch-Site` are allowed.
+* **Host:** `Host` must match `APP_BASE_URL` on every route here; a mismatch is 421 `misdirected_request`.
+* **Order of rejection:** Host, cross-origin, authentication, gate, role, body and validation, business rules (`errors.v1.md` section 3).
+* **Caching:** responses carry `Cache-Control: no-store`. Responses that contain a credential (login, create user) are never cached or logged.
+* **Unmatched paths:** an unmatched `/api/*` path is 404 `not_found`; a known path with the wrong method is 405 `method_not_allowed` with `Allow`.
+* **IDs** are UUIDv7 strings. **Timestamps** are RFC 3339 UTC strings.
+
+## 2. Input rules
+
+* **Username:** `[a-z0-9_.-]{3,32}`. Uppercase is not folded; it is rejected as 400 `invalid_input` on `field: username`.
+* **Password:** at least 12 characters. No other composition rule. Passwords are never trimmed.
+* **Body limit:** 1 MB across `/api/v1` and `/mcp` (413 `invalid_input`).
+* **Unknown JSON fields** in a request body are rejected as 400 `invalid_input` with `field` set to the unknown name.
+
+## 3. Phase 3 routes
+
+| Method and path | Auth | Role | Gate exempt | Success | Failures |
+| --- | --- | --- | --- | --- | --- |
+| `POST /auth/login` | `none` | none | n/a (never gated) | 200 | 400, 401, 429 |
+| `POST /auth/logout` | `session` | admin or user | yes | 204 | 401 |
+| `GET /auth/me` | `session` | admin or user | yes | 200 | 401 |
+| `POST /auth/change-password` | `session` | admin or user | yes | 204 | 400, 401 |
+| `GET /admin/users` | `session` | admin | no | 200 | 401, 403 |
+| `POST /admin/users` | `session` | admin | no | 201 | 400, 401, 403, 409 |
+
+Every route can also return 413, 421, 500 and, for state-changing routes, a cross-origin 403.
+
+### 3.1 `POST /auth/login`
+
+Request:
+
+```json
+{ "username": "demo", "password": "correct horse battery" }
+```
+
+* Both fields are required strings. A missing field or a bad `username` pattern is 400 `invalid_input`; a short password is **not** rejected on login (the length rule applies only when a password is set), so a wrong password of any length is 401.
+* Order: throttle first (IP bucket, then username bucket, `LOGIN_RATE`), then credential check. A throttled request is 429 `rate_limited` with `Retry-After`; it never reveals whether the password was right.
+* Unknown username, wrong password and disabled account all return the same 401 `unauthorized` body.
+* On success the server sets the session cookie, revokes nothing, and returns 200:
+
+```json
+{ "id": "01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e60", "username": "demo", "role": "user", "must_change_password": false }
+```
+
+* A user who is already signed in may log in again; the new session is added and the old one is left alone.
+
+### 3.2 `POST /auth/logout`
+
+* Empty body. Revokes the current session only, expires the cookie, returns 204 with no body.
+* No valid session is 401 `unauthorized`; the SPA treats that as already signed out.
+
+### 3.3 `GET /auth/me`
+
+* Returns 200 with the same object as login success. This is how the SPA learns `role` and `must_change_password` after a reload, and it works while the gate is on.
+* No valid session is 401 `unauthorized`.
+
+### 3.4 `POST /auth/change-password`
+
+Request:
+
+```json
+{ "current_password": "the-temporary-password", "new_password": "a new password of 12+" }
+```
+
+* Both fields are required. Failures are 400 `invalid_input`:
+  * `new_password` shorter than 12 characters: `field: new_password`.
+  * `new_password` equal to `current_password`: `field: new_password`.
+  * `current_password` wrong: `field: current_password`. This is 400, not 401, because the caller is signed in and the SPA must not treat it as a lost session.
+* On success: sets the new password hash, sets `must_change_password` to false, **revokes the user's other sessions and keeps the current one** (design §10 and §11.6), and returns 204.
+* Not subject to the gate. Throttling of repeated wrong `current_password` is not part of Phase 3.
+* Works for both roles.
+
+### 3.5 `GET /admin/users`
+
+* Returns every user, ordered by `created_at` ascending. No pagination in 1.0 (household scale).
+
+```json
+{
+  "users": [
+    {
+      "id": "01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e60",
+      "username": "admin",
+      "role": "admin",
+      "must_change_password": false,
+      "can_edit_templates": false,
+      "disabled_at": null,
+      "created_at": "2026-12-09T22:00:00Z"
+    }
+  ]
+}
+```
+
+* `disabled_at` is `null` or a timestamp. The response never contains a password hash.
+* A signed-in non-admin is 403 `forbidden`.
+
+### 3.6 `POST /admin/users`
+
+Request:
+
+```json
+{ "username": "demo", "can_edit_templates": false }
+```
+
+* `username` is required. `can_edit_templates` is optional and defaults to false. The browser cannot choose a role or a password: the new user's role is always `user`.
+* **Source of the temporary password:** the server generates it from `crypto/rand` (at least 12 characters, from letters and digits only, so it can be read aloud and typed) and returns it once. Nothing is stored in clear text and it can never be fetched again. This differs from the CLI, which reads a password from stdin (design §11.2, CLI passwords); the browser flow has no password field.
+* The new user has `must_change_password = true`.
+* Success is 201, with `Cache-Control: no-store`:
+
+```json
+{
+  "user": {
+    "id": "01960a3f-0a52-7b1e-9c33-6d41f2e88b07",
+    "username": "demo",
+    "role": "user",
+    "must_change_password": true,
+    "can_edit_templates": false,
+    "disabled_at": null,
+    "created_at": "2026-12-09T22:05:00Z"
+  },
+  "temporary_password": "<generated once by the server>"
+}
+```
+
+* The SPA shows `temporary_password` once in a visible, selectable, read-only textarea with manual copy instructions (no clipboard API on plain HTTP).
+* **Duplicate username:** 409 `conflict` with `details: [{ "field": "username", "message": ... }]` (`errors.v1.md` 5.8). No user is created and no password is generated or returned.
+* Bad `username`: 400 `invalid_input` on `field: username`.
+* Defaults created with a user (profile sections) arrive in Phase 4, not here.
+
+## 4. Test-only route
+
+Phase 3's exit requires "admin gets 403 on a user-only test route". That route is registered only in test builds, is not part of this contract, and never appears in `openapi.json`.
+
+## 5. Later routes by phase (planned, not binding)
+
+Paths are fixed by each phase's own contract, except the two the design already names. Every route here follows the conventions in section 1.
+
+| Phase | Area | Auth |
+| --- | --- | --- |
+| 4 | Profile basics, sections, entries and revisions | `session`, role `user` |
+| 5 | API tokens (list, create, revoke) | `session`, role `user` |
+| 6 | Documents list and read-only document detail | `session`, role `user` |
+| 7 | `POST /api/v1/documents/{id}/export` returns `{ "download_url", "expires_at" }`, the same signed link `render_document` returns (design §7.4) | `session`, role `user` |
+| 7 | `GET /dl/<payload>.<signature>`, **outside `/api/v1`**; serves stored PDF bytes; an expired, tampered, wrong-user or disabled-user link is the same 404 `not_found`. Representation, headers and signature format are deferred to `render_document.v1`. The Host check applies; the `must_change_password` gate does not. | `signed` |
+| 13 | Admin: temporary password, disable, hard delete, export, backup, status | `session`, role `admin` |
+| 16 | Duplicates endpoint polled after a save (design §8.4); path and DTOs fixed by that phase's own contract | `session`, role `user` |
+
+`/mcp` is not a REST route: `POST` only, `bearer` only, every other method is 405 with `Allow: POST` (design §10). Its tools are defined in `mcp-tools.md` (Phase 5).
+
+## 6. Rules for implementers
+
+* Handlers are registered with Huma; the OpenAPI document and the TypeScript client are generated from these types and a CI diff check fails when they drift.
+* Role checks and the gate run in middleware before handlers; no handler repeats them.
+* No route logs a request body, cookie or password.
+* A change to a route, status or DTO changes this file in the same pull request.
+
+## Approval
+
+Not approved. Phase 3 implementation stays blocked until the maintainer records approval of this file and `errors.v1.md` in the contract PR.
+
+| Reviewer | Decision | Date |
+| --- | --- | --- |
+| maintainer | pending | |
