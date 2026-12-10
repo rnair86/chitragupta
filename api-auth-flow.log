@@ -1,0 +1,6 @@
+POST /api/v1/auth/login (cross-site) -> 403 {"code":"forbidden","message":"Cross-origin request blocked"}
+
+POST /api/v1/auth/login (wrong creds) -> 401 {"code":"unauthorized","message":"Username or password is not correct"}
+
+POST /api/v1/auth/login (valid) -> 200 Set-Cookie: chitragupta_session=<REDACTED>; Path=/; Expires=Sat, 09 Jan 2027 17:00:48 GMT; Max-Age=2592000; HttpOnly; SameSite=Lax
+POST /api/v1/auth/logout -> signed out and returned to /login
