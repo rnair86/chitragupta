@@ -1,0 +1,146 @@
+
+### 1 admin signs in
+> POST /auth/login  {"username":"proofadmin","password":"<ADMIN-PASSWORD>"}
+HTTP/1.1 200 OK
+Cache-Control: no-store
+Content-Type: application/json
+Set-Cookie: chitragupta_session=<REDACTED>; Path=/; Expires=Sat, 09 Jan 2027 20:12:55 GMT; Max-Age=2592000; HttpOnly; SameSite=Lax
+
+{"id":"01a26196-4d1d-718c-a03a-c0f3d81a574a","username":"proofadmin","role":"admin","must_change_password":false}
+
+### 2 admin creates member over REST
+> POST /admin/users  {"username":"demo","can_edit_templates":false}
+HTTP/1.1 201 Created
+Cache-Control: no-store
+Content-Type: application/json
+
+{"user":{"id":"01a26196-635b-7c13-870a-1c85cfa3f88a","username":"demo","role":"user","must_change_password":true,"can_edit_templates":false,"disabled_at":null,"created_at":"2026-12-10T20:12:55Z"},"temporary_password":"<TEMP-PASSWORD>"}
+
+### 3 duplicate username
+> POST /admin/users  {"username":"demo"}
+HTTP/1.1 409 Conflict
+Cache-Control: no-store
+Content-Type: application/json
+
+{"code":"conflict","message":"That username is already taken","details":[{"field":"username","message":"Choose a different username"}]}
+
+### 4 admin lists users
+> GET /admin/users 
+HTTP/1.1 200 OK
+Cache-Control: no-store
+Content-Type: application/json
+
+{"users":[{"id":"01a26196-4d1d-718c-a03a-c0f3d81a574a","username":"proofadmin","role":"admin","must_change_password":false,"can_edit_templates":false,"disabled_at":null,"created_at":"2026-12-10T20:12:49Z"},{"id":"01a26196-635b-7c13-870a-1c85cfa3f88a","username":"demo","role":"user","must_change_password":true,"can_edit_templates":false,"disabled_at":null,"created_at":"2026-12-10T20:12:55Z"}]}
+
+### 5 CLI create-user (password on stdin)
+> echo <temporary> | chitragupta admin create-user climember
+created climember; a password change is required at first sign-in
+
+### 6 member signs in with the temporary password
+> POST /auth/login  {"username":"demo","password":"<TEMP-PASSWORD>"}
+HTTP/1.1 200 OK
+Cache-Control: no-store
+Content-Type: application/json
+Set-Cookie: chitragupta_session=<REDACTED>; Path=/; Expires=Sat, 09 Jan 2027 20:12:56 GMT; Max-Age=2592000; HttpOnly; SameSite=Lax
+
+{"id":"01a26196-635b-7c13-870a-1c85cfa3f88a","username":"demo","role":"user","must_change_password":true}
+
+### 7 same member, second session
+> POST /auth/login  {"username":"demo","password":"<TEMP-PASSWORD>"}
+HTTP/1.1 200 OK
+Cache-Control: no-store
+Content-Type: application/json
+Set-Cookie: chitragupta_session=<REDACTED>; Path=/; Expires=Sat, 09 Jan 2027 20:12:56 GMT; Max-Age=2592000; HttpOnly; SameSite=Lax
+
+{"id":"01a26196-635b-7c13-870a-1c85cfa3f88a","username":"demo","role":"user","must_change_password":true}
+
+### 8 gated session: protected route
+> GET /admin/users 
+HTTP/1.1 403 Forbidden
+Cache-Control: no-store
+Content-Type: application/json
+
+{"code":"forbidden","message":"Change your password to continue","details":[{"field":"must_change_password","message":"A new password is required"}]}
+
+### 9 gated session: /auth/me still works
+> GET /auth/me 
+HTTP/1.1 200 OK
+Cache-Control: no-store
+Content-Type: application/json
+
+{"id":"01a26196-635b-7c13-870a-1c85cfa3f88a","username":"demo","role":"user","must_change_password":true}
+
+### 10 change-password: wrong current
+> POST /auth/change-password  {"current_password":"nope-nope-nope","new_password":"<NEW-PASSWORD>"}
+HTTP/1.1 400 Bad Request
+Cache-Control: no-store
+Content-Type: application/json
+
+{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"current_password","message":"Current password is not correct"}]}
+
+### 11 change-password: new too short
+> POST /auth/change-password  {"current_password":"<TEMP-PASSWORD>","new_password":"short"}
+HTTP/1.1 400 Bad Request
+Cache-Control: no-store
+Content-Type: application/json
+
+{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"new_password","message":"Use at least 12 characters"}]}
+
+### 12 change-password succeeds
+> POST /auth/change-password  {"current_password":"<TEMP-PASSWORD>","new_password":"<NEW-PASSWORD>"}
+HTTP/1.1 204 No Content
+Cache-Control: no-store
+
+
+### 13 current session survives
+> GET /auth/me 
+HTTP/1.1 200 OK
+Cache-Control: no-store
+Content-Type: application/json
+
+{"id":"01a26196-635b-7c13-870a-1c85cfa3f88a","username":"demo","role":"user","must_change_password":false}
+
+### 14 other session revoked
+> GET /auth/me 
+HTTP/1.1 401 Unauthorized
+Cache-Control: no-store
+Content-Type: application/json
+
+{"code":"unauthorized","message":"Sign in to continue"}
+
+### 15 admin session unaffected
+> GET /auth/me 
+HTTP/1.1 200 OK
+Cache-Control: no-store
+Content-Type: application/json
+
+{"id":"01a26196-4d1d-718c-a03a-c0f3d81a574a","username":"proofadmin","role":"admin","must_change_password":false}
+
+### 16 member (ungated) calling an admin route
+> GET /admin/users 
+HTTP/1.1 403 Forbidden
+Cache-Control: no-store
+Content-Type: application/json
+
+{"code":"forbidden","message":"You do not have access to this"}
+
+### 17 admin resets the member from the CLI
+> echo <temporary> | chitragupta admin set-password demo
+password updated for demo
+
+### 18 member session revoked by reset
+> GET /auth/me 
+HTTP/1.1 401 Unauthorized
+Cache-Control: no-store
+Content-Type: application/json
+
+{"code":"unauthorized","message":"Sign in to continue"}
+
+### 19 member signs in again, gated again
+> POST /auth/login  {"username":"demo","password":"<RESET-PASSWORD>"}
+HTTP/1.1 200 OK
+Cache-Control: no-store
+Content-Type: application/json
+Set-Cookie: chitragupta_session=<REDACTED>; Path=/; Expires=Sat, 09 Jan 2027 20:12:57 GMT; Max-Age=2592000; HttpOnly; SameSite=Lax
+
+{"id":"01a26196-635b-7c13-870a-1c85cfa3f88a","username":"demo","role":"user","must_change_password":true}
