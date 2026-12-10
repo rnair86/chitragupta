@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -74,17 +75,15 @@ func TestDeleteUser(t *testing.T) {
 	baseline := counts()
 	idA, tokenA := seed("member_a")
 	withA := counts()
-	for name, count := range withA {
-		if count <= baseline[name] {
-			t.Errorf("table %s lacks a fixture for each user", name)
-		}
+	if err := checkUserFixtures(baseline, withA); err != nil {
+		t.Error(err)
 	}
 	service := app.New(store, nil)
 	if _, err := db.ExecContext(ctx, `CREATE TABLE unhandled_child (user_id TEXT REFERENCES users(id))`); err != nil {
 		t.Fatal(err)
 	}
-	if counts()["unhandled_child"] != 0 {
-		t.Fatal("unseeded child table is not empty")
+	if err := checkUserFixtures(baseline, counts()); err == nil || !strings.Contains(err.Error(), "unhandled_child") {
+		t.Fatalf("unseeded table should fail fixture check: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO unhandled_child (user_id) VALUES (?)`, idA); err != nil {
 		t.Fatal(err)
@@ -142,4 +141,13 @@ func TestDeleteUser(t *testing.T) {
 
 func replaceIdentifier(name string) string {
 	return strings.ReplaceAll(name, `"`, `""`)
+}
+
+func checkUserFixtures(before, after map[string]int) error {
+	for name, count := range after {
+		if count <= before[name] {
+			return fmt.Errorf("table %s lacks a fixture for each user", name)
+		}
+	}
+	return nil
 }
