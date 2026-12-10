@@ -380,6 +380,9 @@ func TestAdminCreateUserAndMemberPasswordReset(t *testing.T) {
 	if again, _ := readUser("demo"); again.PasswordHash != member.PasswordHash {
 		t.Error("duplicate create-user changed the existing member")
 	}
+	if code, _, _ := runCLI("first-part-of-it\nsecond-part-of-it\n", "admin", "create-user", "other"); code != 1 {
+		t.Errorf("multi-line password create-user exit = %d, want 1", code)
+	}
 	if code, _, _ := runCLI("short\n", "admin", "create-user", "other"); code != 1 {
 		t.Errorf("short password create-user exit = %d, want 1", code)
 	}

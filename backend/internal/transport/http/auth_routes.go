@@ -132,7 +132,7 @@ func registerAuthRoutes(api huma.API, deps apiDeps) {
 		if !ok {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, domain.ErrUnauthorized, "Sign in to continue")
 		}
-		if err := deps.cfg.App.ChangePassword(ctx, auth.User.ID, auth.Session.ID, input.Body.CurrentPassword, input.Body.NewPassword); err != nil {
+		if err := deps.cfg.App.ChangePassword(ctx, auth.Session, input.Body.CurrentPassword, input.Body.NewPassword); err != nil {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
 		}
 		return &changePasswordOutput{}, nil

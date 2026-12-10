@@ -171,7 +171,13 @@ func TestGateExemptRoutesWorkForTemporaryPasswordSession(t *testing.T) {
 	env.createMember(t, "gated", "gated-secret-password", true)
 	c := env.login(t, "gated", "gated-secret-password")
 
-	assertError(t, doJSON(env.handler, http.MethodGet, testBase+"/api/v1/_test/user-only", "", nil, c), http.StatusForbidden, "forbidden")
+	gate := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/_test/user-only", "", nil, c)
+	assertError(t, gate, http.StatusForbidden, "forbidden")
+	var gateBody APIError
+	_ = json.Unmarshal(gate.Body.Bytes(), &gateBody)
+	if len(gateBody.Details) != 1 || gateBody.Details[0].Field != "must_change_password" {
+		t.Errorf("gate details = %+v, want field must_change_password", gateBody.Details)
+	}
 	if w := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/auth/me", "", nil, c); w.Code != http.StatusOK {
 		t.Errorf("/auth/me = %d", w.Code)
 	}
@@ -262,4 +268,28 @@ func TestAdminCanChangeOwnPassword(t *testing.T) {
 		t.Fatalf("admin change-password = %d %s", w.Code, w.Body)
 	}
 	env.login(t, "admin", "a-brand-new-password")
+}
+
+func TestLogoutWorksWhileGated(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	env.createMember(t, "gated", "gated-secret-password", true)
+	c := env.login(t, "gated", "gated-secret-password")
+
+	if w := doJSON(env.handler, http.MethodPost, testBase+"/api/v1/auth/logout", "", sameOrigin, c); w.Code != http.StatusNoContent {
+		t.Fatalf("gated logout = %d %s", w.Code, w.Body)
+	}
+	if w := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/auth/me", "", nil, c); w.Code != http.StatusUnauthorized {
+		t.Errorf("session after logout = %d, want 401", w.Code)
+	}
+}
+
+func TestCreateUserRejectsKeysThatOnlyMatchCaseInsensitively(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	admin := env.login(t, "admin", "admin-secret-password")
+
+	w := doJSON(env.handler, http.MethodPost, testBase+"/api/v1/admin/users", `{"Username":"casey"}`, sameOrigin, admin)
+	assertError(t, w, http.StatusBadRequest, "invalid_input")
+	if strings.Contains(doJSON(env.handler, http.MethodGet, testBase+"/api/v1/admin/users", "", nil, admin).Body.String(), `"casey"`) {
+		t.Error("a case-variant key created a user")
+	}
 }

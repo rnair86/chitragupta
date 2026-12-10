@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { invalidateAll } from '$app/navigation';
-  import { apiClient, formatCreateUserError } from '#lib/api/client.ts';
+  import { goto, invalidateAll } from '$app/navigation';
+  import { resolve } from '$app/paths';
+  import { apiClient, formatCreateUserError, isPasswordChangeGate } from '#lib/api/client.ts';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -38,6 +39,10 @@
       } = await apiClient.POST('/api/v1/admin/users', {
         body: { username, can_edit_templates: canEditTemplates }
       });
+      if (isPasswordChangeGate(response.status, error)) {
+        await goto(resolve('/change-password'));
+        return;
+      }
       if (!response.ok || !body) {
         createError = formatCreateUserError(response.status, error);
         return;
@@ -53,11 +58,19 @@
     }
   }
 
+  // A page restored from the back/forward cache after sign-out must not still show the secret.
+  function wipeIssuedPassword() {
+    if (passwordField) passwordField.value = '';
+    issued = null;
+  }
+
   function selectPassword() {
     passwordField?.focus();
     passwordField?.select();
   }
 </script>
+
+<svelte:window onpagehide={wipeIssuedPassword} />
 
 <section class="page-header" aria-labelledby="admin-heading">
   <h1 id="admin-heading">Users</h1>

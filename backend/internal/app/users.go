@@ -130,6 +130,13 @@ func (a *App) CreateMemberWithTemporaryPassword(ctx context.Context, username st
 	if err := domain.ValidateUsername(username); err != nil {
 		return domain.User{}, "", usernameInvalidError()
 	}
+	// Reject an existing username before spending a password draw and an Argon2id hash on it.
+	// The insert below still decides races between two concurrent creates.
+	if _, err := a.store.UserByUsername(ctx, username); err == nil {
+		return domain.User{}, "", usernameTakenError()
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, "", fmt.Errorf("checking username: %w", err)
+	}
 	password, err := generateTemporaryPassword()
 	if err != nil {
 		return domain.User{}, "", fmt.Errorf("generating temporary password: %w", err)
@@ -162,11 +169,7 @@ func (a *App) createMember(ctx context.Context, username, password string, canEd
 		return tx.CreateUser(ctx, user)
 	})
 	if errors.Is(err, domain.ErrConflict) {
-		return domain.User{}, &domain.Error{
-			Code:    "conflict",
-			Message: "That username is already taken",
-			Details: []domain.Detail{{Field: "username", Message: "Choose a different username"}},
-		}
+		return domain.User{}, usernameTakenError()
 	}
 	if err != nil {
 		return domain.User{}, fmt.Errorf("creating member: %w", err)
@@ -200,6 +203,14 @@ func generateTemporaryPassword() (string, error) {
 		}
 	}
 	return string(out), nil
+}
+
+func usernameTakenError() error {
+	return &domain.Error{
+		Code:    "conflict",
+		Message: "That username is already taken",
+		Details: []domain.Detail{{Field: "username", Message: "Choose a different username"}},
+	}
 }
 
 func usernameInvalidError() error {

@@ -152,6 +152,14 @@ func (a *App) AuthenticateSession(ctx context.Context, rawToken string) (AuthSes
 	if user.DisabledAt != nil {
 		return AuthSession{}, domain.ErrUnauthorized
 	}
+	// The session and user reads are separate snapshots. A password change or reset deletes the
+	// session and updates the user in one commit, so a session that still exists after the user
+	// read proves both reads came from the same side of that commit.
+	if _, err := a.store.SessionByTokenHash(ctx, tokenHash); errors.Is(err, domain.ErrNotFound) {
+		return AuthSession{}, domain.ErrUnauthorized
+	} else if err != nil {
+		return AuthSession{}, fmt.Errorf("re-checking session: %w", err)
+	}
 
 	renewed := false
 	renewThreshold := a.sessionTTL - min(24*time.Hour, a.sessionTTL/2)
@@ -208,8 +216,10 @@ func (a *App) Logout(ctx context.Context, sessionID string) error {
 }
 
 // ChangePassword replaces the signed-in user's password after verifying the current one, clears
-// must_change_password and revokes the user's other sessions while keeping the current one.
-func (a *App) ChangePassword(ctx context.Context, userID, currentSessionID, currentPassword, newPassword string) error {
+// must_change_password and revokes the user's other sessions while keeping the calling one.
+// The calling session is re-checked inside the write transaction so a session revoked after it
+// authenticated (logout, reset, another change) cannot still change the password.
+func (a *App) ChangePassword(ctx context.Context, session domain.Session, currentPassword, newPassword string) error {
 	if err := domain.ValidatePassword(newPassword); err != nil {
 		return passwordFieldError("new_password", "Use at least 12 characters")
 	}
@@ -217,9 +227,15 @@ func (a *App) ChangePassword(ctx context.Context, userID, currentSessionID, curr
 		return passwordFieldError("new_password", "Choose a password different from the current one")
 	}
 
-	user, err := a.store.UserByID(ctx, userID)
+	user, err := a.store.UserByID(ctx, session.UserID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.ErrUnauthorized
+	}
 	if err != nil {
 		return fmt.Errorf("reading user: %w", err)
+	}
+	if user.DisabledAt != nil {
+		return domain.ErrUnauthorized
 	}
 	ok, err := a.hasher.Verify(ctx, currentPassword, user.PasswordHash)
 	if err != nil {
@@ -234,23 +250,37 @@ func (a *App) ChangePassword(ctx context.Context, userID, currentSessionID, curr
 		return fmt.Errorf("hashing new password: %w", err)
 	}
 
-	return a.store.InTx(ctx, func(tx domain.Tx) error {
-		latest, err := tx.UserByID(ctx, userID)
+	err = a.store.InTx(ctx, func(tx domain.Tx) error {
+		live, err := tx.SessionByTokenHash(ctx, session.TokenHash)
 		if err != nil {
-			return fmt.Errorf("re-checking user: %w", err)
+			return err
+		}
+		if !live.ExpiresAt.After(a.now().UTC()) {
+			return domain.ErrUnauthorized
+		}
+		latest, err := tx.UserByID(ctx, session.UserID)
+		if err != nil {
+			return err
+		}
+		if latest.DisabledAt != nil {
+			return domain.ErrUnauthorized
 		}
 		if latest.PasswordHash != user.PasswordHash {
 			// A concurrent reset or change won; the verified password is no longer current.
 			return passwordFieldError("current_password", "Current password is not correct")
 		}
-		if err := tx.UpdateUserPassword(ctx, userID, hash, false); err != nil {
+		if err := tx.UpdateUserPassword(ctx, session.UserID, hash, false); err != nil {
 			return fmt.Errorf("updating password: %w", err)
 		}
-		if err := tx.DeleteOtherUserSessions(ctx, userID, currentSessionID); err != nil {
+		if err := tx.DeleteOtherUserSessions(ctx, session.UserID, live.ID); err != nil {
 			return fmt.Errorf("revoking other sessions: %w", err)
 		}
 		return nil
 	})
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.ErrUnauthorized
+	}
+	return err
 }
 
 func passwordFieldError(field, message string) error {

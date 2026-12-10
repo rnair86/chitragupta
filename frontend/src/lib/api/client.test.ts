@@ -4,6 +4,7 @@ import {
   formatChangePasswordError,
   formatCreateUserError,
   formatLoginError,
+  isPasswordChangeGate,
   resolvePostAuthPath,
   type AuthUser
 } from './client.ts';
@@ -134,5 +135,21 @@ describe('formatCreateUserError', () => {
   it('falls back for other failures', () => {
     expect(formatCreateUserError(403, undefined)).toBe('You do not have access to create users.');
     expect(formatCreateUserError(500, undefined)).toBe('Could not create the user. Try again.');
+  });
+});
+
+describe('isPasswordChangeGate', () => {
+  const gate = {
+    code: 'forbidden',
+    message: 'Change your password to continue',
+    details: [{ field: 'must_change_password' }]
+  };
+
+  it('recognizes only the forbidden response that names must_change_password', () => {
+    expect(isPasswordChangeGate(403, gate)).toBe(true);
+    expect(isPasswordChangeGate(403, { code: 'forbidden', message: 'no' })).toBe(false);
+    expect(isPasswordChangeGate(401, gate)).toBe(false);
+    expect(isPasswordChangeGate(403, { ...gate, code: 'unauthorized' })).toBe(false);
+    expect(isPasswordChangeGate(403, undefined)).toBe(false);
   });
 });

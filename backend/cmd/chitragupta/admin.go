@@ -88,5 +88,9 @@ func readPasswordStdin(r io.Reader) (string, error) {
 	s := string(raw)
 	s = strings.TrimSuffix(s, "\n")
 	s = strings.TrimSuffix(s, "\r")
+	if strings.ContainsAny(s, "\r\n") {
+		// A browser password field drops line breaks, so such a password could never sign in there.
+		return "", fmt.Errorf("password must be a single line: %w", domain.ErrInvalidInput)
+	}
 	return s, nil
 }

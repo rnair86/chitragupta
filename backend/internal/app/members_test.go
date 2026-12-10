@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -22,13 +23,13 @@ func newMemberApp(t *testing.T) (*App, *fakeStore) {
 	return application, store
 }
 
-func addSession(store *fakeStore, userID, tokenHash string) string {
-	id := domain.NewID()
-	store.sessions[id] = domain.Session{
-		ID: id, UserID: userID, TokenHash: tokenHash,
+func addSession(store *fakeStore, userID, tokenHash string) domain.Session {
+	session := domain.Session{
+		ID: domain.NewID(), UserID: userID, TokenHash: tokenHash,
 		ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now(),
 	}
-	return id
+	store.sessions[session.ID] = session
+	return session
 }
 
 func TestCreateMemberWithTemporaryPassword(t *testing.T) {
@@ -113,7 +114,7 @@ func TestCreateMemberWithPasswordForCLI(t *testing.T) {
 	}
 }
 
-func TestListUsersOrderedByCreation(t *testing.T) {
+func TestListUsersReturnsEveryAccount(t *testing.T) {
 	application, _ := newMemberApp(t)
 	ctx := t.Context()
 	if _, _, err := application.CreateMemberWithTemporaryPassword(ctx, "demo", false); err != nil {
@@ -123,6 +124,7 @@ func TestListUsersOrderedByCreation(t *testing.T) {
 	if err != nil || len(users) != 2 {
 		t.Fatalf("ListUsers = %v, %v", users, err)
 	}
+	// Ordering is the store's job (ORDER BY created_at); the HTTP test checks it against SQLite.
 }
 
 func TestSetPasswordForMemberIsTemporary(t *testing.T) {
@@ -136,7 +138,7 @@ func TestSetPasswordForMemberIsTemporary(t *testing.T) {
 	addSession(store, user.ID, "a")
 	addSession(store, user.ID, "b")
 	admin, _ := store.UserByUsername(ctx, "admin")
-	adminSession := addSession(store, admin.ID, "c")
+	adminSession := addSession(store, admin.ID, "c").ID
 
 	if err := application.SetPassword(ctx, "demo", "temporary-reset-1"); err != nil {
 		t.Fatalf("SetPassword: %v", err)
@@ -167,20 +169,20 @@ func TestChangePassword(t *testing.T) {
 	admin, _ := store.UserByUsername(ctx, "admin")
 	adminSession := addSession(store, admin.ID, "admin")
 
-	if err := application.ChangePassword(ctx, user.ID, current, "temporary-pass-1", "brand-new-password"); err != nil {
+	if err := application.ChangePassword(ctx, current, "temporary-pass-1", "brand-new-password"); err != nil {
 		t.Fatalf("ChangePassword: %v", err)
 	}
 	after, _ := store.UserByUsername(ctx, "demo")
 	if after.PasswordHash != "phc:brand-new-password" || after.MustChangePassword {
 		t.Errorf("user after change: %+v", after)
 	}
-	if _, ok := store.sessions[current]; !ok {
+	if _, ok := store.sessions[current.ID]; !ok {
 		t.Error("current session was revoked")
 	}
-	if _, ok := store.sessions[other]; ok {
+	if _, ok := store.sessions[other.ID]; ok {
 		t.Error("other session survived")
 	}
-	if _, ok := store.sessions[adminSession]; !ok {
+	if _, ok := store.sessions[adminSession.ID]; !ok {
 		t.Error("another user's session was revoked")
 	}
 }
@@ -200,7 +202,7 @@ func TestChangePasswordRejections(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := application.ChangePassword(ctx, user.ID, session, tc.current, tc.next)
+			err := application.ChangePassword(ctx, session, tc.current, tc.next)
 			var domErr *domain.Error
 			if !errors.As(err, &domErr) || domErr.Code != "invalid_input" {
 				t.Fatalf("err = %v, want coded invalid_input", err)
@@ -213,5 +215,94 @@ func TestChangePasswordRejections(t *testing.T) {
 				t.Errorf("rejected change modified the user: %+v", stored)
 			}
 		})
+	}
+}
+
+func TestChangePasswordRejectsARevokedSession(t *testing.T) {
+	application, store := newMemberApp(t)
+	ctx := t.Context()
+	user, _ := application.CreateMember(ctx, "demo", "temporary-pass-1")
+	session := addSession(store, user.ID, "current")
+	// The session was revoked after the request authenticated and before the write transaction.
+	delete(store.sessions, session.ID)
+
+	err := application.ChangePassword(ctx, session, "temporary-pass-1", "brand-new-password")
+	if !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("err = %v, want ErrUnauthorized", err)
+	}
+	stored, _ := store.UserByUsername(ctx, "demo")
+	if stored.PasswordHash != "phc:temporary-pass-1" || !stored.MustChangePassword {
+		t.Errorf("revoked session changed the password: %+v", stored)
+	}
+}
+
+func TestChangePasswordRejectsDisabledAndRemovedUsers(t *testing.T) {
+	application, store := newMemberApp(t)
+	ctx := t.Context()
+	user, _ := application.CreateMember(ctx, "demo", "temporary-pass-1")
+	session := addSession(store, user.ID, "current")
+
+	disabledAt := time.Now()
+	disabled := store.users[user.ID]
+	disabled.DisabledAt = &disabledAt
+	store.users[user.ID] = disabled
+	if err := application.ChangePassword(ctx, session, "temporary-pass-1", "brand-new-password"); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Errorf("disabled user err = %v, want ErrUnauthorized", err)
+	}
+
+	delete(store.users, user.ID)
+	if err := application.ChangePassword(ctx, session, "temporary-pass-1", "brand-new-password"); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Errorf("removed user err = %v, want ErrUnauthorized", err)
+	}
+}
+
+func TestDuplicateUsernameSkipsPasswordHashing(t *testing.T) {
+	store := newFakeStore()
+	hasher := &fakeHasher{}
+	application := New(store, hasher)
+	ctx := t.Context()
+	if _, _, err := application.CreateMemberWithTemporaryPassword(ctx, "demo", false); err != nil {
+		t.Fatal(err)
+	}
+	hashed := hasher.hashCalls
+
+	_, temp, err := application.CreateMemberWithTemporaryPassword(ctx, "demo", false)
+	var domErr *domain.Error
+	if !errors.As(err, &domErr) || domErr.Code != "conflict" || temp != "" {
+		t.Fatalf("duplicate = %q, %v", temp, err)
+	}
+	if hasher.hashCalls != hashed {
+		t.Errorf("duplicate request hashed a password (%d -> %d calls)", hashed, hasher.hashCalls)
+	}
+}
+
+// raceStore deletes the session right after the user is read, as a concurrent password change
+// would, to prove the two reads cannot straddle that commit unnoticed.
+type raceStore struct {
+	*fakeStore
+	revokeOnUserRead string
+}
+
+func (r *raceStore) UserByID(ctx context.Context, id string) (domain.User, error) {
+	user, err := r.fakeStore.UserByID(ctx, id)
+	if r.revokeOnUserRead != "" {
+		delete(r.fakeStore.sessions, r.revokeOnUserRead)
+		r.revokeOnUserRead = ""
+	}
+	return user, err
+}
+
+func TestAuthenticateSessionRejectsSessionRevokedBetweenReads(t *testing.T) {
+	base := newFakeStore()
+	store := &raceStore{fakeStore: base}
+	application := New(store, &fakeHasher{})
+	ctx := t.Context()
+	user, _ := application.CreateMember(ctx, "demo", "temporary-pass-1")
+	token := "raw-session-token"
+	session := addSession(base, user.ID, hashSessionToken(token))
+
+	store.revokeOnUserRead = session.ID
+	if _, err := application.AuthenticateSession(ctx, token); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("err = %v, want ErrUnauthorized for a session revoked mid-request", err)
 	}
 }

@@ -71,6 +71,15 @@ export function computeRouteRedirect(user: AuthUser | null, pathname: string): s
   return null;
 }
 
+// errors.v1 section 4: the gate is a 403 `forbidden` whose first detail field is must_change_password.
+export function isPasswordChangeGate(status: number, error: ApiError | undefined): boolean {
+  return (
+    status === 403 &&
+    error?.code === 'forbidden' &&
+    error.details?.[0]?.field === 'must_change_password'
+  );
+}
+
 const USERNAME_RULE =
   'Username must be 3 to 32 characters using lowercase letters, numbers, underscores, dots, or hyphens.';
 
