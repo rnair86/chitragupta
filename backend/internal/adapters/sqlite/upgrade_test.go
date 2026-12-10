@@ -140,14 +140,15 @@ func TestUpgradeBacksUpBeforeAnyStepCommits(t *testing.T) {
 	if store.UpgradeBackup != backups[0] {
 		t.Errorf("UpgradeBackup = %q, want %q", store.UpgradeBackup, backups[0])
 	}
-	if got := userVersion(t, backups[0]); got != 1 {
-		t.Errorf("backup user_version = %d, want the schema before the upgrade", got)
+	baseVersion := len(testSteps(t, 0, 0))
+	if got := userVersion(t, backups[0]); got != baseVersion {
+		t.Errorf("backup user_version = %d, want the schema before the upgrade (%d)", got, baseVersion)
 	}
 	if got := settingAt(t, backups[0], preUpgradePendingKey); got != "" {
 		t.Errorf("backup carries the marker %q", got)
 	}
-	if got := userVersion(t, path); got != 2 {
-		t.Errorf("user_version = %d, want 2", got)
+	if got := userVersion(t, path); got != baseVersion+1 {
+		t.Errorf("user_version = %d, want %d", got, baseVersion+1)
 	}
 	assertSettled(t, path, "v0.2.0")
 }
@@ -201,7 +202,7 @@ func TestFailedUpgradeRetriesWithoutSecondBackup(t *testing.T) {
 		if !strings.Contains(err.Error(), backups[0]) {
 			t.Errorf("attempt %d: error does not name the backup: %v", attempt, err)
 		}
-		if got := userVersion(t, path); got != 2 {
+		if got := userVersion(t, path); got != len(testSteps(t, 1, 0)) {
 			t.Errorf("attempt %d: user_version = %d, want the last successful step", attempt, got)
 		}
 		if got := settingAt(t, path, lastStartedVersionKey); got != "v0.1.0" {
@@ -440,7 +441,8 @@ func TestNewerSchemaSkipsDamagedBackup(t *testing.T) {
 	if err := os.WriteFile(backup, content, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if state, err := SchemaState(t.Context(), backup); err != nil || state.Version != 1 {
+	baseVersion := len(testSteps(t, 0, 0))
+	if state, err := SchemaState(t.Context(), backup); err != nil || state.Version != baseVersion {
 		t.Fatalf("the damaged copy must still report its schema: %+v, %v", state, err)
 	}
 

@@ -31,6 +31,50 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	return openWithSteps(ctx, path, opts, steps)
 }
 
+// OpenCurrent opens an existing Chitragupta database only when its user_version
+// already matches this binary's supported schema version. It never runs migrations
+// or modifies a mismatched database.
+func OpenCurrent(ctx context.Context, path string, opts Options) (_ *Store, err error) {
+	steps, err := loadSteps()
+	if err != nil {
+		return nil, err
+	}
+	state, err := SchemaState(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	supported := len(steps)
+	switch {
+	case state.Fresh:
+		return nil, fmt.Errorf("%w: database is not initialized, want version %d", ErrSchemaMismatch, supported)
+	case state.Version > supported:
+		return nil, fmt.Errorf("%w: %w (file is at version %d, want %d)", ErrSchemaMismatch, ErrNewerSchema, state.Version, supported)
+	case state.Version != supported:
+		return nil, fmt.Errorf("%w: file is at version %d, want %d", ErrSchemaMismatch, state.Version, supported)
+	}
+
+	store := &Store{supported: supported}
+	opened := false
+	defer func() {
+		if !opened {
+			_ = store.Close()
+		}
+	}()
+
+	if store.writer, err = openPool(path, opts, 1, url.Values{"_txlock": {"immediate"}}); err != nil {
+		return nil, err
+	}
+	if store.readers, err = openPool(path, opts, opts.Readers, nil); err != nil {
+		return nil, err
+	}
+	store.reader = reader{store.readers}
+	if _, err := store.Ready(ctx); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrSchemaMismatch, err)
+	}
+	opened = true
+	return store, nil
+}
+
 func openWithSteps(ctx context.Context, path string, opts Options, steps []step) (_ *Store, err error) {
 	state, err := SchemaState(ctx, path)
 	if err != nil {

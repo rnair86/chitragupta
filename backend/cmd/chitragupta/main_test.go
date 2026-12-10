@@ -72,10 +72,12 @@ func TestServeAndHealthcheck(t *testing.T) {
 	addr := freeAddr(t)
 	dataDir := filepath.Join(t.TempDir(), "not-yet-created")
 	getenv := env(map[string]string{
-		"APP_BASE_URL": "http://" + addr,
-		"LISTEN_ADDR":  addr,
-		"DATA_DIR":     dataDir,
-		"GOMEMLIMIT":   "off", // keeps serve from changing the test process's limit
+		"APP_BASE_URL":   "http://" + addr,
+		"LISTEN_ADDR":    addr,
+		"DATA_DIR":       dataDir,
+		"GOMEMLIMIT":     "off", // keeps serve from changing the test process's limit
+		"ADMIN_USERNAME": "admin",
+		"ADMIN_PASSWORD": "correct-horse-battery",
 	})
 	ctx, cancel := context.WithCancel(t.Context())
 	var logs bytes.Buffer
@@ -99,7 +101,7 @@ func TestServeAndHealthcheck(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if path == "/ready" && !strings.Contains(string(body), `"schema_version":1`) {
+		if path == "/ready" && !strings.Contains(string(body), `"schema_version":2`) {
 			t.Errorf("/ready body = %s", body)
 		}
 		if resp.StatusCode != want {
@@ -193,6 +195,7 @@ func TestRunFailures(t *testing.T) {
 		"serve without config": {nil, nil, 1},
 		"serve on a bad address": {nil, map[string]string{
 			"APP_BASE_URL": "http://localhost", "LISTEN_ADDR": "bad", "DATA_DIR": t.TempDir(), "GOMEMLIMIT": "off",
+			"ADMIN_USERNAME": "admin", "ADMIN_PASSWORD": "correct-horse-battery",
 		}, 1},
 		"serve on a foreign database": {nil, map[string]string{
 			"APP_BASE_URL": "http://localhost", "LISTEN_ADDR": "127.0.0.1:0", "DATA_DIR": foreignDataDir(t), "GOMEMLIMIT": "off",
