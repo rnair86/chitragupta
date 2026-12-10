@@ -42,6 +42,7 @@ func TestServeBacksUpEachUpgradeAndPrunes(t *testing.T) {
 	values := map[string]string{
 		"APP_BASE_URL": "http://localhost", "LISTEN_ADDR": "127.0.0.1:0", "DATA_DIR": dir,
 		"GOMEMLIMIT": "off", "BACKUP_KEEP_PRE_UPGRADE": "2",
+		"ADMIN_USERNAME": "admin", "ADMIN_PASSWORD": "correct-horse-battery",
 	}
 	backups := func() []string {
 		matches, err := filepath.Glob(filepath.Join(dir, "backups", "pre-upgrade-*.db"))
@@ -84,6 +85,7 @@ func TestServeContinuesWhenPruningFails(t *testing.T) {
 	}
 	logs := serveOnce(t, "v0.1.0", map[string]string{
 		"APP_BASE_URL": "http://localhost", "LISTEN_ADDR": "127.0.0.1:0", "DATA_DIR": dir, "GOMEMLIMIT": "off",
+		"ADMIN_USERNAME": "admin", "ADMIN_PASSWORD": "correct-horse-battery",
 	})
 	if !strings.Contains(logs, "pruning pre-upgrade backups failed") {
 		t.Errorf("logs = %s", logs)

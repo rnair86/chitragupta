@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 )
 
@@ -15,13 +16,17 @@ var version = "dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr)
+	code := runWithInput(ctx, os.Args[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
 }
 
-// run logs to stdout only when serving, so a subcommand's stdout carries nothing but its result.
 func run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	return runWithInput(ctx, args, getenv, strings.NewReader(""), stdout, stderr)
+}
+
+// runWithInput logs to stdout only when serving, so a subcommand's stdout carries nothing but its result.
+func runWithInput(ctx context.Context, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		logger := slog.New(slog.NewJSONHandler(stdout, nil))
 		if err := serve(ctx, getenv, logger); err != nil {
@@ -33,6 +38,16 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
 	switch args[0] {
+	case "admin":
+		if len(args) != 3 || args[1] != "set-password" {
+			logger.Error("usage: admin set-password <username>")
+			return 2
+		}
+		if err := adminSetPassword(ctx, getenv, args[2], stdin, stdout); err != nil {
+			logger.Error("admin set-password failed", "error", err)
+			return 1
+		}
+		return 0
 	case "backup":
 		if len(args) != 1 {
 			logger.Error("backup takes no arguments")

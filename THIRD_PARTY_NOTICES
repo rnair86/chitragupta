@@ -53,6 +53,9 @@ Go modules linked into the binary
   github.com/remyoudompheng/bigfft (BSD-3-Clause)
     Source and license: https://github.com/remyoudompheng/bigfft
 
+  golang.org/x/crypto (BSD-3-Clause)
+    Source and license: https://go.googlesource.com/crypto
+
   golang.org/x/sys (BSD-3-Clause)
     Source and license: https://go.googlesource.com/sys
 

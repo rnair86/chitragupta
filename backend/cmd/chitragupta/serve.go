@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/rnair86/chitragupta/backend/internal/adapters/argon2"
 	"github.com/rnair86/chitragupta/backend/internal/adapters/sqlite"
+	"github.com/rnair86/chitragupta/backend/internal/app"
 	httptransport "github.com/rnair86/chitragupta/backend/internal/transport/http"
 )
 
@@ -42,6 +44,17 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 	defer store.Close()
 	if store.UpgradeBackup != "" {
 		logger.Info("pre-upgrade backup written", "path", store.UpgradeBackup)
+	}
+
+	application := app.New(store, argon2.New())
+	bootstrappedUser, created, err := application.BootstrapAdmin(ctx, func() (string, string) {
+		return getenv("ADMIN_USERNAME"), getenv("ADMIN_PASSWORD")
+	})
+	if err != nil {
+		return fmt.Errorf("bootstrapping admin: %w", err)
+	}
+	if created {
+		logger.Info("bootstrapped admin account", "username", bootstrappedUser)
 	}
 
 	listener, err := net.Listen("tcp", listenAddr(getenv))
