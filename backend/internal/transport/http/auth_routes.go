@@ -19,7 +19,7 @@ type authUserResponse struct {
 type loginInput struct {
 	Body struct {
 		Username string `json:"username" pattern:"^[a-z0-9_.-]{3,32}$" minLength:"3" maxLength:"32"`
-		Password string `json:"password" minLength:"1"`
+		Password string `json:"password"`
 	}
 }
 

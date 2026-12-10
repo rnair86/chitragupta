@@ -46,7 +46,7 @@ func NewWithOptions(store domain.Store, hasher domain.PasswordHasher, opts Optio
 	a := &App{
 		store:      store,
 		hasher:     hasher,
-		now:        func() time.Time { return time.Now().UTC() },
+		now:        time.Now,
 		sessionTTL: sessionTTL,
 	}
 	clock := func() time.Time { return a.now() }

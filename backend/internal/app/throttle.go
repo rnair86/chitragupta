@@ -20,6 +20,7 @@ type Throttle struct {
 	capacity         int
 	now              func() time.Time
 	lastSweep        time.Time
+	earliestIdleAt   time.Time
 	buckets          map[string]time.Time // theoretical arrival time (TAT) per key
 }
 
@@ -33,7 +34,7 @@ func NewThrottle(ratePerMin, capacity int, now func() time.Time) *Throttle {
 		capacity = defaultThrottleCapacity
 	}
 	if now == nil {
-		now = func() time.Time { return time.Now().UTC() }
+		now = time.Now
 	}
 	interval := time.Minute / time.Duration(ratePerMin)
 	if interval <= 0 {
@@ -71,11 +72,20 @@ func (t *Throttle) Allow(key string) (allowed bool, retryAfterS int) {
 
 	if len(t.buckets) >= t.capacity {
 		if t.lastSweep.IsZero() || now.Sub(t.lastSweep) >= throttleSweepInterval {
-			t.sweepLocked(now)
+			t.earliestIdleAt = t.sweepLocked(now)
 			t.lastSweep = now
 		}
 		if len(t.buckets) >= t.capacity {
-			return false, ceilSeconds(t.emissionInterval)
+			wait := t.emissionInterval
+			if !t.earliestIdleAt.IsZero() {
+				if d := t.earliestIdleAt.Sub(now); d > 0 {
+					wait = d
+				}
+			}
+			if nextSweep := t.lastSweep.Add(throttleSweepInterval).Sub(now); nextSweep > wait {
+				wait = nextSweep
+			}
+			return false, ceilSeconds(wait)
 		}
 	}
 
@@ -83,12 +93,18 @@ func (t *Throttle) Allow(key string) (allowed bool, retryAfterS int) {
 	return true, 0
 }
 
-func (t *Throttle) sweepLocked(now time.Time) {
+func (t *Throttle) sweepLocked(now time.Time) time.Time {
+	var earliest time.Time
 	for k, tat := range t.buckets {
 		if !tat.After(now) {
 			delete(t.buckets, k)
+			continue
+		}
+		if earliest.IsZero() || tat.Before(earliest) {
+			earliest = tat
 		}
 	}
+	return earliest
 }
 
 func ceilSeconds(d time.Duration) int {

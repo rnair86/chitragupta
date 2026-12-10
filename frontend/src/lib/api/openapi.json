@@ -4,13 +4,6 @@
       "APIError": {
         "additionalProperties": false,
         "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": ["https://example.com/APIError.json"],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
           "code": {
             "type": "string"
           },
@@ -30,13 +23,6 @@
       "AuthUserResponse": {
         "additionalProperties": false,
         "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": ["https://example.com/AuthUserResponse.json"],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
           "id": {
             "type": "string"
           },
@@ -79,15 +65,7 @@
       "LoginInputBody": {
         "additionalProperties": false,
         "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": ["https://example.com/LoginInputBody.json"],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
           "password": {
-            "minLength": 1,
             "type": "string"
           },
           "username": {

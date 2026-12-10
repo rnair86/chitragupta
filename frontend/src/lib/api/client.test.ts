@@ -28,6 +28,8 @@ describe('computeRouteRedirect', () => {
     expect(computeRouteRedirect(adminUser, '/admin')).toBeNull();
 
     expect(computeRouteRedirect(memberUser, '/login')).toBe('/');
+    expect(computeRouteRedirect(memberUser, '/admin')).toBe('/');
+    expect(computeRouteRedirect(memberUser, '/admin/users')).toBe('/');
     expect(computeRouteRedirect(memberUser, '/')).toBeNull();
   });
 });

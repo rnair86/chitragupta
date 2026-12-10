@@ -26,6 +26,8 @@ func newHumaAPI(mux *http.ServeMux, deps apiDeps) huma.API {
 	humaCfg.OpenAPIPath = ""
 	humaCfg.DocsPath = ""
 	humaCfg.SchemasPath = ""
+	humaCfg.Transformers = nil
+	humaCfg.CreateHooks = nil
 	humaCfg.RejectUnknownQueryParameters = true
 
 	api := humago.New(mux, humaCfg)

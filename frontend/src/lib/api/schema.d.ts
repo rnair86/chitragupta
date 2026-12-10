@@ -60,23 +60,11 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     APIError: {
-      /**
-       * Format: uri
-       * @description A URL to the JSON Schema for this object.
-       * @example https://example.com/APIError.json
-       */
-      readonly $schema?: string;
       code: string;
       details?: components['schemas']['Detail'][];
       message: string;
     };
     AuthUserResponse: {
-      /**
-       * Format: uri
-       * @description A URL to the JSON Schema for this object.
-       * @example https://example.com/AuthUserResponse.json
-       */
-      readonly $schema?: string;
       id: string;
       must_change_password: boolean;
       role: string;
@@ -92,12 +80,6 @@ export interface components {
       retry_after_s?: number;
     };
     LoginInputBody: {
-      /**
-       * Format: uri
-       * @description A URL to the JSON Schema for this object.
-       * @example https://example.com/LoginInputBody.json
-       */
-      readonly $schema?: string;
       password: string;
       username: string;
     };

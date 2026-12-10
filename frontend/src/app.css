@@ -190,7 +190,9 @@ p {
 .nav-links {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-3);
+  max-width: 100%;
 }
 
 .nav-link {
@@ -223,6 +225,14 @@ p {
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--ink-secondary);
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.signout-error {
+  margin-bottom: var(--space-4);
 }
 
 .brand {

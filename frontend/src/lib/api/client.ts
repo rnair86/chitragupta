@@ -59,5 +59,8 @@ export function computeRouteRedirect(user: AuthUser | null, pathname: string): s
   if (user.role === 'admin' && pathname === '/') {
     return '/admin';
   }
+  if (user.role !== 'admin' && (pathname === '/admin' || pathname.startsWith('/admin/'))) {
+    return '/';
+  }
   return null;
 }

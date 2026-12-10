@@ -199,3 +199,58 @@ func TestShortSessionTTLRenewalThreshold(t *testing.T) {
 		t.Errorf("expired session err = %v, want ErrUnauthorized", err)
 	}
 }
+
+type verifyCountingHasher struct {
+	fakeHasher
+	verifyCalls int
+}
+
+func (h *verifyCountingHasher) Verify(ctx context.Context, password, encodedHash string) (bool, error) {
+	h.verifyCalls++
+	return h.fakeHasher.Verify(ctx, password, encodedHash)
+}
+
+func TestLoginTimingParityAndDisabledAccount(t *testing.T) {
+	store := newFakeStore()
+	hasher := &verifyCountingHasher{}
+	application := NewWithOptions(store, hasher, Options{LoginRate: 10})
+	ctx := t.Context()
+
+	disabledAt := time.Now().UTC()
+	disabledUser := domain.User{
+		ID: domain.NewID(), Username: "disabled", PasswordHash: "phc:secret-password-123",
+		Role: domain.RoleUser, DisabledAt: &disabledAt, CreatedAt: disabledAt,
+	}
+	_ = store.CreateUser(ctx, disabledUser)
+
+	// Unknown user still invokes Verify (dummy hash) to avoid timing enumeration.
+	if _, err := application.Login(ctx, "192.0.2.1", "nonexistent", "wrong"); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("unknown user err = %v, want ErrUnauthorized", err)
+	}
+	if hasher.verifyCalls != 1 {
+		t.Errorf("verifyCalls after unknown user = %d, want 1", hasher.verifyCalls)
+	}
+
+	// Disabled user returns ErrUnauthorized and also invokes Verify.
+	if _, err := application.Login(ctx, "192.0.2.1", "disabled", "secret-password-123"); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("disabled user err = %v, want ErrUnauthorized", err)
+	}
+	if hasher.verifyCalls != 2 {
+		t.Errorf("verifyCalls after disabled user = %d, want 2", hasher.verifyCalls)
+	}
+
+	// Empty password is not rejected as 400; it returns ErrUnauthorized.
+	if _, err := application.Login(ctx, "192.0.2.1", "disabled", ""); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("empty password err = %v, want ErrUnauthorized", err)
+	}
+
+	// Disabled user with an existing live session is rejected by AuthenticateSession.
+	rawTok := "live-token-for-disabled-user"
+	_ = store.CreateSession(ctx, domain.Session{
+		ID: domain.NewID(), UserID: disabledUser.ID, TokenHash: hashSessionToken(rawTok),
+		ExpiresAt: time.Now().UTC().Add(time.Hour), CreatedAt: time.Now().UTC(),
+	})
+	if _, err := application.AuthenticateSession(ctx, rawTok); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Errorf("AuthenticateSession(disabled user) = %v, want ErrUnauthorized", err)
+	}
+}

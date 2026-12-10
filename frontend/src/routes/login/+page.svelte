@@ -59,7 +59,7 @@
           autocapitalize="none"
           spellcheck="false"
           required
-          disabled={submitting}
+          readonly={submitting}
           bind:value={username}
         />
       </div>
@@ -73,7 +73,7 @@
           class="input"
           autocomplete="current-password"
           required
-          disabled={submitting}
+          readonly={submitting}
           bind:value={password}
         />
       </div>

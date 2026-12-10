@@ -13,7 +13,12 @@ import (
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
-const sessionTokenBytes = 32
+const (
+	sessionTokenBytes = 32
+	// dummyPasswordHash matches Argon2id (m=19 MiB, t=2, p=1) so unknown/disabled login attempts
+	// pay the same verification work as active accounts and avoid timing enumeration.
+	dummyPasswordHash = "$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+)
 
 // LoginResult carries the authenticated user and the newly issued one-time session token.
 type LoginResult struct {
@@ -42,16 +47,6 @@ func (a *App) Login(ctx context.Context, clientIP, username, password string) (L
 			}},
 		}
 	}
-	if password == "" {
-		return LoginResult{}, &domain.Error{
-			Code:    "invalid_input",
-			Message: "Some fields are not valid",
-			Details: []domain.Detail{{
-				Field:   "password",
-				Message: "Required",
-			}},
-		}
-	}
 
 	if ok, retryAfter := a.loginIPThrottle.Allow(clientIP); !ok {
 		return LoginResult{}, rateLimitedError(retryAfter)
@@ -62,12 +57,14 @@ func (a *App) Login(ctx context.Context, clientIP, username, password string) (L
 
 	user, err := a.store.UserByUsername(ctx, username)
 	if errors.Is(err, domain.ErrNotFound) {
+		_, _ = a.hasher.Verify(ctx, password, dummyPasswordHash)
 		return LoginResult{}, fmt.Errorf("invalid credentials: %w", domain.ErrUnauthorized)
 	}
 	if err != nil {
 		return LoginResult{}, fmt.Errorf("looking up user: %w", err)
 	}
 	if user.DisabledAt != nil {
+		_, _ = a.hasher.Verify(ctx, password, dummyPasswordHash)
 		return LoginResult{}, fmt.Errorf("account disabled: %w", domain.ErrUnauthorized)
 	}
 
@@ -93,14 +90,31 @@ func (a *App) Login(ctx context.Context, clientIP, username, password string) (L
 		ExpiresAt: expiresAt,
 		CreatedAt: now,
 	}
+	var currentUser domain.User
 	if err := a.store.InTx(ctx, func(tx domain.Tx) error {
+		// Re-check account state inside the write transaction so a concurrent password recovery
+		// or disable cannot be raced by an in-flight login verified against the old hash.
+		latest, err := tx.UserByID(ctx, user.ID)
+		if errors.Is(err, domain.ErrNotFound) {
+			return fmt.Errorf("account removed: %w", domain.ErrUnauthorized)
+		}
+		if err != nil {
+			return fmt.Errorf("re-checking user: %w", err)
+		}
+		if latest.DisabledAt != nil || latest.PasswordHash != user.PasswordHash {
+			return fmt.Errorf("account changed during login: %w", domain.ErrUnauthorized)
+		}
+		currentUser = latest
 		return tx.CreateSession(ctx, session)
 	}); err != nil {
+		if errors.Is(err, domain.ErrUnauthorized) {
+			return LoginResult{}, err
+		}
 		return LoginResult{}, fmt.Errorf("persisting session: %w", err)
 	}
 
 	return LoginResult{
-		User:      user,
+		User:      currentUser,
 		SessionID: session.ID,
 		Token:     token,
 		ExpiresAt: expiresAt,
@@ -114,7 +128,8 @@ func (a *App) AuthenticateSession(ctx context.Context, rawToken string) (AuthSes
 		return AuthSession{}, domain.ErrUnauthorized
 	}
 
-	session, err := a.store.SessionByTokenHash(ctx, hashSessionToken(rawToken))
+	tokenHash := hashSessionToken(rawToken)
+	session, err := a.store.SessionByTokenHash(ctx, tokenHash)
 	if errors.Is(err, domain.ErrNotFound) {
 		return AuthSession{}, domain.ErrUnauthorized
 	}
@@ -143,16 +158,36 @@ func (a *App) AuthenticateSession(ctx context.Context, rawToken string) (AuthSes
 	if session.ExpiresAt.Sub(now) < renewThreshold {
 		newExpiry := now.Add(a.sessionTTL)
 		err := a.store.InTx(ctx, func(tx domain.Tx) error {
-			return tx.UpdateSessionExpiry(ctx, session.ID, newExpiry)
+			// Re-check inside the write transaction so concurrent requests do not each write
+			// or overwrite a later expiry with an earlier one.
+			latest, err := tx.SessionByTokenHash(ctx, tokenHash)
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.ErrUnauthorized
+			}
+			if err != nil {
+				return err
+			}
+			if !latest.ExpiresAt.After(now) {
+				return domain.ErrUnauthorized
+			}
+			if latest.ExpiresAt.Sub(now) >= renewThreshold || !newExpiry.After(latest.ExpiresAt) {
+				session = latest
+				return nil
+			}
+			if err := tx.UpdateSessionExpiry(ctx, latest.ID, newExpiry); err != nil {
+				return err
+			}
+			latest.ExpiresAt = newExpiry
+			session = latest
+			renewed = true
+			return nil
 		})
-		if errors.Is(err, domain.ErrNotFound) {
+		if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrUnauthorized) {
 			return AuthSession{}, domain.ErrUnauthorized
 		}
 		if err != nil {
 			return AuthSession{}, fmt.Errorf("renewing session: %w", err)
 		}
-		session.ExpiresAt = newExpiry
-		renewed = true
 	}
 
 	return AuthSession{

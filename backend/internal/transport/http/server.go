@@ -56,7 +56,7 @@ func NewHandler(cfg Config) http.Handler {
 		cfg.extraAPIRoutes(api, guards)
 	}
 	crossOrigin := newCrossOriginProtection(cfg.BaseURL)
-	apiHandler := noStore(crossOrigin.Handler(apiMuxErrorWrapper(apiMux)))
+	apiHandler := noStore(crossOrigin.Handler(limitBody(apiMuxErrorWrapper(apiMux))))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
@@ -67,8 +67,11 @@ func NewHandler(cfg Config) http.Handler {
 	mux.HandleFunc("GET /ready", readyHandler(cfg))
 	mux.Handle(apiBasePath+"/", apiHandler)
 	// Reserved so unknown API and MCP paths never fall through to the SPA.
-	for _, pattern := range []string{"/api", "/api/", "/mcp", "/mcp/"} {
-		mux.HandleFunc(pattern, notFound)
+	for _, pattern := range []string{"/api", "/api/"} {
+		mux.Handle(pattern, noStore(http.HandlerFunc(notFound)))
+	}
+	for _, pattern := range []string{"/mcp", "/mcp/"} {
+		mux.Handle(pattern, limitBody(http.HandlerFunc(notFound)))
 	}
 	mux.Handle("/", spaHandler(distFS, index, csp))
 
@@ -84,7 +87,7 @@ func NewHandler(cfg Config) http.Handler {
 	}
 
 	return logRequests(cfg.Logger, routePattern, cfg.TrustedProxies,
-		checkHost(cfg.BaseURL, setNoSniff(limitBody(mux))))
+		checkHost(cfg.BaseURL, setNoSniff(mux)))
 }
 
 func readyHandler(cfg Config) http.HandlerFunc {

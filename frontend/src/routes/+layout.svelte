@@ -17,6 +17,7 @@
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
   let theme = $state<ThemePreference>(readThemePreference());
   let signingOut = $state(false);
+  let signOutError = $state<string | null>(null);
 
   $effect(() => {
     applyThemePreference(theme);
@@ -32,14 +33,19 @@
   async function handleSignOut() {
     if (signingOut) return;
     signingOut = true;
+    signOutError = null;
     try {
-      await apiClient.POST('/api/v1/auth/logout');
+      const { response } = await apiClient.POST('/api/v1/auth/logout');
+      if (response.status === 204 || response.status === 401) {
+        await invalidateAll();
+        await goto(resolve('/login'));
+        return;
+      }
+      signOutError = 'Could not sign out. Try again.';
     } catch {
-      // Treat network/401 logout responses as signed out locally.
+      signOutError = 'Could not reach the server to sign out. Try again.';
     } finally {
-      await invalidateAll();
       signingOut = false;
-      await goto(resolve('/login'));
     }
   }
 </script>
@@ -94,6 +100,14 @@
   </header>
 
   <main class="content">
+    {#if signOutError}
+      <div class="error-box signout-error" role="alert">
+        <p>{signOutError}</p>
+        <button type="button" class="button" onclick={handleSignOut} disabled={signingOut}>
+          Try Again
+        </button>
+      </div>
+    {/if}
     {@render children()}
   </main>
 </div>

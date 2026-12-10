@@ -329,6 +329,47 @@ func TestCrossOriginAndValidationAndThrottleErrors(t *testing.T) {
 	wBig := httptest.NewRecorder()
 	env.handler.ServeHTTP(wBig, reqBig)
 	assertError(t, wBig, http.StatusRequestEntityTooLarge, "invalid_input")
+
+	// Cross-site POST with oversized declared Content-Length returns 403 (cross-origin before 413) with no-store.
+	wCrossBig := doJSON(env.handler, http.MethodPost, "http://app.test:8090/api/v1/auth/login",
+		strings.Repeat("a", maxBodyBytes+10),
+		map[string]string{"Origin": "http://evil.test", "Sec-Fetch-Site": "cross-site"})
+	assertError(t, wCrossBig, http.StatusForbidden, "forbidden")
+	if got := wCrossBig.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("403 Cache-Control = %q, want no-store", got)
+	}
+
+	// Non-JSON Content-Type is remapped to 400 invalid_input (never 415).
+	reqText := httptest.NewRequest(http.MethodPost, "http://app.test:8090/api/v1/auth/login", strings.NewReader("plain"))
+	reqText.Header.Set("Content-Type", "text/plain")
+	wText := httptest.NewRecorder()
+	env.handler.ServeHTTP(wText, reqText)
+	assertError(t, wText, http.StatusBadRequest, "invalid_input")
+
+	// Missing required fields preserve field names in details[] and omit $schema.
+	wMissing := doJSON(env.handler, http.MethodPost, "http://app.test:8090/api/v1/auth/login", `{}`, nil)
+	assertError(t, wMissing, http.StatusBadRequest, "invalid_input")
+	if strings.Contains(wMissing.Body.String(), "$schema") {
+		t.Errorf("error body leaked $schema: %s", wMissing.Body)
+	}
+	var missingBody APIError
+	_ = json.Unmarshal(wMissing.Body.Bytes(), &missingBody)
+	if len(missingBody.Details) != 2 {
+		t.Errorf("missing fields details = %+v, want 2 field errors", missingBody.Details)
+	}
+
+	// Logout without cookie returns 401 unauthorized.
+	wNoCookieOut := doJSON(env.handler, http.MethodPost, "http://app.test:8090/api/v1/auth/logout", "", nil)
+	assertError(t, wNoCookieOut, http.StatusUnauthorized, "unauthorized")
+
+	// Empty password returns 401 unauthorized (not 400) from a fresh IP.
+	reqEmpty := httptest.NewRequest(http.MethodPost, "http://app.test:8090/api/v1/auth/login",
+		strings.NewReader(`{"username":"nobody","password":""}`))
+	reqEmpty.Header.Set("Content-Type", "application/json")
+	reqEmpty.RemoteAddr = "198.51.100.200:5000"
+	wEmpty := httptest.NewRecorder()
+	env.handler.ServeHTTP(wEmpty, reqEmpty)
+	assertError(t, wEmpty, http.StatusUnauthorized, "unauthorized")
 }
 
 func TestOpenAPISpecExcludesTestRoutes(t *testing.T) {
@@ -342,5 +383,8 @@ func TestOpenAPISpecExcludesTestRoutes(t *testing.T) {
 	}
 	if strings.Contains(text, "_test") {
 		t.Errorf("OpenAPI spec must not include test-only routes")
+	}
+	if strings.Contains(text, `"$schema"`) {
+		t.Errorf("OpenAPI spec must not advertise $schema links")
 	}
 }

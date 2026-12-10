@@ -46,22 +46,29 @@ func TestThrottleCapSweepsIdleAndPreservesActive(t *testing.T) {
 	}
 
 	// Capacity full, all buckets active: new key must be refused, active buckets kept.
-	if ok, retry := th.Allow("k3"); ok || retry < 1 {
-		t.Fatalf("new key at full active capacity = (%v, %d), want (false, >=1)", ok, retry)
+	if ok, retry := th.Allow("k3"); ok || retry != 12 {
+		t.Fatalf("new key at full active capacity = (%v, %d), want (false, 12)", ok, retry)
+	}
+	// If all active buckets are deeply exhausted (5 attempts -> 60s to full refill),
+	// retry_after_s reflects earliest full refill (~60s), not 12s.
+	for i := range 3 {
+		for range 4 {
+			if ok, _ := th.Allow(fmt.Sprintf("k%d", i)); !ok {
+				t.Fatalf("exhausting k%d failed", i)
+			}
+		}
+	}
+	now = now.Add(2 * time.Second)
+	if ok, retry := th.Allow("k3"); ok || retry != 58 {
+		t.Fatalf("deeply full capacity = (%v, %d), want (false, 58)", ok, retry)
 	}
 	if len(th.buckets) != 3 {
 		t.Fatalf("buckets = %d, want 3 active buckets preserved", len(th.buckets))
 	}
 
-	// Still within 1s sweep interval: even if we advance 500ms, no sweep happens.
-	now = now.Add(500 * time.Millisecond)
-	if ok, _ := th.Allow("k3"); ok {
-		t.Fatal("new key allowed before idle refill")
-	}
-
-	// Advance 12s: k0, k1, k2 have each refilled 1 token -> back to burst=5 (idle).
+	// Advance 58s: k0, k1, k2 have fully refilled (idle).
 	// Keep k0 active by hitting it right before k3 arrives.
-	now = now.Add(12 * time.Second)
+	now = now.Add(58 * time.Second)
 	if ok, _ := th.Allow("k0"); !ok {
 		t.Fatal("k0 should still be allowed")
 	}

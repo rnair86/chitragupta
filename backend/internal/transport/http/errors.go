@@ -122,6 +122,12 @@ func newHumaAPIError(status int, msg string, errs ...error) huma.StatusError {
 			Code:    "rate_limited",
 			Message: fallbackMessage(msg, "Too many requests. Try again shortly"),
 		}
+	case http.StatusUnsupportedMediaType:
+		return &APIError{
+			status:  http.StatusBadRequest,
+			Code:    "invalid_input",
+			Message: "Content-Type must be application/json",
+		}
 	default:
 		if status >= 500 {
 			return &APIError{
@@ -146,15 +152,33 @@ func extractHumaDetails(errs []error) []domain.Detail {
 			continue
 		}
 		field := normalizeHumaLocation(ed.Location)
+		message := ed.Message
 		if field == "" {
-			continue
+			if missing, ok := extractRequiredPropertyName(ed.Message); ok {
+				field = missing
+				message = "Required"
+			} else {
+				continue
+			}
 		}
 		details = append(details, domain.Detail{
 			Field:   field,
-			Message: ed.Message,
+			Message: message,
 		})
 	}
 	return details
+}
+
+func extractRequiredPropertyName(msg string) (string, bool) {
+	const prefix = "expected required property "
+	const suffix = " to be present"
+	if strings.HasPrefix(msg, prefix) && strings.HasSuffix(msg, suffix) {
+		name := strings.TrimSuffix(strings.TrimPrefix(msg, prefix), suffix)
+		if name != "" {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 func normalizeHumaLocation(loc string) string {
