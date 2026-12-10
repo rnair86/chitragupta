@@ -1,6 +1,6 @@
 # rest-routes
 
-* **Status:** Draft, pending maintainer approval (see Approval).
+* **Status:** Approved (see Approval).
 * **Binding source:** `docs/design.md` §4 (core rules), §9.2 and §9.3 (contract rules and files), §10 (security), §11.5 (limits) and §11.6 (user lifecycle). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** every failure uses the body in `errors.v1.md`. This file says which status and code a route returns; that file defines the shape.
 * **Scope:** Phase 3 routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
@@ -178,8 +178,8 @@ Paths are fixed by each phase's own contract, except the two the design already 
 
 ## Approval
 
-Not approved. Phase 3 implementation stays blocked until the maintainer records approval of this file and `errors.v1.md` in the contract PR.
+Approved together with `errors.v1.md`. Phase 3 implementation may begin. Any later change to this file needs the maintainer's approval in its own pull request.
 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
-| maintainer | pending | |
+| rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/26 | 2026-12-10 |
