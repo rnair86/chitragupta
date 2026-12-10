@@ -12,6 +12,9 @@ import (
 	"path"
 	"strings"
 
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/rnair86/chitragupta/backend/internal/app"
 	"github.com/rnair86/chitragupta/backend/internal/transport/http/web"
 )
 
@@ -20,8 +23,12 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	Version        string
 	Logger         *slog.Logger
+	App            *app.App
+	CookieSecure   bool
 	// Ready returns the schema version, or an error while storage cannot serve requests.
 	Ready func(context.Context) (int, error)
+	// extraAPIRoutes is an internal hook used by package tests to mount test-only routes.
+	extraAPIRoutes func(api huma.API, guards *sessionGuards)
 }
 
 func NewHandler(cfg Config) http.Handler {
@@ -38,6 +45,19 @@ func NewHandler(cfg Config) http.Handler {
 		panic(err)
 	}
 
+	guards := &sessionGuards{
+		app:          cfg.App,
+		cookieSecure: cfg.CookieSecure,
+		logger:       cfg.Logger,
+	}
+	apiMux := http.NewServeMux()
+	api := newHumaAPI(apiMux, apiDeps{cfg: cfg, guards: guards})
+	if cfg.extraAPIRoutes != nil {
+		cfg.extraAPIRoutes(api, guards)
+	}
+	crossOrigin := newCrossOriginProtection(cfg.BaseURL)
+	apiHandler := noStore(crossOrigin.Handler(limitBody(apiMuxErrorWrapper(apiMux))))
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, struct {
@@ -45,14 +65,29 @@ func NewHandler(cfg Config) http.Handler {
 		}{"ok"})
 	})
 	mux.HandleFunc("GET /ready", readyHandler(cfg))
+	mux.Handle(apiBasePath+"/", apiHandler)
 	// Reserved so unknown API and MCP paths never fall through to the SPA.
-	for _, pattern := range []string{"/api", "/api/", "/mcp", "/mcp/"} {
-		mux.HandleFunc(pattern, notFound)
+	for _, pattern := range []string{"/api", "/api/"} {
+		mux.Handle(pattern, noStore(http.HandlerFunc(notFound)))
+	}
+	for _, pattern := range []string{"/mcp", "/mcp/"} {
+		mux.Handle(pattern, limitBody(http.HandlerFunc(notFound)))
 	}
 	mux.Handle("/", spaHandler(distFS, index, csp))
 
-	return logRequests(cfg.Logger, mux, cfg.TrustedProxies,
-		checkHost(cfg.BaseURL, setNoSniff(limitBody(mux))))
+	routePattern := func(r *http.Request) string {
+		if underPrefix(r.URL.Path, apiBasePath) {
+			if _, p := apiMux.Handler(r); p != "" {
+				return p
+			}
+			return "/api/"
+		}
+		_, p := mux.Handler(r)
+		return p
+	}
+
+	return logRequests(cfg.Logger, routePattern, cfg.TrustedProxies,
+		checkHost(cfg.BaseURL, setNoSniff(mux)))
 }
 
 func readyHandler(cfg Config) http.HandlerFunc {
@@ -73,14 +108,14 @@ func readyHandler(cfg Config) http.HandlerFunc {
 }
 
 func notFound(w http.ResponseWriter, _ *http.Request) {
-	writeError(w, http.StatusNotFound, "not_found", "not found")
+	writeError(w, http.StatusNotFound, "not_found", "No such route")
 }
 
 func spaHandler(distFS fs.FS, index []byte, csp string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
-			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "This route does not accept that method")
 			return
 		}
 

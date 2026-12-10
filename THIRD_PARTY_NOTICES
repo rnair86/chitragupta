@@ -44,6 +44,9 @@ Go modules linked into the binary
   One entry per module, headed "<module path> (<license>)" so the CI check
   can find it. modernc.org/sqlite is listed above.
 
+  github.com/danielgtaylor/huma/v2 (MIT)
+    Source and license: https://github.com/danielgtaylor/huma
+
   github.com/dustin/go-humanize (MIT)
     Source and license: https://github.com/dustin/go-humanize
 
@@ -76,3 +79,7 @@ Bundled frontend runtime
   SvelteKit (MIT)
     Client-side router and application runtime bundled into the embedded SPA.
     Source and license: https://github.com/sveltejs/kit
+
+  openapi-fetch (MIT)
+    Typed fetch client bundled into the embedded SPA.
+    Source and license: https://github.com/openapi-ts/openapi-typescript

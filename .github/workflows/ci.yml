@@ -63,6 +63,11 @@ jobs:
           cache: false
       - run: pnpm install --frozen-lockfile
         working-directory: frontend
+      - name: Generated API files are up to date
+        run: |
+          pnpm gen:api
+          git diff --exit-code src/lib/api/openapi.json src/lib/api/schema.d.ts
+        working-directory: frontend
       - run: pnpm check
         working-directory: frontend
       - run: pnpm lint

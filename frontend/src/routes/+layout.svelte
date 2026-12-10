@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { page } from '$app/state';
   import type { Snippet } from 'svelte';
+  import { apiClient, resolvePostAuthPath } from '#lib/api/client.ts';
   import {
     THEME_OPTIONS,
     applyThemePreference,
@@ -8,10 +11,13 @@
     writeThemePreference,
     type ThemePreference
   } from '#lib/theme.ts';
+  import type { LayoutData } from './+layout.ts';
   import '../app.css';
 
-  let { children }: { children: Snippet } = $props();
+  let { data, children }: { data: LayoutData; children: Snippet } = $props();
   let theme = $state<ThemePreference>(readThemePreference());
+  let signingOut = $state(false);
+  let signOutError = $state<string | null>(null);
 
   $effect(() => {
     applyThemePreference(theme);
@@ -21,28 +27,87 @@
     theme = next;
     writeThemePreference(next);
   }
+
+  let brandHref = $derived(data.user ? resolve(resolvePostAuthPath(data.user)) : resolve('/login'));
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    signingOut = true;
+    signOutError = null;
+    try {
+      const { response } = await apiClient.POST('/api/v1/auth/logout');
+      if (response.status === 204 || response.status === 401) {
+        await invalidateAll();
+        await goto(resolve('/login'));
+        return;
+      }
+      signOutError = 'Could not sign out. Try again.';
+    } catch {
+      signOutError = 'Could not reach the server to sign out. Try again.';
+    } finally {
+      signingOut = false;
+    }
+  }
 </script>
 
 <div class="app-shell">
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href={resolve('/')}>Chitragupta</a>
-      <div class="theme-switcher" role="group" aria-label="Theme">
-        {#each THEME_OPTIONS as option (option.value)}
-          <button
-            type="button"
-            class="theme-option"
-            aria-pressed={theme === option.value}
-            onclick={() => selectTheme(option.value)}
-          >
-            {option.label}
-          </button>
-        {/each}
+      <div class="topbar-left">
+        <a class="brand" href={brandHref}>Chitragupta</a>
+        {#if data.user?.role === 'admin'}
+          <nav class="nav-links" aria-label="Primary">
+            <a
+              class="nav-link"
+              href={resolve('/admin')}
+              aria-current={page.url.pathname === '/admin' ? 'page' : undefined}
+            >
+              Users
+            </a>
+          </nav>
+        {/if}
+      </div>
+
+      <div class="topbar-controls">
+        <div class="theme-switcher" role="group" aria-label="Theme">
+          {#each THEME_OPTIONS as option (option.value)}
+            <button
+              type="button"
+              class="theme-option"
+              aria-pressed={theme === option.value}
+              onclick={() => selectTheme(option.value)}
+            >
+              {option.label}
+            </button>
+          {/each}
+        </div>
+
+        {#if data.user}
+          <div class="user-controls">
+            <span class="user-label" data-testid="signed-in-user">{data.user.username}</span>
+            <button
+              type="button"
+              class="button button--quiet"
+              onclick={handleSignOut}
+              disabled={signingOut}
+            >
+              {signingOut ? 'Signing Out' : 'Sign Out'}
+            </button>
+          </div>
+        {/if}
       </div>
     </div>
   </header>
 
   <main class="content">
+    {#if signOutError}
+      <div class="error-box signout-error" role="alert">
+        <p>{signOutError}</p>
+        <button type="button" class="button" onclick={handleSignOut} disabled={signingOut}>
+          Try Again
+        </button>
+      </div>
+    {/if}
     {@render children()}
   </main>
 </div>

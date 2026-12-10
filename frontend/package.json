@@ -15,7 +15,8 @@
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "gen:api": "go -C ../backend run ./cmd/gen-openapi -out ../frontend/src/lib/api/openapi.json && openapi-typescript src/lib/api/openapi.json -o src/lib/api/schema.d.ts && prettier --write src/lib/api/openapi.json src/lib/api/schema.d.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -26,6 +27,7 @@
     "eslint": "^10.16.0",
     "eslint-plugin-svelte": "^3.15.0",
     "globals": "^17.15.0",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.8.1",
     "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.57.2",
@@ -37,5 +39,8 @@
   },
   "imports": {
     "#lib/*": "./src/lib/*"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
   }
 }
