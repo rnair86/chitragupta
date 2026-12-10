@@ -70,7 +70,7 @@ func TestDeleteUser(t *testing.T) {
 		}
 		return result
 	}
-	_, tokenB := seed("member_b")
+	idB, tokenB := seed("member_b")
 	baseline := counts()
 	idA, tokenA := seed("member_a")
 	withA := counts()
@@ -80,11 +80,34 @@ func TestDeleteUser(t *testing.T) {
 		}
 	}
 	service := app.New(store, nil)
+	if _, err := db.ExecContext(ctx, `CREATE TABLE unhandled_child (user_id TEXT REFERENCES users(id))`); err != nil {
+		t.Fatal(err)
+	}
+	if counts()["unhandled_child"] != 0 {
+		t.Fatal("unseeded child table is not empty")
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO unhandled_child (user_id) VALUES (?)`, idA); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.DeleteUser(ctx, idA); err == nil {
+		t.Fatal("expected foreign key failure for unhandled child")
+	}
+	if _, err := store.SessionByTokenHash(ctx, tokenA); err != nil {
+		t.Fatalf("session lost after foreign key failure: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `DROP TABLE unhandled_child`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.ExecContext(ctx, `CREATE TRIGGER fail_user_delete BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT, 'injected failure'); END`); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.DeleteUser(ctx, idA); err == nil {
 		t.Fatal("expected injected failure")
+	}
+	for name, count := range counts() {
+		if count != withA[name] {
+			t.Errorf("table %s has %d rows after rollback, want %d", name, count, withA[name])
+		}
 	}
 	if _, err := store.SessionByTokenHash(ctx, tokenA); err != nil {
 		t.Fatalf("session lost after rollback: %v", err)
@@ -111,6 +134,9 @@ func TestDeleteUser(t *testing.T) {
 	}
 	if _, err := store.SessionByTokenHash(ctx, tokenB); err != nil {
 		t.Errorf("other session: %v", err)
+	}
+	if user, err := store.UserByID(ctx, idB); err != nil || user.Username != "member_b" {
+		t.Errorf("other user: %+v, %v", user, err)
 	}
 }
 
