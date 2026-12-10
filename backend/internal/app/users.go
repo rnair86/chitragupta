@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
+	"errors"
 	"fmt"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
@@ -68,9 +70,10 @@ func (a *App) BootstrapAdmin(ctx context.Context, credentials func() (username, 
 	return username, true, nil
 }
 
-// RecoverAdminPassword replaces the system admin's password hash, clears must_change_password,
-// and revokes any existing sessions for that account.
-func (a *App) RecoverAdminPassword(ctx context.Context, username, newPassword string) error {
+// SetPassword replaces an account's password hash from the operator CLI and revokes every session
+// the account holds. The system admin's reset is final; a member's reset is temporary and forces a
+// password change at next sign-in.
+func (a *App) SetPassword(ctx context.Context, username, newPassword string) error {
 	if err := domain.ValidateUsername(username); err != nil {
 		return fmt.Errorf("validating username: %w", err)
 	}
@@ -78,12 +81,9 @@ func (a *App) RecoverAdminPassword(ctx context.Context, username, newPassword st
 		return fmt.Errorf("validating password: %w", err)
 	}
 
-	user, err := a.store.UserByUsername(ctx, username)
+	_, err := a.store.UserByUsername(ctx, username)
 	if err != nil {
 		return fmt.Errorf("looking up user: %w", err)
-	}
-	if user.Role != domain.RoleAdmin {
-		return fmt.Errorf("account %q is not the system admin: %w", username, domain.ErrForbidden)
 	}
 
 	hash, err := a.hasher.Hash(ctx, newPassword)
@@ -96,15 +96,116 @@ func (a *App) RecoverAdminPassword(ctx context.Context, username, newPassword st
 		if err != nil {
 			return fmt.Errorf("re-checking user: %w", err)
 		}
-		if current.Role != domain.RoleAdmin {
-			return fmt.Errorf("account %q is not the system admin: %w", username, domain.ErrForbidden)
-		}
-		if err := tx.UpdateUserPassword(ctx, current.ID, hash, false); err != nil {
-			return fmt.Errorf("updating admin password: %w", err)
+		if err := tx.UpdateUserPassword(ctx, current.ID, hash, current.Role == domain.RoleUser); err != nil {
+			return fmt.Errorf("updating password: %w", err)
 		}
 		if err := tx.DeleteUserSessions(ctx, current.ID); err != nil {
-			return fmt.Errorf("revoking admin sessions: %w", err)
+			return fmt.Errorf("revoking sessions: %w", err)
 		}
 		return nil
 	})
+}
+
+// ListUsers returns every account ordered by creation time.
+func (a *App) ListUsers(ctx context.Context) ([]domain.User, error) {
+	users, err := a.store.ListUsers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing users: %w", err)
+	}
+	return users, nil
+}
+
+// CreateMember creates a role-user account with a caller-supplied temporary password.
+// The member must change it at first sign-in.
+func (a *App) CreateMember(ctx context.Context, username, password string) (domain.User, error) {
+	if err := domain.ValidatePassword(password); err != nil {
+		return domain.User{}, fmt.Errorf("validating password: %w", err)
+	}
+	return a.createMember(ctx, username, password, false)
+}
+
+// CreateMemberWithTemporaryPassword creates a role-user account and returns the server-generated
+// temporary password, which is never stored in clear text and cannot be fetched again.
+func (a *App) CreateMemberWithTemporaryPassword(ctx context.Context, username string, canEditTemplates bool) (domain.User, string, error) {
+	if err := domain.ValidateUsername(username); err != nil {
+		return domain.User{}, "", usernameInvalidError()
+	}
+	password, err := generateTemporaryPassword()
+	if err != nil {
+		return domain.User{}, "", fmt.Errorf("generating temporary password: %w", err)
+	}
+	user, err := a.createMember(ctx, username, password, canEditTemplates)
+	if err != nil {
+		return domain.User{}, "", err
+	}
+	return user, password, nil
+}
+
+func (a *App) createMember(ctx context.Context, username, password string, canEditTemplates bool) (domain.User, error) {
+	if err := domain.ValidateUsername(username); err != nil {
+		return domain.User{}, fmt.Errorf("validating username: %w", err)
+	}
+	hash, err := a.hasher.Hash(ctx, password)
+	if err != nil {
+		return domain.User{}, fmt.Errorf("hashing temporary password: %w", err)
+	}
+	user := domain.User{
+		ID:                 domain.NewID(),
+		Username:           username,
+		PasswordHash:       hash,
+		Role:               domain.RoleUser,
+		MustChangePassword: true,
+		CanEditTemplates:   canEditTemplates,
+		CreatedAt:          a.now().UTC(),
+	}
+	err = a.store.InTx(ctx, func(tx domain.Tx) error {
+		return tx.CreateUser(ctx, user)
+	})
+	if errors.Is(err, domain.ErrConflict) {
+		return domain.User{}, &domain.Error{
+			Code:    "conflict",
+			Message: "That username is already taken",
+			Details: []domain.Detail{{Field: "username", Message: "Choose a different username"}},
+		}
+	}
+	if err != nil {
+		return domain.User{}, fmt.Errorf("creating member: %w", err)
+	}
+	return user, nil
+}
+
+const (
+	temporaryPasswordLength   = 16
+	temporaryPasswordAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+)
+
+// generateTemporaryPassword draws letters and digits uniformly by rejecting bytes that would bias
+// the modulo, so the result can be read aloud and typed.
+func generateTemporaryPassword() (string, error) {
+	const limit = 256 - 256%len(temporaryPasswordAlphabet)
+	out := make([]byte, 0, temporaryPasswordLength)
+	buf := make([]byte, temporaryPasswordLength*2)
+	for len(out) < temporaryPasswordLength {
+		if _, err := rand.Read(buf); err != nil {
+			return "", err
+		}
+		for _, b := range buf {
+			if int(b) >= limit {
+				continue
+			}
+			out = append(out, temporaryPasswordAlphabet[int(b)%len(temporaryPasswordAlphabet)])
+			if len(out) == temporaryPasswordLength {
+				break
+			}
+		}
+	}
+	return string(out), nil
+}
+
+func usernameInvalidError() error {
+	return &domain.Error{
+		Code:    "invalid_input",
+		Message: "Some fields are not valid",
+		Details: []domain.Detail{{Field: "username", Message: "Use 3 to 32 characters from a-z, 0-9, _ . -"}},
+	}
 }

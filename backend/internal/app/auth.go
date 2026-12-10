@@ -207,6 +207,60 @@ func (a *App) Logout(ctx context.Context, sessionID string) error {
 	return nil
 }
 
+// ChangePassword replaces the signed-in user's password after verifying the current one, clears
+// must_change_password and revokes the user's other sessions while keeping the current one.
+func (a *App) ChangePassword(ctx context.Context, userID, currentSessionID, currentPassword, newPassword string) error {
+	if err := domain.ValidatePassword(newPassword); err != nil {
+		return passwordFieldError("new_password", "Use at least 12 characters")
+	}
+	if newPassword == currentPassword {
+		return passwordFieldError("new_password", "Choose a password different from the current one")
+	}
+
+	user, err := a.store.UserByID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("reading user: %w", err)
+	}
+	ok, err := a.hasher.Verify(ctx, currentPassword, user.PasswordHash)
+	if err != nil {
+		return fmt.Errorf("verifying current password: %w", err)
+	}
+	if !ok {
+		return passwordFieldError("current_password", "Current password is not correct")
+	}
+
+	hash, err := a.hasher.Hash(ctx, newPassword)
+	if err != nil {
+		return fmt.Errorf("hashing new password: %w", err)
+	}
+
+	return a.store.InTx(ctx, func(tx domain.Tx) error {
+		latest, err := tx.UserByID(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("re-checking user: %w", err)
+		}
+		if latest.PasswordHash != user.PasswordHash {
+			// A concurrent reset or change won; the verified password is no longer current.
+			return passwordFieldError("current_password", "Current password is not correct")
+		}
+		if err := tx.UpdateUserPassword(ctx, userID, hash, false); err != nil {
+			return fmt.Errorf("updating password: %w", err)
+		}
+		if err := tx.DeleteOtherUserSessions(ctx, userID, currentSessionID); err != nil {
+			return fmt.Errorf("revoking other sessions: %w", err)
+		}
+		return nil
+	})
+}
+
+func passwordFieldError(field, message string) error {
+	return &domain.Error{
+		Code:    "invalid_input",
+		Message: "Some fields are not valid",
+		Details: []domain.Detail{{Field: field, Message: message}},
+	}
+}
+
 func generateSessionToken() (string, error) {
 	raw := make([]byte, sessionTokenBytes)
 	if _, err := rand.Read(raw); err != nil {
