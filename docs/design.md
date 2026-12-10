@@ -374,7 +374,7 @@ Tokens hold a set of scopes. Write scopes imply `read`.
 1. Unknown or foreign IDs reject the whole call and list the bad IDs.
 2. Highlights are matched by ID (with ID = update, without = new); deletion only via `remove_highlight_ids`.
 3. Write tools accept an optional `idempotency_key` (per token, `IDEMPOTENCY_TTL`). A retry returns the original result; a different payload with the same key returns `idempotency_key_reused`. The request hash covers the tool name and the canonical JSON of the parsed input, without the key, so reordered keys still match. The key is checked before the version check.
-4. Errors use `structuredContent.error { code, message, details[] }` with `isError: true`. Validation details are `{ index, field, message }` (`index` is the item's position in a list input such as a batch, omitted for single-item input). Codes: `conflict`, `forbidden`, `not_found`, `invalid_input`, `unsupported_schema_version`, `unsupported_field`, `idempotency_key_reused`, `rate_limited` and `busy` (details `[{ retry_after_s }]`), `render_failed` (details `[{ category }]`), `internal_error`. `details` is always a list of objects whose unused fields are omitted.
+4. Errors use `structuredContent.error { code, message, details[] }` with `isError: true`. Validation details are `{ index, field, message }` (`index` is the item's position in a list input such as a batch, omitted for single-item input). Codes: `conflict`, `forbidden`, `not_found`, `invalid_input`, `unsupported_schema_version`, `unsupported_field`, `idempotency_key_reused`, `rate_limited` and `busy` (details `[{ retry_after_s }]`), `render_failed` (details `[{ category }]`), `internal_error`. `details` is always a list of objects whose unused fields are omitted, and is itself omitted when empty (never `null` or `[]`); a real `index` of `0` is sent.
 5. `save_resume` accepts `schema_version` N and N-1. Fields for phases not yet built are rejected with `unsupported_field`.
 6. Output schemas are `type: object` with a `oneOf` of the result and error shapes. Every result also carries its JSON as a text content block.
 7. Updates require `expected_version`.
@@ -410,7 +410,7 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 | File | Before phase |
 | --- | --- |
 | `rest-routes.md` (path, method, auth, phase) | 3 |
-| `errors.v1` (error body, codes, HTTP statuses) | 3 |
+| `errors.v1.md` (error body, codes, HTTP statuses) | 3 |
 | `profile-snapshot.v1` | 4 |
 | `mcp-tools.md` (inputs, outputs, scope, error codes) | 5 |
 | `get_profile.v1` | 5 |
@@ -434,7 +434,7 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 * **`/mcp`:** Bearer tokens only; never session cookies. Every method other than `POST` on `/mcp` returns 405 with `Allow: POST` (stateless mode offers no stream or session).
 * **Content Security Policy:** `default-src 'self'`; `script-src 'self' 'sha256-…'` (computed at startup from the inline bootstrap script in the embedded `index.html`); `style-src 'self' 'unsafe-inline'` (retained after the Phase 1 Playwright probe confirmed SvelteKit injects an inline style that `style-src 'self'` blocks in Chromium and WebKit); `img-src 'self' blob:`; `base-uri 'none'`; `form-action 'self'`; `frame-ancestors 'none'`.
 * **Untrusted text:** Markdown and job descriptions are never rendered as HTML. SVG previews are shown only through `<img>`.
-* **Revocation:** changing your own password revokes your other sessions and keeps the current one; setting a temporary password or disabling a user revokes all sessions. Disable also rejects API tokens and signed links. `must_change_password` is enforced on every `/api/v1` route except change-password, logout and `GET /auth/me` (which reports the flag so the SPA can redirect); it does not block MCP tokens.
+* **Revocation:** changing your own password revokes your other sessions and keeps the current one; setting a temporary password or disabling a user revokes all sessions. Disable also rejects API tokens and signed links. `must_change_password` is enforced on every `/api/v1` route except login (which has no session context), change-password, logout and `GET /auth/me` (which reports the flag so the SPA can redirect); it does not block MCP tokens.
 * **Throttling:** per client IP and per username on login (and on signup in 1.x), `LOGIN_RATE`. MCP write tools are limited per user (`WRITE_RATE`). Each throttle (login by IP, login by username, MCP writes by user, export by user) is its own instance capped at 10,000 entries; login checks the IP first. A bucket is idle once fully refilled; at the cap, idle buckets are swept first, and only if none is idle is a new key refused (active buckets are never dropped). A sweep runs at most once a second, so a full instance with no idle bucket refuses new keys without rescanning.
 * **Signing key:** stored in the database, so backups contain it and a restore restores it (accepted). Backups also contain password and token hashes and are labelled sensitive. The key is 32 bytes from `crypto/rand`; `chitragupta admin rotate-signing-key` replaces it, and the new key takes effect at the next start, invalidating every outstanding link.
 
