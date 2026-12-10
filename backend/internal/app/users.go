@@ -8,29 +8,31 @@ import (
 )
 
 // BootstrapAdmin creates the single system admin account when none exists.
-// If an admin already exists, username and password are ignored and (false, nil) is returned.
-func (a *App) BootstrapAdmin(ctx context.Context, username, password string) (bool, error) {
+// credentials is called only when no admin exists; if an admin already exists,
+// credentials is not invoked and ("", false, nil) is returned.
+func (a *App) BootstrapAdmin(ctx context.Context, credentials func() (username, password string)) (string, bool, error) {
 	hasAdmin, err := a.store.HasAdmin(ctx)
 	if err != nil {
-		return false, fmt.Errorf("checking admin existence: %w", err)
+		return "", false, fmt.Errorf("checking admin existence: %w", err)
 	}
 	if hasAdmin {
-		return false, nil
+		return "", false, nil
 	}
 
+	username, password := credentials()
 	if username == "" || password == "" {
-		return false, fmt.Errorf("admin bootstrap username and password are required when no admin exists: %w", domain.ErrInvalidInput)
+		return "", false, fmt.Errorf("admin bootstrap username and password are required when no admin exists: %w", domain.ErrInvalidInput)
 	}
 	if err := domain.ValidateUsername(username); err != nil {
-		return false, fmt.Errorf("validating bootstrap admin username: %w", err)
+		return "", false, fmt.Errorf("validating bootstrap admin username: %w", err)
 	}
 	if err := domain.ValidatePassword(password); err != nil {
-		return false, fmt.Errorf("validating bootstrap admin password: %w", err)
+		return "", false, fmt.Errorf("validating bootstrap admin password: %w", err)
 	}
 
 	hash, err := a.hasher.Hash(ctx, password)
 	if err != nil {
-		return false, fmt.Errorf("hashing bootstrap admin password: %w", err)
+		return "", false, fmt.Errorf("hashing bootstrap admin password: %w", err)
 	}
 
 	var created bool
@@ -58,9 +60,12 @@ func (a *App) BootstrapAdmin(ctx context.Context, username, password string) (bo
 		return nil
 	})
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
-	return created, nil
+	if !created {
+		return "", false, nil
+	}
+	return username, true, nil
 }
 
 // RecoverAdminPassword replaces the system admin's password hash, clears must_change_password,

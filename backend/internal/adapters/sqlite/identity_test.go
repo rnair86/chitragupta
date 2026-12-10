@@ -274,5 +274,16 @@ func TestOpenCurrentRejectsMismatchedSchemasWithoutModifyingFile(t *testing.T) {
 		if _, err := cur.Ready(ctx); err != nil {
 			t.Errorf("Ready: %v", err)
 		}
+
+		// Simulate a concurrent schema upgrade after OpenCurrent; InTx must refuse before running fn.
+		rawExec(t, path, "PRAGMA user_version = 999")
+		called := false
+		err = cur.InTx(ctx, func(domain.Tx) error {
+			called = true
+			return nil
+		})
+		if !errors.Is(err, ErrSchemaMismatch) || called {
+			t.Errorf("InTx after concurrent upgrade = %v (called=%v), want ErrSchemaMismatch and not called", err, called)
+		}
 	})
 }

@@ -47,12 +47,14 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 	}
 
 	application := app.New(store, argon2.New())
-	created, err := application.BootstrapAdmin(ctx, getenv("ADMIN_USERNAME"), getenv("ADMIN_PASSWORD"))
+	bootstrappedUser, created, err := application.BootstrapAdmin(ctx, func() (string, string) {
+		return getenv("ADMIN_USERNAME"), getenv("ADMIN_PASSWORD")
+	})
 	if err != nil {
 		return fmt.Errorf("bootstrapping admin: %w", err)
 	}
 	if created {
-		logger.Info("bootstrapped admin account", "username", getenv("ADMIN_USERNAME"))
+		logger.Info("bootstrapped admin account", "username", bootstrappedUser)
 	}
 
 	listener, err := net.Listen("tcp", listenAddr(getenv))

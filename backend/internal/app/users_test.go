@@ -196,9 +196,11 @@ func TestBootstrapAdminCreatesOnceAndIgnoresLaterEnv(t *testing.T) {
 	application := New(store, hasher)
 	ctx := t.Context()
 
-	created, err := application.BootstrapAdmin(ctx, "admin", "initial-secret-pass")
-	if err != nil || !created {
-		t.Fatalf("BootstrapAdmin(fresh) = %v, %v, want true, nil", created, err)
+	createdUser, created, err := application.BootstrapAdmin(ctx, func() (string, string) {
+		return "admin", "initial-secret-pass"
+	})
+	if err != nil || !created || createdUser != "admin" {
+		t.Fatalf("BootstrapAdmin(fresh) = %q, %v, %v, want admin, true, nil", createdUser, created, err)
 	}
 	if len(store.users) != 1 {
 		t.Fatalf("user count = %d, want 1", len(store.users))
@@ -211,13 +213,20 @@ func TestBootstrapAdminCreatesOnceAndIgnoresLaterEnv(t *testing.T) {
 		t.Errorf("unexpected admin user: %+v", u)
 	}
 
-	// Second call with missing or changed env must succeed without hashing or overwriting.
+	// Second call must not invoke credentials callback, hash, or overwrite.
 	callsBefore := hasher.hashCalls
-	for _, tc := range [][2]string{{"", ""}, {"INVALID", "short"}, {"other", "different-secret-pass"}} {
-		created, err := application.BootstrapAdmin(ctx, tc[0], tc[1])
-		if err != nil || created {
-			t.Errorf("BootstrapAdmin(%q, %q) = %v, %v, want false, nil", tc[0], tc[1], created, err)
+	credCalls := 0
+	for range 3 {
+		user, created, err := application.BootstrapAdmin(ctx, func() (string, string) {
+			credCalls++
+			return "other", "different-secret-pass"
+		})
+		if err != nil || created || user != "" {
+			t.Errorf("BootstrapAdmin(existing) = %q, %v, %v, want \"\", false, nil", user, created, err)
 		}
+	}
+	if credCalls != 0 {
+		t.Errorf("credentials callback was called %d times after admin existed", credCalls)
 	}
 	if hasher.hashCalls != callsBefore {
 		t.Errorf("hasher was called %d extra times after admin existed", hasher.hashCalls-callsBefore)
@@ -240,7 +249,9 @@ func TestBootstrapAdminRejectsMissingOrInvalidInputs(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store := newFakeStore()
 			application := New(store, &fakeHasher{})
-			created, err := application.BootstrapAdmin(t.Context(), tc[0], tc[1])
+			_, created, err := application.BootstrapAdmin(t.Context(), func() (string, string) {
+				return tc[0], tc[1]
+			})
 			if !errors.Is(err, domain.ErrInvalidInput) || created {
 				t.Errorf("BootstrapAdmin = %v, %v, want false, ErrInvalidInput", created, err)
 			}
@@ -257,7 +268,9 @@ func TestRecoverAdminPassword(t *testing.T) {
 	application := New(store, hasher)
 	ctx := t.Context()
 
-	if _, err := application.BootstrapAdmin(ctx, "admin", "initial-secret-pass"); err != nil {
+	if _, _, err := application.BootstrapAdmin(ctx, func() (string, string) {
+		return "admin", "initial-secret-pass"
+	}); err != nil {
 		t.Fatal(err)
 	}
 	admin, _ := store.UserByUsername(ctx, "admin")

@@ -13,9 +13,10 @@ import (
 // Store implements domain.Store with one writer connection and a pool of readers.
 type Store struct {
 	reader
-	writer    *sql.DB
-	readers   *sql.DB
-	supported int
+	writer        *sql.DB
+	readers       *sql.DB
+	supported     int
+	strictVersion bool
 	// UpgradeBackup is the pre-upgrade backup this open wrote, empty when it wrote none.
 	UpgradeBackup string
 }
@@ -53,7 +54,7 @@ func OpenCurrent(ctx context.Context, path string, opts Options) (_ *Store, err 
 		return nil, fmt.Errorf("%w: file is at version %d, want %d", ErrSchemaMismatch, state.Version, supported)
 	}
 
-	store := &Store{supported: supported}
+	store := &Store{supported: supported, strictVersion: true}
 	opened := false
 	defer func() {
 		if !opened {
@@ -61,10 +62,10 @@ func OpenCurrent(ctx context.Context, path string, opts Options) (_ *Store, err 
 		}
 	}()
 
-	if store.writer, err = openPool(path, opts, 1, url.Values{"_txlock": {"immediate"}}); err != nil {
+	if store.writer, err = openPool(path, opts, 1, url.Values{"_txlock": {"immediate"}, "mode": {"rw"}}); err != nil {
 		return nil, err
 	}
-	if store.readers, err = openPool(path, opts, opts.Readers, nil); err != nil {
+	if store.readers, err = openPool(path, opts, opts.Readers, url.Values{"mode": {"rw"}}); err != nil {
 		return nil, err
 	}
 	store.reader = reader{store.readers}
@@ -144,6 +145,15 @@ func (s *Store) InTx(ctx context.Context, fn func(domain.Tx) error) error {
 		return fmt.Errorf("beginning a transaction: %w", err)
 	}
 	defer tx.Rollback()
+	if s.strictVersion {
+		var version int
+		if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+			return fmt.Errorf("reading the schema version: %w", err)
+		}
+		if version != s.supported {
+			return fmt.Errorf("%w: file is at version %d, want %d", ErrSchemaMismatch, version, s.supported)
+		}
+	}
 	if err := fn(writer{reader{tx}}); err != nil {
 		return err
 	}

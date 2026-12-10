@@ -223,6 +223,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
           `${target.port}:8080`,
           '-e',
           `APP_BASE_URL=${baseURL}`,
+          '-e',
+          `ADMIN_USERNAME=${process.env.ADMIN_USERNAME || 'e2eadmin'}`,
+          '-e',
+          `ADMIN_PASSWORD=${process.env.ADMIN_PASSWORD || 'e2e-test-password-123'}`,
           e2eImage
         ],
         { stdio: 'inherit' }
@@ -297,7 +301,9 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         ...process.env,
         LISTEN_ADDR: `:${target.port}`,
         APP_BASE_URL: baseURL,
-        DATA_DIR: dataDir
+        DATA_DIR: dataDir,
+        ADMIN_USERNAME: process.env.ADMIN_USERNAME || 'e2eadmin',
+        ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || 'e2e-test-password-123'
       },
       stdio: ['ignore', 'pipe', 'pipe']
     });

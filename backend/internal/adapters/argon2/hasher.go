@@ -27,9 +27,12 @@ const (
 	// MaxConcurrency bounds simultaneous Argon2id derivations (design §10).
 	MaxConcurrency = 2
 
-	maxVerifyMemoryKiB uint32 = 1 << 20 // 1 GiB safety bound on stored hashes
-	maxVerifyTime      uint32 = 64
-	maxVerifyKeyLen           = 1024
+	maxVerifyMemoryKiB uint32 = 64 * 1024 // 64 MiB safety bound on stored hashes
+	maxVerifyTime      uint32 = 4
+	maxVerifyThreads   uint8  = 4
+	minVerifySaltLen          = 8
+	minVerifyKeyLen           = 16
+	maxVerifyKeyLen           = 64
 )
 
 var _ domain.PasswordHasher = (*Hasher)(nil)
@@ -152,16 +155,16 @@ func parsePHC(encoded string) (parsedHash, error) {
 	if errM != nil || errT != nil || errP != nil || m == 0 || t == 0 || p == 0 {
 		return parsedHash{}, errors.New("invalid parameter values")
 	}
-	if uint32(m) > maxVerifyMemoryKiB || uint32(t) > maxVerifyTime {
+	if uint32(m) > maxVerifyMemoryKiB || uint32(t) > maxVerifyTime || uint8(p) > maxVerifyThreads {
 		return parsedHash{}, errors.New("parameter values exceed limits")
 	}
 
 	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
-	if err != nil || len(salt) == 0 {
+	if err != nil || len(salt) < minVerifySaltLen {
 		return parsedHash{}, errors.New("invalid salt")
 	}
 	hash, err := base64.RawStdEncoding.DecodeString(parts[5])
-	if err != nil || len(hash) == 0 || len(hash) > maxVerifyKeyLen {
+	if err != nil || len(hash) < minVerifyKeyLen || len(hash) > maxVerifyKeyLen {
 		return parsedHash{}, errors.New("invalid digest")
 	}
 
