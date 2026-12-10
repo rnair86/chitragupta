@@ -43,6 +43,7 @@ type Tx interface {
 	DeleteSetting(ctx context.Context, key string) error
 
 	CreateUser(ctx context.Context, user User) error
+	DeleteUser(ctx context.Context, userID string) error
 	UpdateUserPassword(ctx context.Context, userID, passwordHash string, mustChangePassword bool) error
 
 	CreateSession(ctx context.Context, session Session) error

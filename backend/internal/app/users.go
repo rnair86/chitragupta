@@ -106,6 +106,19 @@ func (a *App) SetPassword(ctx context.Context, username, newPassword string) err
 	})
 }
 
+// DeleteUser atomically removes a user and their owned data.
+func (a *App) DeleteUser(ctx context.Context, userID string) error {
+	return a.store.InTx(ctx, func(tx domain.Tx) error {
+		if err := tx.DeleteUserSessions(ctx, userID); err != nil {
+			return fmt.Errorf("deleting user sessions: %w", err)
+		}
+		if err := tx.DeleteUser(ctx, userID); err != nil {
+			return fmt.Errorf("deleting user: %w", err)
+		}
+		return nil
+	})
+}
+
 // ListUsers returns every account ordered by creation time.
 func (a *App) ListUsers(ctx context.Context) ([]domain.User, error) {
 	users, err := a.store.ListUsers(ctx)

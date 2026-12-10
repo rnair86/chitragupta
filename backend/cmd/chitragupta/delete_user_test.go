@@ -1,0 +1,159 @@
+package main
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rnair86/chitragupta/backend/internal/adapters/sqlite"
+	"github.com/rnair86/chitragupta/backend/internal/app"
+	"github.com/rnair86/chitragupta/backend/internal/domain"
+)
+
+func TestDeleteUser(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "test.db")
+	store, err := sqlite.Open(ctx, path, sqlite.Options{BusyTimeoutMS: 5000, Readers: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	seed := func(name string) (string, string) {
+		t.Helper()
+		id, token := domain.NewID(), name+"-token"
+		now := time.Now().UTC()
+		err := store.InTx(ctx, func(tx domain.Tx) error {
+			if err := tx.CreateUser(ctx, domain.User{ID: id, Username: name, PasswordHash: "hash", Role: domain.RoleUser, CreatedAt: now}); err != nil {
+				return err
+			}
+			return tx.CreateSession(ctx, domain.Session{ID: domain.NewID(), UserID: id, TokenHash: token, CreatedAt: now, ExpiresAt: now.Add(time.Hour)})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id, token
+	}
+	counts := func() map[string]int {
+		t.Helper()
+		rows, err := db.QueryContext(ctx, `SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'system_settings'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				t.Fatal(err)
+			}
+			names = append(names, name)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		rows.Close()
+		result := make(map[string]int)
+		for _, name := range names {
+			var count int
+			if err := db.QueryRowContext(ctx, `SELECT count(*) FROM `+`"`+replaceIdentifier(name)+`"`).Scan(&count); err != nil {
+				t.Fatal(err)
+			}
+			result[name] = count
+		}
+		return result
+	}
+	idB, tokenB := seed("member_b")
+	baseline := counts()
+	idA, tokenA := seed("member_a")
+	withA := counts()
+	if err := checkUserFixtures(baseline, withA); err != nil {
+		t.Error(err)
+	}
+	service := app.New(store, nil)
+	if _, err := db.ExecContext(ctx, `CREATE TABLE unhandled_child (user_id TEXT REFERENCES users(id))`); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkUserFixtures(baseline, counts()); err == nil || !strings.Contains(err.Error(), "unhandled_child") {
+		t.Fatalf("unseeded table should fail fixture check: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO unhandled_child (user_id) VALUES (?)`, idA); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.DeleteUser(ctx, idA); err == nil {
+		t.Fatal("expected foreign key failure for unhandled child")
+	}
+	if _, err := store.SessionByTokenHash(ctx, tokenA); err != nil {
+		t.Fatalf("session lost after foreign key failure: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `DROP TABLE unhandled_child`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `CREATE TRIGGER fail_user_delete BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT, 'injected failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.DeleteUser(ctx, idA); err == nil {
+		t.Fatal("expected injected failure")
+	}
+	for name, count := range counts() {
+		if count != withA[name] {
+			t.Errorf("table %s has %d rows after rollback, want %d", name, count, withA[name])
+		}
+	}
+	if _, err := store.SessionByTokenHash(ctx, tokenA); err != nil {
+		t.Fatalf("session lost after rollback: %v", err)
+	}
+	if _, err := store.UserByID(ctx, idA); err != nil {
+		t.Fatalf("user lost after rollback: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `DROP TRIGGER fail_user_delete`); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.DeleteUser(ctx, idA); err != nil {
+		t.Fatal(err)
+	}
+	for name, count := range counts() {
+		if count != baseline[name] {
+			t.Errorf("table %s has %d rows, want %d", name, count, baseline[name])
+		}
+	}
+	if _, err := store.UserByID(ctx, idA); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("deleted user: %v", err)
+	}
+	if _, err := store.SessionByTokenHash(ctx, tokenA); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("deleted session: %v", err)
+	}
+	if _, err := store.SessionByTokenHash(ctx, tokenB); err != nil {
+		t.Errorf("other session: %v", err)
+	}
+	if user, err := store.UserByID(ctx, idB); err != nil || user.Username != "member_b" {
+		t.Errorf("other user: %+v, %v", user, err)
+	}
+}
+
+func replaceIdentifier(name string) string {
+	return strings.ReplaceAll(name, `"`, `""`)
+}
+
+func checkUserFixtures(before, after map[string]int) error {
+	var missing []string
+	for name, count := range after {
+		if count <= before[name] {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return fmt.Errorf("tables lack a fixture for each user: %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
