@@ -55,7 +55,7 @@
     <div class="topbar-inner">
       <div class="topbar-left">
         <a class="brand" href={brandHref}>Chitragupta</a>
-        {#if data.user?.role === 'admin'}
+        {#if data.user?.role === 'admin' && !data.user.must_change_password}
           <nav class="nav-links" aria-label="Primary">
             <a
               class="nav-link"
@@ -85,6 +85,15 @@
         {#if data.user}
           <div class="user-controls">
             <span class="user-label" data-testid="signed-in-user">{data.user.username}</span>
+            {#if !data.user.must_change_password}
+              <a
+                class="nav-link"
+                href={resolve('/change-password')}
+                aria-current={page.url.pathname === '/change-password' ? 'page' : undefined}
+              >
+                Change Password
+              </a>
+            {/if}
             <button
               type="button"
               class="button button--quiet"

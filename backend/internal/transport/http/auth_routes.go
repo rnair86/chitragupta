@@ -34,6 +34,15 @@ type logoutOutput struct {
 	SetCookie http.Cookie `header:"Set-Cookie"`
 }
 
+type changePasswordInput struct {
+	Body struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+	}
+}
+
+type changePasswordOutput struct{}
+
 type meInput struct{}
 
 type meOutput struct {
@@ -107,5 +116,25 @@ func registerAuthRoutes(api huma.API, deps apiDeps) {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, domain.ErrUnauthorized, "Sign in to continue")
 		}
 		return &meOutput{Body: toAuthUserResponse(auth.User)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "auth-change-password",
+		Method:        http.MethodPost,
+		Path:          apiBasePath + "/auth/change-password",
+		Summary:       "Change the signed-in user's password",
+		Tags:          []string{"auth"},
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized},
+		Middlewares:   huma.Middlewares{deps.guards.requireSession(true, "")},
+	}, func(ctx context.Context, input *changePasswordInput) (*changePasswordOutput, error) {
+		auth, ok := authSessionFromContext(ctx)
+		if !ok {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, domain.ErrUnauthorized, "Sign in to continue")
+		}
+		if err := deps.cfg.App.ChangePassword(ctx, auth.Session, input.Body.CurrentPassword, input.Body.NewPassword); err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		return &changePasswordOutput{}, nil
 	})
 }

@@ -2,6 +2,7 @@ import createClient from 'openapi-fetch';
 import type { components, paths } from './schema.d.ts';
 
 export type AuthUser = components['schemas']['AuthUserResponse'];
+export type AdminUser = components['schemas']['AdminUserResponse'];
 export type ApiError = components['schemas']['APIError'];
 export type ApiErrorDetail = components['schemas']['Detail'];
 
@@ -45,13 +46,18 @@ export function formatLoginError(status: number, error: ApiError | undefined): s
   return error?.message || 'Could not complete sign-in. Try again.';
 }
 
-export function resolvePostAuthPath(user: AuthUser): '/admin' | '/' {
+export function resolvePostAuthPath(user: AuthUser): '/admin' | '/' | '/change-password' {
+  if (user.must_change_password) return '/change-password';
   return user.role === 'admin' ? '/admin' : '/';
 }
 
 export function computeRouteRedirect(user: AuthUser | null, pathname: string): string | null {
   if (!user) {
     return pathname === '/login' ? null : '/login';
+  }
+  // The server gates every other route too; this only keeps the SPA from showing dead screens.
+  if (user.must_change_password) {
+    return pathname === '/change-password' ? null : '/change-password';
   }
   if (pathname === '/login') {
     return resolvePostAuthPath(user);
@@ -63,4 +69,42 @@ export function computeRouteRedirect(user: AuthUser | null, pathname: string): s
     return '/';
   }
   return null;
+}
+
+// errors.v1 section 4: the gate is a 403 `forbidden` whose first detail field is must_change_password.
+export function isPasswordChangeGate(status: number, error: ApiError | undefined): boolean {
+  return (
+    status === 403 &&
+    error?.code === 'forbidden' &&
+    error.details?.[0]?.field === 'must_change_password'
+  );
+}
+
+const USERNAME_RULE =
+  'Username must be 3 to 32 characters using lowercase letters, numbers, underscores, dots, or hyphens.';
+
+export function formatChangePasswordError(status: number, error: ApiError | undefined): string {
+  if (status === 400) {
+    const field = error?.details?.[0]?.field;
+    if (field === 'current_password') return 'Current password is not correct.';
+    if (field === 'new_password') {
+      return 'New password must be at least 12 characters and different from the current one.';
+    }
+    return error?.message || 'Check the password fields and try again.';
+  }
+  if (status === 401) return 'Your session has ended. Sign in again.';
+  if (status === 403) return error?.message || 'The change was blocked for this origin.';
+  return 'Could not change the password. Try again.';
+}
+
+export function formatCreateUserError(status: number, error: ApiError | undefined): string {
+  if (status === 409) return 'That username is already taken. Choose a different one.';
+  if (status === 400) {
+    return error?.details?.[0]?.field === 'username'
+      ? USERNAME_RULE
+      : error?.message || 'Check the username and try again.';
+  }
+  if (status === 401) return 'Your session has ended. Sign in again.';
+  if (status === 403) return 'You do not have access to create users.';
+  return 'Could not create the user. Try again.';
 }

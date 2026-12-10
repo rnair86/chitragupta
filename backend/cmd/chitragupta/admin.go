@@ -15,9 +15,32 @@ import (
 
 const maxStdinPasswordBytes = 4096
 
-// adminSetPassword resets the system admin password from stdin against an already-migrated
-// database. It runs alongside a live server without taking the serve lock.
+// adminSetPassword resets an account's password from stdin against an already-migrated database.
+// It runs alongside a live server without taking the serve lock. The admin's reset is final; a
+// member's reset is temporary and revokes every session.
 func adminSetPassword(ctx context.Context, getenv func(string) string, username string, stdin io.Reader, stdout io.Writer) error {
+	return adminWithPassword(ctx, getenv, username, stdin, func(application *app.App, password string) error {
+		if err := application.SetPassword(ctx, username, password); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintf(stdout, "password updated for %s\n", username)
+		return err
+	})
+}
+
+// adminCreateUser creates a member whose temporary password is read from stdin. The member must
+// change it at first sign-in.
+func adminCreateUser(ctx context.Context, getenv func(string) string, username string, stdin io.Reader, stdout io.Writer) error {
+	return adminWithPassword(ctx, getenv, username, stdin, func(application *app.App, password string) error {
+		if _, err := application.CreateMember(ctx, username, password); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintf(stdout, "created %s; a password change is required at first sign-in\n", username)
+		return err
+	})
+}
+
+func adminWithPassword(ctx context.Context, getenv func(string) string, username string, stdin io.Reader, fn func(*app.App, string) error) error {
 	password, err := readPasswordStdin(stdin)
 	if err != nil {
 		return err
@@ -46,12 +69,8 @@ func adminSetPassword(ctx context.Context, getenv func(string) string, username 
 	}
 	defer store.Close()
 
-	application := app.New(store, argon2.New())
-	if err := application.RecoverAdminPassword(ctx, username, password); err != nil {
+	if err := fn(app.New(store, argon2.New()), password); err != nil {
 		return err
-	}
-	if _, err := fmt.Fprintf(stdout, "password updated for %s\n", username); err != nil {
-		return fmt.Errorf("writing result: %w", err)
 	}
 	return nil
 }
@@ -69,5 +88,9 @@ func readPasswordStdin(r io.Reader) (string, error) {
 	s := string(raw)
 	s = strings.TrimSuffix(s, "\n")
 	s = strings.TrimSuffix(s, "\r")
+	if strings.ContainsAny(s, "\r\n") {
+		// A browser password field drops line breaks, so such a password could never sign in there.
+		return "", fmt.Errorf("password must be a single line: %w", domain.ErrInvalidInput)
+	}
 	return s, nil
 }

@@ -39,12 +39,16 @@ func runWithInput(ctx context.Context, args []string, getenv func(string) string
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
 	switch args[0] {
 	case "admin":
-		if len(args) != 3 || args[1] != "set-password" {
-			logger.Error("usage: admin set-password <username>")
+		if len(args) != 3 || (args[1] != "set-password" && args[1] != "create-user") {
+			logger.Error("usage: admin set-password|create-user <username>")
 			return 2
 		}
-		if err := adminSetPassword(ctx, getenv, args[2], stdin, stdout); err != nil {
-			logger.Error("admin set-password failed", "error", err)
+		command := adminSetPassword
+		if args[1] == "create-user" {
+			command = adminCreateUser
+		}
+		if err := command(ctx, getenv, args[2], stdin, stdout); err != nil {
+			logger.Error("admin "+args[1]+" failed", "error", err)
 			return 1
 		}
 		return 0

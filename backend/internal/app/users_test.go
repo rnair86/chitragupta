@@ -262,7 +262,7 @@ func TestBootstrapAdminRejectsMissingOrInvalidInputs(t *testing.T) {
 	}
 }
 
-func TestRecoverAdminPassword(t *testing.T) {
+func TestSetPasswordForAdmin(t *testing.T) {
 	store := newFakeStore()
 	hasher := &fakeHasher{}
 	application := New(store, hasher)
@@ -281,8 +281,8 @@ func TestRecoverAdminPassword(t *testing.T) {
 		ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now(),
 	})
 
-	if err := application.RecoverAdminPassword(ctx, "admin", "recovered-secret-pass"); err != nil {
-		t.Fatalf("RecoverAdminPassword: %v", err)
+	if err := application.SetPassword(ctx, "admin", "recovered-secret-pass"); err != nil {
+		t.Fatalf("SetPassword: %v", err)
 	}
 	updated, _ := store.UserByUsername(ctx, "admin")
 	if updated.PasswordHash != "phc:recovered-secret-pass" || updated.MustChangePassword {
@@ -292,28 +292,14 @@ func TestRecoverAdminPassword(t *testing.T) {
 		t.Errorf("sessions were not revoked: %+v", store.sessions)
 	}
 
-	// Non-admin user is rejected without modifying identity.
-	member := domain.User{
-		ID: domain.NewID(), Username: "demo", PasswordHash: "phc:member-pass-123",
-		Role: domain.RoleUser, CreatedAt: time.Now(),
-	}
-	_ = store.CreateUser(ctx, member)
-	if err := application.RecoverAdminPassword(ctx, "demo", "new-member-pass-123"); !errors.Is(err, domain.ErrForbidden) {
-		t.Errorf("RecoverAdminPassword(member) = %v, want ErrForbidden", err)
-	}
-	memberAfter, _ := store.UserByUsername(ctx, "demo")
-	if memberAfter.PasswordHash != "phc:member-pass-123" {
-		t.Errorf("member password changed on rejected recovery")
-	}
-
 	// Invalid inputs and unknown user fail without modifying admin.
-	if err := application.RecoverAdminPassword(ctx, "BadUser", "recovered-secret-pass"); !errors.Is(err, domain.ErrInvalidInput) {
+	if err := application.SetPassword(ctx, "BadUser", "recovered-secret-pass"); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Errorf("bad username = %v, want ErrInvalidInput", err)
 	}
-	if err := application.RecoverAdminPassword(ctx, "admin", "short"); !errors.Is(err, domain.ErrInvalidInput) {
+	if err := application.SetPassword(ctx, "admin", "short"); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Errorf("short password = %v, want ErrInvalidInput", err)
 	}
-	if err := application.RecoverAdminPassword(ctx, "nobody", "recovered-secret-pass"); !errors.Is(err, domain.ErrNotFound) {
+	if err := application.SetPassword(ctx, "nobody", "recovered-secret-pass"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("unknown user = %v, want ErrNotFound", err)
 	}
 	adminAfter, _ := store.UserByUsername(ctx, "admin")

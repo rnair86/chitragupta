@@ -197,7 +197,7 @@ func TestAdminSetPasswordWhileServerRunsAndSurvivesRestart(t *testing.T) {
 
 func TestAdminSetPasswordFailuresLeaveIdentityUntouched(t *testing.T) {
 	t.Run("usage errors", func(t *testing.T) {
-		for _, args := range [][]string{{"admin"}, {"admin", "unknown"}, {"admin", "set-password"}, {"admin", "set-password", "a", "b"}} {
+		for _, args := range [][]string{{"admin"}, {"admin", "unknown"}, {"admin", "set-password"}, {"admin", "set-password", "a", "b"}, {"admin", "create-user"}, {"admin", "create-user", "a", "b"}} {
 			var stderr bytes.Buffer
 			if code := runWithInput(t.Context(), args, env(nil), strings.NewReader(""), &bytes.Buffer{}, &stderr); code != 2 {
 				t.Errorf("%v exit = %d, want 2", args, code)
@@ -225,7 +225,7 @@ func TestAdminSetPasswordFailuresLeaveIdentityUntouched(t *testing.T) {
 		store.Close()
 		t.Fatal(err)
 	}
-	// Seed a regular member to verify CHIT-11 rejects non-admin recovery.
+	// Seed a regular member to verify failed commands leave it untouched.
 	member := domain.User{
 		ID:           domain.NewID(),
 		Username:     "demo",
@@ -246,7 +246,6 @@ func TestAdminSetPasswordFailuresLeaveIdentityUntouched(t *testing.T) {
 		"invalid username": {"BadUser", "valid-replacement-pass"},
 		"short password":   {"admin", "too-short"},
 		"unknown user":     {"nobody", "valid-replacement-pass"},
-		"non-admin member": {"demo", "valid-replacement-pass"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -330,5 +329,111 @@ func TestAdminSetPasswordRefusesSchemaMismatch(t *testing.T) {
 				t.Errorf("refused database was modified (%v)", err)
 			}
 		})
+	}
+}
+
+func TestAdminCreateUserAndMemberPasswordReset(t *testing.T) {
+	dir := t.TempDir()
+	serveOnce(t, "v0.1.0", map[string]string{
+		"APP_BASE_URL":   "http://localhost",
+		"LISTEN_ADDR":    "127.0.0.1:0",
+		"DATA_DIR":       dir,
+		"GOMEMLIMIT":     "off",
+		"ADMIN_USERNAME": "admin",
+		"ADMIN_PASSWORD": "initial-bootstrap-secret",
+	})
+	cliEnv := env(map[string]string{"DATA_DIR": dir})
+	runCLI := func(stdin string, args ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		code := runWithInput(t.Context(), args, cliEnv, strings.NewReader(stdin), &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+	readUser := func(username string) (domain.User, error) {
+		store, err := sqlite.OpenCurrent(t.Context(), filepath.Join(dir, databaseFile), sqlite.Options{BusyTimeoutMS: 5000, Readers: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		return store.UserByUsername(t.Context(), username)
+	}
+
+	const temp = "temporary-member-pass"
+	code, stdout, stderr := runCLI(temp+"\n", "admin", "create-user", "demo")
+	if code != 0 {
+		t.Fatalf("create-user exit = %d, stderr = %q", code, stderr)
+	}
+	if strings.Contains(stdout+stderr, temp) {
+		t.Fatalf("create-user leaked the password: %q %q", stdout, stderr)
+	}
+	member, err := readUser("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if member.Role != domain.RoleUser || !member.MustChangePassword || member.PasswordHash == "" || strings.Contains(member.PasswordHash, temp) {
+		t.Fatalf("unexpected member: %+v", member)
+	}
+
+	// A duplicate fails and leaves the original untouched.
+	if code, stdout, _ := runCLI("another-temp-password\n", "admin", "create-user", "demo"); code != 1 || stdout != "" {
+		t.Errorf("duplicate create-user exit = %d, stdout = %q, want 1 with empty stdout", code, stdout)
+	}
+	if again, _ := readUser("demo"); again.PasswordHash != member.PasswordHash {
+		t.Error("duplicate create-user changed the existing member")
+	}
+	if code, _, _ := runCLI("first-part-of-it\nsecond-part-of-it\n", "admin", "create-user", "other"); code != 1 {
+		t.Errorf("multi-line password create-user exit = %d, want 1", code)
+	}
+	if code, _, _ := runCLI("short\n", "admin", "create-user", "other"); code != 1 {
+		t.Errorf("short password create-user exit = %d, want 1", code)
+	}
+	if _, err := readUser("other"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("rejected create-user left a user behind: %v", err)
+	}
+
+	// Resetting a member issues a new temporary password and keeps the forced change.
+	store, err := sqlite.OpenCurrent(t.Context(), filepath.Join(dir, databaseFile), sqlite.Options{BusyTimeoutMS: 5000, Readers: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = store.InTx(t.Context(), func(tx domain.Tx) error {
+		if err := tx.UpdateUserPassword(t.Context(), member.ID, member.PasswordHash, false); err != nil {
+			return err
+		}
+		return tx.CreateSession(t.Context(), domain.Session{
+			ID: domain.NewID(), UserID: member.ID, TokenHash: "member-session",
+			ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now().UTC(),
+		})
+	})
+	store.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := runCLI("second-temporary-pass\n", "admin", "set-password", "demo"); code != 0 {
+		t.Fatalf("member set-password exit = %d, stderr = %q", code, stderr)
+	}
+	reset, err := readUser("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reset.MustChangePassword || reset.PasswordHash == member.PasswordHash {
+		t.Errorf("member after reset: %+v", reset)
+	}
+	store, err = sqlite.OpenCurrent(t.Context(), filepath.Join(dir, databaseFile), sqlite.Options{BusyTimeoutMS: 5000, Readers: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, sessionErr := store.SessionByTokenHash(t.Context(), "member-session")
+	store.Close()
+	if !errors.Is(sessionErr, domain.ErrNotFound) {
+		t.Errorf("member session survived the reset: %v", sessionErr)
+	}
+}
+
+func TestAdminCreateUserRefusesSchemaMismatch(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := runWithInput(t.Context(), []string{"admin", "create-user", "demo"},
+		env(map[string]string{"DATA_DIR": t.TempDir()}), strings.NewReader("temporary-member-pass\n"), &stdout, &stderr)
+	if code != 1 || stdout.Len() != 0 {
+		t.Errorf("exit = %d, stdout = %q, want 1 with empty stdout", code, &stdout)
 	}
 }
