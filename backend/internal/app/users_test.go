@@ -103,6 +103,14 @@ func (s *fakeStore) CreateUser(_ context.Context, u domain.User) error {
 	return nil
 }
 
+func (s *fakeStore) DeleteUser(_ context.Context, id string) error {
+	if _, ok := s.users[id]; !ok {
+		return domain.ErrNotFound
+	}
+	delete(s.users, id)
+	return nil
+}
+
 func (s *fakeStore) UpdateUserPassword(_ context.Context, userID, passwordHash string, mustChangePassword bool) error {
 	u, ok := s.users[userID]
 	if !ok {

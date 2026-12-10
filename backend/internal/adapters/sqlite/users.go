@@ -37,12 +37,12 @@ func boolToInt(v bool) int {
 
 func scanUser(s rowScanner) (domain.User, error) {
 	var (
-		u            domain.User
-		role         string
-		mustChange   int
-		disabledAt   sql.NullInt64
-		canEditTmpl  int
-		createdAtMs  int64
+		u           domain.User
+		role        string
+		mustChange  int
+		disabledAt  sql.NullInt64
+		canEditTmpl int
+		createdAtMs int64
 	)
 	err := s.Scan(
 		&u.ID,
@@ -163,6 +163,21 @@ func (w writer) UpdateUserPassword(ctx context.Context, userID, passwordHash str
 	}
 	if rows == 0 {
 		return fmt.Errorf("updating password for user %s: %w", userID, domain.ErrNotFound)
+	}
+	return nil
+}
+
+func (w writer) DeleteUser(ctx context.Context, userID string) error {
+	result, err := w.q.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, userID)
+	if err != nil {
+		return fmt.Errorf("deleting user: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("counting deleted users: %w", err)
+	}
+	if rows == 0 {
+		return fmt.Errorf("deleting user: %w", domain.ErrNotFound)
 	}
 	return nil
 }
