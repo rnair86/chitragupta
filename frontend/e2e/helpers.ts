@@ -1,4 +1,11 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+
+// Measuring a surface during its enter transition reports translated, fractional boxes.
+export async function waitForTransitions(locator: Locator): Promise<void> {
+  await locator.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished))
+  );
+}
 
 export function getBaseURL(): string {
   const url = process.env.E2E_BASE_URL;
