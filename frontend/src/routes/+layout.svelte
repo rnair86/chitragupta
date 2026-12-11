@@ -72,47 +72,46 @@
 <div class="app-shell">
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="topbar-left">
-        <a class="brand" href={brandHref}>
-          <span class="brand-mark" aria-hidden="true">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-            </svg>
-          </span>
-          <span>Chitragupta</span>
-        </a>
-        {#if data.user?.role === 'admin' && !data.user.must_change_password}
-          <nav class="nav-links" aria-label="Primary">
-            <a
-              class="nav-link"
-              href={resolve('/admin')}
-              aria-current={page.url.pathname === '/admin' ? 'page' : undefined}
-            >
-              Users
-            </a>
-          </nav>
-        {:else if data.user?.role === 'user' && !data.user.must_change_password}
-          <nav class="nav-links" aria-label="Primary">
-            <a
-              class="nav-link"
-              href={resolve('/profile')}
-              aria-current={page.url.pathname === '/profile' ? 'page' : undefined}
-            >
-              Profile
-            </a>
-          </nav>
-        {/if}
-      </div>
+      <a class="brand" href={brandHref}>
+        <span class="brand-mark" aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+          </svg>
+        </span>
+        <span>Chitragupta</span>
+      </a>
+
+      {#if data.user?.role === 'admin' && !data.user.must_change_password}
+        <nav class="nav-links" aria-label="Primary">
+          <a
+            class="nav-link"
+            href={resolve('/admin')}
+            aria-current={page.url.pathname === '/admin' ? 'page' : undefined}
+          >
+            Users
+          </a>
+        </nav>
+      {:else if data.user?.role === 'user' && !data.user.must_change_password}
+        <nav class="nav-links" aria-label="Primary">
+          <a
+            class="nav-link"
+            href={resolve('/profile')}
+            aria-current={page.url.pathname === '/profile' ? 'page' : undefined}
+          >
+            Profile
+          </a>
+        </nav>
+      {/if}
 
       <div class="topbar-controls">
         <div class="theme-switcher" role="group" aria-label="Theme">
