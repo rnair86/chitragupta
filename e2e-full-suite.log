@@ -1,0 +1,109 @@
+$ playwright test
+$ vite build
+vite v8.4.1 building ssr environment for production...
+transforming...
+✓ 161 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/server/.vite/manifest.json                              5.79 kB │ gzip:  0.79 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.CxqfZSmP.css         4.74 kB │ gzip:  1.17 kB
+.svelte-kit/output/server/_app/immutable/assets/_layout.DQSqOY9c.css      16.65 kB │ gzip:  3.62 kB
+.svelte-kit/output/server/chunks/paths.js                                  0.03 kB │ gzip:  0.05 kB
+.svelte-kit/output/server/chunks/server.js                                 0.21 kB │ gzip:  0.14 kB │ map:   0.64 kB
+.svelte-kit/output/server/env.js                                           0.29 kB │ gzip:  0.18 kB │ map:   0.57 kB
+.svelte-kit/output/server/chunks/navigation.js                             0.64 kB │ gzip:  0.32 kB │ map:   1.26 kB
+.svelte-kit/output/server/entries/pages/_layout.ts.js                      0.65 kB │ gzip:  0.38 kB │ map:   1.28 kB
+.svelte-kit/output/server/entries/pages/_error.svelte.js                   0.73 kB │ gzip:  0.43 kB │ map:   0.74 kB
+.svelte-kit/output/server/chunks/state.js                                  0.76 kB │ gzip:  0.34 kB │ map:   2.29 kB
+.svelte-kit/output/server/entries/pages/admin/_page.ts.js                  0.84 kB │ gzip:  0.47 kB │ map:   1.81 kB
+.svelte-kit/output/server/entries/pages/profile/_page.ts.js                0.86 kB │ gzip:  0.47 kB │ map:   1.84 kB
+.svelte-kit/output/server/entries/pages/_page.ts.js                        1.03 kB │ gzip:  0.53 kB │ map:   2.30 kB
+.svelte-kit/output/server/chunks/client.js                                 1.25 kB │ gzip:  0.52 kB │ map:   5.61 kB
+.svelte-kit/output/server/entries/pages/login/_page.svelte.js              1.59 kB │ gzip:  0.71 kB │ map:   3.14 kB
+.svelte-kit/output/server/entries/pages/_page.svelte.js                    2.04 kB │ gzip:  0.86 kB │ map:   3.12 kB
+.svelte-kit/output/server/index.js                                         2.36 kB │ gzip:  0.96 kB │ map:   3.40 kB
+.svelte-kit/output/server/entries/pages/change-password/_page.svelte.js    2.44 kB │ gzip:  0.90 kB │ map:   4.87 kB
+.svelte-kit/output/server/entries/pages/admin/_page.svelte.js              3.72 kB │ gzip:  1.37 kB │ map:   7.90 kB
+.svelte-kit/output/server/entries/pages/_layout.svelte.js                  4.72 kB │ gzip:  1.64 kB │ map:  15.90 kB
+.svelte-kit/output/server/entries/pages/profile/_page.svelte.js           10.45 kB │ gzip:  2.51 kB │ map:  20.84 kB
+.svelte-kit/output/server/chunks/server2.js                               42.95 kB │ gzip: 11.74 kB │ map: 127.40 kB
+.svelte-kit/output/server/chunks/functions.js                             43.41 kB │ gzip: 10.72 kB │ map:  80.48 kB
+.svelte-kit/output/server/remote-entry.js                                 55.42 kB │ gzip: 12.07 kB │ map:  92.08 kB
+.svelte-kit/output/server/chunks/internal.js                             116.89 kB │ gzip: 31.24 kB │ map: 254.17 kB
+.svelte-kit/output/server/chunks/instance.js                             130.64 kB │ gzip: 35.38 kB │ map: 261.03 kB
+
+✓ built in 600ms
+Analysing routes
+Building app
+vite v8.4.1 building client environment for production...
+transforming...
+✓ 199 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/client/_app/version.json                          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/.vite/manifest.json                        6.60 kB │ gzip:  0.90 kB
+.svelte-kit/output/client/_app/immutable/assets/6.CxqfZSmP.css       4.74 kB │ gzip:  1.17 kB
+.svelte-kit/output/client/_app/immutable/assets/0.DQSqOY9c.css      16.65 kB │ gzip:  3.62 kB
+.svelte-kit/output/client/_app/immutable/chunks/2CtOggb7.js          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/BjeEAqbU.js          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/Cc_Dkl4X.js          0.05 kB │ gzip:  0.06 kB
+.svelte-kit/output/client/_app/immutable/entry/payload.DSmR2FwN.js   0.06 kB │ gzip:  0.07 kB
+.svelte-kit/output/client/_app/immutable/chunks/P3Pd_6ND.js          0.22 kB │ gzip:  0.19 kB
+.svelte-kit/output/client/_app/immutable/entry/start.B9GCpJXs.js     0.52 kB │ gzip:  0.30 kB
+.svelte-kit/output/client/_app/immutable/chunks/BhBo_QX5.js          0.65 kB │ gzip:  0.40 kB
+.svelte-kit/output/client/_app/immutable/nodes/1.DfIXHIHR.js         0.66 kB │ gzip:  0.44 kB
+.svelte-kit/output/client/_app/immutable/chunks/Beqi9dRN.js          1.32 kB │ gzip:  0.65 kB
+.svelte-kit/output/client/_app/immutable/chunks/DUTjbZNf.js          1.73 kB │ gzip:  0.88 kB
+.svelte-kit/output/client/_app/immutable/entry/app.D6aIiJCs.js       1.80 kB │ gzip:  0.76 kB
+.svelte-kit/output/client/_app/immutable/nodes/5.CyvOCvIS.js         2.11 kB │ gzip:  1.13 kB
+.svelte-kit/output/client/_app/immutable/nodes/2.CjPXQXbo.js         2.96 kB │ gzip:  1.41 kB
+.svelte-kit/output/client/_app/immutable/nodes/4.Ba1ZaJFk.js         3.03 kB │ gzip:  1.39 kB
+.svelte-kit/output/client/_app/immutable/nodes/3.Dnm5aUzR.js         5.80 kB │ gzip:  2.54 kB
+.svelte-kit/output/client/_app/immutable/nodes/0.BiFrX7xL.js         8.19 kB │ gzip:  3.24 kB
+.svelte-kit/output/client/_app/immutable/chunks/XD8apsx4.js          8.66 kB │ gzip:  3.30 kB
+.svelte-kit/output/client/_app/immutable/nodes/6.BRVluzOz.js         8.93 kB │ gzip:  3.26 kB
+.svelte-kit/output/client/_app/immutable/chunks/nXg6Gk8g.js         42.55 kB │ gzip: 15.73 kB
+.svelte-kit/output/client/_app/immutable/chunks/DUaGD3dg.js         55.47 kB │ gzip: 21.48 kB
+
+✓ built in 461ms
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-static
+Wrote site to "../backend/internal/transport/http/web/dist"
+✔ done
+
+Running 30 tests using 24 workers
+
+  ok 15 [chromium] › e2e\smoke.spec.ts:235:1 › rejects mismatched Host header with 421 Misdirected Request (49ms)
+  ok 14 [chromium] › e2e\smoke.spec.ts:224:1 › returns JSON 404 for reserved API and MCP routes (73ms)
+  ok 11 [chromium] › e2e\smoke.spec.ts:141:1 › serves SPA fallback on deep links and redirects unauthenticated users to /login (2.1s)
+  ok 10 [chromium] › e2e\smoke.spec.ts:160:1 › loads and reloads a nested deep link without failed asset requests (2.2s)
+  ok 12 [chromium] › e2e\smoke.spec.ts:18:1 › loads SPA shell over plain HTTP on a non-localhost host without CSP, cross-origin, or runtime errors (2.2s)
+  ok 13 [chromium] › e2e\smoke.spec.ts:184:1 › meets 44x44 CSS px touch target size on mobile viewport without CSP or cross-origin errors (3.0s)
+  ok  5 [chromium] › e2e\auth.spec.ts:162:1 › places the theme menu beside the username menu and keeps only one menu open (5.7s)
+  ok  1 [chromium] › e2e\auth.spec.ts:7:1 › redirects unauthenticated browser to /login, signs in admin, persists across reload, and signs out (5.8s)
+  ok 23 [webkit] › e2e\smoke.spec.ts:18:1 › loads SPA shell over plain HTTP on a non-localhost host without CSP, cross-origin, or runtime errors (6.4s)
+  ok  2 [chromium] › e2e\auth.spec.ts:84:1 › meets 44x44 CSS px touch targets on mobile login and signed-in admin shell (6.1s)
+  ok  4 [chromium] › e2e\member-enrollment.spec.ts:127:1 › meets 44x44 CSS px touch targets on the mobile admin and change-password screens (6.5s)
+  ok  7 [chromium] › e2e\profile.spec.ts:107:1 › meets 44x44 CSS px touch targets on mobile Master Profile navigation (6.2s)
+  ok 28 [webkit] › e2e\smoke.spec.ts:224:1 › returns JSON 404 for reserved API and MCP routes (93ms)
+  ok 30 [webkit] › e2e\smoke.spec.ts:235:1 › rejects mismatched Host header with 421 Misdirected Request (74ms)
+  ok  6 [chromium] › e2e\profile.spec.ts:137:1 › keeps the mobile top bar within 390px for a maximum-length username (7.1s)
+  ok  9 [chromium] › e2e\smoke.spec.ts:39:1 › switches Light / Dark / System from the compact theme menu and persists the choice (4.9s)
+  ok 26 [webkit] › e2e\smoke.spec.ts:141:1 › serves SPA fallback on deep links and redirects unauthenticated users to /login (4.9s)
+  ok  8 [chromium] › e2e\profile.spec.ts:57:1 › member opens Master Profile with Basics and ten default sections in order; admin gets 403 (5.5s)
+  ok  3 [chromium] › e2e\member-enrollment.spec.ts:39:1 › admin creates a member who must change the temporary password before using the app (8.4s)
+  ok 20 [webkit] › e2e\auth.spec.ts:162:1 › places the theme menu beside the username menu and keeps only one menu open (10.9s)
+  ok 27 [webkit] › e2e\smoke.spec.ts:160:1 › loads and reloads a nested deep link without failed asset requests (4.2s)
+  ok 29 [webkit] › e2e\smoke.spec.ts:184:1 › meets 44x44 CSS px touch target size on mobile viewport without CSP or cross-origin errors (4.7s)
+  ok 17 [webkit] › e2e\auth.spec.ts:84:1 › meets 44x44 CSS px touch targets on mobile login and signed-in admin shell (12.2s)
+  ok 16 [webkit] › e2e\auth.spec.ts:7:1 › redirects unauthenticated browser to /login, signs in admin, persists across reload, and signs out (13.3s)
+  ok 18 [webkit] › e2e\member-enrollment.spec.ts:127:1 › meets 44x44 CSS px touch targets on the mobile admin and change-password screens (13.8s)
+  ok 21 [webkit] › e2e\profile.spec.ts:107:1 › meets 44x44 CSS px touch targets on mobile Master Profile navigation (14.6s)
+  ok 22 [webkit] › e2e\profile.spec.ts:137:1 › keeps the mobile top bar within 390px for a maximum-length username (15.6s)
+  ok 25 [webkit] › e2e\smoke.spec.ts:39:1 › switches Light / Dark / System from the compact theme menu and persists the choice (14.9s)
+  ok 24 [webkit] › e2e\profile.spec.ts:57:1 › member opens Master Profile with Basics and ten default sections in order; admin gets 403 (17.3s)
+  ok 19 [webkit] › e2e\member-enrollment.spec.ts:39:1 › admin creates a member who must change the temporary password before using the app (18.4s)
+
+  30 passed (29.6s)

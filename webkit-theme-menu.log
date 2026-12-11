@@ -1,0 +1,7 @@
+after Dark + reload: data-theme=dark label="Color theme: Dark"
+desktop admin closed: theme-trigger=36.0x36.0@(974,10) user-menu=106.1x36.0@(1022,10) nav=637.0x56.0@(313,0)
+after Light + reload: data-theme=light label="Color theme: Light"
+mobile admin closed: theme-trigger=44.0x44.0@(216,4) user-menu=106.1x44.0@(268,4) nav=390.0x48.0@(0,52)
+mobile admin menu open: theme-trigger=44.0x44.0@(216,4) user-menu=106.1x44.0@(268,4) nav=390.0x48.0@(0,52) item:Light=158.0x44.0@(101,58) item:Dark=158.0x44.0@(101,102) item:System=158.0x44.0@(101,147)
+after System + reload: data-theme=null label="Color theme: System"
+browser guards: no CSP violations, cross-origin requests or runtime errors
