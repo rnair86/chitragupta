@@ -40,11 +40,62 @@ test('loads SPA shell over plain HTTP on a non-localhost host without CSP, cross
   await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
   await expectBrandLogo(page);
 
-  // The logo carries its own tile, so it renders the same in the dark theme.
+  // Dark themes, whether from the OS or chosen explicitly, outline the navy tile.
+  const html = page.locator('html');
+  const chooseTheme = async (name: 'Light' | 'Dark' | 'System') => {
+    await page.getByRole('button', { name: /^Color theme/ }).click();
+    await page
+      .getByRole('menu', { name: 'Color theme' })
+      .getByRole('menuitemradio', { name })
+      .click();
+  };
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.reload();
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme');
-  await expectBrandLogo(page);
+  await expect(html).not.toHaveAttribute('data-theme');
+  await expectBrandLogo(page, 'dark');
+  await chooseTheme('Light');
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await expectBrandLogo(page, 'light');
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await chooseTheme('Dark');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await expectBrandLogo(page, 'dark');
+  await chooseTheme('System');
+
+  guards.assertClean();
+});
+
+test('reserves the brand mark before the logo loads so the wordmark does not shift', async ({
+  page
+}) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/android-chrome-192x192.png', async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  await page.goto(`${baseURL}/login`);
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  const brand = page.getByRole('link', { name: 'Chitragupta' });
+  const logo = brand.getByTestId('brand-logo');
+  const wordmark = brand.getByText('Chitragupta', { exact: true });
+  expect(await logo.evaluate((img: HTMLImageElement) => img.complete)).toBe(false);
+  const markBefore = await brand.locator('.brand-mark').boundingBox();
+  const wordBefore = await wordmark.boundingBox();
+  expect(markBefore).toMatchObject({ width: 28, height: 28 });
+
+  release();
+  await expect
+    .poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+    .toBe(true);
+  expect(await brand.locator('.brand-mark').boundingBox()).toEqual(markBefore);
+  expect(await wordmark.boundingBox()).toEqual(wordBefore);
 
   guards.assertClean();
 });
