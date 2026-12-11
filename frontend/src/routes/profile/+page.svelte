@@ -5,6 +5,36 @@
 
   let { data }: { data: PageData } = $props();
   let retrying = $state(false);
+  let activeAnchor = $state('basics');
+
+  $effect(() => {
+    const profile = data.profile;
+    if (!profile || typeof IntersectionObserver === 'undefined') return;
+
+    const ids = ['basics', ...profile.sections.map((s) => `section-${s.slug}`)];
+    const elements = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length > 0 && visible[0].target.id) {
+          activeAnchor = visible[0].target.id;
+        }
+      },
+      { rootMargin: '-80px 0px -65% 0px', threshold: 0 }
+    );
+
+    for (const el of elements) {
+      observer.observe(el);
+    }
+
+    return () => observer.disconnect();
+  });
 
   async function retryLoad() {
     if (retrying) return;
@@ -74,6 +104,7 @@
     }
     return parts.join(' · ');
   }
+
   function entrySummary(entry: ProfileEntry): string {
     for (const key of ['summary', 'description']) {
       const value = entry.data[key];
@@ -135,46 +166,63 @@
   {@const sections = data.profile.sections}
 
   <nav class="mobile-section-nav" aria-label="Profile sections (mobile)">
-    <a class="section-pill" href="#basics">Basics</a>
+    <a
+      class="section-tab"
+      href="#basics"
+      aria-current={activeAnchor === 'basics' ? 'location' : undefined}
+      onclick={() => (activeAnchor = 'basics')}
+    >
+      Basics
+    </a>
     {#each sections as section (section.id)}
-      <a class="section-pill" href={`#section-${section.slug}`}>
+      {@const anchorId = `section-${section.slug}`}
+      <a
+        class="section-tab"
+        href={`#${anchorId}`}
+        aria-current={activeAnchor === anchorId ? 'location' : undefined}
+        onclick={() => (activeAnchor = anchorId)}
+      >
         {section.title}
       </a>
     {/each}
   </nav>
 
   <div class="profile-layout">
-    <aside class="section-index" aria-label="Profile sections">
-      <div class="section-index-card">
-        <p class="section-index-title">Sections</p>
-        <ul class="section-index-list">
-          <li>
-            <a class="section-index-link" href="#basics">
-              <span>Basics</span>
-            </a>
-          </li>
-          {#each sections as section (section.id)}
-            <li>
-              <a class="section-index-link" href={`#section-${section.slug}`}>
-                <span>{section.title}</span>
-                <span class="section-count">{section.entries.length}</span>
-              </a>
-            </li>
-          {/each}
-        </ul>
-      </div>
+    <aside class="section-index">
+      <nav aria-label="Profile sections" class="section-index-nav">
+        <a
+          class="section-index-link"
+          href="#basics"
+          aria-current={activeAnchor === 'basics' ? 'location' : undefined}
+          onclick={() => (activeAnchor = 'basics')}
+        >
+          <span>Basics</span>
+        </a>
+        {#each sections as section (section.id)}
+          {@const anchorId = `section-${section.slug}`}
+          <a
+            class="section-index-link"
+            href={`#${anchorId}`}
+            aria-current={activeAnchor === anchorId ? 'location' : undefined}
+            onclick={() => (activeAnchor = anchorId)}
+          >
+            <span>{section.title}</span>
+            <span class="section-count">{section.entries.length}</span>
+          </a>
+        {/each}
+      </nav>
     </aside>
 
     <div class="profile-cards">
       <section
         id="basics"
-        class="panel"
+        class="panel profile-card"
         aria-labelledby="basics-heading"
         data-testid="profile-basics"
       >
-        <div class="panel-header">
+        <div class="card-header">
           <h2 id="basics-heading">Basics</h2>
-          <span class="version-badge" data-testid="basics-version">v{basics.version}</span>
+          <span class="meta-badge" data-testid="basics-version">v{basics.version}</span>
         </div>
 
         {#if hasBasicsContent(basics)}
@@ -193,7 +241,7 @@
             {/if}
             {#if basics.phone}
               <dt>Phone</dt>
-              <dd>{basics.phone}</dd>
+              <dd class="tabular">{basics.phone}</dd>
             {/if}
             {#if formatLocation(basics)}
               <dt>Location</dt>
@@ -221,14 +269,14 @@
       {#each sections as section (section.id)}
         <section
           id={`section-${section.slug}`}
-          class="panel"
+          class="panel profile-card"
           aria-labelledby={`heading-${section.slug}`}
           data-testid="profile-section"
           data-section-slug={section.slug}
         >
-          <div class="panel-header">
+          <div class="card-header">
             <h2 id={`heading-${section.slug}`}>{section.title}</h2>
-            <span class="section-count-badge">
+            <span class="meta-badge">
               {section.entries.length}
               {section.entries.length === 1 ? 'entry' : 'entries'}
             </span>
@@ -244,7 +292,7 @@
                 {@const summary = entrySummary(entry)}
                 {@const tags = entryTags(entry)}
                 {@const highlights = entryHighlights(entry)}
-                <li class="entry-item">
+                <li class="entry-row">
                   <p class="entry-title">{entryHeading(entry)}</p>
                   {#if entrySubtitle(entry)}
                     <p class="entry-subtitle">{entrySubtitle(entry)}</p>
@@ -291,8 +339,8 @@
 
   .profile-layout {
     display: grid;
-    grid-template-columns: 220px minmax(0, 1fr);
-    gap: var(--space-6);
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: var(--space-8);
     align-items: start;
   }
 
@@ -301,27 +349,7 @@
     top: var(--space-6);
   }
 
-  .section-index-card {
-    padding: var(--space-4);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    background-color: var(--bg-surface);
-    box-shadow: var(--shadow-card);
-  }
-
-  .section-index-title {
-    margin: 0 0 var(--space-2);
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--ink-secondary);
-  }
-
-  .section-index-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  .section-index-nav {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
@@ -333,24 +361,40 @@
     justify-content: space-between;
     gap: var(--space-2);
     min-height: 36px;
-    padding: var(--space-1) var(--space-2);
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);
-    color: var(--ink-primary);
+    color: var(--ink-secondary);
     text-decoration: none;
     font-size: 0.875rem;
     font-weight: 500;
+    transition:
+      background-color 120ms ease-out,
+      color 120ms ease-out;
   }
 
-  .section-index-link:hover,
-  .section-index-link:focus-visible {
+  .section-index-link:hover {
     background-color: var(--bg-subtle);
+    color: var(--ink-primary);
+  }
+
+  .section-index-link[aria-current='location'] {
+    background-color: var(--accent-soft);
     color: var(--accent);
+    font-weight: 600;
+  }
+
+  .section-index-link:focus-visible,
+  .section-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
   .section-count {
     font-size: 0.75rem;
     font-family: var(--font-mono);
-    color: var(--ink-secondary);
+    font-variant-numeric: tabular-nums;
+    color: inherit;
+    opacity: 0.75;
   }
 
   .mobile-section-nav {
@@ -361,43 +405,70 @@
     margin-bottom: var(--space-2);
   }
 
-  .section-pill {
+  .section-tab {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-height: 44px;
     min-width: 44px;
-    padding: 0 var(--space-4);
+    padding: 0 var(--space-3);
     border: 1px solid var(--border-subtle);
-    border-radius: 9999px;
+    border-radius: var(--radius-md);
     background-color: var(--bg-surface);
-    color: var(--ink-primary);
+    color: var(--ink-secondary);
     text-decoration: none;
     font-size: 0.875rem;
     font-weight: 500;
     white-space: nowrap;
     flex-shrink: 0;
+    transition:
+      background-color 120ms ease-out,
+      border-color 120ms ease-out,
+      color 120ms ease-out;
   }
 
-  .section-pill:hover,
-  .section-pill:focus-visible {
-    border-color: var(--accent);
+  .section-tab:hover {
+    background-color: var(--bg-subtle);
+    color: var(--ink-primary);
+  }
+
+  .section-tab[aria-current='location'] {
+    border-color: var(--accent-soft);
     background-color: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .profile-cards {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--space-6);
   }
 
-  .profile-cards :global(.panel) {
+  .profile-card {
     margin-bottom: 0;
     scroll-margin-top: var(--space-6);
   }
 
-  .version-badge,
-  .section-count-badge {
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-bottom: var(--space-3);
+    margin-bottom: var(--space-4);
+    border-bottom: 1px solid var(--header-border);
+  }
+
+  .card-header h2 {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ink-primary);
+  }
+
+  .meta-badge {
     display: inline-flex;
     align-items: center;
     padding: 0.125rem var(--space-2);
@@ -406,11 +477,18 @@
     color: var(--ink-secondary);
     font-size: 0.75rem;
     font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
   }
 
   .empty-copy {
     margin: 0;
+    max-width: 62ch;
     font-size: 0.875rem;
+    line-height: 1.55;
     color: var(--ink-secondary);
   }
 
@@ -427,16 +505,20 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
   }
 
-  .entry-item {
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--header-border);
-    border-radius: var(--radius-md);
-    background-color: var(--bg-subtle);
+  .entry-row {
+    padding: var(--space-4) 0;
+    border-top: 1px solid var(--header-border);
+  }
+
+  .entry-row:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+
+  .entry-row:last-child {
+    padding-bottom: 0;
   }
 
   .entry-title {
@@ -454,7 +536,9 @@
 
   .entry-summary {
     margin: var(--space-2) 0 0;
+    max-width: 68ch;
     font-size: 0.875rem;
+    line-height: 1.55;
     color: var(--ink-primary);
   }
 
@@ -470,16 +554,17 @@
   .entry-tag {
     padding: 0.125rem var(--space-2);
     border-radius: var(--radius-sm);
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
-    font-size: 0.75rem;
+    background-color: var(--bg-subtle);
     color: var(--ink-secondary);
+    font-size: 0.75rem;
   }
 
   .entry-highlights {
     margin: var(--space-2) 0 0;
     padding-left: var(--space-4);
+    max-width: 68ch;
     font-size: 0.875rem;
+    line-height: 1.55;
     color: var(--ink-primary);
     display: flex;
     flex-direction: column;
@@ -497,6 +582,13 @@
 
     .mobile-section-nav {
       display: flex;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .section-index-link,
+    .section-tab {
+      transition: none;
     }
   }
 </style>
