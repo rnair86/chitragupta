@@ -1,6 +1,6 @@
 # profile-snapshot.v1
 
-* **Status:** Draft, pending maintainer approval (see Approval).
+* **Status:** Approved (see Approval).
 * **Binding source:** `docs/design.md` §5.2 (profile tables), §6.2 (entry types), §6.3 (revisions) and §6.4 (versions and soft delete). If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** every explicit Master Profile save from Phase 4 on (form submit, `chitragupta seed`, and later the MCP profile writes), and by restore (Phase 8), which reads snapshots back.
 * **Out of scope:** the snapshot encoder and its tests (CHIT-17), history UI, checkpoints and restore.
@@ -293,8 +293,8 @@ The hash differs from section 5.1, so that save appends a revision. Object-key o
 
 ## Approval
 
-Not approved. Phase 4 implementation (CHIT-16 onward) stays blocked until the maintainer records approval of this file in the contract PR.
+Approved. Phase 4 implementation (CHIT-16 onward) may begin. Any later change to this file follows the rules in section 6 and needs the maintainer's approval in its own pull request.
 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
-| maintainer | pending | |
+| rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/32 | 2026-12-10 |
