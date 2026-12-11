@@ -164,7 +164,7 @@ The [web UX guidelines](ux/DESIGN.md) specify the palette, type scale, layout an
 * `profile_basics` (`user_id`, `name`, `title`, `email`, `phone`, `location_json`, `links_json`, `summary_variants_json`, `custom_json`, `version`). Phase 4. `summary_variants_json` holds `[{ id, name, headline?, summary }]`; `title` is the default headline.
 * `profile_sections` (`id`, `user_id`, `slug`, `title`, `entry_type`, `sort_order`, `is_hidden`, `is_custom`, `deleted_at`). Phase 4.
 * `profile_entries` (`id`, `user_id`, `section_id`, `entry_type`, `data_json`, `display_style`, `is_featured`, `sort_order`, `version`, `deleted_at`, `updated_at`). Phase 4. Deletes are soft (§6.4).
-* `profile_revisions` (`id`, `user_id`, `version`, `snapshot_json`, `snapshot_schema_version`, `content_hash`, `created_by` (`user` / `agent` / `system`), `api_token_id`, `change_summary`, `created_at`). Append-only. Phase 4.
+* `profile_revisions` (`id`, `user_id`, `version`, `snapshot_json`, `snapshot_schema_version`, `content_hash`, `created_by` (`user` / `agent` / `system`), `api_token_id`, `change_summary`, `created_at`). Append-only. Phase 4. `snapshot_json` holds the canonical snapshot bytes and `content_hash` is their SHA-256 in lowercase hex (`docs/contracts/profile-snapshot.v1.md`).
 * `profile_checkpoints` (`revision_id`, `name`, `created_at`). Phase 8.
 
 ### 5.3 Documents, templates and artifacts
@@ -230,7 +230,7 @@ Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (
 ### 6.3 Revisions
 
 * Every explicit save (form submit or agent call) appends one `profile_revisions` row in the same transaction. There is no autosave of the Master Profile.
-* Snapshots are canonical JSON (sorted keys) and include basics, sections and live entries. They exclude `version`, `updated_at` and `deleted_at`. A save whose `content_hash` equals the previous revision's is skipped.
+* Snapshots follow `docs/contracts/profile-snapshot.v1.md`: canonical JSON per RFC 8785 holding basics and every live section (hidden ones included), each with its live entries. They exclude `version`, `updated_at` and `deleted_at`, and omit absent, null and empty optional fields, so adding an optional field leaves existing hashes unchanged. Section and entry arrays are ordered by `sort_order`, then `id`; highlights and other lists keep the user's order. `content_hash` is the SHA-256 of those bytes. A save whose `content_hash` equals the latest revision's is skipped.
 * `batch_upsert_profile_entries` produces exactly one revision.
 * **Restore** is forward-only and appends a new revision ("Restored from vN"):
   * entries absent from the snapshot are soft-deleted;
@@ -411,7 +411,7 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 | --- | --- |
 | `rest-routes.md` (path, method, auth, phase) | 3 |
 | `errors.v1.md` (error body, codes, HTTP statuses) | 3 |
-| `profile-snapshot.v1` | 4 |
+| `profile-snapshot.v1.md` (snapshot content, canonical bytes, `content_hash`) | 4 |
 | `mcp-tools.md` (inputs, outputs, scope, error codes) | 5 |
 | `get_profile.v1` | 5 |
 | `save_resume.v1` | 6 |
