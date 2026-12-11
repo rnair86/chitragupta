@@ -1,0 +1,16 @@
+{
+  "id": "01960a3e-9000-7b00-8000-000000000201",
+  "sort_order": 0,
+  "is_featured": false,
+  "display_style": "full",
+  "data": {
+    "position": "Data Engineer",
+    "name": "Example Robotics",
+    "startDate": "2022-03",
+    "employment_type": "full_time",
+    "highlights": [
+      { "text": "Cut nightly batch time from 4 hours to 50 minutes.", "id": "01960a3e-a000-7c00-8000-000000000301" },
+      { "text": "Mentored two junior engineers.", "id": "01960a3e-a000-7c00-8000-000000000302" }
+    ]
+  }
+}

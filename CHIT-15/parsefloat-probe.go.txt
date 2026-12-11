@@ -1,0 +1,13 @@
+package main
+
+import (
+	"fmt"
+	"strconv"
+)
+
+func main() {
+	for _, s := range []string{"1e309", "1e-400", "5e-324", "-0", "1e21", "9007199254740993"} {
+		f, err := strconv.ParseFloat(s, 64)
+		fmt.Printf("%-18s -> %v err=%v\n", s, f, err)
+	}
+}

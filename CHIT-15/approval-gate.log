@@ -1,0 +1,8 @@
+Approval gate evidence (AC3), captured 2026-12-10
+
+docs/contracts/profile-snapshot.v1.md:
+  line 3:* **Status:** Draft, pending maintainer approval (see Approval).
+  line 296:Not approved. Phase 4 implementation (CHIT-16 onward) stays blocked until the maintainer records approval of this file in the contract PR.
+  line 300:| maintainer | pending | |
+
+Jira link (getJiraIssue CHIT-15, issuelinks id 10081): CHIT-15 blocks CHIT-16 'Open a Master Profile with default sections' (To Do)

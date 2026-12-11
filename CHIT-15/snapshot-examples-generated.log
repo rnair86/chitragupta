@@ -1,0 +1,84 @@
+== Example A: full snapshot ==
+pretty:
+{
+  "basics": {
+    "email": "jordan@example.com",
+    "links": [
+      {
+        "label": "Portfolio",
+        "url": "https://example.com/jordan"
+      }
+    ],
+    "location": {
+      "city": "Springfield",
+      "countryCode": "US"
+    },
+    "name": "Jordan Example",
+    "summary_variants": [
+      {
+        "id": "01960a3e-b000-7d00-8000-000000000401",
+        "name": "Default",
+        "summary": "Builds reliable data pipelines for small teams."
+      }
+    ],
+    "title": "Data Engineer"
+  },
+  "sections": [
+    {
+      "entries": [
+        {
+          "data": {
+            "employment_type": "full_time",
+            "highlights": [
+              {
+                "id": "01960a3e-a000-7c00-8000-000000000301",
+                "text": "Cut nightly batch time from 4 hours to 50 minutes."
+              },
+              {
+                "id": "01960a3e-a000-7c00-8000-000000000302",
+                "text": "Mentored two junior engineers."
+              }
+            ],
+            "name": "Example Robotics",
+            "position": "Data Engineer",
+            "startDate": "2022-03"
+          },
+          "display_style": "full",
+          "id": "01960a3e-9000-7b00-8000-000000000201",
+          "is_featured": false,
+          "sort_order": 0
+        }
+      ],
+      "entry_type": "work",
+      "id": "01960a3e-8000-7a00-8000-000000000101",
+      "is_custom": false,
+      "is_hidden": false,
+      "slug": "work",
+      "sort_order": 0,
+      "title": "Work"
+    },
+    {
+      "entries": [],
+      "entry_type": "education",
+      "id": "01960a3e-8000-7a00-8000-000000000102",
+      "is_custom": false,
+      "is_hidden": true,
+      "slug": "education",
+      "sort_order": 1,
+      "title": "Education"
+    }
+  ],
+  "snapshot_schema_version": 1
+}
+canonical:
+{"basics":{"email":"jordan@example.com","links":[{"label":"Portfolio","url":"https://example.com/jordan"}],"location":{"city":"Springfield","countryCode":"US"},"name":"Jordan Example","summary_variants":[{"id":"01960a3e-b000-7d00-8000-000000000401","name":"Default","summary":"Builds reliable data pipelines for small teams."}],"title":"Data Engineer"},"sections":[{"entries":[{"data":{"employment_type":"full_time","highlights":[{"id":"01960a3e-a000-7c00-8000-000000000301","text":"Cut nightly batch time from 4 hours to 50 minutes."},{"id":"01960a3e-a000-7c00-8000-000000000302","text":"Mentored two junior engineers."}],"name":"Example Robotics","position":"Data Engineer","startDate":"2022-03"},"display_style":"full","id":"01960a3e-9000-7b00-8000-000000000201","is_featured":false,"sort_order":0}],"entry_type":"work","id":"01960a3e-8000-7a00-8000-000000000101","is_custom":false,"is_hidden":false,"slug":"work","sort_order":0,"title":"Work"},{"entries":[],"entry_type":"education","id":"01960a3e-8000-7a00-8000-000000000102","is_custom":false,"is_hidden":true,"slug":"education","sort_order":1,"title":"Education"}],"snapshot_schema_version":1}
+bytes: 1150 sha256: 5e48db9b83c6dbba4fbf3b38177c560db083030a91ced33dc0edbd01d1b6c9ab
+soft-deleted entry absent: True
+== Example B: reordered keys ==
+input 1 canonical: {"data":{"employment_type":"full_time","highlights":[{"id":"01960a3e-a000-7c00-8000-000000000301","text":"Cut nightly batch time from 4 hours to 50 minutes."},{"id":"01960a3e-a000-7c00-8000-000000000302","text":"Mentored two junior engineers."}],"name":"Example Robotics","position":"Data Engineer","startDate":"2022-03"},"display_style":"full","id":"01960a3e-9000-7b00-8000-000000000201","is_featured":false,"sort_order":0} sha256: f348a761ba0ffa30520a1ba13ccbee437029c110de67f95b216e7e834a973995
+input 2 canonical: {"data":{"employment_type":"full_time","highlights":[{"id":"01960a3e-a000-7c00-8000-000000000301","text":"Cut nightly batch time from 4 hours to 50 minutes."},{"id":"01960a3e-a000-7c00-8000-000000000302","text":"Mentored two junior engineers."}],"name":"Example Robotics","position":"Data Engineer","startDate":"2022-03"},"display_style":"full","id":"01960a3e-9000-7b00-8000-000000000201","is_featured":false,"sort_order":0} sha256: f348a761ba0ffa30520a1ba13ccbee437029c110de67f95b216e7e834a973995
+equal bytes: True
+== Example C: highlights reordered ==
+sha256: fcc453adeba1ccecdf3883e5f49d72c99ff6c85af54a925607f0d1d36502a16a differs: True
+== Example D: rows read in another order ==
+equal bytes: True

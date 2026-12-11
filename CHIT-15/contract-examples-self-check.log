@@ -1,0 +1,10 @@
+5.1 pretty -> printed bytes: True
+5.1 printed bytes are canonical: True
+5.1 byte count: 1150
+5.1 hash matches: True
+5.1 soft-deleted id absent: True
+5.2 A == B: True
+5.2 A == printed bytes: True
+5.2 hash matches: True
+5.2 entry equals entry in 5.1: True
+5.3 hash matches: True
