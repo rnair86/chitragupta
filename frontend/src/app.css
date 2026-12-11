@@ -426,47 +426,108 @@ p {
   flex-shrink: 0;
 }
 
-.theme-switcher {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  background-color: var(--bg-subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+.theme-menu {
+  position: relative;
 }
 
-.theme-option {
+.theme-menu-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  min-width: 44px;
-  padding: 0 0.625rem;
-  border: 1px solid transparent;
-  border-radius: calc(var(--radius-md) - 2px);
-  background-color: transparent;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
   color: var(--ink-secondary);
-  font-family: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1;
   cursor: pointer;
   transition:
     background-color 120ms ease-out,
-    color 120ms ease-out,
-    border-color 120ms ease-out;
+    border-color 120ms ease-out,
+    color 120ms ease-out;
 }
 
-.theme-option:hover {
+.theme-menu-btn:hover,
+.theme-menu-btn[aria-expanded='true'] {
+  background-color: var(--bg-subtle);
   color: var(--ink-primary);
 }
 
-.theme-option[aria-pressed='true'] {
+.theme-menu-btn[aria-expanded='true'] {
+  border-color: var(--border-strong);
+}
+
+.theme-menu-dropdown {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 6px;
+  min-width: 10rem;
+  padding: var(--space-1) 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   background-color: var(--bg-surface);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  z-index: 30;
+  transition:
+    opacity 200ms cubic-bezier(0.2, 0, 0, 1),
+    translate 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@starting-style {
+  .theme-menu-dropdown {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+.theme-menu-item {
+  display: grid;
+  grid-template-columns: 1.25rem 1fr 1rem;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 38px;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  background-color: transparent;
   color: var(--ink-primary);
-  border-color: var(--border-subtle);
-  box-shadow: var(--shadow-card);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+
+.theme-menu-item:hover,
+.theme-menu-item:focus {
+  background-color: var(--bg-subtle);
+}
+
+.theme-menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.theme-menu-item-icon {
+  display: inline-flex;
+  color: var(--ink-secondary);
+}
+
+.theme-menu-check {
+  visibility: hidden;
+  color: var(--accent);
+}
+
+.theme-menu-item[aria-checked='true'] {
+  font-weight: 600;
+}
+
+.theme-menu-item[aria-checked='true'] .theme-menu-item-icon,
+.theme-menu-item[aria-checked='true'] .theme-menu-check {
+  visibility: visible;
+  color: var(--accent);
 }
 
 .content {
@@ -756,35 +817,30 @@ p {
   }
 
   .topbar-controls {
-    display: contents;
-  }
-
-  .user-menu {
     grid-column: 2;
     grid-row: 1;
-    justify-self: end;
+    gap: var(--space-2);
   }
 
   .nav-links {
-    grid-column: 1;
+    grid-column: 1 / -1;
     grid-row: 2;
     justify-content: flex-start;
     min-height: 48px;
-    margin-left: calc(var(--space-4) * -1);
-    padding-left: var(--space-4);
+    margin-inline: calc(var(--space-4) * -1);
+    padding-inline: var(--space-4);
     border-top: 1px solid var(--header-border);
     overflow-x: auto;
   }
 
-  .theme-switcher {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: end;
-    margin: var(--space-1) 0;
+  .theme-menu-btn {
+    width: 44px;
+    height: 44px;
   }
 
   .user-menu-btn,
-  .user-menu-item {
+  .user-menu-item,
+  .theme-menu-item {
     min-height: 44px;
   }
 
@@ -794,11 +850,6 @@ p {
 }
 
 @media (max-width: 600px) {
-  .theme-option {
-    min-height: 44px;
-    min-width: 44px;
-  }
-
   .meta-list {
     grid-template-columns: 1fr;
     gap: var(--space-1);
@@ -816,7 +867,9 @@ p {
   }
 
   .button,
-  .theme-option,
+  .theme-menu-btn,
+  .theme-menu-dropdown,
+  .theme-menu-item,
   .nav-link,
   .input {
     transition: none;

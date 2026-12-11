@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { attachBrowserGuards, getBaseURL } from './helpers.ts';
+import { attachBrowserGuards, getBaseURL, waitForTransitions } from './helpers.ts';
 
 const adminUsername = process.env.ADMIN_USERNAME || 'e2eadmin';
 const adminPassword = process.env.ADMIN_PASSWORD || 'e2e-test-password-123';
@@ -127,6 +127,93 @@ test('meets 44x44 CSS px touch targets on mobile login and signed-in admin shell
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
   }
+  await page.keyboard.press('Escape');
+
+  // Row 1 holds brand, theme trigger and user menu; row 2 holds only primary nav links.
+  const themeTrigger = page.getByRole('button', { name: /^Color theme/ });
+  const brandBox = await page.getByRole('link', { name: 'Chitragupta' }).boundingBox();
+  const themeBox = await themeTrigger.boundingBox();
+  const userBox = await page.getByTestId('user-menu-button').boundingBox();
+  const navBox = await page.getByRole('navigation', { name: 'Primary' }).boundingBox();
+  expect(themeBox).not.toBeNull();
+  expect(themeBox!.width).toBeGreaterThanOrEqual(44);
+  expect(themeBox!.height).toBeGreaterThanOrEqual(44);
+  expectBesideUserMenu(themeBox!, userBox!);
+  expect(Math.abs(centerY(themeBox!) - centerY(brandBox!))).toBeLessThanOrEqual(4);
+  expect(navBox!.y).toBeGreaterThanOrEqual(themeBox!.y + themeBox!.height);
+  await expect(
+    page.getByRole('navigation', { name: 'Primary' }).locator('button, [role="menu"]')
+  ).toHaveCount(0);
+
+  await themeTrigger.click();
+  const themeMenu = page.getByRole('menu', { name: 'Color theme' });
+  await waitForTransitions(themeMenu);
+  for (const locator of await themeMenu.getByRole('menuitemradio').all()) {
+    const box = await locator.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  }
 
   guards.assertClean();
 });
+
+test('places the theme menu beside the username menu and keeps only one menu open', async ({
+  page
+}) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await page.setViewportSize({ width: 1280, height: 860 });
+
+  await page.goto(`${baseURL}/login`);
+  await page.getByLabel('Username').fill(adminUsername);
+  await page.getByLabel('Password').fill(adminPassword);
+  await page.getByRole('button', { name: 'Sign In' }).click();
+  await expect(page).toHaveURL(`${baseURL}/admin`);
+
+  const themeTrigger = page.getByRole('button', { name: /^Color theme/ });
+  const userTrigger = page.getByTestId('user-menu-button');
+  const themeMenu = page.getByRole('menu', { name: 'Color theme' });
+  const userMenu = page.getByTestId('user-menu-dropdown');
+
+  await expect(themeTrigger).toHaveCount(1);
+  expectBesideUserMenu((await themeTrigger.boundingBox())!, (await userTrigger.boundingBox())!);
+
+  await userTrigger.click();
+  await expect(userMenu).toBeVisible();
+  await themeTrigger.click();
+  await expect(themeMenu).toBeVisible();
+  await expect(userMenu).toBeHidden();
+
+  await userTrigger.click();
+  await expect(userMenu).toBeVisible();
+  await expect(themeMenu).toBeHidden();
+
+  // Tab out of an open theme menu closes it.
+  await page.keyboard.press('Escape');
+  await themeTrigger.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(themeMenu.getByRole('menuitemradio', { name: 'System' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(themeMenu).toBeHidden();
+
+  guards.assertClean();
+});
+
+function centerY(box: { y: number; height: number }): number {
+  return box.y + box.height / 2;
+}
+
+// The theme trigger sits immediately left of the username menu, on the same row.
+function expectBesideUserMenu(
+  theme: { x: number; y: number; width: number; height: number },
+  user: { x: number; y: number; width: number; height: number }
+): void {
+  const gap = user.x - (theme.x + theme.width);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(16);
+  expect(Math.abs(centerY(theme) - centerY(user))).toBeLessThanOrEqual(4);
+}
