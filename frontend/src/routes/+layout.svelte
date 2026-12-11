@@ -65,6 +65,16 @@
               Users
             </a>
           </nav>
+        {:else if data.user?.role === 'user' && !data.user.must_change_password}
+          <nav class="nav-links" aria-label="Primary">
+            <a
+              class="nav-link"
+              href={resolve('/profile')}
+              aria-current={page.url.pathname === '/profile' ? 'page' : undefined}
+            >
+              Profile
+            </a>
+          </nav>
         {/if}
       </div>
 

@@ -15,10 +15,9 @@ async function signIn(page: Page, baseURL: string, username: string, password: s
   await page.getByRole('button', { name: 'Sign In' }).click();
 }
 
-// Navigating away while the root page's loader is still fetching makes WebKit report the aborted
-// requests as page errors, so wait for the page to finish loading before moving on.
-async function expectHomeLoaded(page: Page) {
-  await expect(page.getByTestId('server-status')).toHaveText('Ready');
+async function expectProfileLoaded(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Master Profile' })).toBeVisible();
+  await expect(page.getByTestId('profile-section')).toHaveCount(10);
 }
 
 async function createMember(page: Page, username: string): Promise<string> {
@@ -90,19 +89,19 @@ test('admin creates a member who must change the temporary password before using
 
   await page.getByLabel('Confirm New Password').fill(newPassword);
   await page.getByRole('button', { name: 'Change Password' }).click();
-  await expect(page).toHaveURL(`${baseURL}/`);
-  await expectHomeLoaded(page);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await expectProfileLoaded(page);
   await expect(page.getByTestId('signed-in-user')).toHaveText(member);
 
   // The gate is gone for this session and survives a reload.
   await page.reload();
-  await expect(page).toHaveURL(`${baseURL}/`);
-  await expectHomeLoaded(page);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await expectProfileLoaded(page);
 
   // Members never see the admin area.
   await page.goto(`${baseURL}/admin`);
-  await expect(page).toHaveURL(`${baseURL}/`);
-  await expectHomeLoaded(page);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await expectProfileLoaded(page);
 
   await page.getByRole('button', { name: 'Sign Out' }).click();
   await expect(page).toHaveURL(`${baseURL}/login`);
@@ -112,8 +111,8 @@ test('admin creates a member who must change the temporary password before using
   await expect(page.getByTestId('login-error')).toBeVisible();
   await page.getByLabel('Password').fill(newPassword);
   await page.getByRole('button', { name: 'Sign In' }).click();
-  await expect(page).toHaveURL(`${baseURL}/`);
-  await expectHomeLoaded(page);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await expectProfileLoaded(page);
 
   guards.assertClean();
 });

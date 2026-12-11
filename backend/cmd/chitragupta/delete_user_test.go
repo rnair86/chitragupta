@@ -37,7 +37,50 @@ func TestDeleteUser(t *testing.T) {
 			if err := tx.CreateUser(ctx, domain.User{ID: id, Username: name, PasswordHash: "hash", Role: domain.RoleUser, CreatedAt: now}); err != nil {
 				return err
 			}
-			return tx.CreateSession(ctx, domain.Session{ID: domain.NewID(), UserID: id, TokenHash: token, CreatedAt: now, ExpiresAt: now.Add(time.Hour)})
+			if err := tx.CreateSession(ctx, domain.Session{ID: domain.NewID(), UserID: id, TokenHash: token, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+				return err
+			}
+			if err := tx.UpsertProfileBasics(ctx, domain.ProfileBasics{
+				UserID:  id,
+				Name:    name,
+				Version: 1,
+			}); err != nil {
+				return err
+			}
+			secID := domain.NewID()
+			if err := tx.CreateProfileSection(ctx, domain.ProfileSection{
+				ID:        secID,
+				UserID:    id,
+				Slug:      "work",
+				Title:     "Work",
+				EntryType: domain.EntryTypeWork,
+				SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+			if err := tx.CreateProfileEntry(ctx, domain.ProfileEntry{
+				ID:           domain.NewID(),
+				UserID:       id,
+				SectionID:    secID,
+				EntryType:    domain.EntryTypeWork,
+				Data:         map[string]any{"name": "Example Corp", "position": "Engineer", "startDate": "2022-01"},
+				DisplayStyle: "full",
+				SortOrder:    0,
+				Version:      1,
+				UpdatedAt:    now,
+			}); err != nil {
+				return err
+			}
+			return tx.CreateProfileRevision(ctx, domain.ProfileRevision{
+				ID:                    domain.NewID(),
+				UserID:                id,
+				Version:               1,
+				SnapshotJSON:          `{"basics":{},"sections":[],"snapshot_schema_version":1}`,
+				SnapshotSchemaVersion: 1,
+				ContentHash:           "0123456789abcdef",
+				CreatedBy:             "user",
+				CreatedAt:             now,
+			})
 		})
 		if err != nil {
 			t.Fatal(err)

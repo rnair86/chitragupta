@@ -33,6 +33,7 @@ func newHumaAPI(mux *http.ServeMux, deps apiDeps) huma.API {
 	api := humago.New(mux, humaCfg)
 	registerAuthRoutes(api, deps)
 	registerAdminRoutes(api, deps)
+	registerProfileRoutes(api, deps)
 	return api
 }
 

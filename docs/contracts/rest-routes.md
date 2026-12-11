@@ -3,7 +3,7 @@
 * **Status:** Approved (see Approval).
 * **Binding source:** `docs/design.md` §4 (core rules), §9.2 and §9.3 (contract rules and files), §10 (security), §11.5 (limits) and §11.6 (user lifecycle). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** every failure uses the body in `errors.v1.md`. This file says which status and code a route returns; that file defines the shape.
-* **Scope:** Phase 3 routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
+* **Scope:** Phase 3 and implemented Phase 4 routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
 
 ## 1. Conventions
 
@@ -149,17 +149,74 @@ Request:
 * Bad `username`: 400 `invalid_input` on `field: username`.
 * Defaults created with a user (profile sections) arrive in Phase 4, not here.
 
-## 4. Test-only route
+## 4. Phase 4 routes
+
+| Method and path | Auth | Role | Gate exempt | Success | Failures |
+| --- | --- | --- | --- | --- | --- |
+| `GET /profile` | `session` | user | no | 200 | 401, 403 |
+
+Every route can also return 413, 421 and 500.
+
+### 4.1 `GET /profile`
+
+* Returns 200 with the signed-in member's Master Profile: `basics` and every live section (`deleted_at IS NULL`) ordered by `sort_order` ascending then `id` ascending, each with its live entries ordered by `sort_order` ascending then `id` ascending.
+* **Empty basics and initial version:** a newly created member or an existing member upgraded from schema `0002` has no `profile_basics` row until their first save. `GET /profile` returns an empty `basics` object with `name`, `title`, `email` and `phone` set to `""`, `location` set to `{}`, `links` set to `[]`, `summary_variants` set to `[]`, `custom` set to `{}`, and `version` set to `0`. The first basics save sends `expected_version: 0` and writes `version: 1`.
+* **Default sections:** a new or migrated member receives the ten standard sections in default order (`work`, `education`, `projects`, `skills`, `certificates`, `awards`, `publications`, `volunteer`, `languages`, `interests`), each with `entries: []`.
+* **Isolation and role:** only the authenticated member's rows are returned. A signed-in `admin` gets 403 `forbidden`.
+
+```json
+{
+  "basics": {
+    "name": "",
+    "title": "",
+    "email": "",
+    "phone": "",
+    "location": {},
+    "links": [],
+    "summary_variants": [],
+    "custom": {},
+    "version": 0
+  },
+  "sections": [
+    {
+      "id": "01960a3e-8000-7a00-8000-000000000101",
+      "slug": "work",
+      "title": "Work",
+      "entry_type": "work",
+      "sort_order": 0,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": [
+        {
+          "id": "01960a3e-9000-7b00-8000-000000000201",
+          "data": {
+            "name": "Example Robotics",
+            "position": "Data Engineer",
+            "startDate": "2022-03"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-10T22:00:00Z"
+        }
+      ]
+    }
+  ]
+}
+```
+
+## 5. Test-only route
 
 Phase 3's exit requires "admin gets 403 on a user-only test route". That route is registered only in test builds, is not part of this contract, and never appears in `openapi.json`.
 
-## 5. Later routes by phase (planned, not binding)
+## 6. Later routes by phase (planned, not binding)
 
 Paths are fixed by each phase's own contract, except the two the design already names. Every route here follows the conventions in section 1.
 
 | Phase | Area | Auth |
 | --- | --- | --- |
-| 4 | Profile basics, sections, entries and revisions | `session`, role `user` |
+| 4 | Profile basics, sections, entries and revisions (remaining write routes) | `session`, role `user` |
 | 5 | API tokens (list, create, revoke) | `session`, role `user` |
 | 6 | Documents list and read-only document detail | `session`, role `user` |
 | 7 | `POST /api/v1/documents/{id}/export` returns `{ "download_url", "expires_at" }`, the same signed link `render_document` returns (design §7.4) | `session`, role `user` |
@@ -169,7 +226,7 @@ Paths are fixed by each phase's own contract, except the two the design already 
 
 `/mcp` is not a REST route: `POST` only, `bearer` only, every other method is 405 with `Allow: POST` (design §10). Its tools are defined in `mcp-tools.md` (Phase 5).
 
-## 6. Rules for implementers
+## 7. Rules for implementers
 
 * Handlers are registered with Huma; the OpenAPI document and the TypeScript client are generated from these types and a CI diff check fails when they drift.
 * Role checks and the gate run in middleware before handlers; no handler repeats them.

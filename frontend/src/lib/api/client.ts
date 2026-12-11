@@ -3,6 +3,10 @@ import type { components, paths } from './schema.d.ts';
 
 export type AuthUser = components['schemas']['AuthUserResponse'];
 export type AdminUser = components['schemas']['AdminUserResponse'];
+export type ProfileData = components['schemas']['GetProfileOutputBody'];
+export type ProfileBasics = components['schemas']['ProfileBasicsResponse'];
+export type ProfileSection = components['schemas']['ProfileSectionResponse'];
+export type ProfileEntry = components['schemas']['ProfileEntryResponse'];
 export type ApiError = components['schemas']['APIError'];
 export type ApiErrorDetail = components['schemas']['Detail'];
 
@@ -46,9 +50,9 @@ export function formatLoginError(status: number, error: ApiError | undefined): s
   return error?.message || 'Could not complete sign-in. Try again.';
 }
 
-export function resolvePostAuthPath(user: AuthUser): '/admin' | '/' | '/change-password' {
+export function resolvePostAuthPath(user: AuthUser): '/admin' | '/profile' | '/change-password' {
   if (user.must_change_password) return '/change-password';
-  return user.role === 'admin' ? '/admin' : '/';
+  return user.role === 'admin' ? '/admin' : '/profile';
 }
 
 export function computeRouteRedirect(user: AuthUser | null, pathname: string): string | null {
@@ -62,11 +66,17 @@ export function computeRouteRedirect(user: AuthUser | null, pathname: string): s
   if (pathname === '/login') {
     return resolvePostAuthPath(user);
   }
-  if (user.role === 'admin' && pathname === '/') {
+  if (
+    user.role === 'admin' &&
+    (pathname === '/' || pathname === '/profile' || pathname.startsWith('/profile/'))
+  ) {
     return '/admin';
   }
-  if (user.role !== 'admin' && (pathname === '/admin' || pathname.startsWith('/admin/'))) {
-    return '/';
+  if (
+    user.role !== 'admin' &&
+    (pathname === '/' || pathname === '/admin' || pathname.startsWith('/admin/'))
+  ) {
+    return '/profile';
   }
   return null;
 }
