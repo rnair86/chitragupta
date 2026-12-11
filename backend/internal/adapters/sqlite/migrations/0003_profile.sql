@@ -23,7 +23,8 @@ CREATE TABLE profile_sections (
     sort_order INTEGER NOT NULL DEFAULT 0,
     is_hidden  INTEGER NOT NULL DEFAULT 0 CHECK (is_hidden IN (0, 1)),
     is_custom  INTEGER NOT NULL DEFAULT 0 CHECK (is_custom IN (0, 1)),
-    deleted_at INTEGER
+    deleted_at INTEGER,
+    UNIQUE (id, user_id, entry_type)
 ) STRICT;
 
 CREATE UNIQUE INDEX profile_sections_user_slug
@@ -36,7 +37,7 @@ CREATE INDEX profile_sections_user_order
 CREATE TABLE profile_entries (
     id            TEXT NOT NULL PRIMARY KEY,
     user_id       TEXT NOT NULL REFERENCES users(id),
-    section_id    TEXT NOT NULL REFERENCES profile_sections(id),
+    section_id    TEXT NOT NULL,
     entry_type    TEXT NOT NULL CHECK (entry_type IN (
         'work', 'education', 'project', 'skill',
         'certificate', 'award', 'publication', 'volunteer', 'language', 'interest', 'generic'
@@ -47,7 +48,8 @@ CREATE TABLE profile_entries (
     sort_order    INTEGER NOT NULL DEFAULT 0,
     version       INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
     deleted_at    INTEGER,
-    updated_at    INTEGER NOT NULL
+    updated_at    INTEGER NOT NULL,
+    FOREIGN KEY (section_id, user_id, entry_type) REFERENCES profile_sections(id, user_id, entry_type)
 ) STRICT;
 
 CREATE INDEX profile_entries_user_section_order
@@ -59,7 +61,7 @@ CREATE TABLE profile_revisions (
     version                 INTEGER NOT NULL CHECK (version >= 1),
     snapshot_json           TEXT NOT NULL CHECK (json_valid(snapshot_json)),
     snapshot_schema_version INTEGER NOT NULL CHECK (snapshot_schema_version >= 1),
-    content_hash            TEXT NOT NULL,
+    content_hash            TEXT NOT NULL CHECK (length(content_hash) = 64 AND content_hash NOT GLOB '*[^0-9a-f]*'),
     created_by              TEXT NOT NULL CHECK (created_by IN ('user', 'agent', 'system')),
     api_token_id            TEXT,
     change_summary          TEXT NOT NULL DEFAULT '',

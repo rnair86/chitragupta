@@ -77,7 +77,7 @@ func TestDeleteUser(t *testing.T) {
 				Version:               1,
 				SnapshotJSON:          `{"basics":{},"sections":[],"snapshot_schema_version":1}`,
 				SnapshotSchemaVersion: 1,
-				ContentHash:           "0123456789abcdef",
+				ContentHash:           "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 				CreatedBy:             "user",
 				CreatedAt:             now,
 			})

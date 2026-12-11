@@ -171,7 +171,7 @@ func TestProfileStoreIsolationAndSoftDeleteFiltering(t *testing.T) {
 		return tx.CreateProfileRevision(ctx, domain.ProfileRevision{
 			ID: domain.NewID(), UserID: userA, Version: 1,
 			SnapshotJSON: `{"basics":{},"sections":[],"snapshot_schema_version":1}`,
-			SnapshotSchemaVersion: 1, ContentHash: "abc123", CreatedBy: "user", CreatedAt: now,
+			SnapshotSchemaVersion: 1, ContentHash: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", CreatedBy: "user", CreatedAt: now,
 		})
 	})
 	if err != nil {
@@ -211,5 +211,36 @@ func TestProfileStoreIsolationAndSoftDeleteFiltering(t *testing.T) {
 	}
 	if len(entriesB) != 1 || entriesB[0].ID != entryBLive {
 		t.Errorf("entriesB = %+v, want only %s", entriesB, entryBLive)
+	}
+
+	// Composite FK rejects cross-user section and mismatched entry_type.
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		return tx.CreateProfileEntry(ctx, domain.ProfileEntry{
+			ID: domain.NewID(), UserID: userA, SectionID: secB, EntryType: domain.EntryTypeWork,
+			Data: map[string]any{"name": "Cross User"}, DisplayStyle: "full", SortOrder: 0, Version: 1, UpdatedAt: now,
+		})
+	})
+	if err == nil {
+		t.Errorf("expected foreign key error for cross-user section_id")
+	}
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		return tx.CreateProfileEntry(ctx, domain.ProfileEntry{
+			ID: domain.NewID(), UserID: userA, SectionID: secA, EntryType: domain.EntryTypeSkill,
+			Data: map[string]any{"name": "Wrong Type"}, DisplayStyle: "full", SortOrder: 0, Version: 1, UpdatedAt: now,
+		})
+	})
+	if err == nil {
+		t.Errorf("expected foreign key error for mismatched entry_type")
+	}
+	// content_hash CHECK rejects non-SHA-256 hex.
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		return tx.CreateProfileRevision(ctx, domain.ProfileRevision{
+			ID: domain.NewID(), UserID: userA, Version: 2,
+			SnapshotJSON: `{"basics":{},"sections":[],"snapshot_schema_version":1}`,
+			SnapshotSchemaVersion: 1, ContentHash: "not-a-sha256", CreatedBy: "user", CreatedAt: now,
+		})
+	})
+	if err == nil {
+		t.Errorf("expected CHECK constraint error for invalid content_hash")
 	}
 }

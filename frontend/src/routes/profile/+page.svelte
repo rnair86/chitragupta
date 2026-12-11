@@ -18,8 +18,10 @@
 
   function formatLocation(basics: ProfileBasics): string {
     const parts = [
+      basics.location.address,
       basics.location.city,
       basics.location.region,
+      basics.location.postalCode,
       basics.location.countryCode
     ].filter((value): value is string => Boolean(value && value.trim()));
     return parts.join(', ');
@@ -71,6 +73,42 @@
       parts.push(start);
     }
     return parts.join(' · ');
+  }
+  function entrySummary(entry: ProfileEntry): string {
+    for (const key of ['summary', 'description']) {
+      const value = entry.data[key];
+      if (typeof value === 'string' && value.trim()) {
+        return value;
+      }
+    }
+    return '';
+  }
+
+  function entryTags(entry: ProfileEntry): string[] {
+    for (const key of ['keywords', 'courses']) {
+      const value = entry.data[key];
+      if (Array.isArray(value)) {
+        return value.filter(
+          (item): item is string => typeof item === 'string' && item.trim() !== ''
+        );
+      }
+    }
+    return [];
+  }
+
+  function entryHighlights(entry: ProfileEntry): { id: string; text: string }[] {
+    const value = entry.data.highlights;
+    if (!Array.isArray(value)) return [];
+    const out: { id: string; text: string }[] = [];
+    for (const item of value) {
+      if (item && typeof item === 'object') {
+        const rec = item as Record<string, unknown>;
+        if (typeof rec.text === 'string' && rec.text.trim()) {
+          out.push({ id: typeof rec.id === 'string' ? rec.id : '', text: rec.text });
+        }
+      }
+    }
+    return out;
   }
 </script>
 
@@ -165,7 +203,7 @@
               <dt>Links</dt>
               <dd>
                 <ul class="basics-links">
-                  {#each basics.links as link (link.url)}
+                  {#each basics.links as link, i (i)}
                     <li>{link.label}: <span class="code-value">{link.url}</span></li>
                   {/each}
                 </ul>
@@ -203,10 +241,30 @@
           {:else}
             <ul class="entry-list">
               {#each section.entries as entry (entry.id)}
+                {@const summary = entrySummary(entry)}
+                {@const tags = entryTags(entry)}
+                {@const highlights = entryHighlights(entry)}
                 <li class="entry-item">
                   <p class="entry-title">{entryHeading(entry)}</p>
                   {#if entrySubtitle(entry)}
                     <p class="entry-subtitle">{entrySubtitle(entry)}</p>
+                  {/if}
+                  {#if summary}
+                    <p class="entry-summary">{summary}</p>
+                  {/if}
+                  {#if tags.length > 0}
+                    <ul class="entry-tags">
+                      {#each tags as tag, i (i)}
+                        <li class="entry-tag">{tag}</li>
+                      {/each}
+                    </ul>
+                  {/if}
+                  {#if highlights.length > 0}
+                    <ul class="entry-highlights">
+                      {#each highlights as highlight, i (highlight.id || i)}
+                        <li>{highlight.text}</li>
+                      {/each}
+                    </ul>
                   {/if}
                 </li>
               {/each}
@@ -392,6 +450,40 @@
     margin: var(--space-1) 0 0;
     font-size: 0.8125rem;
     color: var(--ink-secondary);
+  }
+
+  .entry-summary {
+    margin: var(--space-2) 0 0;
+    font-size: 0.875rem;
+    color: var(--ink-primary);
+  }
+
+  .entry-tags {
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  .entry-tag {
+    padding: 0.125rem var(--space-2);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.75rem;
+    color: var(--ink-secondary);
+  }
+
+  .entry-highlights {
+    margin: var(--space-2) 0 0;
+    padding-left: var(--space-4);
+    font-size: 0.875rem;
+    color: var(--ink-primary);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
   }
 
   @media (max-width: 768px) {
