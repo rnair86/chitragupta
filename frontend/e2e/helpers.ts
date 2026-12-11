@@ -7,6 +7,31 @@ export async function waitForTransitions(locator: Locator): Promise<void> {
   );
 }
 
+// The top-bar brand mark shows the static app logo: decoded, same-origin, served with 200.
+export async function expectBrandLogo(page: Page): Promise<void> {
+  const brand = page.getByRole('link', { name: 'Chitragupta' });
+  const logo = brand.getByTestId('brand-logo');
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute('alt', '');
+  await expect
+    .poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+    .toBe(true);
+  const { src, naturalWidth } = await logo.evaluate((img: HTMLImageElement) => ({
+    src: img.currentSrc,
+    naturalWidth: img.naturalWidth
+  }));
+  expect(new URL(src).origin).toBe(new URL(page.url()).origin);
+  expect(new URL(src).pathname).toBe('/android-chrome-192x192.png');
+  expect(naturalWidth).toBe(192);
+  const box = await logo.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.width).toBe(28);
+  expect(box!.height).toBe(28);
+  const response = await page.request.get(src);
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toContain('image/png');
+}
+
 export function getBaseURL(): string {
   const url = process.env.E2E_BASE_URL;
   if (!url) {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { attachBrowserGuards, getBaseURL, waitForTransitions } from './helpers.ts';
+import { attachBrowserGuards, expectBrandLogo, getBaseURL, waitForTransitions } from './helpers.ts';
 
 const adminUsername = process.env.ADMIN_USERNAME || 'e2eadmin';
 const adminPassword = process.env.ADMIN_PASSWORD || 'e2e-test-password-123';
@@ -52,6 +52,7 @@ async function enrollActiveMember(
   await page.getByLabel('Confirm New Password').fill(newPassword);
   await page.getByRole('button', { name: 'Change Password' }).click();
   await expect(page).toHaveURL(`${baseURL}/profile`);
+  await expectBrandLogo(page);
 }
 
 test('member opens Master Profile with Basics and ten default sections in order; admin gets 403', async ({

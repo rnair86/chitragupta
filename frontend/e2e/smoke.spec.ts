@@ -1,6 +1,12 @@
 import http from 'node:http';
 import { expect, test, type Locator } from '@playwright/test';
-import { assertCSPHeader, attachBrowserGuards, getBaseURL, waitForTransitions } from './helpers.ts';
+import {
+  assertCSPHeader,
+  attachBrowserGuards,
+  expectBrandLogo,
+  getBaseURL,
+  waitForTransitions
+} from './helpers.ts';
 
 function centerY(box: { y: number; height: number }): number {
   return box.y + box.height / 2;
@@ -32,6 +38,13 @@ test('loads SPA shell over plain HTTP on a non-localhost host without CSP, cross
 
   await expect(page).toHaveURL(`${baseURL}/login`);
   await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  await expectBrandLogo(page);
+
+  // The logo carries its own tile, so it renders the same in the dark theme.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.reload();
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme');
+  await expectBrandLogo(page);
 
   guards.assertClean();
 });
@@ -191,6 +204,7 @@ test('meets 44x44 CSS px touch target size on mobile viewport without CSP or cro
   await page.setViewportSize({ width: 390, height: 844 });
 
   await page.goto(`${baseURL}/login`);
+  await expectBrandLogo(page);
   const brandBox = await page.getByRole('link', { name: 'Chitragupta' }).boundingBox();
   expect(brandBox).not.toBeNull();
   expect(brandBox!.width).toBeGreaterThanOrEqual(44);
