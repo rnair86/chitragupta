@@ -71,6 +71,14 @@ Go modules linked into the binary
   modernc.org/memory (BSD-3-Clause)
     Source and license: https://gitlab.com/cznic/memory
 
+Bundled UI fonts (SIL Open Font License 1.1)
+  Wix Madefor Display, Instrument Sans and Red Hat Mono.
+  Bundled as self-hosted .woff2 files in frontend/static/fonts/ for offline LAN
+  rendering with zero external font CDN requests.
+    https://github.com/wix-incubator/wixmadefor
+    https://github.com/Instrument/instrument-sans
+    https://github.com/RedHatOfficial/RedHatFont
+
 Bundled frontend runtime
   Svelte (MIT)
     Component compiler and runtime bundled into the embedded SPA.

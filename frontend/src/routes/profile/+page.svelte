@@ -143,13 +143,9 @@
   }
 </script>
 
-<section class="page-header" aria-labelledby="profile-heading">
+<header class="profile-title-bar">
   <h1 id="profile-heading">Master Profile</h1>
-  <p class="lead">
-    Your career record is organized into Basics and standard sections. Tailored resumes draw from
-    this profile.
-  </p>
-</section>
+</header>
 
 {#if data.error}
   <section class="panel" aria-labelledby="profile-error-heading">
@@ -337,6 +333,16 @@
     border: 0;
   }
 
+  .profile-title-bar {
+    margin-bottom: var(--space-4);
+  }
+
+  .profile-title-bar h1 {
+    font-size: 1.375rem;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
   .profile-layout {
     display: grid;
     grid-template-columns: 200px minmax(0, 1fr);
@@ -346,7 +352,7 @@
 
   .section-index {
     position: sticky;
-    top: var(--space-6);
+    top: 80px;
   }
 
   .section-index-nav {
@@ -446,8 +452,8 @@
   }
 
   .profile-card {
-    margin-bottom: 0;
-    scroll-margin-top: var(--space-6);
+    margin: 0;
+    scroll-margin-top: 80px;
   }
 
   .card-header {

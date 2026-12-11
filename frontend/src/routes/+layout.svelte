@@ -54,7 +54,24 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="topbar-left">
-        <a class="brand" href={brandHref}>Chitragupta</a>
+        <a class="brand" href={brandHref}>
+          <span class="brand-mark" aria-hidden="true">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+            </svg>
+          </span>
+          <span>Chitragupta</span>
+        </a>
         {#if data.user?.role === 'admin' && !data.user.must_change_password}
           <nav class="nav-links" aria-label="Primary">
             <a
@@ -97,7 +114,7 @@
             <span class="user-label" data-testid="signed-in-user">{data.user.username}</span>
             {#if !data.user.must_change_password}
               <a
-                class="nav-link"
+                class="utility-link"
                 href={resolve('/change-password')}
                 aria-current={page.url.pathname === '/change-password' ? 'page' : undefined}
               >
