@@ -15,10 +15,14 @@ async function signIn(page: Page, baseURL: string, username: string, password: s
   await page.getByRole('button', { name: 'Sign In' }).click();
 }
 
-// Navigating away while the root page's loader is still fetching makes WebKit report the aborted
-// requests as page errors, so wait for the page to finish loading before moving on.
-async function expectHomeLoaded(page: Page) {
-  await expect(page.getByTestId('server-status')).toHaveText('Ready');
+async function signOut(page: Page) {
+  await page.getByTestId('user-menu-button').click();
+  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
+}
+
+async function expectProfileLoaded(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Master Profile' })).toBeVisible();
+  await expect(page.getByTestId('profile-section')).toHaveCount(10);
 }
 
 async function createMember(page: Page, username: string): Promise<string> {
@@ -61,14 +65,16 @@ test('admin creates a member who must change the temporary password before using
   await expect(page.getByTestId('create-error')).toContainText('already taken');
   await expect(page.getByTestId('temporary-password-box')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Sign Out' }).click();
+  await signOut(page);
   await expect(page).toHaveURL(`${baseURL}/login`);
 
   // The member lands on the forced change page and cannot reach anything else.
   await signIn(page, baseURL, member, temporaryPassword);
   await expect(page).toHaveURL(`${baseURL}/change-password`);
   await expect(page.getByTestId('forced-change-notice')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign Out' })).toBeEnabled();
+  await page.getByTestId('user-menu-button').click();
+  await expect(page.getByRole('menuitem', { name: 'Sign Out' })).toBeEnabled();
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0);
   await page.goto(`${baseURL}/`);
   await expect(page).toHaveURL(`${baseURL}/change-password`);
@@ -90,21 +96,21 @@ test('admin creates a member who must change the temporary password before using
 
   await page.getByLabel('Confirm New Password').fill(newPassword);
   await page.getByRole('button', { name: 'Change Password' }).click();
-  await expect(page).toHaveURL(`${baseURL}/`);
-  await expectHomeLoaded(page);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await expectProfileLoaded(page);
   await expect(page.getByTestId('signed-in-user')).toHaveText(member);
 
   // The gate is gone for this session and survives a reload.
   await page.reload();
-  await expect(page).toHaveURL(`${baseURL}/`);
-  await expectHomeLoaded(page);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await expectProfileLoaded(page);
 
   // Members never see the admin area.
   await page.goto(`${baseURL}/admin`);
-  await expect(page).toHaveURL(`${baseURL}/`);
-  await expectHomeLoaded(page);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await expectProfileLoaded(page);
 
-  await page.getByRole('button', { name: 'Sign Out' }).click();
+  await signOut(page);
   await expect(page).toHaveURL(`${baseURL}/login`);
 
   // The temporary password no longer works; the new one does.
@@ -112,8 +118,8 @@ test('admin creates a member who must change the temporary password before using
   await expect(page.getByTestId('login-error')).toBeVisible();
   await page.getByLabel('Password').fill(newPassword);
   await page.getByRole('button', { name: 'Sign In' }).click();
-  await expect(page).toHaveURL(`${baseURL}/`);
-  await expectHomeLoaded(page);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await expectProfileLoaded(page);
 
   guards.assertClean();
 });
@@ -148,7 +154,7 @@ test('meets 44x44 CSS px touch targets on the mobile admin and change-password s
   await expect(page.getByTestId('users-table')).toBeHidden();
   await expect(page.getByTestId('user-card').first()).toBeVisible();
 
-  await page.getByRole('button', { name: 'Sign Out' }).click();
+  await signOut(page);
   await expect(page).toHaveURL(`${baseURL}/login`);
   await signIn(page, baseURL, member, temporaryPassword);
   await expect(page).toHaveURL(`${baseURL}/change-password`);
@@ -157,7 +163,7 @@ test('meets 44x44 CSS px touch targets on the mobile admin and change-password s
     page.getByLabel('New Password', { exact: true }),
     page.getByLabel('Confirm New Password'),
     page.getByRole('button', { name: 'Change Password' }),
-    page.getByRole('button', { name: 'Sign Out' })
+    page.getByTestId('user-menu-button')
   ]) {
     const box = await locator.boundingBox();
     expect(box).not.toBeNull();

@@ -90,6 +90,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the signed-in member's Master Profile */
+    get: operations['get-profile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -138,12 +155,72 @@ export interface components {
       /** Format: int64 */
       retry_after_s?: number;
     };
+    GetProfileOutputBody: {
+      basics: components['schemas']['ProfileBasicsResponse'];
+      sections: components['schemas']['ProfileSectionResponse'][];
+    };
     ListUsersOutputBody: {
       users: components['schemas']['AdminUserResponse'][];
     };
     LoginInputBody: {
       password: string;
       username: string;
+    };
+    ProfileBasicsResponse: {
+      custom: {
+        [key: string]: unknown;
+      };
+      email: string;
+      links: components['schemas']['ProfileLinkResponse'][];
+      location: components['schemas']['ProfileLocationResponse'];
+      name: string;
+      phone: string;
+      summary_variants: components['schemas']['ProfileSummaryVariantResponse'][];
+      title: string;
+      /** Format: int64 */
+      version: number;
+    };
+    ProfileEntryResponse: {
+      data: {
+        [key: string]: unknown;
+      };
+      display_style: string;
+      id: string;
+      is_featured: boolean;
+      /** Format: int64 */
+      sort_order: number;
+      /** Format: date-time */
+      updated_at: string;
+      /** Format: int64 */
+      version: number;
+    };
+    ProfileLinkResponse: {
+      label: string;
+      url: string;
+    };
+    ProfileLocationResponse: {
+      address?: string;
+      city?: string;
+      countryCode?: string;
+      postalCode?: string;
+      region?: string;
+    };
+    ProfileSectionResponse: {
+      entries: components['schemas']['ProfileEntryResponse'][];
+      entry_type: string;
+      id: string;
+      is_custom: boolean;
+      is_hidden: boolean;
+      slug: string;
+      /** Format: int64 */
+      sort_order: number;
+      title: string;
+    };
+    ProfileSummaryVariantResponse: {
+      headline?: string;
+      id: string;
+      name: string;
+      summary: string;
     };
   };
   responses: never;
@@ -464,6 +541,53 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+    };
+  };
+  'get-profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetProfileOutputBody'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
         headers: {
           [name: string]: unknown;
         };

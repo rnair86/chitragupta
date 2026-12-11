@@ -434,8 +434,11 @@ func TestNewerSchemaSkipsDamagedBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Everything after the first page, which holds the schema.
-	for i := 4096; i < len(content); i++ {
+	// Corrupt the final page (table data) while keeping the schema pages intact.
+	if len(content) < 8192 {
+		t.Fatalf("expected multi-page backup, got %d bytes", len(content))
+	}
+	for i := len(content) - 4096; i < len(content); i++ {
 		content[i] = 0xff
 	}
 	if err := os.WriteFile(backup, content, 0o600); err != nil {

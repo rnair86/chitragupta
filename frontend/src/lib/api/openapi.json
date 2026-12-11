@@ -143,6 +143,22 @@
         },
         "type": "object"
       },
+      "GetProfileOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "basics": {
+            "$ref": "#/components/schemas/ProfileBasicsResponse"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileSectionResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["basics", "sections"],
+        "type": "object"
+      },
       "ListUsersOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -170,6 +186,195 @@
           }
         },
         "required": ["username", "password"],
+        "type": "object"
+      },
+      "ProfileBasicsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "custom": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "email": {
+            "type": "string"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileLinkResponse"
+            },
+            "type": "array"
+          },
+          "location": {
+            "$ref": "#/components/schemas/ProfileLocationResponse"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "summary_variants": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileSummaryVariantResponse"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "email",
+          "phone",
+          "location",
+          "links",
+          "summary_variants",
+          "custom",
+          "version"
+        ],
+        "type": "object"
+      },
+      "ProfileEntryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "display_style": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_featured": {
+            "type": "boolean"
+          },
+          "sort_order": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "data",
+          "display_style",
+          "is_featured",
+          "sort_order",
+          "version",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ProfileLinkResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": ["label", "url"],
+        "type": "object"
+      },
+      "ProfileLocationResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ProfileSectionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileEntryResponse"
+            },
+            "type": "array"
+          },
+          "entry_type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_custom": {
+            "type": "boolean"
+          },
+          "is_hidden": {
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "sort_order": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "entry_type",
+          "sort_order",
+          "is_hidden",
+          "is_custom",
+          "entries"
+        ],
+        "type": "object"
+      },
+      "ProfileSummaryVariantResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "headline": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "summary"],
         "type": "object"
       }
     }
@@ -540,6 +745,55 @@
         },
         "summary": "Return the authenticated user",
         "tags": ["auth"]
+      }
+    },
+    "/api/v1/profile": {
+      "get": {
+        "operationId": "get-profile",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetProfileOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Read the signed-in member's Master Profile",
+        "tags": ["profile"]
       }
     }
   }

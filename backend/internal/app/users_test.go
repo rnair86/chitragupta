@@ -1,9 +1,11 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,16 +27,24 @@ func (f *fakeHasher) Verify(_ context.Context, password, encodedHash string) (bo
 }
 
 type fakeStore struct {
-	settings map[string]string
-	users    map[string]domain.User
-	sessions map[string]domain.Session
+	settings         map[string]string
+	users            map[string]domain.User
+	sessions         map[string]domain.Session
+	profileBasics    map[string]domain.ProfileBasics
+	profileSections  map[string]domain.ProfileSection
+	profileEntries   map[string]domain.ProfileEntry
+	profileRevisions map[string]domain.ProfileRevision
 }
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
-		settings: make(map[string]string),
-		users:    make(map[string]domain.User),
-		sessions: make(map[string]domain.Session),
+		settings:         make(map[string]string),
+		users:            make(map[string]domain.User),
+		sessions:         make(map[string]domain.Session),
+		profileBasics:    make(map[string]domain.ProfileBasics),
+		profileSections:  make(map[string]domain.ProfileSection),
+		profileEntries:   make(map[string]domain.ProfileEntry),
+		profileRevisions: make(map[string]domain.ProfileRevision),
 	}
 }
 
@@ -183,11 +193,113 @@ func (s *fakeStore) DeleteExpiredSessions(_ context.Context, now time.Time, limi
 	return deleted, nil
 }
 
+func (s *fakeStore) ProfileBasicsByUser(_ context.Context, userID string) (domain.ProfileBasics, error) {
+	b, ok := s.profileBasics[userID]
+	if !ok {
+		return domain.ProfileBasics{}, domain.ErrNotFound
+	}
+	return b, nil
+}
+
+func (s *fakeStore) UpsertProfileBasics(_ context.Context, b domain.ProfileBasics) error {
+	s.profileBasics[b.UserID] = b
+	return nil
+}
+
+func (s *fakeStore) ListProfileSections(_ context.Context, userID string) ([]domain.ProfileSection, error) {
+	out := []domain.ProfileSection{}
+	for _, sec := range s.profileSections {
+		if sec.UserID == userID && sec.DeletedAt == nil {
+			sec.Entries = []domain.ProfileEntry{}
+			out = append(out, sec)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.ProfileSection) int {
+		if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	return out, nil
+}
+
+func (s *fakeStore) CreateProfileSection(_ context.Context, sec domain.ProfileSection) error {
+	for _, existing := range s.profileSections {
+		if existing.UserID == sec.UserID && existing.Slug == sec.Slug && existing.DeletedAt == nil && sec.DeletedAt == nil {
+			return domain.ErrConflict
+		}
+	}
+	s.profileSections[sec.ID] = sec
+	return nil
+}
+
+func (s *fakeStore) ListProfileEntries(_ context.Context, userID string) ([]domain.ProfileEntry, error) {
+	out := []domain.ProfileEntry{}
+	for _, e := range s.profileEntries {
+		if e.UserID == userID && e.DeletedAt == nil {
+			out = append(out, e)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.ProfileEntry) int {
+		if c := cmp.Compare(a.SortOrder, b.SortOrder); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	return out, nil
+}
+
+func (s *fakeStore) CreateProfileEntry(_ context.Context, e domain.ProfileEntry) error {
+	s.profileEntries[e.ID] = e
+	return nil
+}
+
+func (s *fakeStore) CreateProfileRevision(_ context.Context, rev domain.ProfileRevision) error {
+	s.profileRevisions[rev.ID] = rev
+	return nil
+}
+
+func (s *fakeStore) DeleteUserProfileRevisions(_ context.Context, userID string) error {
+	for id, rev := range s.profileRevisions {
+		if rev.UserID == userID {
+			delete(s.profileRevisions, id)
+		}
+	}
+	return nil
+}
+
+func (s *fakeStore) DeleteUserProfileEntries(_ context.Context, userID string) error {
+	for id, e := range s.profileEntries {
+		if e.UserID == userID {
+			delete(s.profileEntries, id)
+		}
+	}
+	return nil
+}
+
+func (s *fakeStore) DeleteUserProfileSections(_ context.Context, userID string) error {
+	for id, sec := range s.profileSections {
+		if sec.UserID == userID {
+			delete(s.profileSections, id)
+		}
+	}
+	return nil
+}
+
+func (s *fakeStore) DeleteUserProfileBasics(_ context.Context, userID string) error {
+	delete(s.profileBasics, userID)
+	return nil
+}
+
 func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 	tx := &fakeStore{
-		settings: maps.Clone(s.settings),
-		users:    maps.Clone(s.users),
-		sessions: maps.Clone(s.sessions),
+		settings:         maps.Clone(s.settings),
+		users:            maps.Clone(s.users),
+		sessions:         maps.Clone(s.sessions),
+		profileBasics:    maps.Clone(s.profileBasics),
+		profileSections:  maps.Clone(s.profileSections),
+		profileEntries:   maps.Clone(s.profileEntries),
+		profileRevisions: maps.Clone(s.profileRevisions),
 	}
 	if err := fn(tx); err != nil {
 		return err
@@ -195,6 +307,10 @@ func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 	s.settings = tx.settings
 	s.users = tx.users
 	s.sessions = tx.sessions
+	s.profileBasics = tx.profileBasics
+	s.profileSections = tx.profileSections
+	s.profileEntries = tx.profileEntries
+	s.profileRevisions = tx.profileRevisions
 	return nil
 }
 

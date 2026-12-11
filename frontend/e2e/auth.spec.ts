@@ -69,7 +69,8 @@ test('redirects unauthenticated browser to /login, signs in admin, persists acro
   await expect(page).toHaveURL(`${baseURL}/admin`);
 
   // Sign out clears session and returns to /login.
-  await page.getByRole('button', { name: 'Sign Out' }).click();
+  await page.getByTestId('user-menu-button').click();
+  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
   await expect(page).toHaveURL(`${baseURL}/login`);
   await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
 
@@ -109,7 +110,17 @@ test('meets 44x44 CSS px touch targets on mobile login and signed-in admin shell
   for (const locator of [
     page.getByRole('link', { name: 'Chitragupta' }),
     page.getByRole('link', { name: 'Users' }),
-    page.getByRole('button', { name: 'Sign Out' })
+    page.getByTestId('user-menu-button')
+  ]) {
+    const box = await locator.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.getByTestId('user-menu-button').click();
+  for (const locator of [
+    page.getByRole('menuitem', { name: 'Change Password' }),
+    page.getByRole('menuitem', { name: 'Sign Out' })
   ]) {
     const box = await locator.boundingBox();
     expect(box).not.toBeNull();

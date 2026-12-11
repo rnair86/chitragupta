@@ -27,18 +27,22 @@ describe('computeRouteRedirect', () => {
   it('redirects unauthenticated users to /login except when already there', () => {
     expect(computeRouteRedirect(null, '/')).toBe('/login');
     expect(computeRouteRedirect(null, '/admin')).toBe('/login');
+    expect(computeRouteRedirect(null, '/profile')).toBe('/login');
     expect(computeRouteRedirect(null, '/login')).toBeNull();
   });
 
-  it('lands signed-in admins at /admin and members at / without looping', () => {
+  it('lands signed-in admins at /admin and members at /profile without looping', () => {
     expect(computeRouteRedirect(adminUser, '/login')).toBe('/admin');
     expect(computeRouteRedirect(adminUser, '/')).toBe('/admin');
+    expect(computeRouteRedirect(adminUser, '/profile')).toBe('/admin');
+    expect(computeRouteRedirect(adminUser, '/profile/extra')).toBe('/admin');
     expect(computeRouteRedirect(adminUser, '/admin')).toBeNull();
 
-    expect(computeRouteRedirect(memberUser, '/login')).toBe('/');
-    expect(computeRouteRedirect(memberUser, '/admin')).toBe('/');
-    expect(computeRouteRedirect(memberUser, '/admin/users')).toBe('/');
-    expect(computeRouteRedirect(memberUser, '/')).toBeNull();
+    expect(computeRouteRedirect(memberUser, '/login')).toBe('/profile');
+    expect(computeRouteRedirect(memberUser, '/')).toBe('/profile');
+    expect(computeRouteRedirect(memberUser, '/admin')).toBe('/profile');
+    expect(computeRouteRedirect(memberUser, '/admin/users')).toBe('/profile');
+    expect(computeRouteRedirect(memberUser, '/profile')).toBeNull();
   });
 });
 
@@ -73,6 +77,7 @@ describe('forced password change', () => {
       expect(computeRouteRedirect(user, '/')).toBe('/change-password');
       expect(computeRouteRedirect(user, '/login')).toBe('/change-password');
       expect(computeRouteRedirect(user, '/admin')).toBe('/change-password');
+      expect(computeRouteRedirect(user, '/profile')).toBe('/change-password');
       expect(computeRouteRedirect(user, '/change-password')).toBeNull();
     }
   });
@@ -86,7 +91,7 @@ describe('forced password change', () => {
   it('sends a gated user to /change-password after sign-in', () => {
     expect(resolvePostAuthPath(gatedMember)).toBe('/change-password');
     expect(resolvePostAuthPath(gatedAdmin)).toBe('/change-password');
-    expect(resolvePostAuthPath(memberUser)).toBe('/');
+    expect(resolvePostAuthPath(memberUser)).toBe('/profile');
     expect(resolvePostAuthPath(adminUser)).toBe('/admin');
   });
 });

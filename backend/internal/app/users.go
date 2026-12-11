@@ -109,6 +109,18 @@ func (a *App) SetPassword(ctx context.Context, username, newPassword string) err
 // DeleteUser atomically removes a user and their owned data.
 func (a *App) DeleteUser(ctx context.Context, userID string) error {
 	return a.store.InTx(ctx, func(tx domain.Tx) error {
+		if err := tx.DeleteUserProfileRevisions(ctx, userID); err != nil {
+			return fmt.Errorf("deleting user profile revisions: %w", err)
+		}
+		if err := tx.DeleteUserProfileEntries(ctx, userID); err != nil {
+			return fmt.Errorf("deleting user profile entries: %w", err)
+		}
+		if err := tx.DeleteUserProfileSections(ctx, userID); err != nil {
+			return fmt.Errorf("deleting user profile sections: %w", err)
+		}
+		if err := tx.DeleteUserProfileBasics(ctx, userID); err != nil {
+			return fmt.Errorf("deleting user profile basics: %w", err)
+		}
 		if err := tx.DeleteUserSessions(ctx, userID); err != nil {
 			return fmt.Errorf("deleting user sessions: %w", err)
 		}
@@ -179,7 +191,15 @@ func (a *App) createMember(ctx context.Context, username, password string, canEd
 		CreatedAt:          a.now().UTC(),
 	}
 	err = a.store.InTx(ctx, func(tx domain.Tx) error {
-		return tx.CreateUser(ctx, user)
+		if err := tx.CreateUser(ctx, user); err != nil {
+			return err
+		}
+		for _, sec := range domain.NewDefaultSectionsForUser(user.ID) {
+			if err := tx.CreateProfileSection(ctx, sec); err != nil {
+				return fmt.Errorf("seeding default section %q: %w", sec.Slug, err)
+			}
+		}
+		return nil
 	})
 	if errors.Is(err, domain.ErrConflict) {
 		return domain.User{}, usernameTakenError()
