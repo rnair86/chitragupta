@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { attachBrowserGuards, getBaseURL } from './helpers.ts';
+import { attachBrowserGuards, getBaseURL, waitForTransitions } from './helpers.ts';
 
 const adminUsername = process.env.ADMIN_USERNAME || 'e2eadmin';
 const adminPassword = process.env.ADMIN_PASSWORD || 'e2e-test-password-123';
@@ -129,6 +129,52 @@ test('meets 44x44 CSS px touch targets on mobile Master Profile navigation', asy
     expect(box).not.toBeNull();
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
+
+  guards.assertClean();
+});
+
+test('keeps the mobile top bar within 390px for a maximum-length username', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Usernames allow up to 32 characters; pad the unique name with wide glyphs to the limit.
+  const member = uniqueName(testInfo.project.name).padEnd(32, 'w');
+
+  await enrollActiveMember(page, baseURL, member, 'long-name-member-pass-1');
+
+  const userButton = page.getByTestId('user-menu-button');
+  const themeButton = page.getByRole('button', { name: /^Color theme/ });
+  const brand = page.getByRole('link', { name: 'Chitragupta' });
+  const brandBox = (await brand.boundingBox())!;
+  // The wordmark must render in full rather than be squeezed and clipped by the controls.
+  expect(await brand.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(page.getByTestId('signed-in-user')).toHaveCSS('text-overflow', 'ellipsis');
+  const themeBox = (await themeButton.boundingBox())!;
+  const userBox = (await userButton.boundingBox())!;
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(userBox.x + userBox.width).toBeLessThanOrEqual(390);
+  expect(themeBox.x).toBeGreaterThanOrEqual(brandBox.x + brandBox.width);
+  expect(userBox.x).toBeGreaterThanOrEqual(themeBox.x + themeBox.width);
+  for (const box of [themeBox, userBox]) {
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  await expect(page.getByTestId('signed-in-user')).toHaveText(member);
+
+  // The right-aligned theme menu stays on screen.
+  await themeButton.click();
+  const themeMenu = page.getByRole('menu', { name: 'Color theme' });
+  await waitForTransitions(themeMenu);
+  for (const item of await themeMenu.getByRole('menuitemradio').all()) {
+    const box = (await item.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
   }
 
   guards.assertClean();

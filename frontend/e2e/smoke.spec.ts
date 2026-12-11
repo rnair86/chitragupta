@@ -1,9 +1,18 @@
 import http from 'node:http';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { assertCSPHeader, attachBrowserGuards, getBaseURL, waitForTransitions } from './helpers.ts';
 
 function centerY(box: { y: number; height: number }): number {
   return box.y + box.height / 2;
+}
+
+// Each mode draws a distinct shape: sun (circle), moon (single path), monitor (rect).
+async function expectThemeIcon(trigger: Locator, mode: 'light' | 'dark' | 'system') {
+  await expect(trigger).toHaveAttribute('data-theme-icon', mode);
+  const svg = trigger.locator('svg');
+  await expect(svg.locator('circle')).toHaveCount(mode === 'light' ? 1 : 0);
+  await expect(svg.locator('rect')).toHaveCount(mode === 'system' ? 1 : 0);
+  await expect(svg.locator('path')).toHaveCount(1);
 }
 
 test('loads SPA shell over plain HTTP on a non-localhost host without CSP, cross-origin, or runtime errors', async ({
@@ -46,7 +55,7 @@ test('switches Light / Dark / System from the compact theme menu and persists th
   await expect(page.getByRole('group', { name: 'Theme' })).toHaveCount(0);
   await expect(trigger).toHaveCount(1);
   await expect(trigger).toHaveAttribute('aria-label', 'Color theme: System');
-  await expect(trigger).toHaveAttribute('data-theme-icon', 'system');
+  await expectThemeIcon(trigger, 'system');
   await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   const brandBox = await page.getByRole('link', { name: 'Chitragupta' }).boundingBox();
@@ -66,12 +75,12 @@ test('switches Light / Dark / System from the compact theme menu and persists th
   await expect(menu).toBeHidden();
   await expect(trigger).toBeFocused();
   await expect(html).toHaveAttribute('data-theme', 'dark');
-  await expect(trigger).toHaveAttribute('data-theme-icon', 'dark');
+  await expectThemeIcon(trigger, 'dark');
 
   await page.reload();
   await expect(html).toHaveAttribute('data-theme', 'dark');
   await expect(trigger).toHaveAttribute('aria-label', 'Color theme: Dark');
-  await expect(trigger).toHaveAttribute('data-theme-icon', 'dark');
+  await expectThemeIcon(trigger, 'dark');
 
   // Keyboard: ArrowDown opens on the checked item, ArrowUp moves to Light, Enter selects.
   await trigger.focus();
@@ -84,9 +93,15 @@ test('switches Light / Dark / System from the compact theme menu and persists th
   await expect(menu).toBeHidden();
   await expect(trigger).toBeFocused();
   await expect(html).toHaveAttribute('data-theme', 'light');
-  await expect(trigger).toHaveAttribute('data-theme-icon', 'light');
+  await expectThemeIcon(trigger, 'light');
 
-  // Escape closes and returns focus; End/Home wrap to the ends.
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await expect(trigger).toHaveAttribute('aria-label', 'Color theme: Light');
+  await expectThemeIcon(trigger, 'light');
+
+  // Escape closes and returns focus; End/Home jump to the ends.
+  await trigger.focus();
   await page.keyboard.press('Enter');
   await expect(item('Light')).toBeFocused();
   await page.keyboard.press('End');
@@ -97,6 +112,13 @@ test('switches Light / Dark / System from the compact theme menu and persists th
   await expect(menu).toBeHidden();
   await expect(trigger).toBeFocused();
   await expect(html).toHaveAttribute('data-theme', 'light');
+
+  // Shift+Tab from an item closes the menu and leaves focus on the trigger.
+  await page.keyboard.press('ArrowDown');
+  await expect(item('Light')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
 
   // An outside click closes without changing the theme.
   await trigger.click();
@@ -111,7 +133,7 @@ test('switches Light / Dark / System from the compact theme menu and persists th
   await page.reload();
   await expect(html).not.toHaveAttribute('data-theme');
   await expect(trigger).toHaveAttribute('aria-label', 'Color theme: System');
-  await expect(trigger).toHaveAttribute('data-theme-icon', 'system');
+  await expectThemeIcon(trigger, 'system');
 
   guards.assertClean();
 });

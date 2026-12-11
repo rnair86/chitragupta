@@ -89,7 +89,7 @@
         next = (current + 1) % items.length;
         break;
       case 'ArrowUp':
-        next = (current - 1 + items.length) % items.length;
+        next = current <= 0 ? items.length - 1 : current - 1;
         break;
       case 'Home':
         next = 0;
@@ -102,6 +102,13 @@
         event.stopPropagation();
         closeThemeMenu(true);
         return;
+      case 'Tab':
+        // Shift+Tab lands on the trigger, which focusout treats as staying inside the menu.
+        if (event.shiftKey) {
+          event.preventDefault();
+          closeThemeMenu(true);
+        }
+        return;
       default:
         return;
     }
@@ -109,7 +116,7 @@
     items[next]?.focus();
   }
 
-  // Tab and Shift+Tab move focus out of the menu; close it without pulling focus back.
+  // Tab moves focus out of the menu; close it without pulling focus back.
   function handleThemeFocusOut(event: FocusEvent) {
     const next = event.relatedTarget;
     if (themeMenuOpen && themeMenuEl && next instanceof Node && !themeMenuEl.contains(next)) {

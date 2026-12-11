@@ -106,6 +106,7 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --shadow-menu: 0 4px 12px rgba(0, 0, 0, 0.08);
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -355,7 +356,7 @@ p {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--bg-surface);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-menu);
   z-index: 30;
 }
 
@@ -468,7 +469,7 @@ p {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--bg-surface);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-menu);
   z-index: 30;
   transition:
     opacity 200ms cubic-bezier(0.2, 0, 0, 1),
@@ -804,9 +805,10 @@ p {
 }
 
 @media (max-width: 768px) {
+  /* The brand keeps its full width; the controls take what is left and the username truncates. */
   .topbar-inner {
     padding: 0 var(--space-4);
-    grid-template-columns: 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 0 var(--space-2);
   }
 
@@ -820,6 +822,19 @@ p {
     grid-column: 2;
     grid-row: 1;
     gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .user-menu {
+    min-width: 0;
+  }
+
+  .user-menu-btn {
+    max-width: 100%;
+  }
+
+  .user-menu-name {
+    min-width: 0;
   }
 
   .nav-links {
