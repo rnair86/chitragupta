@@ -27,8 +27,8 @@ A snapshot is one JSON object with exactly three keys.
 | `title` | `title` | The default headline. |
 | `email` | `email` | |
 | `phone` | `phone` | |
-| `location` | `location_json` | Copied as stored. Its shape is fixed by the Phase 4 basics form. |
-| `links` | `links_json` | Copied as stored, in stored order. Its shape is fixed by the Phase 4 basics form. |
+| `location` | `location_json` | Stored object after the absent-value rule. Its shape is fixed by the Phase 4 basics form. |
+| `links` | `links_json` | Stored array, in stored order, each item after the absent-value rule. Its shape is fixed by the Phase 4 basics form. |
 | `summary_variants` | `summary_variants_json` | `[{ id, name, headline?, summary }]` in stored order. |
 | `custom` | `custom_json` | Free-form map, copied as stored. |
 
@@ -59,7 +59,7 @@ All eight keys are always present.
 | `is_featured` | boolean | `is_featured` |
 | `sort_order` | integer | `sort_order` |
 
-All five keys are always present. `data` holds the entry type's fields (design §6.2) with JSON Resume keys, plus `custom` when set. Highlights stay inside `data` as `highlights: [{ id, text }]`, in stored order, and both keys are always present.
+All five keys are always present. `data` holds the entry type's fields (design §6.2) with JSON Resume keys, plus `custom` when set. Highlights stay inside `data` as `highlights: [{ id, text }]`, in stored order. Both highlight keys are always present, because validation rejects a highlight with an empty `id` or `text`.
 
 An entry does not repeat `section_id` or `entry_type`: nesting gives the section, and an entry's type always equals its section's type (design §6.2).
 
@@ -76,7 +76,7 @@ The snapshot is serialized with the JSON Canonicalization Scheme, [RFC 8785](htt
 * UTF-8, no byte-order mark, no whitespace between tokens, no trailing newline.
 * Object keys are sorted by their UTF-16 code units, at every depth, including inside `data` and `custom`. Key order in the input never matters.
 * Strings escape only `"`, `\` and U+0000 to U+001F (as `\b`, `\t`, `\n`, `\f`, `\r` or lowercase `\u00xx`). Everything else, including `<`, `>`, `&`, U+2028 and U+2029, is written as the literal character.
-* Numbers use the ECMAScript shortest form (`0`, `7`, `1.5`, `1e+21`). Only `sort_order` and values inside `custom` are numbers.
+* Numbers use the ECMAScript shortest form (`0`, `7`, `1.5`, `1e+21`), and `-0` is written as `0`. Only `snapshot_schema_version`, `sort_order` and values inside `custom` are numbers (section 2.4).
 * `true`, `false` and, inside `custom` only, `null` are literals.
 
 Strings are not trimmed or Unicode-normalized by the encoder. Validation at the boundary decides what is stored; the snapshot records what was stored.
@@ -96,15 +96,24 @@ So the order in which the database returns rows never changes the bytes, but the
 
 ### 2.3 Absent values
 
-In `basics`, in `data`, and in each `summary_variants` item, a key whose value is missing, `null`, `""`, `[]` or `{}` is **omitted**. A snapshot never contains `null`, `""`, `[]` or `{}` in those places, so a cleared form field and a never-set field produce the same bytes.
+Outside `custom`, a key whose value is missing, `null`, `""`, `[]` or `{}` is **omitted**, at every depth: in `basics`, inside `location`, in each `links` and `summary_variants` item, in `data`, and in any object nested inside them. Pruning works bottom-up, so an object whose keys were all pruned becomes `{}` and is itself omitted. A snapshot never contains `null`, `""`, `[]` or `{}` in those places, so a cleared form field and a never-set field produce the same bytes.
+
+Array elements are never removed by this rule. Validation at the input boundary rejects `null`, `""`, `[]` and `{}` elements in `links`, `summary_variants`, `highlights` and `list` fields (an element that would be `{}` after pruning counts as empty), so the encoder never meets one.
 
 The rule does not apply to:
 
-* the fixed keys of section and entry objects (section 1.2 and 1.3), which are always written; `entries` is `[]` for an empty section;
-* the values inside `custom`, which are copied as stored (only an empty `custom` itself is omitted);
-* the top-level `basics` key, which is `{}` when every basics field is absent.
+* the fixed keys of the snapshot, section and entry objects (sections 1, 1.2 and 1.3), which are always written: `sections` is `[]` when there are no live sections, `entries` is `[]` for an empty section, and `basics` and `data` are `{}` when every field inside them is absent;
+* the values inside `custom`, which are copied as stored (section 2.4 covers their numbers). A `custom` that is missing, `null` or `{}` is omitted like any other key.
 
-Because absent optional fields are omitted, adding a new optional field to a definition (design §6.2) leaves every existing snapshot's bytes and hash unchanged.
+Because absent fields are omitted, adding a new optional field to a definition (design §6.2) leaves every existing snapshot's bytes and hash unchanged.
+
+### 2.4 Numbers inside `custom`
+
+Validation at the input boundary checks each number inside `custom` on its raw JSON token, before any conversion:
+
+* A token that is not a finite IEEE 754 double (for example `1e309`) is rejected with `invalid_input`.
+* An integer token (no `.`, `e` or `E`) whose magnitude is above 2^53 − 1 is rejected with `invalid_input`, because a double cannot hold it exactly.
+* Any other token is accepted and stored as written. The snapshot writes its nearest double in the form of section 2.1, so `1`, `1.0` and `1e0` all become `1`, and `-0` becomes `0`.
 
 ## 3. Hash, storage and skipped saves
 
@@ -118,8 +127,8 @@ Because absent optional fields are omitted, adding a new optional field to a def
 `snapshot_schema_version` is `1`. It changes, with a new `profile-snapshot.vN.md`, when:
 
 * a field in a definition is renamed or retyped (design §6.2);
-* the snapshot's shape changes (a key is added, removed or renamed in sections 1.1 to 1.3);
-* any rule in section 2 changes.
+* the snapshot's shape changes (a key is added, removed or renamed in sections 1 to 1.4);
+* any rule in section 2 or 3 changes, including the hash algorithm.
 
 Adding an optional field to an entry definition does not change the version (section 2.3). Older snapshots are read through pure upgrade functions in `internal/domain` (design §6.3); stored rows are never rewritten.
 
@@ -133,7 +142,7 @@ Stored state:
 
 | Row | Key values | Live |
 | --- | --- | --- |
-| `profile_basics` | name `Jordan Example`, title `Data Engineer`, email `jordan@example.com`, phone `""`, one link, one summary variant, `custom_json` `{}` | |
+| `profile_basics` | name `Jordan Example`, title `Data Engineer`, email `jordan@example.com`, phone `""`, location Springfield, US, one link, one summary variant, `custom_json` `{}` | |
 | Section `…0101` | slug `work`, sort_order 0, visible | yes |
 | Section `…0102` | slug `education`, sort_order 1, hidden, no entries | yes |
 | Entry `…0201` in `work` | Example Robotics, Data Engineer, from 2022-03, `endDate` `""`, two highlights, `custom` `{}`, sort_order 0, version 7 | yes |
@@ -217,11 +226,11 @@ The canonical bytes (1,150 bytes, one line, no trailing newline):
 content_hash = 5e48db9b83c6dbba4fbf3b38177c560db083030a91ced33dc0edbd01d1b6c9ab
 ```
 
-The same bytes result when the rows are read in any other order (section 2.2). The `location`, `links` and `display_style` values are illustrative; their shapes and allowed values are fixed by the Phase 4 forms, and the snapshot copies them as stored.
+The same bytes result when the rows are read in any other order (section 2.2). The `location`, `links` and `display_style` values are illustrative; their shapes and allowed values are fixed by the Phase 4 forms, and the snapshot carries them through the absent-value rule (section 2.3).
 
 ### 5.2 Reordered keys give equal bytes
 
-These two inputs hold the same entry. Their keys are in different orders, at both depths, and their whitespace differs.
+These two inputs hold the same entry. Their keys are in different orders at every depth (entry, `data` and highlight items), and their whitespace differs.
 
 Input A:
 
@@ -276,11 +285,11 @@ The hash differs from section 5.1, so that save appends a revision. Object-key o
 
 ## 6. Rules for implementers
 
-* Build the snapshot in `internal/domain` with the standard library only. Do not write it with `encoding/json`'s default output: that escapes `<`, `>`, `&`, U+2028 and U+2029 and sorts map keys by UTF-8 bytes, so it is not RFC 8785. A small canonical writer over decoded values is enough.
+* Build the snapshot in `internal/domain` with the standard library only. Do not use `encoding/json` to write any part of it, not even single strings or numbers: in Go 1.27 it always escapes U+2028 and U+2029, escapes `<`, `>` and `&` by default, writes `-0`, sorts map keys by UTF-8 bytes rather than UTF-16 code units, and writes struct fields in declaration order. A small canonical writer over decoded values is enough. Decoding input with `encoding/json` and `UseNumber` is fine.
 * Use the three examples in section 5 as test vectors. The encoder must reproduce their bytes and hashes exactly.
-* Reject non-finite numbers and integers outside ±(2^53 − 1) in `custom` at the input boundary (`invalid_input`), since RFC 8785 numbers are IEEE 754 doubles.
+* Apply the number checks in section 2.4 at the input boundary, on `json.Number` tokens, before converting to `float64`.
 * Never log snapshot bytes; they are profile text (design §11.3).
-* After approval, a change to any rule in sections 1 to 3 needs a new version file and a `snapshot_schema_version` bump (section 4). Wording fixes need the maintainer's approval in their own pull request.
+* After approval, any change that section 4 lists needs a new version file and a `snapshot_schema_version` bump. Any other change, such as wording or examples, needs the maintainer's approval in its own pull request.
 
 ## Approval
 
