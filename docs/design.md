@@ -230,7 +230,7 @@ Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (
 ### 6.3 Revisions
 
 * Every explicit save (form submit or agent call) appends one `profile_revisions` row in the same transaction. There is no autosave of the Master Profile.
-* Snapshots follow `docs/contracts/profile-snapshot.v1.md`: canonical JSON per RFC 8785 holding basics and every live section (hidden ones included), each with its live entries. They exclude `version`, `updated_at` and `deleted_at`, and, outside `custom{}`, omit every key whose value is absent, null or empty, so adding an optional field leaves existing hashes unchanged. Section and entry arrays are ordered by `sort_order`, then `id`; highlights and other lists keep the user's order. `content_hash` is the SHA-256 of those bytes. A save whose `content_hash` equals the latest revision's is skipped.
+* Snapshots follow `docs/contracts/profile-snapshot.v1.md`: canonical JSON per RFC 8785 holding basics and every live section (hidden ones included), each with its live entries. They exclude `version`, `updated_at` and `deleted_at`, and, inside basics and each entry's data (but not inside `custom`), omit every key whose value is absent, null or empty, so adding an optional field leaves existing hashes unchanged. Section and entry arrays are ordered by `sort_order`, then `id`; highlights and other lists keep the user's order. `content_hash` is the SHA-256 of those bytes. A save whose `content_hash` equals the latest revision's is skipped.
 * `batch_upsert_profile_entries` produces exactly one revision.
 * **Restore** is forward-only and appends a new revision ("Restored from vN"):
   * entries absent from the snapshot are soft-deleted;

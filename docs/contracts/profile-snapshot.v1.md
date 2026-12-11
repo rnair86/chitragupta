@@ -111,7 +111,7 @@ Because absent fields are omitted, adding a new optional field to a definition (
 
 Validation at the input boundary checks each number inside `custom` on its raw JSON token, before any conversion:
 
-* A token that is not a finite IEEE 754 double (for example `1e309`) is rejected with `invalid_input`.
+* A token whose magnitude is above the largest finite IEEE 754 double (for example `1e309`) is rejected with `invalid_input`. In Go, this is exactly the case where `strconv.ParseFloat(s, 64)` returns `strconv.ErrRange`. A tiny nonzero token that rounds to zero (for example `1e-400`) is accepted and written as `0`, which is also what Go's `ParseFloat` returns for it.
 * An integer token (no `.`, `e` or `E`) whose magnitude is above 2^53 − 1 is rejected with `invalid_input`, because a double cannot hold it exactly.
 * Any other token is accepted and stored as written. The snapshot writes its nearest double in the form of section 2.1, so `1`, `1.0` and `1e0` all become `1`, and `-0` becomes `0`.
 
@@ -226,7 +226,7 @@ The canonical bytes (1,150 bytes, one line, no trailing newline):
 content_hash = 5e48db9b83c6dbba4fbf3b38177c560db083030a91ced33dc0edbd01d1b6c9ab
 ```
 
-The same bytes result when the rows are read in any other order (section 2.2). The `location`, `links` and `display_style` values are illustrative; their shapes and allowed values are fixed by the Phase 4 forms, and the snapshot carries them through the absent-value rule (section 2.3).
+The same bytes result when the rows are read in any other order (section 2.2). The `location`, `links` and `display_style` values are illustrative; their shapes and allowed values are fixed by the Phase 4 forms. The snapshot writes `display_style` as stored and applies the absent-value rule (section 2.3) to `location` and `links`.
 
 ### 5.2 Reordered keys give equal bytes
 
