@@ -41,7 +41,8 @@ async function enrollActiveMember(
   await expect(field).toBeVisible();
   const tempPassword = await field.inputValue();
 
-  await page.getByRole('button', { name: 'Sign Out' }).click();
+  await page.getByTestId('user-menu-button').click();
+  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
   await expect(page).toHaveURL(`${baseURL}/login`);
 
   await signIn(page, baseURL, username, tempPassword);
@@ -83,7 +84,8 @@ test('member opens Master Profile with Basics and ten default sections in order;
   await expect(page).toHaveURL(`${baseURL}/profile`);
 
   // Sign out and verify admin cannot open /profile and receives 403 from GET /api/v1/profile.
-  await page.getByRole('button', { name: 'Sign Out' }).click();
+  await page.getByTestId('user-menu-button').click();
+  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
   await expect(page).toHaveURL(`${baseURL}/login`);
 
   await signIn(page, baseURL, adminUsername, adminPassword);

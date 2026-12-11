@@ -306,40 +306,99 @@ p {
   color: var(--accent);
 }
 
-.utility-link {
+.user-menu {
+  position: relative;
+}
+
+.user-menu-btn {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  gap: var(--space-1);
+  min-height: 36px;
   min-width: 44px;
-  padding: 0 var(--space-2);
+  padding: 0 0.75rem;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 500;
-  color: var(--ink-secondary);
-  text-decoration: none;
+  cursor: pointer;
   transition:
     background-color 120ms ease-out,
-    color 120ms ease-out;
+    border-color 120ms ease-out;
 }
 
-.utility-link:hover {
+.user-menu-btn:hover {
   background-color: var(--bg-subtle);
-  color: var(--ink-primary);
 }
 
-.utility-link[aria-current='page'] {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.user-label {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--ink-secondary);
+.user-menu-name {
   max-width: 10rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.user-menu-chevron {
+  color: var(--ink-secondary);
+  flex-shrink: 0;
+  transition: transform 120ms ease-out;
+}
+
+.user-menu-chevron--open {
+  transform: rotate(180deg);
+}
+
+.user-menu-dropdown {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 6px;
+  min-width: 11.5rem;
+  padding: var(--space-1) 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  z-index: 30;
+}
+
+.user-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 38px;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  background-color: transparent;
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+
+.user-menu-item:hover {
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.user-menu-item--danger {
+  color: var(--status-error);
+}
+
+.user-menu-item--danger:hover {
+  color: var(--status-error);
+}
+
+.user-menu-item:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .signout-error {
@@ -708,8 +767,9 @@ p {
     border-top: 1px solid var(--header-border);
   }
 
-  .user-label {
-    display: none;
+  .user-menu-btn,
+  .user-menu-item {
+    min-height: 44px;
   }
 
   .content {
