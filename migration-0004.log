@@ -1,0 +1,4 @@
+﻿=== RUN   TestMigration0004BackfillsDefaultSectionsForExistingMembersOnly
+--- PASS: TestMigration0004BackfillsDefaultSectionsForExistingMembersOnly (0.13s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	1.802s

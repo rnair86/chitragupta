@@ -1,0 +1,121 @@
+/ready: {"status":"ok","schema_version":4,"build_version":"dev"}
+
+
+GET /api/v1/profile (as member)
+HTTP 200
+Cache-Control: no-store
+{
+  "basics": {
+    "name": "",
+    "title": "",
+    "email": "",
+    "phone": "",
+    "location": {},
+    "links": [],
+    "summary_variants": [],
+    "custom": {},
+    "version": 0
+  },
+  "sections": [
+    {
+      "id": "01a2631a-957c-75ca-9b29-4cf8841ad1ea",
+      "slug": "work",
+      "title": "Work",
+      "entry_type": "work",
+      "sort_order": 0,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": []
+    },
+    {
+      "id": "01a2631a-957c-75cb-adf3-e165f9e33e12",
+      "slug": "education",
+      "title": "Education",
+      "entry_type": "education",
+      "sort_order": 1,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": []
+    },
+    {
+      "id": "01a2631a-957c-75cc-ad80-463e498d8f84",
+      "slug": "projects",
+      "title": "Projects",
+      "entry_type": "project",
+      "sort_order": 2,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": []
+    },
+    {
+      "id": "01a2631a-957c-75cd-8327-126c0ea424ab",
+      "slug": "skills",
+      "title": "Skills",
+      "entry_type": "skill",
+      "sort_order": 3,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": []
+    },
+    {
+      "id": "01a2631a-957c-75ce-aa82-6ea2147159e0",
+      "slug": "certificates",
+      "title": "Certificates",
+      "entry_type": "certificate",
+      "sort_order": 4,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": []
+    },
+    {
+      "id": "01a2631a-957c-75cf-831c-c2fbde203be5",
+      "slug": "awards",
+      "title": "Awards",
+      "entry_type": "award",
+      "sort_order": 5,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": []
+    },
+    {
+      "id": "01a2631a-957c-75d0-a202-d896ed4e6fde",
+      "slug": "publications",
+      "title": "Publications",
+      "entry_type": "publication",
+      "sort_order": 6,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": []
+    },
+    {
+      "id": "01a2631a-957c-75d1-a43e-96718b961650",
+      "slug": "volunteer",
+      "title": "Volunteer",
+      "entry_type": "volunteer",
+      "sort_order": 7,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": []
+    },
+    {
+      "id": "01a2631a-957c-75d2-b0cc-18673931d310",
+      "slug": "languages",
+      "title": "Languages",
+      "entry_type": "language",
+      "sort_order": 8,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": []
+    },
+    {
+      "id": "01a2631a-957c-75d3-8e26-a78e0b7c5035",
+      "slug": "interests",
+      "title": "Interests",
+      "entry_type": "interest",
+      "sort_order": 9,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": []
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+GET /api/v1/profile (as admin)
+HTTP 403
+Cache-Control: no-store
+{"code":"forbidden","message":"You do not have access to this"}
+

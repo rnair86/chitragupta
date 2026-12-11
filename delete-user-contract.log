@@ -1,0 +1,4 @@
+﻿=== RUN   TestDeleteUser
+--- PASS: TestDeleteUser (0.10s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/cmd/chitragupta	0.312s

@@ -1,0 +1,6 @@
+﻿=== RUN   TestProfileRouteAuthAndRoleGuards
+--- PASS: TestProfileRouteAuthAndRoleGuards (0.26s)
+=== RUN   TestProfileRouteDefaultSectionsAndMemberIsolation
+--- PASS: TestProfileRouteDefaultSectionsAndMemberIsolation (0.47s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	0.987s
