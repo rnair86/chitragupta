@@ -152,7 +152,7 @@ Each item is `{ "entry_type", "fields" }`, where each field is:
 
 ## 4. Output schema
 
-Follows `mcp-tools.md` section 5.2 (`type: "object"` with a `oneOf` of the mutually exclusive `full` result, `summary` result and `errors.v1` error envelope). Each branch enforces its own required and forbidden fields: `full` requires `field_definitions` and forbids `highlight_count`; `summary` requires `highlight_count`, forbids `field_definitions`, and restricts `data` to the permitted string header keys from section 3.4 so highlight text and omitted fields cannot validate. Shared subschemas live under `$defs`. If the Phase 5 compatibility probe requires the fallback in `mcp-tools.md` section 5.3, this section is updated and reapproved before adoption.
+Follows `mcp-tools.md` section 5.2 (`type: "object"` with a `oneOf` of the mutually exclusive `full` result, `summary` result and `errors.v1` error envelope). Each branch enforces its own required and forbidden fields: `full` requires `field_definitions` and forbids `highlight_count`; `summary` requires `highlight_count`, forbids `field_definitions`, and restricts `data` via `$defs.summary_entry_data` to the union of permitted string header keys from section 3.4 so highlight text and omitted fields cannot validate. The schema checks that common key set rather than repeating eleven per-type section branches; the implementation enforces each entry type's exact projection from section 3.4 using `domain.FieldDefinitionFor`. Shared subschemas live under `$defs`. If the Phase 5 compatibility probe requires the fallback in `mcp-tools.md` section 5.3, this section is updated and reapproved before adoption.
 
 ```json
 {
