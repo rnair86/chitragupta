@@ -1,0 +1,6 @@
+{"time":"2026-12-11T20:30:27.8892593-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:8091","version":"dev"}
+{"time":"2026-12-11T20:30:32.2538609-05:00","level":"INFO","msg":"request","request_id":"F4TXRZB5X22LGHZCIGH2EGKEDX","method":"PUT","route":"PUT /api/v1/profile/basics","status":200,"duration":4233300,"client_ip":"127.0.0.1"}
+{"time":"2026-12-11T20:30:32.9166349-05:00","level":"INFO","msg":"request","request_id":"3XMZ5NMKESIBUGLG3TATOZUB3W","method":"PUT","route":"PUT /api/v1/profile/basics","status":200,"duration":1633800,"client_ip":"127.0.0.1"}
+{"time":"2026-12-11T20:30:33.1176039-05:00","level":"INFO","msg":"request","request_id":"Y22NPZSOHQ5S7XVYHZN6ZMTVE7","method":"PUT","route":"PUT /api/v1/profile/basics","status":409,"duration":1088200,"client_ip":"127.0.0.1"}
+{"time":"2026-12-11T20:30:33.5016729-05:00","level":"INFO","msg":"request","request_id":"BP6WT7SE7VYLNKPPQLSCPYI3OY","method":"PUT","route":"PUT /api/v1/profile/basics","status":400,"duration":1010100,"client_ip":"127.0.0.1"}
+{"time":"2026-12-11T20:30:33.6869759-05:00","level":"INFO","msg":"request","request_id":"DQSEU2LYMSFPD3SDRG6V5UKW7G","method":"PUT","route":"PUT /api/v1/profile/basics","status":403,"duration":507100,"client_ip":"127.0.0.1"}

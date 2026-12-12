@@ -1,0 +1,44 @@
+### AC1: first save -> 200, version 1
+> PUT /profile/basics
+> {"expected_version":0,"name":"Jordan Example","title":"Data Engineer","email":"jordan@example.com","phone":"","location":{"city":"Springfield","countryCode":"us"},"links":[{"label":"Portfolio","url":"https://example.com/jordan"}],"summary_variants":[{"name":"Default","headline":"Builds pipelines","summary":"First.\n\nSecond."}],"custom":{"seeking":"Senior roles","monogram":"JE"}}
+{"name":"Jordan Example","title":"Data Engineer","email":"jordan@example.com","phone":"","location":{"city":"Springfield","countryCode":"US"},"links":[{"label":"Portfolio","url":"https://example.com/jordan"}],"summary_variants":[{"id":"01a267df-87ba-7a5d-9ebf-850dd3e49c4c","name":"Default","headline":"Builds pipelines","summary":"First.\n\nSecond."}],"custom":{"monogram":"JE","seeking":"Senior roles"},"version":1}
+
+< HTTP 200
+
+### AC2: identical save -> 200, still version 1
+> PUT /profile/basics
+> {"expected_version":1,"name":"Jordan Example","title":"Data Engineer","email":"jordan@example.com","phone":"","location":{"city":"Springfield","countryCode":"us"},"links":[{"label":"Portfolio","url":"https://example.com/jordan"}],"summary_variants":[{"id":"01a267df-87ba-7a5d-9ebf-850dd3e49c4c","name":"Default","headline":"Builds pipelines","summary":"First.\n\nSecond."}],"custom":{"seeking":"Senior roles","monogram":"JE"}}
+{"name":"Jordan Example","title":"Data Engineer","email":"jordan@example.com","phone":"","location":{"city":"Springfield","countryCode":"US"},"links":[{"label":"Portfolio","url":"https://example.com/jordan"}],"summary_variants":[{"id":"01a267df-87ba-7a5d-9ebf-850dd3e49c4c","name":"Default","headline":"Builds pipelines","summary":"First.\n\nSecond."}],"custom":{"monogram":"JE","seeking":"Senior roles"},"version":1}
+
+< HTTP 200
+
+### AC3: stale expected_version -> 409 conflict
+> PUT /profile/basics
+> {"expected_version":0,"name":"Jordan Example","title":"Data Engineer","email":"jordan@example.com","phone":"","location":{"city":"Springfield","countryCode":"us"},"links":[{"label":"Portfolio","url":"https://example.com/jordan"}],"summary_variants":[{"id":"01a267df-87ba-7a5d-9ebf-850dd3e49c4c","name":"Default","headline":"Builds pipelines","summary":"First.\n\nSecond."}],"custom":{"seeking":"Senior roles","monogram":"JE"}}
+{"code":"conflict","message":"Your basics changed since you loaded them","details":[{"field":"expected_version","message":"basics changed since you loaded them"}]}
+
+< HTTP 409
+
+### Reload: basics unchanged by the stale save
+> GET /profile
+{"basics":{"name":"Jordan Example","title":"Data Engineer","email":"jordan@example.com","phone":"","location":{"city":"Springfield","countryCode":"US"},"links":[{"label":"Portfolio","url":"https://example.com/jordan"}],"summary_variants":[{"id":"01a267df-87ba-7a5d-9ebf-850dd3e49c4c","name":"Default","headline":"Builds pipelines","summary":"First.\n\nSecond."}],"custom":{"monogram":"JE","seeking":"Senior roles"},"version":1},"sections":[{"id":"01a267df-863d-745b-a923-79b778fd6386","slug":"work","title":"Work","entry_type":"work","sort_order":0,"is_hidden":false,"is_custom":false,"entries":[]},{"id":"01a267df-863d-745c-9f65-028d1b6b072a","slug":"education","title":"Education","entry_type":"education","sort_order":1,"is_hidden":false,"is_custom":false,"entries":[]},{"id":"01a267df-863d-745d-9130-3053a342e490","slug":"projects","title":"Projects","entry_type":"project","sort_order":2,"is_hidden":false,"is_custom":false,"entries":[]},{"id":"01a267df-863d-745e-8951-687e55922250","slug":"skills","title":"Skills","entry_type":"skill","sort_order":3,"is_hidden":false,"is_custom":false,"entries":[]},{"id":"01a267df-863d-745f-a27e-1ba91e89198d","slug":"certificates","title":"Certificates","entry_type":"certificate","sort_order":4,"is_hidden":false,"is_custom":false,"entries":[]},{"id":"01a267df-863d-7460-b2da-bb7fe4dfd813","slug":"awards","title":"Awards","entry_type":"award","sort_order":5,"is_hidden":false,"is_custom":false,"entries":[]},{"id":"01a267df-863d-7461-8197-c4a5601c6b16","slug":"publications","title":"Publications","entry_type":"publication","sort_order":6,"is_hidden":false,"is_custom":false,"entries":[]},{"id":"01a267df-863d-7462-b2e7-926bbd84a8fc","slug":"volunteer","title":"Volunteer","entry_type":"volunteer","sort_order":7,"is_hidden":false,"is_custom":false,"entries":[]},{"id":"01a267df-863d-7463-9c75-7dffb53455cb","slug":"languages","title":"Languages","entry_type":"language","sort_order":8,"is_hidden":false,"is_custom":false,"entries":[]},{"id":"01a267df-863d-7464-bb48-3f3528a17584","slug":"interests","title":"Interests","entry_type":"interest","sort_order":9,"is_hidden":false,"is_custom":false,"entries":[]}]}
+
+< HTTP 200
+
+### Validation: field + index envelope -> 400
+> PUT /profile/basics
+> {"expected_version":1,"name":"Jordan","title":"","email":"","phone":"","location":{},"links":[{"label":"Files","url":"ftp://x.example"}],"summary_variants":[],"custom":{}}
+{"code":"invalid_input","message":"Some fields are not valid","details":[{"index":0,"field":"links.url","message":"must be an absolute http or https URL"}]}
+
+< HTTP 400
+
+### Admin -> 403
+> PUT /profile/basics
+> {"expected_version":0,"name":"Jordan Example","title":"Data Engineer","email":"jordan@example.com","phone":"","location":{"city":"Springfield","countryCode":"us"},"links":[{"label":"Portfolio","url":"https://example.com/jordan"}],"summary_variants":[{"name":"Default","headline":"Builds pipelines","summary":"First.\n\nSecond."}],"custom":{"seeking":"Senior roles","monogram":"JE"}}
+{"code":"forbidden","message":"You do not have access to this"}
+
+< HTTP 403
+
+### Revisions in the database (read-only query)
+> SELECT version, created_by, length(content_hash) FROM profile_revisions
+1|user|64
