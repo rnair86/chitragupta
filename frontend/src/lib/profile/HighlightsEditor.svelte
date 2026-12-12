@@ -274,6 +274,8 @@
 
   .add-highlight {
     align-self: flex-start;
+    /* Optical alignment: the icon, not the hover box, lines up with the inputs. */
+    margin-inline-start: calc(-1 * var(--space-2));
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
