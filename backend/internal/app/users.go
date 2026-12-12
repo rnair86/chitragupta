@@ -109,26 +109,30 @@ func (a *App) SetPassword(ctx context.Context, username, newPassword string) err
 // DeleteUser atomically removes a user and their owned data.
 func (a *App) DeleteUser(ctx context.Context, userID string) error {
 	return a.store.InTx(ctx, func(tx domain.Tx) error {
-		if err := tx.DeleteUserProfileRevisions(ctx, userID); err != nil {
-			return fmt.Errorf("deleting user profile revisions: %w", err)
-		}
-		if err := tx.DeleteUserProfileEntries(ctx, userID); err != nil {
-			return fmt.Errorf("deleting user profile entries: %w", err)
-		}
-		if err := tx.DeleteUserProfileSections(ctx, userID); err != nil {
-			return fmt.Errorf("deleting user profile sections: %w", err)
-		}
-		if err := tx.DeleteUserProfileBasics(ctx, userID); err != nil {
-			return fmt.Errorf("deleting user profile basics: %w", err)
-		}
-		if err := tx.DeleteUserSessions(ctx, userID); err != nil {
-			return fmt.Errorf("deleting user sessions: %w", err)
-		}
-		if err := tx.DeleteUser(ctx, userID); err != nil {
-			return fmt.Errorf("deleting user: %w", err)
-		}
-		return nil
+		return deleteUser(ctx, tx, userID)
 	})
+}
+
+func deleteUser(ctx context.Context, tx domain.Tx, userID string) error {
+	if err := tx.DeleteUserProfileRevisions(ctx, userID); err != nil {
+		return fmt.Errorf("deleting user profile revisions: %w", err)
+	}
+	if err := tx.DeleteUserProfileEntries(ctx, userID); err != nil {
+		return fmt.Errorf("deleting user profile entries: %w", err)
+	}
+	if err := tx.DeleteUserProfileSections(ctx, userID); err != nil {
+		return fmt.Errorf("deleting user profile sections: %w", err)
+	}
+	if err := tx.DeleteUserProfileBasics(ctx, userID); err != nil {
+		return fmt.Errorf("deleting user profile basics: %w", err)
+	}
+	if err := tx.DeleteUserSessions(ctx, userID); err != nil {
+		return fmt.Errorf("deleting user sessions: %w", err)
+	}
+	if err := tx.DeleteUser(ctx, userID); err != nil {
+		return fmt.Errorf("deleting user: %w", err)
+	}
+	return nil
 }
 
 // ListUsers returns every account ordered by creation time.
@@ -141,7 +145,7 @@ func (a *App) ListUsers(ctx context.Context) ([]domain.User, error) {
 }
 
 // CreateSeedMember atomically checks that no member exists and creates the demo account.
-func (a *App) CreateSeedMember(ctx context.Context, password string, allowExistingMembers bool) (domain.User, error) {
+func (a *App) CreateSeedMember(ctx context.Context, password string, force bool) (domain.User, error) {
 	if err := domain.ValidatePassword(password); err != nil {
 		return domain.User{}, err
 	}
@@ -156,8 +160,16 @@ func (a *App) CreateSeedMember(ctx context.Context, password string, allowExisti
 			return err
 		}
 		for _, existing := range users {
-			if !allowExistingMembers && existing.Role != domain.RoleAdmin {
+			if !force && existing.Role != domain.RoleAdmin {
 				return fmt.Errorf("seed requires no existing members: %w", domain.ErrConflict)
+			}
+			if force && existing.Username == "demo" {
+				if existing.Role != domain.RoleUser {
+					return fmt.Errorf("demo is not a member: %w", domain.ErrConflict)
+				}
+				if err := deleteUser(ctx, tx, existing.ID); err != nil {
+					return fmt.Errorf("deleting demo: %w", err)
+				}
 			}
 		}
 		if err := tx.CreateUser(ctx, user); err != nil {

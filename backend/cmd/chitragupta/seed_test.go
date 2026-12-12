@@ -110,3 +110,17 @@ func TestSeedRejectsUninitializedStorage(t *testing.T) {
 		t.Fatalf("seed on uninitialized storage exited %d with stdout length %d", code, out.Len())
 	}
 }
+
+func TestSeedRefusesOtherMemberWithoutDemo(t *testing.T) {
+	dir := t.TempDir()
+	settings := map[string]string{"DATA_DIR": dir, "APP_BASE_URL": "http://localhost", "LISTEN_ADDR": "127.0.0.1:0", "GOMEMLIMIT": "off", "ADMIN_USERNAME": "admin", "ADMIN_PASSWORD": "initial-bootstrap-secret"}
+	serveOnce(t, "v0.1.0", settings)
+	cli := env(settings)
+	if runWithInput(t.Context(), []string{"admin", "create-user", "other"}, cli, strings.NewReader("other-password-123\n"), &bytes.Buffer{}, &bytes.Buffer{}) != 0 {
+		t.Fatal("create member failed")
+	}
+	var out, errout bytes.Buffer
+	if run(t.Context(), []string{"seed"}, cli, &out, &errout) != 1 || out.Len() != 0 {
+		t.Fatal("seed accepted existing non-demo member")
+	}
+}

@@ -13,11 +13,10 @@ import (
 	"github.com/rnair86/chitragupta/backend/internal/adapters/argon2"
 	"github.com/rnair86/chitragupta/backend/internal/adapters/sqlite"
 	"github.com/rnair86/chitragupta/backend/internal/app"
-	"github.com/rnair86/chitragupta/backend/internal/domain"
 	"github.com/rnair86/chitragupta/backend/seeddata"
 )
 
-func seed(ctx context.Context, getenv func(string) string, stdout io.Writer, force bool) error {
+func seed(ctx context.Context, getenv func(string) string, stdout io.Writer, force bool) (resultErr error) {
 	var fixture struct {
 		Name    string                     `json:"name"`
 		Title   string                     `json:"title"`
@@ -52,19 +51,6 @@ func seed(ctx context.Context, getenv func(string) string, stdout io.Writer, for
 	}
 	password := base64.RawURLEncoding.EncodeToString(random[:])
 	service := app.New(store, argon2.New())
-	if force {
-		old, err := store.UserByUsername(ctx, "demo")
-		if err == nil {
-			if old.Role != domain.RoleUser {
-				return fmt.Errorf("demo is not a member")
-			}
-			if err := service.DeleteUser(ctx, old.ID); err != nil {
-				return fmt.Errorf("deleting demo: %w", err)
-			}
-		} else if !errors.Is(err, domain.ErrNotFound) {
-			return err
-		}
-	}
 	user, err := service.CreateSeedMember(ctx, password, force)
 	if err != nil {
 		return err
@@ -72,7 +58,9 @@ func seed(ctx context.Context, getenv func(string) string, stdout io.Writer, for
 	complete := false
 	defer func() {
 		if !complete {
-			_ = service.DeleteUser(context.WithoutCancel(ctx), user.ID)
+			if cleanupErr := service.DeleteUser(context.WithoutCancel(ctx), user.ID); cleanupErr != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("cleaning up incomplete demo: %w", cleanupErr))
+			}
 		}
 	}()
 	if _, err := service.SaveProfileBasics(ctx, user.ID, app.BasicsInput{Name: fixture.Name, Title: fixture.Title}); err != nil {
