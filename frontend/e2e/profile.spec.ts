@@ -291,6 +291,7 @@ test('a stale save keeps the typed text, warns, and Reload Latest loads the save
   await conflict.getByRole('button', { name: 'Reload Latest' }).click();
   await expect(conflict).toHaveCount(0);
   await expect(page.getByLabel('Name')).toHaveValue('Saved Elsewhere');
+  await expect(page.getByLabel('Name')).toBeFocused();
   await expect(page.getByTestId('basics-version')).toHaveText('v1');
 
   await page.getByLabel('Name').fill('Saved Here');

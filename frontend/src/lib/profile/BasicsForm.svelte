@@ -94,9 +94,16 @@
     }
   }
 
+  // Error paths re-enable the fields before moving focus into them; a disabled field cannot
+  // take focus. A successful save stays disabled until the page refresh closes the form.
+  async function releaseForm() {
+    saving = false;
+    await tick();
+  }
+
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || reloading) return;
     pruneBlankLinks(draft);
     await tick();
     const issues: FieldIssue[] = [];
@@ -123,13 +130,11 @@
       const { data, error, response } = await apiClient.PUT('/api/v1/profile/basics', {
         body: toPutBody(draft, base)
       });
-      // Re-enable the fields before any focus move below; a disabled field cannot take focus.
-      saving = false;
-      await tick();
       if (isPasswordChangeGate(response.status, error)) {
         await goto(resolve('/change-password'));
         return;
       }
+      if (response.status !== 200 || !data) await releaseForm();
       if (response.status === 409) {
         conflict = true;
         await tick();
@@ -157,6 +162,7 @@
       }
       await onSaved(data);
     } catch {
+      await releaseForm();
       formError = 'Could not reach the server. Your edits are still here; try again.';
       await tick();
       formErrorBox?.focus();
@@ -175,6 +181,7 @@
       errors = {};
       formError = null;
       conflict = false;
+      reloading = false;
       await tick();
       document.getElementById('basics-name')?.focus();
     } finally {
@@ -429,10 +436,15 @@
   </fieldset>
 
   <div class="form-actions">
-    <button type="submit" class="button button--primary" disabled={saving}>
+    <button type="submit" class="button button--primary" disabled={saving || reloading}>
       {saving ? 'Saving' : 'Save Basics'}
     </button>
-    <button type="button" class="button button--quiet" onclick={onCancel} disabled={saving}>
+    <button
+      type="button"
+      class="button button--quiet"
+      onclick={onCancel}
+      disabled={saving || reloading}
+    >
       Cancel
     </button>
   </div>
