@@ -8,7 +8,7 @@
   </picture>
 </p>
 
-Chitragupta is a self-hosted, multi-user career profile store and tailored document renderer. Local AI agents tailor resumes and cover letters over Streamable HTTP MCP (`/mcp`); the server stores, searches, versions and renders. The design is in [`docs/design.md`](docs/design.md).
+Chitragupta is a self-hosted, multi-user career profile store and tailored document renderer. Local AI agents tailor resumes and cover letters over Streamable HTTP MCP (`/mcp`); the server stores, searches, versions and renders. The design is in [`docs/system_design.md`](docs/system_design.md).
 
 ## Status: pre-release
 

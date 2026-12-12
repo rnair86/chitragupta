@@ -1,7 +1,7 @@
 # errors.v1
 
 * **Status:** Approved (see Approval).
-* **Binding source:** `docs/design.md` §9.2 (contract rules), §10 (security) and §11.5 (limits). If this file and the design disagree, the design wins and this file is corrected.
+* **Binding source:** `docs/system_design.md` §9.2 (contract rules), §10 (security) and §11.5 (limits). If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** every `/api/v1` route and `/mcp`. Phase 3 is the first phase that returns these errors over REST.
 
 ## 1. Body
