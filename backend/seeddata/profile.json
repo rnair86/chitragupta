@@ -1,0 +1,16 @@
+{
+  "name": "Alex Morgan",
+  "title": "Software Engineer",
+  "entries": {
+    "work": {"name":"Northstar Labs","position":"Software Engineer","startDate":"2020","highlights":[{"text":"Built reliable data tools."}]},
+    "education": {"institution":"Fictional State University","area":"Computer Science"},
+    "projects": {"name":"Atlas","description":"A fictional data catalog."},
+    "skills": {"name":"Engineering","keywords":["Go","SQL"]},
+    "certificates": {"name":"Cloud Foundations","issuer":"Example Institute"},
+    "awards": {"title":"Community Award","awarder":"Example Institute"},
+    "publications": {"name":"Practical Data Systems","publisher":"Example Press"},
+    "volunteer": {"organization":"Community Workshop","position":"Mentor"},
+    "languages": {"language":"English","fluency":"Fluent"},
+    "interests": {"name":"Hiking"}
+  }
+}
