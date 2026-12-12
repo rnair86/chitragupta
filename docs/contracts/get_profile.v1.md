@@ -1,6 +1,6 @@
 # get_profile.v1
 
-* **Status:** Draft, pending maintainer approval (see Approval).
+* **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (user isolation), §6.1–6.4 (Master Profile, entry types, versions), §9.1–9.3 (MCP scopes and contract rules), `docs/contracts/mcp-tools.md` and `docs/contracts/rest-routes.md` §4.1. If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** MCP `tools/call` for `get_profile` from Phase 5 on.
 * **Out of scope:** MCP transport and token management (CHIT-21, CHIT-22), profile writes (`profile-write.v1`, Phase 9) and search (`search_profile.v1`, Phase 14).
@@ -647,8 +647,8 @@ MCP `CallToolResult`:
 
 ## Approval
 
-Not approved. Phase 5 implementation (CHIT-21 onward) stays blocked until the maintainer records approval of this file, `mcp-tools.md` and the Phase 5 update to `errors.v1.md` in the contract PR.
+Approved together with `mcp-tools.md` and the Phase 5 update to `errors.v1.md`. Phase 5 implementation (CHIT-21 onward) may begin. Any later change to this file needs the maintainer's approval in its own pull request.
 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
-| maintainer | pending | |
+| rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/45 | 2026-12-12 |
