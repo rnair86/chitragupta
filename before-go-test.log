@@ -1,0 +1,17 @@
+=== RUN   TestSPAFallback
+=== RUN   TestSPAFallback/missing_file_/fonts/missing-probe.woff2
+    server_test.go:119: status = 200, want 404
+    server_test.go:119: Content-Type = "text/html; charset=utf-8"
+    server_test.go:119: body "<!doctype html>\n<!-- chitragupta-placeholder -->\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Chitragupta</title>\n</head>\n<body>\n<h1>Chitragupta</h1>\n<p>The web interface is not built into this binary.</p>\n</body>\n</html>\n": invalid character '<' looking for beginning of value
+=== RUN   TestSPAFallback/missing_file_/favicon-99.png
+    server_test.go:119: status = 200, want 404
+    server_test.go:119: Content-Type = "text/html; charset=utf-8"
+    server_test.go:119: body "<!doctype html>\n<!-- chitragupta-placeholder -->\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Chitragupta</title>\n</head>\n<body>\n<h1>Chitragupta</h1>\n<p>The web interface is not built into this binary.</p>\n</body>\n</html>\n": invalid character '<' looking for beginning of value
+=== NAME  TestSPAFallback
+    server_test.go:123: HEAD missing file = 200, want 404
+--- FAIL: TestSPAFallback (0.01s)
+    --- FAIL: TestSPAFallback/missing_file_/fonts/missing-probe.woff2 (0.00s)
+    --- FAIL: TestSPAFallback/missing_file_/favicon-99.png (0.00s)
+FAIL
+FAIL	github.com/rnair86/chitragupta/backend/internal/transport/http	0.243s
+FAIL

@@ -1,0 +1,8 @@
+=== RUN   TestSPAFallback
+=== RUN   TestSPAFallback/missing_file_/fonts/missing-probe.woff2
+=== RUN   TestSPAFallback/missing_file_/favicon-99.png
+--- PASS: TestSPAFallback (0.01s)
+    --- PASS: TestSPAFallback/missing_file_/fonts/missing-probe.woff2 (0.00s)
+    --- PASS: TestSPAFallback/missing_file_/favicon-99.png (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	0.294s
