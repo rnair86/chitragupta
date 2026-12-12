@@ -1,0 +1,9 @@
+ok  	github.com/rnair86/chitragupta/backend/cmd/chitragupta	3.187s
+?   	github.com/rnair86/chitragupta/backend/cmd/gen-openapi	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/argon2	0.824s
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	7.023s
+ok  	github.com/rnair86/chitragupta/backend/internal/app	0.880s
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	0.716s
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	7.029s
+?   	github.com/rnair86/chitragupta/backend/internal/transport/http/web	[no test files]
+go vet: ok

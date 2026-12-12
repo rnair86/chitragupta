@@ -1,0 +1,138 @@
+$ playwright test --workers=2
+$ vite build
+[36mvite v8.4.1 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+✓ 170 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/server/.vite/manifest.json                              6.05 kB │ gzip:  0.81 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.Bs2ac2iS.css        15.68 kB │ gzip:  2.81 kB
+.svelte-kit/output/server/_app/immutable/assets/_layout.BCZvAiWX.css      16.79 kB │ gzip:  3.68 kB
+.svelte-kit/output/server/chunks/paths.js                                  0.03 kB │ gzip:  0.05 kB
+.svelte-kit/output/server/chunks/server.js                                 0.21 kB │ gzip:  0.14 kB │ map:   0.64 kB
+.svelte-kit/output/server/chunks/index-server.js                           0.21 kB │ gzip:  0.18 kB │ map:   1.64 kB
+.svelte-kit/output/server/env.js                                           0.29 kB │ gzip:  0.18 kB │ map:   0.57 kB
+.svelte-kit/output/server/entries/pages/_layout.ts.js                      0.65 kB │ gzip:  0.38 kB │ map:   1.28 kB
+.svelte-kit/output/server/chunks/navigation.js                             0.68 kB │ gzip:  0.34 kB │ map:   1.28 kB
+.svelte-kit/output/server/entries/pages/_error.svelte.js                   0.73 kB │ gzip:  0.43 kB │ map:   0.74 kB
+.svelte-kit/output/server/chunks/state.js                                  0.79 kB │ gzip:  0.35 kB │ map:   2.30 kB
+.svelte-kit/output/server/entries/pages/admin/_page.ts.js                  0.84 kB │ gzip:  0.47 kB │ map:   1.81 kB
+.svelte-kit/output/server/entries/pages/profile/_page.ts.js                0.86 kB │ gzip:  0.47 kB │ map:   1.84 kB
+.svelte-kit/output/server/entries/pages/_page.ts.js                        1.03 kB │ gzip:  0.53 kB │ map:   2.30 kB
+.svelte-kit/output/server/chunks/client.js                                 1.25 kB │ gzip:  0.52 kB │ map:   5.94 kB
+.svelte-kit/output/server/entries/pages/login/_page.svelte.js              1.59 kB │ gzip:  0.71 kB │ map:   3.14 kB
+.svelte-kit/output/server/entries/pages/_page.svelte.js                    2.04 kB │ gzip:  0.86 kB │ map:   3.12 kB
+.svelte-kit/output/server/index.js                                         2.36 kB │ gzip:  0.96 kB │ map:   3.40 kB
+.svelte-kit/output/server/entries/pages/change-password/_page.svelte.js    2.44 kB │ gzip:  0.90 kB │ map:   4.87 kB
+.svelte-kit/output/server/entries/pages/admin/_page.svelte.js              3.72 kB │ gzip:  1.37 kB │ map:   7.90 kB
+.svelte-kit/output/server/entries/pages/_layout.svelte.js                  4.59 kB │ gzip:  1.66 kB │ map:  15.68 kB
+.svelte-kit/output/server/entries/pages/profile/_page.svelte.js           39.36 kB │ gzip:  8.52 kB │ map: 112.09 kB
+.svelte-kit/output/server/chunks/server2.js                               43.04 kB │ gzip: 11.77 kB │ map: 127.44 kB
+.svelte-kit/output/server/chunks/functions.js                             43.41 kB │ gzip: 10.72 kB │ map:  80.48 kB
+.svelte-kit/output/server/remote-entry.js                                 55.42 kB │ gzip: 12.07 kB │ map:  92.08 kB
+.svelte-kit/output/server/chunks/internal.js                             117.10 kB │ gzip: 31.30 kB │ map: 254.30 kB
+.svelte-kit/output/server/chunks/instance.js                             130.64 kB │ gzip: 35.37 kB │ map: 261.03 kB
+
+[32m✓ built in 952ms[39m
+Analysing routes
+Building app
+[36mvite v8.4.1 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 208 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/client/_app/version.json                          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/.vite/manifest.json                        6.63 kB │ gzip:  0.90 kB
+.svelte-kit/output/client/_app/immutable/assets/6.Bs2ac2iS.css      15.68 kB │ gzip:  2.81 kB
+.svelte-kit/output/client/_app/immutable/assets/0.BCZvAiWX.css      16.79 kB │ gzip:  3.68 kB
+.svelte-kit/output/client/_app/immutable/chunks/BGieT-Er.js          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/CLpdwjL1.js          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/xk2nCPgO.js          0.05 kB │ gzip:  0.06 kB
+.svelte-kit/output/client/_app/immutable/entry/payload.DSmR2FwN.js   0.06 kB │ gzip:  0.07 kB
+.svelte-kit/output/client/_app/immutable/chunks/P3Pd_6ND.js          0.22 kB │ gzip:  0.19 kB
+.svelte-kit/output/client/_app/immutable/entry/start.DJGIUN2v.js     0.52 kB │ gzip:  0.31 kB
+.svelte-kit/output/client/_app/immutable/chunks/C4m9j4Oq.js          0.65 kB │ gzip:  0.40 kB
+.svelte-kit/output/client/_app/immutable/nodes/1.DitrVDE3.js         0.66 kB │ gzip:  0.44 kB
+.svelte-kit/output/client/_app/immutable/chunks/Beqi9dRN.js          1.32 kB │ gzip:  0.65 kB
+.svelte-kit/output/client/_app/immutable/chunks/DUTjbZNf.js          1.73 kB │ gzip:  0.88 kB
+.svelte-kit/output/client/_app/immutable/entry/app.DztSy3CG.js       1.80 kB │ gzip:  0.76 kB
+.svelte-kit/output/client/_app/immutable/nodes/5.DhZ4Q8-x.js         2.12 kB │ gzip:  1.13 kB
+.svelte-kit/output/client/_app/immutable/nodes/2.Cb8mft4w.js         2.96 kB │ gzip:  1.42 kB
+.svelte-kit/output/client/_app/immutable/nodes/4.Dan6LNBy.js         3.03 kB │ gzip:  1.39 kB
+.svelte-kit/output/client/_app/immutable/nodes/3.DOTMsdTz.js         5.80 kB │ gzip:  2.54 kB
+.svelte-kit/output/client/_app/immutable/nodes/0.DdEK_J7-.js         8.05 kB │ gzip:  3.26 kB
+.svelte-kit/output/client/_app/immutable/chunks/XD8apsx4.js          8.66 kB │ gzip:  3.30 kB
+.svelte-kit/output/client/_app/immutable/chunks/CXPbC9Qa.js         42.56 kB │ gzip: 15.75 kB
+.svelte-kit/output/client/_app/immutable/nodes/6.CaWXjxjL.js        46.49 kB │ gzip: 14.32 kB
+.svelte-kit/output/client/_app/immutable/chunks/BLijx89P.js         62.70 kB │ gzip: 24.19 kB
+
+[32m✓ built in 643ms[39m
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-static
+Wrote site to "../backend/internal/transport/http/web/dist"
+✔ done
+
+Running 58 tests using 2 workers
+
+  ok  2 [chromium] › e2e\auth.spec.ts:85:1 › meets 44x44 CSS px touch targets on mobile login and signed-in admin shell (1.4s)
+  ok  1 [chromium] › e2e\auth.spec.ts:7:1 › redirects unauthenticated browser to /login, signs in admin, persists across reload, and signs out (1.6s)
+  ok  3 [chromium] › e2e\auth.spec.ts:163:1 › places the theme menu beside the username menu and keeps only one menu open (833ms)
+  ok  5 [chromium] › e2e\member-enrollment.spec.ts:127:1 › meets 44x44 CSS px touch targets on the mobile admin and change-password screens (1.2s)
+  ok  4 [chromium] › e2e\member-enrollment.spec.ts:39:1 › admin creates a member who must change the temporary password before using the app (2.7s)
+  ok  6 [chromium] › e2e\profile.spec.ts:58:1 › member opens Master Profile with Basics and ten default sections in order; admin gets 403 (2.3s)
+  ok  7 [chromium] › e2e\profile.spec.ts:108:1 › meets 44x44 CSS px touch targets on mobile Master Profile navigation (1.7s)
+  ok  8 [chromium] › e2e\profile.spec.ts:138:1 › keeps the mobile top bar within 390px for a maximum-length username (1.8s)
+  ok  9 [chromium] › e2e\profile.spec.ts:184:1 › member saves basics, sees them after reload, and an unchanged save stays at the same version (2.3s)
+  ok 10 [chromium] › e2e\profile.spec.ts:251:1 › a stale save keeps the typed text, warns, and Reload Latest loads the saved version (2.0s)
+  ok 11 [chromium] › e2e\profile.spec.ts:305:1 › basics form explains client and server validation next to the field (2.3s)
+  ok 12 [chromium] › e2e\profile.spec.ts:363:1 › meets 44x44 CSS px touch targets in the mobile basics editor (1.8s)
+  ok 13 [chromium] › e2e\profile.spec.ts:422:1 › member adds a work entry, reorders and edits highlights, then deletes it (2.7s)
+  ok 14 [chromium] › e2e\profile.spec.ts:496:1 › a stale entry save keeps the typed text, warns, and Reload Latest discards it (2.2s)
+  ok 15 [chromium] › e2e\profile.spec.ts:547:1 › meets 44x44 CSS px touch targets in the mobile entry editor and conflict state (2.8s)
+  ok 16 [chromium] › e2e\profile.spec.ts:613:1 › an open edit keeps its draft when the entry is deleted elsewhere and the page refreshes (2.4s)
+  ok 18 [chromium] › e2e\profile.spec.ts:719:1 › a stale delete moves focus to Reload Latest inside the dialog (2.0s)
+  ok 17 [chromium] › e2e\profile.spec.ts:669:1 › a failed Reload Latest keeps the unsaved draft and says so (2.2s)
+  ok 20 [chromium] › e2e\profile.spec.ts:794:1 › two quick submits of a new entry create it once (1.7s)
+  ok 19 [chromium] › e2e\profile.spec.ts:754:1 › editing an entry keeps a large custom number it was created with (1.9s)
+  ok 21 [chromium] › e2e\profile.spec.ts:821:1 › a save whose refresh fails still shows the saved entry (1.8s)
+  ok 22 [chromium] › e2e\smoke.spec.ts:24:1 › loads SPA shell over plain HTTP on a non-localhost host without CSP, cross-origin, or runtime errors (1.8s)
+  ok 23 [chromium] › e2e\smoke.spec.ts:69:1 › reserves the brand mark before the logo loads so the wordmark does not shift (459ms)
+  ok 25 [chromium] › e2e\smoke.spec.ts:208:1 › serves SPA fallback on deep links and redirects unauthenticated users to /login (342ms)
+  ok 26 [chromium] › e2e\smoke.spec.ts:235:1 › loads and reloads a nested deep link without failed asset requests (448ms)
+  ok 24 [chromium] › e2e\smoke.spec.ts:106:1 › switches Light / Dark / System from the compact theme menu and persists the choice (1.7s)
+  ok 28 [chromium] › e2e\smoke.spec.ts:304:1 › returns JSON 404 for reserved API and MCP routes (15ms)
+  ok 29 [chromium] › e2e\smoke.spec.ts:315:1 › rejects mismatched Host header with 421 Misdirected Request (9ms)
+  ok 27 [chromium] › e2e\smoke.spec.ts:263:1 › meets 44x44 CSS px touch target size on mobile viewport without CSP or cross-origin errors (687ms)
+  ok 31 [webkit] › e2e\auth.spec.ts:85:1 › meets 44x44 CSS px touch targets on mobile login and signed-in admin shell (2.8s)
+  ok 30 [webkit] › e2e\auth.spec.ts:7:1 › redirects unauthenticated browser to /login, signs in admin, persists across reload, and signs out (3.7s)
+  ok 32 [webkit] › e2e\auth.spec.ts:163:1 › places the theme menu beside the username menu and keeps only one menu open (2.1s)
+  ok 34 [webkit] › e2e\member-enrollment.spec.ts:127:1 › meets 44x44 CSS px touch targets on the mobile admin and change-password screens (2.5s)
+  ok 33 [webkit] › e2e\member-enrollment.spec.ts:39:1 › admin creates a member who must change the temporary password before using the app (6.0s)
+  ok 35 [webkit] › e2e\profile.spec.ts:58:1 › member opens Master Profile with Basics and ten default sections in order; admin gets 403 (4.9s)
+  ok 36 [webkit] › e2e\profile.spec.ts:108:1 › meets 44x44 CSS px touch targets on mobile Master Profile navigation (2.9s)
+  ok 37 [webkit] › e2e\profile.spec.ts:138:1 › keeps the mobile top bar within 390px for a maximum-length username (3.5s)
+  ok 38 [webkit] › e2e\profile.spec.ts:184:1 › member saves basics, sees them after reload, and an unchanged save stays at the same version (4.8s)
+  ok 39 [webkit] › e2e\profile.spec.ts:251:1 › a stale save keeps the typed text, warns, and Reload Latest loads the saved version (4.1s)
+  ok 40 [webkit] › e2e\profile.spec.ts:305:1 › basics form explains client and server validation next to the field (4.7s)
+  ok 41 [webkit] › e2e\profile.spec.ts:363:1 › meets 44x44 CSS px touch targets in the mobile basics editor (3.8s)
+  ok 42 [webkit] › e2e\profile.spec.ts:422:1 › member adds a work entry, reorders and edits highlights, then deletes it (5.9s)
+  ok 43 [webkit] › e2e\profile.spec.ts:496:1 › a stale entry save keeps the typed text, warns, and Reload Latest discards it (5.1s)
+  ok 44 [webkit] › e2e\profile.spec.ts:547:1 › meets 44x44 CSS px touch targets in the mobile entry editor and conflict state (5.6s)
+  ok 45 [webkit] › e2e\profile.spec.ts:613:1 › an open edit keeps its draft when the entry is deleted elsewhere and the page refreshes (5.3s)
+  ok 46 [webkit] › e2e\profile.spec.ts:669:1 › a failed Reload Latest keeps the unsaved draft and says so (4.8s)
+  ok 47 [webkit] › e2e\profile.spec.ts:719:1 › a stale delete moves focus to Reload Latest inside the dialog (4.2s)
+  ok 49 [webkit] › e2e\profile.spec.ts:794:1 › two quick submits of a new entry create it once (3.7s)
+  ok 48 [webkit] › e2e\profile.spec.ts:754:1 › editing an entry keeps a large custom number it was created with (4.2s)
+  ok 51 [webkit] › e2e\smoke.spec.ts:24:1 › loads SPA shell over plain HTTP on a non-localhost host without CSP, cross-origin, or runtime errors (3.3s)
+  ok 50 [webkit] › e2e\profile.spec.ts:821:1 › a save whose refresh fails still shows the saved entry (3.8s)
+  ok 52 [webkit] › e2e\smoke.spec.ts:69:1 › reserves the brand mark before the logo loads so the wordmark does not shift (1.4s)
+  ok 54 [webkit] › e2e\smoke.spec.ts:208:1 › serves SPA fallback on deep links and redirects unauthenticated users to /login (1.2s)
+  ok 53 [webkit] › e2e\smoke.spec.ts:106:1 › switches Light / Dark / System from the compact theme menu and persists the choice (4.0s)
+  ok 55 [webkit] › e2e\smoke.spec.ts:235:1 › loads and reloads a nested deep link without failed asset requests (1.6s)
+  ok 57 [webkit] › e2e\smoke.spec.ts:304:1 › returns JSON 404 for reserved API and MCP routes (16ms)
+  ok 58 [webkit] › e2e\smoke.spec.ts:315:1 › rejects mismatched Host header with 421 Misdirected Request (6ms)
+  ok 56 [webkit] › e2e\smoke.spec.ts:263:1 › meets 44x44 CSS px touch target size on mobile viewport without CSP or cross-origin errors (1.4s)
+
+  58 passed (1.6m)

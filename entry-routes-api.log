@@ -1,0 +1,118 @@
+## AC1 create, then edit highlights
+### create project entry
+> POST /profile/sections/01a268a0-63dc-7985-89b7-2b48ab85d688/entries
+> {"data":{"name":"Fictional Telemetry Kit","status":"active","startDate":"2024-01","highlights":[{"text":"Shipped a sensor dashboard."},{"text":"Wrote the install guide."}]}}
+{"id":"01a268c0-30b6-755f-81c3-75526d7f9725","data":{"highlights":[{"id":"01a268c0-30b5-7ce0-bade-06d98949bbf3","text":"Shipped a sensor dashboard."},{"id":"01a268c0-30b5-7ce1-8eee-85f1037ad153","text":"Wrote the install guide."}],"name":"Fictional Telemetry Kit","startDate":"2024-01","status":"active"},"display_style":"full","is_featured":false,"sort_order":0,"version":1,"updated_at":"2026-12-12T05:35:55Z"}
+
+< HTTP 201
+
+### edit: reorder, change text, add one (v1)
+> PUT /profile/entries/01a268c0-30b6-755f-81c3-75526d7f9725
+> {"expected_version":1,"data":{"name":"Fictional Telemetry Kit","status":"active","startDate":"2024-01","highlights":[{"id":"01a268c0-30b5-7ce1-8eee-85f1037ad153","text":"Wrote the install guide."},{"id":"01a268c0-30b5-7ce0-bade-06d98949bbf3","text":"Shipped a sensor dashboard used by 3 teams."},{"text":"Added CSV export."}]}}
+{"id":"01a268c0-30b6-755f-81c3-75526d7f9725","data":{"highlights":[{"id":"01a268c0-30b5-7ce1-8eee-85f1037ad153","text":"Wrote the install guide."},{"id":"01a268c0-30b5-7ce0-bade-06d98949bbf3","text":"Shipped a sensor dashboard used by 3 teams."},{"id":"01a268c0-4152-7d3f-a8ea-69cecafd6ba6","text":"Added CSV export."}],"name":"Fictional Telemetry Kit","startDate":"2024-01","status":"active"},"display_style":"full","is_featured":false,"sort_order":0,"version":2,"updated_at":"2026-12-12T05:35:59Z"}
+
+< HTTP 200
+
+### empty values in any shape are absent (identical data keeps v2)
+> PUT /profile/entries/01a268c0-30b6-755f-81c3-75526d7f9725
+> {"expected_version":2,"data":{"name":"Fictional Telemetry Kit","status":"active","startDate":"2024-01","description":[],"url":"  ","keywords":"","endDate":null,"highlights":[{"id":"01a268c0-30b5-7ce1-8eee-85f1037ad153","text":"Wrote the install guide."},{"id":"01a268c0-30b5-7ce0-bade-06d98949bbf3","text":"Shipped a sensor dashboard used by 3 teams."},{"id":"01a268c0-4152-7d3f-a8ea-69cecafd6ba6","text":"Added CSV export."}]}}
+{"id":"01a268c0-30b6-755f-81c3-75526d7f9725","data":{"highlights":[{"id":"01a268c0-30b5-7ce1-8eee-85f1037ad153","text":"Wrote the install guide."},{"id":"01a268c0-30b5-7ce0-bade-06d98949bbf3","text":"Shipped a sensor dashboard used by 3 teams."},{"id":"01a268c0-4152-7d3f-a8ea-69cecafd6ba6","text":"Added CSV export."}],"name":"Fictional Telemetry Kit","startDate":"2024-01","status":"active"},"display_style":"full","is_featured":false,"sort_order":0,"version":2,"updated_at":"2026-12-12T05:35:59Z"}
+
+< HTTP 200
+
+### reload: highlight IDs before were 01a268c0-30b5-7ce0-bade-06d98949bbf3 01a268c0-30b5-7ce1-8eee-85f1037ad153
+{
+    "id": "01a268c0-30b6-755f-81c3-75526d7f9725",
+    "data": {
+        "highlights": [
+            {
+                "id": "01a268c0-30b5-7ce1-8eee-85f1037ad153",
+                "text": "Wrote the install guide."
+            },
+            {
+                "id": "01a268c0-30b5-7ce0-bade-06d98949bbf3",
+                "text": "Shipped a sensor dashboard used by 3 teams."
+            },
+            {
+                "id": "01a268c0-4152-7d3f-a8ea-69cecafd6ba6",
+                "text": "Added CSV export."
+            }
+        ],
+        "name": "Fictional Telemetry Kit",
+        "startDate": "2024-01",
+        "status": "active"
+    },
+    "display_style": "full",
+    "is_featured": false,
+    "sort_order": 0,
+    "version": 2,
+    "updated_at": "2026-12-12T05:35:59Z"
+}
+
+## AC2 rejections commit nothing
+### stale version (expected 1, live 2)
+> PUT /profile/entries/01a268c0-30b6-755f-81c3-75526d7f9725
+> {"expected_version":1,"data":{"name":"Stale Write"}}
+{"code":"conflict","message":"This entry changed since you loaded it","details":[{"field":"expected_version","message":"entry changed since you loaded it"}]}
+
+< HTTP 409
+
+### unknown key
+> PUT /profile/entries/01a268c0-30b6-755f-81c3-75526d7f9725
+> {"expected_version":2,"data":{"name":"X","salary":"1"}}
+{"code":"unsupported_field","message":"Some fields are not supported","details":[{"field":"data.salary","message":"is not a field of this entry type"}]}
+
+< HTTP 400
+
+### invalid date
+> PUT /profile/entries/01a268c0-30b6-755f-81c3-75526d7f9725
+> {"expected_version":2,"data":{"name":"X","startDate":"2024-02-30"}}
+{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"data.startDate","message":"must be a date written YYYY, YYYY-MM or YYYY-MM-DD"}]}
+
+< HTTP 400
+
+### invalid enum
+> PUT /profile/entries/01a268c0-30b6-755f-81c3-75526d7f9725
+> {"expected_version":2,"data":{"name":"X","status":"paused"}}
+{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"data.status","message":"must be one of active, coming_soon, archived"}]}
+
+< HTTP 400
+
+### another user's entry (riley edits jordan's)
+> PUT /profile/entries/01a268c0-30b6-755f-81c3-75526d7f9725
+> {"expected_version":2,"data":{"name":"Hijacked"}}
+{"code":"not_found","message":"Not found"}
+
+< HTTP 404
+
+### another user's entry (riley deletes jordan's)
+> DELETE /profile/entries/01a268c0-30b6-755f-81c3-75526d7f9725?expected_version=2
+{"code":"not_found","message":"Not found"}
+
+< HTTP 404
+
+### entry after all rejections (still v2, unchanged)
+version 2 name Fictional Telemetry Kit
+
+## AC3 soft-delete keeps revisions
+### stale delete
+> DELETE /profile/entries/01a268c0-30b6-755f-81c3-75526d7f9725?expected_version=1
+{"code":"conflict","message":"This entry changed since you loaded it","details":[{"field":"expected_version","message":"entry changed since you loaded it"}]}
+
+< HTTP 409
+
+### delete
+> DELETE /profile/entries/01a268c0-30b6-755f-81c3-75526d7f9725?expected_version=2
+
+< HTTP 204
+
+### reload: projects entry after delete
+null
+
+### second delete
+> DELETE /profile/entries/01a268c0-30b6-755f-81c3-75526d7f9725?expected_version=3
+{"code":"not_found","message":"Not found"}
+
+< HTTP 404
+
+ENTRY_ID=01a268c0-30b6-755f-81c3-75526d7f9725

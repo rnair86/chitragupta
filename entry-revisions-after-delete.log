@@ -1,0 +1,8 @@
+## AC3 revisions after the soft delete (read-only query of the throwaway test DB, build 290b6e5)
+> entry row: id | version | deleted
+01a268c0-30b6-755f-81c3-75526d7f9725|3|1
+> latest revisions: version | holds entry | highlight texts
+23|no|
+22|yes|Wrote the install guide. / Shipped a sensor dashboard used by 3 teams. / Added CSV export.
+21|yes|Shipped a sensor dashboard. / Wrote the install guide.
+20|no|
