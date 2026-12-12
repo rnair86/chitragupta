@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import type { EntryTypeDefinition, ProfileEntry } from '#lib/api/client.ts';
+import {
+  addHighlight,
+  draftFromEntry,
+  enumLabel,
+  entryFieldMessage,
+  fieldHint,
+  isDirty,
+  moveHighlight,
+  removeHighlight,
+  toEntryData,
+  validateEntryDraft
+} from './definition-form.ts';
+
+const work: EntryTypeDefinition = {
+  entry_type: 'work',
+  fields: [
+    { key: 'name', label: 'Company', kind: 'text', required: true },
+    { key: 'position', label: 'Position', kind: 'text', required: true },
+    {
+      key: 'employment_type',
+      label: 'Employment Type',
+      kind: 'enum',
+      required: false,
+      enum_values: ['full_time', 'part_time', 'career_break']
+    },
+    { key: 'url', label: 'URL', kind: 'url', required: false },
+    { key: 'startDate', label: 'Start Date', kind: 'date', required: true },
+    { key: 'endDate', label: 'End Date', kind: 'date', required: false },
+    { key: 'summary', label: 'Summary', kind: 'longtext', required: false },
+    { key: 'keywords', label: 'Keywords', kind: 'list', required: false },
+    { key: 'highlights', label: 'Highlights', kind: 'highlights', required: false }
+  ]
+};
+
+const saved: ProfileEntry = {
+  id: '01960a3e-9000-7b00-8000-000000000201',
+  version: 4,
+  display_style: 'full',
+  is_featured: false,
+  sort_order: 0,
+  updated_at: '2026-12-10T22:00:00Z',
+  data: {
+    name: 'Example Robotics',
+    position: 'Data Engineer',
+    employment_type: 'full_time',
+    startDate: '2022-03',
+    keywords: ['Go', 'SQLite'],
+    highlights: [
+      { id: 'h1', text: 'Cut batch time.' },
+      { id: 'h2', text: 'Mentored two engineers.' }
+    ],
+    custom: { team_size: 4 }
+  }
+};
+
+describe('definition form state', () => {
+  it('starts a new entry with every field empty and no highlights', () => {
+    const draft = draftFromEntry(work);
+    expect(draft.values).toEqual({
+      name: '',
+      position: '',
+      employment_type: '',
+      url: '',
+      startDate: '',
+      endDate: '',
+      summary: '',
+      keywords: ''
+    });
+    expect(draft.highlights).toEqual([]);
+  });
+
+  it('round-trips a saved entry, keeping highlight IDs and custom', () => {
+    const draft = draftFromEntry(work, saved);
+    expect(draft.values.keywords).toBe('Go\nSQLite');
+    expect(draft.highlights.map((h) => h.id)).toEqual(['h1', 'h2']);
+    expect(isDirty(work, draft, saved)).toBe(false);
+    expect(toEntryData(work, draft, saved)).toEqual(saved.data);
+  });
+
+  it('gives each highlight row a distinct key, including new rows', () => {
+    const draft = draftFromEntry(work, saved);
+    addHighlight(draft);
+    addHighlight(draft);
+    const keys = draft.highlights.map((h) => h.key);
+    expect(new Set(keys).size).toBe(4);
+    expect(draft.highlights[2].id).toBe('');
+  });
+
+  it('leaves empty values out, splits list lines and folds highlight newlines', () => {
+    const draft = draftFromEntry(work);
+    draft.values.name = 'Acme';
+    draft.values.position = 'Engineer';
+    draft.values.startDate = '2020';
+    draft.values.keywords = ' Go \n\n Rust ';
+    addHighlight(draft);
+    draft.highlights[0].text = 'Line one\nline two';
+    addHighlight(draft);
+    expect(toEntryData(work, draft)).toEqual({
+      name: 'Acme',
+      position: 'Engineer',
+      startDate: '2020',
+      keywords: ['Go', 'Rust'],
+      highlights: [{ text: 'Line one line two' }]
+    });
+  });
+
+  it('sends kept highlights with their IDs and new ones without', () => {
+    const draft = draftFromEntry(work, saved);
+    moveHighlight(draft, 1, -1);
+    addHighlight(draft);
+    draft.highlights[2].text = 'Moved jobs to Go.';
+    removeHighlight(draft, 1);
+    expect(toEntryData(work, draft, saved).highlights).toEqual([
+      { id: 'h2', text: 'Mentored two engineers.' },
+      { text: 'Moved jobs to Go.' }
+    ]);
+  });
+
+  it('ignores moves past either end', () => {
+    const draft = draftFromEntry(work, saved);
+    expect(moveHighlight(draft, 0, -1)).toBe(false);
+    expect(moveHighlight(draft, 1, 1)).toBe(false);
+    expect(draft.highlights.map((h) => h.id)).toEqual(['h1', 'h2']);
+    expect(moveHighlight(draft, 0, 1)).toBe(true);
+    expect(draft.highlights.map((h) => h.id)).toEqual(['h2', 'h1']);
+  });
+
+  it('marks a reorder as a change', () => {
+    const draft = draftFromEntry(work, saved);
+    moveHighlight(draft, 0, 1);
+    expect(isDirty(work, draft, saved)).toBe(true);
+  });
+
+  it('flags missing required fields and malformed dates before sending', () => {
+    const draft = draftFromEntry(work);
+    draft.values.name = 'Acme';
+    draft.values.startDate = '2023-2';
+    draft.values.endDate = '2023-02-30';
+    expect(validateEntryDraft(work, draft)).toEqual([
+      { field: 'data.position', message: 'Position is required.' },
+      {
+        field: 'data.startDate',
+        message: 'Start Date must be a date written YYYY, YYYY-MM or YYYY-MM-DD.'
+      },
+      { field: 'data.endDate', message: 'End Date must be a real calendar date.' }
+    ]);
+  });
+
+  it('accepts leap days and partial dates', () => {
+    const draft = draftFromEntry(work);
+    Object.assign(draft.values, { name: 'A', position: 'B', startDate: '2024-02-29' });
+    draft.values.endDate = '2025';
+    expect(validateEntryDraft(work, draft)).toEqual([]);
+  });
+
+  it('shows contract enum values in plain words', () => {
+    expect(enumLabel('full_time')).toBe('Full-time');
+    expect(enumLabel('part_time')).toBe('Part-time');
+    expect(enumLabel('career_break')).toBe('Career break');
+    expect(enumLabel('coming_soon')).toBe('Coming soon');
+    expect(enumLabel('active')).toBe('Active');
+  });
+
+  it('words server details with the field label and highlight position', () => {
+    expect(entryFieldMessage(work, { field: 'data.startDate', message: 'must be a date' })).toBe(
+      'Start Date must be a date.'
+    );
+    expect(
+      entryFieldMessage(work, { field: 'data.highlights.text', index: 1, message: 'is required' })
+    ).toBe('Highlight 2 is required.');
+    expect(entryFieldMessage(work, { field: 'data.salary', message: 'is not a field' })).toBe(
+      'This field is not a field.'
+    );
+  });
+
+  it('explains an empty end date on work entries', () => {
+    expect(fieldHint('work', work.fields[5])).toBe(
+      'YYYY, YYYY-MM or YYYY-MM-DD. Leave empty for a current role.'
+    );
+    expect(fieldHint('work', work.fields[4])).toBe('YYYY, YYYY-MM or YYYY-MM-DD.');
+    expect(fieldHint('work', work.fields[7])).toBe('One per line.');
+    expect(fieldHint('work', work.fields[0])).toBeUndefined();
+  });
+});

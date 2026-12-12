@@ -393,3 +393,219 @@ test('meets 44x44 CSS px touch targets in the mobile basics editor', async ({ pa
 
   guards.assertClean();
 });
+
+async function workSection(page: Page) {
+  const work = page.locator('[data-section-slug="work"]');
+  await work.scrollIntoViewIfNeeded();
+  return work;
+}
+
+async function addWorkEntry(page: Page) {
+  const work = await workSection(page);
+  await work.getByRole('button', { name: 'Add Work entry' }).click();
+  const form = work.getByTestId('entry-form');
+  await expect(form.getByLabel('Company')).toBeFocused();
+  await form.getByLabel('Company').fill('Example Robotics');
+  await form.getByLabel('Position').fill('Data Engineer');
+  await form.getByLabel('Employment Type').selectOption({ label: 'Full-time' });
+  await form.getByLabel('Start Date').fill('2022-03');
+  await form.getByRole('button', { name: 'Add Highlight' }).click();
+  await form.getByLabel('Highlight 1', { exact: true }).fill('Cut batch time.');
+  await form.getByRole('button', { name: 'Add Highlight' }).click();
+  await form.getByLabel('Highlight 2', { exact: true }).fill('Mentored two engineers.');
+  await form.getByRole('button', { name: 'Add Entry' }).click();
+  await expect(work.getByTestId('entry-form')).toHaveCount(0);
+  await expect(work.getByTestId('section-status')).toHaveText('Entry added.');
+  return work;
+}
+
+test('member adds a work entry, reorders and edits highlights, then deletes it', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'entry-member-1');
+
+  const work = await addWorkEntry(page);
+  const row = work.getByTestId('entry-row');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('Data Engineer');
+  await expect(row.getByTestId('entry-version')).toHaveText('v1');
+
+  const idsBefore = await page.evaluate(async () => {
+    const profile = await (await fetch('/api/v1/profile')).json();
+    const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
+    return entry.data.highlights.map((h: { id: string }) => h.id) as string[];
+  });
+  expect(idsBefore).toHaveLength(2);
+
+  await row.getByRole('button', { name: 'Edit Data Engineer' }).click();
+  const form = work.getByTestId('entry-form');
+  await expect(form.getByLabel('Employment Type')).toHaveValue('full_time');
+  await form.getByRole('button', { name: 'Move highlight 2 up' }).click();
+  // At the top the pressed button disables, so focus moves to the row's other arrow.
+  await expect(form.getByRole('button', { name: 'Move highlight 1 down' })).toBeFocused();
+  await expect(form.getByRole('status')).toHaveText('Highlight moved to position 1 of 2.');
+  await form.getByLabel('Highlight 2', { exact: true }).fill('Cut batch time by 80%.');
+  await form.getByRole('button', { name: 'Add Highlight' }).click();
+  await form.getByLabel('Highlight 3', { exact: true }).fill('Wrote the on-call guide.');
+  await form.getByRole('button', { name: 'Save Entry' }).click();
+  await expect(work.getByTestId('section-status')).toHaveText('Entry saved.');
+  await expect(row.getByTestId('entry-version')).toHaveText('v2');
+  await expect(row.getByRole('button', { name: 'Edit Data Engineer' })).toBeFocused();
+
+  await page.reload();
+  const afterReload = await page.evaluate(async () => {
+    const profile = await (await fetch('/api/v1/profile')).json();
+    const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
+    return entry.data.highlights as { id: string; text: string }[];
+  });
+  expect(afterReload.map((h) => h.text)).toEqual([
+    'Mentored two engineers.',
+    'Cut batch time by 80%.',
+    'Wrote the on-call guide.'
+  ]);
+  // Kept highlights keep their IDs across the reorder and the text edit.
+  expect(afterReload.slice(0, 2).map((h) => h.id)).toEqual([idsBefore[1], idsBefore[0]]);
+  expect(idsBefore).not.toContain(afterReload[2].id);
+
+  const reloaded = await workSection(page);
+  await reloaded.getByRole('button', { name: 'Delete Data Engineer' }).click();
+  const dialog = page.getByTestId('delete-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Keep Entry' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(reloaded.getByTestId('entry-row')).toHaveCount(1);
+
+  await reloaded.getByRole('button', { name: 'Delete Data Engineer' }).click();
+  await dialog.getByRole('button', { name: 'Delete Entry' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(reloaded.getByTestId('entry-row')).toHaveCount(0);
+  await expect(reloaded.getByTestId('section-status')).toHaveText('Entry deleted.');
+  await expect(reloaded.getByRole('button', { name: 'Add Work entry' })).toBeFocused();
+
+  await page.reload();
+  await expect((await workSection(page)).getByTestId('entry-row')).toHaveCount(0);
+
+  guards.assertClean();
+});
+
+test('a stale entry save keeps the typed text, warns, and Reload Latest discards it', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/, /status of 409/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'entry-member-2');
+  const work = await addWorkEntry(page);
+
+  await work.getByRole('button', { name: 'Edit Data Engineer' }).click();
+  // Another tab saves first.
+  const status = await page.evaluate(async () => {
+    const profile = await (await fetch('/api/v1/profile')).json();
+    const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
+    const res = await fetch(`/api/v1/profile/entries/${entry.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        expected_version: entry.version,
+        data: { ...entry.data, position: 'Saved Elsewhere' }
+      })
+    });
+    return res.status;
+  });
+  expect(status).toBe(200);
+
+  const form = work.getByTestId('entry-form');
+  await form.getByLabel('Position').fill('My Unsaved Title');
+  await form.getByRole('button', { name: 'Save Entry' }).click();
+  const conflict = form.getByTestId('entry-conflict');
+  await expect(conflict).toBeVisible();
+  await expect(conflict).toHaveAttribute('role', 'alert');
+  await expect(conflict).toBeFocused();
+  await expect(conflict).toContainText('This entry changed elsewhere. Reload to continue.');
+  await expect(conflict).toContainText('discards your edits');
+  await expect(form.getByLabel('Position')).toHaveValue('My Unsaved Title');
+
+  await conflict.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(conflict).toHaveCount(0);
+  await expect(form.getByLabel('Position')).toHaveValue('Saved Elsewhere');
+  await expect(form.getByLabel('Company')).toBeFocused();
+
+  await form.getByLabel('Position').fill('Saved Here');
+  await form.getByRole('button', { name: 'Save Entry' }).click();
+  await expect(work.getByTestId('entry-version')).toHaveText('v3');
+  await expect(work.getByTestId('entry-row')).toContainText('Saved Here');
+
+  guards.assertClean();
+});
+
+test('meets 44x44 CSS px touch targets in the mobile entry editor and conflict state', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/, /status of 409/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'entry-member-3');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const work = await addWorkEntry(page);
+
+  const expectTarget = async (locator: ReturnType<Page['locator']>) => {
+    await locator.scrollIntoViewIfNeeded();
+    const box = (await locator.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  };
+
+  await expectTarget(work.getByRole('button', { name: 'Add Work entry' }));
+  await expectTarget(work.getByRole('button', { name: 'Edit Data Engineer' }));
+  await expectTarget(work.getByRole('button', { name: 'Delete Data Engineer' }));
+
+  await work.getByRole('button', { name: 'Edit Data Engineer' }).click();
+  const form = work.getByTestId('entry-form');
+  for (const name of [
+    'Move highlight 1 down',
+    'Move highlight 2 up',
+    'Remove highlight 1',
+    'Add Highlight',
+    'Save Entry',
+    'Cancel'
+  ]) {
+    await expectTarget(form.getByRole('button', { name }));
+  }
+  await expectTarget(form.getByLabel('Highlight 1', { exact: true }));
+  await expectTarget(form.getByLabel('Employment Type'));
+
+  await page.evaluate(async () => {
+    const profile = await (await fetch('/api/v1/profile')).json();
+    const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
+    await fetch(`/api/v1/profile/entries/${entry.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        expected_version: entry.version,
+        data: { ...entry.data, position: 'Elsewhere' }
+      })
+    });
+  });
+  await form.getByRole('button', { name: 'Save Entry' }).click();
+  await expect(form.getByTestId('entry-conflict')).toBeVisible();
+  await expectTarget(form.getByRole('button', { name: 'Reload Latest' }));
+  await form.getByRole('button', { name: 'Reload Latest' }).click();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+
+  await work.getByRole('button', { name: 'Delete Elsewhere' }).click();
+  const dialog = page.getByTestId('delete-dialog');
+  await expectTarget(dialog.getByRole('button', { name: 'Delete Entry' }));
+  await expectTarget(dialog.getByRole('button', { name: 'Keep Entry' }));
+  const dialogBox = (await dialog.boundingBox())!;
+  expect(dialogBox.x).toBeGreaterThanOrEqual(0);
+  expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(390);
+
+  guards.assertClean();
+});

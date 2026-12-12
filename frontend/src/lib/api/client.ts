@@ -8,6 +8,9 @@ export type ProfileBasics = components['schemas']['ProfileBasicsResponse'];
 export type PutBasicsBody = components['schemas']['PutBasicsInputBody'];
 export type ProfileSection = components['schemas']['ProfileSectionResponse'];
 export type ProfileEntry = components['schemas']['ProfileEntryResponse'];
+export type EntryTypeDefinition = components['schemas']['EntryTypeDefinitionResponse'];
+export type FieldDefinition = components['schemas']['FieldDefinitionResponse'];
+export type EntryData = components['schemas']['CreateEntryInputBody']['data'];
 export type ApiError = components['schemas']['APIError'];
 export type ApiErrorDetail = components['schemas']['Detail'];
 
