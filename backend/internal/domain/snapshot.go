@@ -305,3 +305,13 @@ func ecmaNumber(f float64) (string, error) {
 	}
 	return sign + out, nil
 }
+
+// SameContent reports whether two basics hold the same values, ignoring UserID and Version.
+// Values are compared in canonical form, so 1.0 and 1 in custom, or a nil and an empty list, are equal.
+func (b ProfileBasics) SameContent(o ProfileBasics) bool {
+	var x, y strings.Builder
+	if writeCanonical(&x, basicsValue(b)) != nil || writeCanonical(&y, basicsValue(o)) != nil {
+		return false
+	}
+	return x.String() == y.String()
+}

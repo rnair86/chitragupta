@@ -254,6 +254,20 @@ func (s *fakeStore) CreateProfileEntry(_ context.Context, e domain.ProfileEntry)
 	return nil
 }
 
+func (s *fakeStore) LatestProfileRevision(_ context.Context, userID string) (domain.ProfileRevision, error) {
+	var latest domain.ProfileRevision
+	found := false
+	for _, r := range s.profileRevisions {
+		if r.UserID == userID && (!found || r.Version > latest.Version) {
+			latest, found = r, true
+		}
+	}
+	if !found {
+		return domain.ProfileRevision{}, domain.ErrNotFound
+	}
+	return latest, nil
+}
+
 func (s *fakeStore) CreateProfileRevision(_ context.Context, rev domain.ProfileRevision) error {
 	s.profileRevisions[rev.ID] = rev
 	return nil

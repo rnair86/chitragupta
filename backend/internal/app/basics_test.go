@@ -1,0 +1,322 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/rnair86/chitragupta/backend/internal/domain"
+)
+
+// revisionsFor returns what crossed the store port for one user, oldest first.
+func (s *fakeStore) revisionsFor(userID string) []domain.ProfileRevision {
+	var out []domain.ProfileRevision
+	for _, r := range s.profileRevisions {
+		if r.UserID == userID {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.ProfileRevision) int { return cmp.Compare(a.Version, b.Version) })
+	return out
+}
+
+func newMember(t *testing.T) (*App, *fakeStore, string) {
+	t.Helper()
+	store := newFakeStore()
+	svc := New(store, &fakeHasher{})
+	user, err := svc.CreateMember(t.Context(), "basicsmember", "temporary-password-12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc, store, user.ID
+}
+
+func basicsInput(expected int, name string) BasicsInput {
+	return BasicsInput{
+		ExpectedVersion: expected,
+		Name:            name,
+		Title:           "Data Engineer",
+		Email:           "jordan@example.com",
+		Location:        domain.Location{City: "Springfield", CountryCode: "US"},
+		Links:           []domain.Link{{Label: "Portfolio", URL: "https://example.com/jordan"}},
+		Custom:          map[string]any{},
+	}
+}
+
+func TestSaveBasicsFirstSaveWritesVersionOneAndOneRevision(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+
+	saved, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Version != 1 || saved.Name != "Jordan Example" {
+		t.Errorf("saved = %+v, want version 1 with the name", saved)
+	}
+
+	profile, err := svc.GetProfile(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if profile.Basics.Name != "Jordan Example" || profile.Basics.Version != 1 {
+		t.Errorf("reload basics = %+v", profile.Basics)
+	}
+
+	revs := store.revisionsFor(userID)
+	if len(revs) != 1 {
+		t.Fatalf("revisions = %d, want 1", len(revs))
+	}
+	r := revs[0]
+	sum := sha256.Sum256([]byte(r.SnapshotJSON))
+	if r.Version != 1 || r.CreatedBy != "user" || r.SnapshotSchemaVersion != 1 || r.APITokenID != nil ||
+		r.ContentHash != hex.EncodeToString(sum[:]) || r.ID == "" || r.CreatedAt.IsZero() {
+		t.Errorf("revision = %+v", r)
+	}
+	if !strings.Contains(r.SnapshotJSON, `"name":"Jordan Example"`) || !strings.Contains(r.SnapshotJSON, `"slug":"work"`) {
+		t.Errorf("snapshot does not hold the saved profile: %s", r.SnapshotJSON)
+	}
+}
+
+func TestSaveBasicsEqualContentIsANoOp(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example")); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := svc.SaveProfileBasics(ctx, userID, basicsInput(1, "Jordan Example"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Version != 1 {
+		t.Errorf("no-op save reported version %d, want 1", again.Version)
+	}
+	if got := store.profileBasics[userID].Version; got != 1 {
+		t.Errorf("stored version = %d, want 1", got)
+	}
+	if n := len(store.revisionsFor(userID)); n != 1 {
+		t.Errorf("revisions = %d, want 1", n)
+	}
+}
+
+func TestSaveBasicsChangeAppendsTheNextRevision(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+	for i, name := range []string{"Jordan Example", "Jordan Q. Example", "Jordan Example"} {
+		saved, err := svc.SaveProfileBasics(ctx, userID, basicsInput(i, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if saved.Version != i+1 {
+			t.Errorf("save %d version = %d, want %d", i, saved.Version, i+1)
+		}
+	}
+	revs := store.revisionsFor(userID)
+	if len(revs) != 3 {
+		t.Fatalf("revisions = %d, want 3 (changing back is a change)", len(revs))
+	}
+	for i, r := range revs {
+		if r.Version != i+1 {
+			t.Errorf("revision %d version = %d", i, r.Version)
+		}
+	}
+	if revs[0].ContentHash != revs[2].ContentHash || revs[0].ContentHash == revs[1].ContentHash {
+		t.Error("revision hashes do not follow the content")
+	}
+}
+
+func TestSaveBasicsStaleVersionConflictsAndWritesNothing(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, stale := range []int{0, 2} {
+		_, err := svc.SaveProfileBasics(ctx, userID, basicsInput(stale, "Someone Else"))
+		if !errors.Is(err, domain.ErrConflict) {
+			t.Fatalf("expected_version %d: err = %v, want ErrConflict", stale, err)
+		}
+		var de *domain.Error
+		if !errors.As(err, &de) || de.Code != "conflict" || len(de.Details) != 1 || de.Details[0].Field != "expected_version" {
+			t.Errorf("expected_version %d: err = %#v, want a conflict on field expected_version", stale, err)
+		}
+	}
+	if b := store.profileBasics[userID]; b.Name != "Jordan Example" || b.Version != 1 {
+		t.Errorf("basics changed: %+v", b)
+	}
+	if n := len(store.revisionsFor(userID)); n != 1 {
+		t.Errorf("revisions = %d, want 1", n)
+	}
+}
+
+// failingRevisions makes the revision append fail inside the transaction.
+type failingRevisions struct{ *fakeStore }
+
+func (f failingRevisions) InTx(ctx context.Context, fn func(domain.Tx) error) error {
+	return f.fakeStore.InTx(ctx, func(tx domain.Tx) error { return fn(failingRevisionTx{tx}) })
+}
+
+type failingRevisionTx struct{ domain.Tx }
+
+func (failingRevisionTx) CreateProfileRevision(context.Context, domain.ProfileRevision) error {
+	return errors.New("disk full")
+}
+
+func TestSaveBasicsFailedRevisionAppendCommitsNothing(t *testing.T) {
+	ctx := t.Context()
+	_, store, userID := newMember(t)
+	svc := New(failingRevisions{store}, &fakeHasher{})
+
+	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example")); err == nil {
+		t.Fatal("save succeeded although the revision append failed")
+	}
+	if _, ok := store.profileBasics[userID]; ok {
+		t.Error("basics were committed although the revision append failed")
+	}
+	if n := len(store.revisionsFor(userID)); n != 0 {
+		t.Errorf("revisions = %d, want 0", n)
+	}
+}
+
+func TestSaveBasicsNormalizesInput(t *testing.T) {
+	ctx := t.Context()
+	svc, _, userID := newMember(t)
+	in := BasicsInput{
+		Name:     "  Jordan Example \t",
+		Title:    " Data Engineer ",
+		Email:    " jordan@example.com ",
+		Phone:    " +1 555 0100 ",
+		Location: domain.Location{City: " Springfield ", Region: " IL ", CountryCode: " us "},
+		Links:    []domain.Link{{Label: " Portfolio ", URL: " https://example.com/jordan "}},
+		SummaryVariants: []domain.SummaryVariant{
+			{Name: " Default ", Headline: " Builds pipelines ", Summary: "\r\n  First paragraph.\r\n\r\nSecond paragraph.  \r\n"},
+		},
+		Custom: map[string]any{"seeking": "Senior roles", "monogram": "JE"},
+	}
+	saved, err := svc.SaveProfileBasics(ctx, userID, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Name != "Jordan Example" || saved.Title != "Data Engineer" || saved.Email != "jordan@example.com" || saved.Phone != "+1 555 0100" {
+		t.Errorf("single-line fields not trimmed: %+v", saved)
+	}
+	if saved.Location != (domain.Location{City: "Springfield", Region: "IL", CountryCode: "US"}) {
+		t.Errorf("location = %+v", saved.Location)
+	}
+	if saved.Links[0] != (domain.Link{Label: "Portfolio", URL: "https://example.com/jordan"}) {
+		t.Errorf("link = %+v", saved.Links[0])
+	}
+	v := saved.SummaryVariants[0]
+	if v.Name != "Default" || v.Headline != "Builds pipelines" || v.Summary != "First paragraph.\n\nSecond paragraph." {
+		t.Errorf("variant = %q", v)
+	}
+	if len(v.ID) != 36 || v.ID[14] != '7' {
+		t.Errorf("variant id %q is not a UUIDv7", v.ID)
+	}
+}
+
+func TestSaveBasicsRejectsInvalidInput(t *testing.T) {
+	long := func(n int) string { return strings.Repeat("a", n) }
+	variant := domain.SummaryVariant{Name: "Default", Summary: "Text."}
+	cases := []struct {
+		name  string
+		edit  func(*BasicsInput)
+		field string
+		index int // -1 when the detail has no index
+	}{
+		{"name too long", func(in *BasicsInput) { in.Name = long(201) }, "name", -1},
+		{"title too long", func(in *BasicsInput) { in.Title = long(201) }, "title", -1},
+		{"email too long", func(in *BasicsInput) { in.Email = long(250) + "@x.io" }, "email", -1},
+		{"email without at", func(in *BasicsInput) { in.Email = "jordan.example.com" }, "email", -1},
+		{"email with two ats", func(in *BasicsInput) { in.Email = "a@b@c" }, "email", -1},
+		{"email empty side", func(in *BasicsInput) { in.Email = "@example.com" }, "email", -1},
+		{"phone too long", func(in *BasicsInput) { in.Phone = long(51) }, "phone", -1},
+		{"name on two lines", func(in *BasicsInput) { in.Name = "Jordan\nExample" }, "name", -1},
+		{"city too long", func(in *BasicsInput) { in.Location.City = long(201) }, "location.city", -1},
+		{"country code shape", func(in *BasicsInput) { in.Location.CountryCode = "USA" }, "location.countryCode", -1},
+		{"too many links", func(in *BasicsInput) {
+			in.Links = slices.Repeat([]domain.Link{{Label: "L", URL: "https://example.com"}}, 21)
+		}, "links", -1},
+		{"link label empty", func(in *BasicsInput) { in.Links[0].Label = "  " }, "links.label", 0},
+		{"link url relative", func(in *BasicsInput) {
+			in.Links = append(in.Links, domain.Link{Label: "Home", URL: "/jordan"})
+		}, "links.url", 1},
+		{"link url scheme", func(in *BasicsInput) { in.Links[0].URL = "javascript:alert(1)" }, "links.url", 0},
+		{"too many variants", func(in *BasicsInput) { in.SummaryVariants = slices.Repeat([]domain.SummaryVariant{variant}, 21) }, "summary_variants", -1},
+		{"variant name empty", func(in *BasicsInput) {
+			in.SummaryVariants = []domain.SummaryVariant{{Name: " ", Summary: "Text."}}
+		}, "summary_variants.name", 0},
+		{"variant summary empty", func(in *BasicsInput) {
+			in.SummaryVariants = []domain.SummaryVariant{variant, {Name: "Other", Summary: " \r\n "}}
+		}, "summary_variants.summary", 1},
+		{"variant summary too long", func(in *BasicsInput) {
+			in.SummaryVariants = []domain.SummaryVariant{{Name: "Default", Summary: long(10_001)}}
+		}, "summary_variants.summary", 0},
+		{"variant headline too long", func(in *BasicsInput) {
+			in.SummaryVariants = []domain.SummaryVariant{{Name: "Default", Headline: long(201), Summary: "Text."}}
+		}, "summary_variants.headline", 0},
+		{"variant id not a uuid", func(in *BasicsInput) {
+			in.SummaryVariants = []domain.SummaryVariant{{ID: "nope", Name: "Default", Summary: "Text."}}
+		}, "summary_variants.id", 0},
+		{"variant ids repeat", func(in *BasicsInput) {
+			id := "01960a3e-b000-7d00-8000-000000000401"
+			in.SummaryVariants = []domain.SummaryVariant{{ID: id, Name: "A", Summary: "Text."}, {ID: id, Name: "B", Summary: "Text."}}
+		}, "summary_variants.id", 1},
+		{"monogram too long", func(in *BasicsInput) { in.Custom["monogram"] = "ABCDE" }, "custom.monogram", -1},
+		{"monogram not text", func(in *BasicsInput) { in.Custom["monogram"] = json.Number("7") }, "custom.monogram", -1},
+		{"seeking not text", func(in *BasicsInput) { in.Custom["seeking"] = true }, "custom.seeking", -1},
+		{"custom number out of range", func(in *BasicsInput) { in.Custom["n"] = json.Number("1e309") }, "custom.n", -1},
+		{"custom integer too big", func(in *BasicsInput) {
+			in.Custom["deep"] = map[string]any{"list": []any{json.Number("9007199254740992")}}
+		}, "custom.deep.list", -1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			svc, store, userID := newMember(t)
+			in := basicsInput(0, "Jordan Example")
+			tc.edit(&in)
+
+			_, err := svc.SaveProfileBasics(ctx, userID, in)
+			if !errors.Is(err, domain.ErrInvalidInput) {
+				t.Fatalf("err = %v, want ErrInvalidInput", err)
+			}
+			var de *domain.Error
+			if !errors.As(err, &de) || de.Code != "invalid_input" || len(de.Details) != 1 {
+				t.Fatalf("err = %#v, want one invalid_input detail", err)
+			}
+			d := de.Details[0]
+			gotIndex := -1
+			if d.Index != nil {
+				gotIndex = *d.Index
+			}
+			if d.Field != tc.field || gotIndex != tc.index || d.Message == "" {
+				t.Errorf("detail = {field %q, index %d, message %q}, want field %q index %d", d.Field, gotIndex, d.Message, tc.field, tc.index)
+			}
+			if _, ok := store.profileBasics[userID]; ok {
+				t.Error("invalid input was stored")
+			}
+		})
+	}
+}
+
+func TestSaveBasicsAcceptsBoundaryValues(t *testing.T) {
+	ctx := t.Context()
+	svc, _, userID := newMember(t)
+	in := basicsInput(0, strings.Repeat("a", 200))
+	in.Email = ""
+	in.Links = slices.Repeat([]domain.Link{{Label: "L", URL: "http://example.com"}}, 20)
+	in.Custom = map[string]any{"monogram": "JQEX", "n": json.Number("9007199254740991"), "tiny": json.Number("1e-400")}
+	in.SummaryVariants = []domain.SummaryVariant{{Name: "Default", Summary: strings.Repeat("a", 10_000)}}
+	if _, err := svc.SaveProfileBasics(ctx, userID, in); err != nil {
+		t.Fatalf("boundary values rejected: %v", err)
+	}
+}
