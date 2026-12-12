@@ -1,11 +1,35 @@
 <script lang="ts">
   import { invalidateAll } from '$app/navigation';
+  import { tick } from 'svelte';
   import type { ProfileBasics, ProfileEntry } from '#lib/api/client.ts';
+  import BasicsForm from '#lib/profile/BasicsForm.svelte';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
   let retrying = $state(false);
   let activeAnchor = $state('basics');
+  let editingBasics = $state(false);
+  let basicsStatus = $state('');
+  let editButton = $state<HTMLButtonElement | null>(null);
+
+  async function startEditing() {
+    basicsStatus = '';
+    editingBasics = true;
+    await tick();
+    document.getElementById('basics-name')?.focus();
+  }
+
+  async function stopEditing(status: string) {
+    editingBasics = false;
+    basicsStatus = status;
+    await tick();
+    editButton?.focus();
+  }
+
+  async function handleBasicsSaved() {
+    await invalidateAll();
+    await stopEditing('Basics saved.');
+  }
 
   $effect(() => {
     const profile = data.profile;
@@ -57,6 +81,11 @@
     return parts.join(', ');
   }
 
+  function customText(basics: ProfileBasics, key: string): string {
+    const value = basics.custom[key];
+    return typeof value === 'string' ? value : '';
+  }
+
   function hasBasicsContent(basics: ProfileBasics): boolean {
     return Boolean(
       basics.name ||
@@ -64,7 +93,10 @@
       basics.email ||
       basics.phone ||
       formatLocation(basics) ||
-      basics.links.length > 0
+      basics.links.length > 0 ||
+      basics.summary_variants.length > 0 ||
+      customText(basics, 'seeking') ||
+      customText(basics, 'monogram')
     );
   }
 
@@ -218,10 +250,38 @@
       >
         <div class="card-header">
           <h2 id="basics-heading">Basics</h2>
-          <span class="meta-badge" data-testid="basics-version">v{basics.version}</span>
+          <div class="card-header-actions">
+            <span class="meta-badge" data-testid="basics-version">v{basics.version}</span>
+            {#if !editingBasics}
+              <button
+                type="button"
+                class="button button--quiet"
+                bind:this={editButton}
+                onclick={startEditing}
+              >
+                Edit Basics
+              </button>
+            {/if}
+          </div>
         </div>
 
-        {#if hasBasicsContent(basics)}
+        <p
+          class="save-status"
+          class:save-status--shown={basicsStatus !== ''}
+          role="status"
+          data-testid="basics-status"
+        >
+          {basicsStatus}
+        </p>
+
+        {#if editingBasics}
+          <BasicsForm
+            {basics}
+            onSaved={handleBasicsSaved}
+            onCancel={() => stopEditing('')}
+            onReloadLatest={() => invalidateAll()}
+          />
+        {:else if hasBasicsContent(basics)}
           <dl class="meta-list">
             {#if basics.name}
               <dt>Name</dt>
@@ -253,11 +313,29 @@
                 </ul>
               </dd>
             {/if}
+            {#if basics.summary_variants[0]?.headline}
+              <dt>Tagline</dt>
+              <dd>{basics.summary_variants[0].headline}</dd>
+            {/if}
+            {#if basics.summary_variants[0]}
+              <dt>Summary</dt>
+              <dd class="summary-text" data-testid="basics-summary">
+                {basics.summary_variants[0].summary}
+              </dd>
+            {/if}
+            {#if customText(basics, 'seeking')}
+              <dt>Seeking</dt>
+              <dd>{customText(basics, 'seeking')}</dd>
+            {/if}
+            {#if customText(basics, 'monogram')}
+              <dt>Monogram</dt>
+              <dd>{customText(basics, 'monogram')}</dd>
+            {/if}
           </dl>
         {:else}
           <p class="empty-copy" data-testid="basics-empty">
-            No contact details saved yet. Your name, headline, email, location, and links will
-            appear here once saved.
+            No contact details saved yet. Use Edit Basics to add your name, headline, email,
+            location, links and summary.
           </p>
         {/if}
       </section>
@@ -472,6 +550,33 @@
     font-weight: 600;
     letter-spacing: -0.01em;
     color: var(--ink-primary);
+  }
+
+  .card-header-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .save-status {
+    margin: 0;
+    max-width: none;
+    font-size: 0.875rem;
+  }
+
+  .save-status--shown {
+    margin-bottom: var(--space-4);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--status-ok-border);
+    border-radius: var(--radius-md);
+    background-color: var(--status-ok-bg);
+    color: var(--status-ok);
+  }
+
+  .summary-text {
+    white-space: pre-line;
+    max-width: 68ch;
+    line-height: 1.55;
   }
 
   .meta-badge {

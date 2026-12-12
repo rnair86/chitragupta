@@ -1,0 +1,563 @@
+<script lang="ts">
+  import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
+  import { tick, untrack } from 'svelte';
+  import { apiClient, isPasswordChangeGate, type ProfileBasics } from '#lib/api/client.ts';
+  import {
+    MAX_LINKS,
+    detailKey,
+    draftFromBasics,
+    emptyLink,
+    fieldMessage,
+    toPutBody,
+    validateDraft,
+    type BasicsDraft,
+    type FieldIssue
+  } from './basics-form.ts';
+
+  type TextKey = Exclude<keyof BasicsDraft, 'links'>;
+  const summaryKey = 'summary_variants.summary:0';
+
+  let {
+    basics,
+    onSaved,
+    onCancel,
+    onReloadLatest
+  }: {
+    basics: ProfileBasics;
+    onSaved: (saved: ProfileBasics) => Promise<void> | void;
+    onCancel: () => void;
+    onReloadLatest: () => Promise<void>;
+  } = $props();
+
+  // The copy the edit started from; it supplies expected_version and the fields the form hides.
+  let base = $state(untrack(() => basics));
+  let draft = $state<BasicsDraft>(untrack(() => draftFromBasics(basics)));
+  let errors = $state<Record<string, string>>({});
+  let formError = $state<string | null>(null);
+  let conflict = $state(false);
+  let saving = $state(false);
+  let reloading = $state(false);
+  let conflictBox = $state<HTMLDivElement | null>(null);
+  let formErrorBox = $state<HTMLDivElement | null>(null);
+
+  const fieldIds: Record<string, string> = {
+    name: 'basics-name',
+    title: 'basics-title',
+    email: 'basics-email',
+    phone: 'basics-phone',
+    'location.city': 'basics-city',
+    'location.region': 'basics-region',
+    'location.countryCode': 'basics-country',
+    'summary_variants.headline:0': 'basics-tagline',
+    'summary_variants.summary:0': 'basics-summary',
+    'custom.seeking': 'basics-seeking',
+    'custom.monogram': 'basics-monogram'
+  };
+
+  function idFor(key: string): string | undefined {
+    const link = /^links\.(label|url):(\d+)$/.exec(key);
+    if (link) return `basics-link-${link[1]}-${link[2]}`;
+    return fieldIds[key];
+  }
+
+  function describedBy(key: string, hintId?: string): string | undefined {
+    const ids = [hintId, errors[key] ? `${idFor(key)}-error` : undefined].filter(Boolean);
+    return ids.length > 0 ? ids.join(' ') : undefined;
+  }
+
+  async function showIssues(issues: FieldIssue[]) {
+    const next: Record<string, string> = {};
+    const unplaced: string[] = [];
+    for (const issue of issues) {
+      const key = detailKey(issue.field, issue.index);
+      if (idFor(key) && !next[key]) next[key] = issue.message;
+      else if (!idFor(key)) unplaced.push(issue.message);
+    }
+    errors = next;
+    formError =
+      unplaced.length > 0
+        ? unplaced.join(' ')
+        : 'Some fields need attention. Fix the marked fields and save again.';
+    await tick();
+    const firstKey = Object.keys(next)[0];
+    const target = firstKey ? document.getElementById(idFor(firstKey) ?? '') : formErrorBox;
+    target?.focus();
+  }
+
+  function clearFieldError(event: Event) {
+    const key = (event.target as HTMLElement | null)?.dataset.key;
+    if (key && errors[key]) {
+      errors = Object.fromEntries(Object.entries(errors).filter(([k]) => k !== key));
+    }
+  }
+
+  async function handleSubmit(event: SubmitEvent) {
+    event.preventDefault();
+    if (saving) return;
+    const issues = validateDraft(draft);
+    if (issues.length > 0) {
+      await showIssues(issues);
+      return;
+    }
+    saving = true;
+    errors = {};
+    formError = null;
+    try {
+      const { data, error, response } = await apiClient.PUT('/api/v1/profile/basics', {
+        body: toPutBody(draft, base)
+      });
+      if (isPasswordChangeGate(response.status, error)) {
+        await goto(resolve('/change-password'));
+        return;
+      }
+      if (response.status === 409) {
+        conflict = true;
+        await tick();
+        conflictBox?.focus();
+        return;
+      }
+      if (response.status === 400 && error?.details?.length) {
+        await showIssues(
+          error.details.map((d) => ({
+            field: d.field ?? '',
+            index: d.index ?? undefined,
+            message: fieldMessage(d)
+          }))
+        );
+        return;
+      }
+      if (!response.ok || !data) {
+        formError =
+          response.status === 401
+            ? 'Your session ended. Sign in again in another tab, then save; your edits are still here.'
+            : `Could not save your basics (HTTP ${response.status}). Your edits are still here; try again.`;
+        await tick();
+        formErrorBox?.focus();
+        return;
+      }
+      await onSaved(data);
+    } catch {
+      formError = 'Could not reach the server. Your edits are still here; try again.';
+      await tick();
+      formErrorBox?.focus();
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function reloadLatest() {
+    if (reloading) return;
+    reloading = true;
+    try {
+      await onReloadLatest();
+      base = basics;
+      draft = draftFromBasics(basics);
+      errors = {};
+      formError = null;
+      conflict = false;
+      await tick();
+      document.getElementById('basics-name')?.focus();
+    } finally {
+      reloading = false;
+    }
+  }
+
+  async function addLink() {
+    draft.links.push(emptyLink());
+    await tick();
+    document.getElementById(`basics-link-label-${draft.links.length - 1}`)?.focus();
+  }
+
+  async function removeLink(index: number) {
+    draft.links.splice(index, 1);
+    errors = {};
+    await tick();
+    const next = Math.min(index, draft.links.length - 1);
+    document.getElementById(next >= 0 ? `basics-link-label-${next}` : 'basics-add-link')?.focus();
+  }
+</script>
+
+{#snippet textField(
+  key: string,
+  prop: TextKey,
+  label: string,
+  attrs: Record<string, string | number | boolean>,
+  hint?: string
+)}
+  {@const id = idFor(key) ?? key}
+  <div class="field">
+    <label class="field-label" for={id}>{label}</label>
+    {#if hint}
+      <span class="field-hint" id={`${id}-hint`}>{hint}</span>
+    {/if}
+    <input
+      class="input"
+      {id}
+      name={prop}
+      data-key={key}
+      bind:value={draft[prop]}
+      aria-invalid={errors[key] ? 'true' : 'false'}
+      aria-describedby={describedBy(key, hint ? `${id}-hint` : undefined)}
+      {...attrs}
+    />
+    {#if errors[key]}
+      <p class="field-error" id={`${id}-error`}>{errors[key]}</p>
+    {/if}
+  </div>
+{/snippet}
+
+<form
+  class="basics-form"
+  aria-labelledby="basics-heading"
+  oninput={clearFieldError}
+  onsubmit={handleSubmit}
+  data-testid="basics-form"
+>
+  {#if conflict}
+    <div
+      class="notice notice--warning"
+      role="alert"
+      tabindex="-1"
+      bind:this={conflictBox}
+      data-testid="basics-conflict"
+    >
+      <p class="notice-title">These basics changed elsewhere</p>
+      <p>
+        Your edits are still in the form, but they were not saved. Reload Latest loads the saved
+        version and discards your edits, so copy anything you want to keep first.
+      </p>
+      <button type="button" class="button" onclick={reloadLatest} disabled={reloading}>
+        {reloading ? 'Reloading' : 'Reload Latest'}
+      </button>
+    </div>
+  {/if}
+
+  {#if formError}
+    <div
+      class="notice notice--error"
+      role="alert"
+      tabindex="-1"
+      bind:this={formErrorBox}
+      data-testid="basics-form-error"
+    >
+      <p>{formError}</p>
+    </div>
+  {/if}
+
+  <div class="field-grid">
+    {@render textField('name', 'name', 'Name', { autocomplete: 'name', maxlength: 200 })}
+    {@render textField('title', 'title', 'Headline', {
+      autocomplete: 'organization-title',
+      maxlength: 200
+    })}
+    {@render textField('email', 'email', 'Email', {
+      type: 'email',
+      autocomplete: 'email',
+      maxlength: 254,
+      autocapitalize: 'none',
+      spellcheck: false
+    })}
+    {@render textField('phone', 'phone', 'Phone', {
+      type: 'tel',
+      autocomplete: 'tel',
+      maxlength: 50
+    })}
+  </div>
+
+  <fieldset class="group">
+    <legend class="group-legend">Location</legend>
+    <div class="field-grid field-grid--location">
+      {@render textField('location.city', 'city', 'City', {
+        autocomplete: 'address-level2',
+        maxlength: 200
+      })}
+      {@render textField('location.region', 'region', 'Region', {
+        autocomplete: 'address-level1',
+        maxlength: 200
+      })}
+      {@render textField(
+        'location.countryCode',
+        'countryCode',
+        'Country Code',
+        {
+          autocomplete: 'country',
+          maxlength: 2,
+          pattern: '[A-Za-z]{2}',
+          autocapitalize: 'characters',
+          spellcheck: false
+        },
+        'Two letters, such as US.'
+      )}
+    </div>
+  </fieldset>
+
+  <fieldset class="group">
+    <legend class="group-legend">Links</legend>
+    {#if draft.links.length === 0}
+      <p class="field-hint">No links yet. Add a portfolio, profile or code host.</p>
+    {:else}
+      <ol class="link-rows">
+        {#each draft.links as link, i (i)}
+          {@const labelKey = `links.label:${i}`}
+          {@const urlKey = `links.url:${i}`}
+          <li class="link-row">
+            <div class="field">
+              <label class="field-label" for={`basics-link-label-${i}`}>Label</label>
+              <input
+                class="input"
+                id={`basics-link-label-${i}`}
+                name={`link-label-${i}`}
+                data-key={labelKey}
+                bind:value={link.label}
+                maxlength="200"
+                aria-invalid={errors[labelKey] ? 'true' : 'false'}
+                aria-describedby={describedBy(labelKey)}
+              />
+              {#if errors[labelKey]}
+                <p class="field-error" id={`basics-link-label-${i}-error`}>{errors[labelKey]}</p>
+              {/if}
+            </div>
+            <div class="field">
+              <label class="field-label" for={`basics-link-url-${i}`}>URL</label>
+              <input
+                class="input"
+                id={`basics-link-url-${i}`}
+                name={`link-url-${i}`}
+                type="url"
+                data-key={urlKey}
+                bind:value={link.url}
+                maxlength="2048"
+                autocapitalize="none"
+                spellcheck="false"
+                placeholder="https://"
+                aria-invalid={errors[urlKey] ? 'true' : 'false'}
+                aria-describedby={describedBy(urlKey)}
+              />
+              {#if errors[urlKey]}
+                <p class="field-error" id={`basics-link-url-${i}-error`}>{errors[urlKey]}</p>
+              {/if}
+            </div>
+            <button
+              type="button"
+              class="button button--quiet link-remove"
+              onclick={() => removeLink(i)}
+              aria-label={`Remove link ${i + 1}${link.label ? `, ${link.label}` : ''}`}
+            >
+              Remove
+            </button>
+          </li>
+        {/each}
+      </ol>
+    {/if}
+    {#if draft.links.length < MAX_LINKS}
+      <button type="button" class="button button--quiet" id="basics-add-link" onclick={addLink}>
+        Add Link
+      </button>
+    {/if}
+  </fieldset>
+
+  <fieldset class="group">
+    <legend class="group-legend">Summary</legend>
+    {@render textField(
+      'summary_variants.headline:0',
+      'tagline',
+      'Tagline',
+      { maxlength: 200 },
+      'A one-line pitch. It is kept only with a summary.'
+    )}
+    <div class="field">
+      <label class="field-label" for="basics-summary">Summary</label>
+      <span class="field-hint" id="basics-summary-hint">
+        Blank lines between paragraphs are kept.
+      </span>
+      <textarea
+        class="input summary-input"
+        id="basics-summary"
+        name="summary"
+        data-key={summaryKey}
+        bind:value={draft.summary}
+        maxlength="10000"
+        rows="6"
+        aria-invalid={errors[summaryKey] ? 'true' : 'false'}
+        aria-describedby={describedBy(summaryKey, 'basics-summary-hint')}></textarea>
+      {#if errors[summaryKey]}
+        <p class="field-error" id="basics-summary-error">{errors[summaryKey]}</p>
+      {/if}
+    </div>
+  </fieldset>
+
+  <div class="field-grid">
+    {@render textField(
+      'custom.seeking',
+      'seeking',
+      'Seeking',
+      { maxlength: 200 },
+      'The roles you are looking for.'
+    )}
+    {@render textField(
+      'custom.monogram',
+      'monogram',
+      'Monogram',
+      { maxlength: 4, autocapitalize: 'characters' },
+      'Up to 4 characters, shown on some templates.'
+    )}
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="button button--primary" disabled={saving}>
+      {saving ? 'Saving' : 'Save Basics'}
+    </button>
+    <button type="button" class="button button--quiet" onclick={onCancel} disabled={saving}>
+      Cancel
+    </button>
+  </div>
+</form>
+
+<style>
+  .basics-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .field-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: var(--space-4) var(--space-6);
+  }
+
+  .field-grid--location {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  }
+
+  .group {
+    margin: 0;
+    padding: 0;
+    border: none;
+    min-inline-size: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .group-legend {
+    padding: 0;
+    margin-bottom: var(--space-3);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .input:user-invalid,
+  .input[aria-invalid='true'] {
+    border-color: var(--status-error);
+  }
+
+  .field-error {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--status-error);
+  }
+
+  .summary-input {
+    resize: vertical;
+    field-sizing: content;
+    min-block-size: 6lh;
+    max-block-size: 24lh;
+    line-height: 1.55;
+  }
+
+  .link-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .link-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  .link-remove {
+    margin-top: calc(0.8125rem * 1.4 + var(--space-1));
+  }
+
+  #basics-add-link {
+    align-self: flex-start;
+  }
+
+  .notice {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border: 1px solid;
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  .notice p {
+    margin: 0;
+    max-width: 68ch;
+  }
+
+  .notice:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .notice--warning {
+    background-color: var(--status-degraded-bg);
+    border-color: var(--status-degraded-border);
+    color: var(--status-degraded);
+  }
+
+  .notice--error {
+    background-color: var(--status-error-bg);
+    border-color: var(--status-error-bg);
+    color: var(--status-error);
+  }
+
+  .notice-title {
+    font-weight: 600;
+  }
+
+  .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--header-border);
+  }
+
+  @media (max-width: 600px) {
+    .link-row {
+      grid-template-columns: minmax(0, 1fr);
+      padding-bottom: var(--space-4);
+      border-bottom: 1px solid var(--header-border);
+    }
+
+    .link-remove {
+      margin-top: 0;
+      justify-self: start;
+    }
+
+    .form-actions .button {
+      flex: 1 1 100%;
+    }
+  }
+</style>
