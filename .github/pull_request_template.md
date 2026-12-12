@@ -11,7 +11,7 @@ Closes CHIT-<n>. What changed and why.
 
 ## Design Update
 
-- [ ] This change alters the design and `docs/design.md` is updated in this PR
+- [ ] This change alters the design and `docs/system_design.md` is updated in this PR
 - [ ] No design change
 
 ## Review Notes

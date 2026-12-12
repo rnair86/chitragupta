@@ -123,7 +123,7 @@ All entity IDs are UUIDv7 strings minted in the app with the standard library `u
 
 ### 3.6 Web UX
 
-The [web UX guidelines](ux/DESIGN.md) specify the palette, type scale, layout and interaction patterns.
+The [web UX guidelines](DESIGN.md) specify the palette, type scale, layout and interaction patterns.
 
 * **Visual system.** Use a quiet, ledger-like layout with a navy primary action (`#1E3A5F` in light mode, `#ADC8F5` in dark mode), a cool neutral canvas (`#F8F9FA` / `#121316`), and card surfaces (`#FFFFFF` / `#1A1C1E`). Use semantic CSS tokens for text, surfaces, borders, actions and status. Cards use hairline borders and a subtle shadow. Use a 4/8 px spacing grid, 8 px control corners, 12 px card corners, a 400 px maximum width for authentication cards and a 1040 px maximum width for the workspace below a 56 px top bar.
 * **Theme and assets.** The app shell follows the system color scheme by default and offers Light, Dark and System in the theme control. Remember the choice locally in the browser. Use Wix Madefor Display for headings, Instrument Sans for UI text and Red Hat Mono for credentials and technical metadata, with system fallbacks. Serve the licensed WOFF2 files and any icons from the embedded SPA and record font notices per §13. Web UI fonts are separate from the Typst font bundle in §12.1.

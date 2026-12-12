@@ -1,6 +1,6 @@
 # Chitragupta Web UX
 
-> **Scope & Authority:** This guide defines the visual system for Chitragupta's Svelte 5 frontend. The [project design](../design.md) governs routes, contracts, phase boundaries, and dependencies. The walking skeleton covers Login, Change Password, Admin Users, Master Profile, API Tokens, and the Documents list and read-only detail. PDF export arrives in Phase 7.
+> **Scope & Authority:** This guide defines the visual system for Chitragupta's Svelte 5 frontend. The [project design](system_design.md) governs routes, contracts, phase boundaries, and dependencies. The walking skeleton covers Login, Change Password, Admin Users, Master Profile, API Tokens, and the Documents list and read-only detail. PDF export arrives in Phase 7.
 
 ## 1. Visual Identity & Tone
 - **Aesthetic.** Use a quiet, ledger-like layout with a neutral canvas, clear card boundaries and restrained typography.
@@ -34,7 +34,7 @@ Hierarchy relies on **tonal surface contrast** and **1px hairline borders** (`ou
 | `header-border` | `#E2E8F0` | `#2D3037` | Top navigation hairline divider |
 
 ### CSS tokens (`frontend/src/app.css`)
-Use the existing stylesheet and semantic CSS custom properties. Map `background` to the role of `--bg-canvas`, the card surface to `--bg-surface`, primary text to `--ink-primary`, and the primary action to `--accent`. Use the palette above when applying the visual design to the shell. Use plain CSS in shared stylesheets and Svelte scoped styles. Tailwind CSS, Sass/SCSS and UI component libraries are outside the frontend stack (see [project design §13](../design.md#13-dependencies-and-license)).
+Use the existing stylesheet and semantic CSS custom properties. Map `background` to the role of `--bg-canvas`, the card surface to `--bg-surface`, primary text to `--ink-primary`, and the primary action to `--accent`. Use the palette above when applying the visual design to the shell. Use plain CSS in shared stylesheets and Svelte scoped styles. Tailwind CSS, Sass/SCSS and UI component libraries are outside the frontend stack (see [project design §13](system_design.md#13-dependencies-and-license)).
 
 ## 3. Typography
 Bundle `.woff2` files locally in `frontend/static/fonts/` (loaded via `@font-face` in `app.css`) to preserve offline LAN operation and strict CSP compliance. Record OFL notices in `THIRD_PARTY_NOTICES`.
