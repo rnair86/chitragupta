@@ -1,0 +1,307 @@
+package domain
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf16"
+)
+
+// SnapshotSchemaVersion is the profile-snapshot contract version this encoder writes.
+const SnapshotSchemaVersion = 1
+
+// ProfileSnapshot is the canonical form of a Master Profile (docs/contracts/profile-snapshot.v1.md).
+type ProfileSnapshot struct {
+	JSON          []byte
+	ContentHash   string
+	SchemaVersion int
+}
+
+// NewProfileSnapshot builds the canonical snapshot bytes and their SHA-256 for a profile.
+// Soft-deleted sections and entries are left out; read order of sections and entries never matters.
+func NewProfileSnapshot(p Profile) (ProfileSnapshot, error) {
+	sections := make([]ProfileSection, 0, len(p.Sections))
+	for _, s := range p.Sections {
+		if s.DeletedAt == nil {
+			sections = append(sections, s)
+		}
+	}
+	slices.SortStableFunc(sections, func(a, b ProfileSection) int {
+		return cmp.Or(cmp.Compare(a.SortOrder, b.SortOrder), strings.Compare(a.ID, b.ID))
+	})
+
+	sectionValues := make([]any, 0, len(sections))
+	for _, s := range sections {
+		entries := make([]ProfileEntry, 0, len(s.Entries))
+		for _, e := range s.Entries {
+			if e.DeletedAt == nil {
+				entries = append(entries, e)
+			}
+		}
+		slices.SortStableFunc(entries, func(a, b ProfileEntry) int {
+			return cmp.Or(cmp.Compare(a.SortOrder, b.SortOrder), strings.Compare(a.ID, b.ID))
+		})
+		entryValues := make([]any, 0, len(entries))
+		for _, e := range entries {
+			data, _ := pruneObject(e.Data).(map[string]any)
+			if data == nil {
+				data = map[string]any{}
+			}
+			entryValues = append(entryValues, map[string]any{
+				"id":            e.ID,
+				"data":          data,
+				"display_style": e.DisplayStyle,
+				"is_featured":   e.IsFeatured,
+				"sort_order":    e.SortOrder,
+			})
+		}
+		sectionValues = append(sectionValues, map[string]any{
+			"id":         s.ID,
+			"slug":       s.Slug,
+			"title":      s.Title,
+			"entry_type": string(s.EntryType),
+			"sort_order": s.SortOrder,
+			"is_hidden":  s.IsHidden,
+			"is_custom":  s.IsCustom,
+			"entries":    entryValues,
+		})
+	}
+
+	basics, _ := pruneObject(basicsValue(p.Basics)).(map[string]any)
+	if basics == nil {
+		basics = map[string]any{}
+	}
+
+	var b strings.Builder
+	if err := writeCanonical(&b, map[string]any{
+		"snapshot_schema_version": SnapshotSchemaVersion,
+		"basics":                  basics,
+		"sections":                sectionValues,
+	}); err != nil {
+		return ProfileSnapshot{}, fmt.Errorf("encoding profile snapshot: %w", err)
+	}
+	raw := []byte(b.String())
+	sum := sha256.Sum256(raw)
+	return ProfileSnapshot{JSON: raw, ContentHash: hex.EncodeToString(sum[:]), SchemaVersion: SnapshotSchemaVersion}, nil
+}
+
+func basicsValue(b ProfileBasics) map[string]any {
+	links := make([]any, 0, len(b.Links))
+	for _, l := range b.Links {
+		links = append(links, map[string]any{"label": l.Label, "url": l.URL})
+	}
+	variants := make([]any, 0, len(b.SummaryVariants))
+	for _, v := range b.SummaryVariants {
+		variants = append(variants, map[string]any{"id": v.ID, "name": v.Name, "headline": v.Headline, "summary": v.Summary})
+	}
+	return map[string]any{
+		"name":  b.Name,
+		"title": b.Title,
+		"email": b.Email,
+		"phone": b.Phone,
+		"location": map[string]any{
+			"address":     b.Location.Address,
+			"postalCode":  b.Location.PostalCode,
+			"city":        b.Location.City,
+			"region":      b.Location.Region,
+			"countryCode": b.Location.CountryCode,
+		},
+		"links":            links,
+		"summary_variants": variants,
+		"custom":           b.Custom,
+	}
+}
+
+// pruneObject applies the absent-value rule (contract section 2.3) bottom-up. It returns nil for an absent value.
+// Array elements are kept; values under a "custom" key are copied as stored.
+func pruneObject(v any) any {
+	switch t := v.(type) {
+	case nil:
+		return nil
+	case string:
+		if t == "" {
+			return nil
+		}
+		return t
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, val := range t {
+			var kept any
+			if k == "custom" {
+				if m, ok := val.(map[string]any); ok && len(m) > 0 {
+					kept = m
+				}
+			} else {
+				kept = pruneObject(val)
+			}
+			if kept != nil {
+				out[k] = kept
+			}
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		return out
+	case []any:
+		if len(t) == 0 {
+			return nil
+		}
+		out := make([]any, len(t))
+		for i, el := range t {
+			if p := pruneObject(el); p != nil {
+				out[i] = p
+			} else {
+				out[i] = el
+			}
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+func writeCanonical(b *strings.Builder, v any) error {
+	switch t := v.(type) {
+	case nil:
+		b.WriteString("null")
+	case bool:
+		b.WriteString(strconv.FormatBool(t))
+	case string:
+		writeCanonicalString(b, t)
+	case int:
+		b.WriteString(strconv.Itoa(t))
+	case float64:
+		s, err := ecmaNumber(t)
+		if err != nil {
+			return err
+		}
+		b.WriteString(s)
+	case json.Number:
+		f, err := strconv.ParseFloat(string(t), 64)
+		if err != nil {
+			return fmt.Errorf("number %q: %w", string(t), err)
+		}
+		s, err := ecmaNumber(f)
+		if err != nil {
+			return err
+		}
+		b.WriteString(s)
+	case []any:
+		b.WriteByte('[')
+		for i, el := range t {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			if err := writeCanonical(b, el); err != nil {
+				return err
+			}
+		}
+		b.WriteByte(']')
+	case map[string]any:
+		keys := make([]string, 0, len(t))
+		for k := range t {
+			keys = append(keys, k)
+		}
+		slices.SortFunc(keys, compareUTF16)
+		b.WriteByte('{')
+		for i, k := range keys {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			writeCanonicalString(b, k)
+			b.WriteByte(':')
+			if err := writeCanonical(b, t[k]); err != nil {
+				return err
+			}
+		}
+		b.WriteByte('}')
+	default:
+		return fmt.Errorf("unsupported snapshot value of type %T", v)
+	}
+	return nil
+}
+
+func compareUTF16(a, b string) int {
+	return slices.Compare(utf16.Encode([]rune(a)), utf16.Encode([]rune(b)))
+}
+
+func writeCanonicalString(b *strings.Builder, s string) {
+	const hexDigits = "0123456789abcdef"
+	b.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case '"':
+			b.WriteString(`\"`)
+		case '\\':
+			b.WriteString(`\\`)
+		case '\b':
+			b.WriteString(`\b`)
+		case '\t':
+			b.WriteString(`\t`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\f':
+			b.WriteString(`\f`)
+		case '\r':
+			b.WriteString(`\r`)
+		default:
+			if r < 0x20 {
+				b.WriteString(`\u00`)
+				b.WriteByte(hexDigits[r>>4])
+				b.WriteByte(hexDigits[r&0xF])
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	b.WriteByte('"')
+}
+
+// ecmaNumber formats f as ECMAScript Number::toString does (RFC 8785 section 3.2.2.3).
+func ecmaNumber(f float64) (string, error) {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return "", fmt.Errorf("number %v is not finite", f)
+	}
+	if f == 0 {
+		return "0", nil
+	}
+	sign := ""
+	if f < 0 {
+		sign, f = "-", -f
+	}
+	// Shortest round-trip digits and exponent, e.g. "1.5e+00".
+	e := strconv.FormatFloat(f, 'e', -1, 64)
+	mant, expPart, _ := strings.Cut(e, "e")
+	digits := strings.Replace(mant, ".", "", 1)
+	exp, err := strconv.Atoi(expPart)
+	if err != nil {
+		return "", fmt.Errorf("formatting number: %w", err)
+	}
+	k, n := len(digits), exp+1
+	var out string
+	switch {
+	case k <= n && n <= 21:
+		out = digits + strings.Repeat("0", n-k)
+	case 0 < n && n <= 21:
+		out = digits[:n] + "." + digits[n:]
+	case -6 < n && n <= 0:
+		out = "0." + strings.Repeat("0", -n) + digits
+	default:
+		out = digits[:1]
+		if k > 1 {
+			out += "." + digits[1:]
+		}
+		if n-1 >= 0 {
+			out += "e+" + strconv.Itoa(n-1)
+		} else {
+			out += "e" + strconv.Itoa(n-1)
+		}
+	}
+	return sign + out, nil
+}
