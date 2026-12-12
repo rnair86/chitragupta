@@ -154,18 +154,18 @@ func extractHumaDetails(errs []error) []domain.Detail {
 		if !errors.As(err, &ed) || ed == nil {
 			continue
 		}
-		field := normalizeHumaLocation(ed.Location)
+		field, index := splitHumaIndex(normalizeHumaLocation(ed.Location))
 		message := ed.Message
+		if missing, ok := extractRequiredPropertyName(ed.Message); ok {
+			field = strings.TrimPrefix(field+"."+missing, ".")
+			message = "Required"
+		}
 		if field == "" {
-			if missing, ok := extractRequiredPropertyName(ed.Message); ok {
-				field = missing
-				message = "Required"
-			} else {
-				continue
-			}
+			continue
 		}
 		details = append(details, domain.Detail{
 			Field:   field,
+			Index:   index,
 			Message: message,
 		})
 	}
@@ -182,6 +182,29 @@ func extractRequiredPropertyName(msg string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// splitHumaIndex turns a Huma path such as links[1].url into the contract form:
+// field links.url with index 1 (errors.v1 details). Only the first list index is reported.
+func splitHumaIndex(loc string) (string, *int) {
+	var index *int
+	var b strings.Builder
+	for i := 0; i < len(loc); i++ {
+		if loc[i] != '[' {
+			b.WriteByte(loc[i])
+			continue
+		}
+		end := strings.IndexByte(loc[i:], ']')
+		if end < 0 {
+			b.WriteString(loc[i:])
+			break
+		}
+		if n, err := strconv.Atoi(loc[i+1 : i+end]); err == nil && index == nil {
+			index = &n
+		}
+		i += end
+	}
+	return b.String(), index
 }
 
 func normalizeHumaLocation(loc string) string {
