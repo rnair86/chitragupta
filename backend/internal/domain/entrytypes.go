@@ -1,5 +1,11 @@
 package domain
 
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+)
+
 // EntryType identifies the schema of a section's entries (design §6.2).
 type EntryType string
 
@@ -70,4 +76,48 @@ type SkillEntry struct {
 	Level    string         `json:"level,omitempty"`
 	Keywords []string       `json:"keywords,omitempty"`
 	Custom   map[string]any `json:"custom,omitempty"`
+}
+
+// DecodeTypedView decodes validated entry data into the Go view of a hand-written type (work,
+// education, project, skill) and checks the data still matches that type's definition. It returns
+// nil for field-definition types, which have no Go view.
+func DecodeTypedView(entryType EntryType, data map[string]any) (any, error) {
+	var view any
+	switch entryType {
+	case EntryTypeWork:
+		view = &WorkEntry{}
+	case EntryTypeEducation:
+		view = &EducationEntry{}
+	case EntryTypeProject:
+		view = &ProjectEntry{}
+	case EntryTypeSkill:
+		view = &SkillEntry{}
+	default:
+		return nil, nil
+	}
+	def, _ := FieldDefinitionFor(entryType)
+	for _, f := range def.Fields {
+		if _, ok := data[f.Key]; f.Required && !ok {
+			return nil, fmt.Errorf("decoding %s entry: required field %s is missing", entryType, f.Key)
+		}
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return nil, fmt.Errorf("encoding %s entry: %w", entryType, err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(view); err != nil {
+		return nil, fmt.Errorf("decoding %s entry: %w", entryType, err)
+	}
+	switch v := view.(type) {
+	case *WorkEntry:
+		return *v, nil
+	case *EducationEntry:
+		return *v, nil
+	case *ProjectEntry:
+		return *v, nil
+	default:
+		return *view.(*SkillEntry), nil
+	}
 }
