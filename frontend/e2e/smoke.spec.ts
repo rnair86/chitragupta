@@ -80,8 +80,11 @@ test('reserves the brand mark before the logo loads so the wordmark does not shi
     await route.continue();
   });
 
-  await page.goto(`${baseURL}/login`);
+  // The held image would block the load event, so wait only for the DOM.
+  await page.goto(`${baseURL}/login`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  // Settle web fonts first so a font swap cannot be mistaken for an image-driven shift.
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const brand = page.getByRole('link', { name: 'Chitragupta' });
   const logo = brand.getByTestId('brand-logo');
   const wordmark = brand.getByText('Chitragupta', { exact: true });

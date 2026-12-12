@@ -20,9 +20,9 @@ export async function expectBrandLogo(
   const logo = brand.getByTestId('brand-logo');
   await expect(logo).toBeVisible();
   await expect(logo).toHaveAttribute('alt', '');
-  // toBeVisible accepts opacity: 0, so check every box from the image up to the link.
+  // toBeVisible accepts opacity: 0, so check every box from the image up to <html>.
   const painted = await logo.evaluate((img: HTMLImageElement) => {
-    for (let el: Element | null = img; el && el.tagName !== 'A'; el = el.parentElement) {
+    for (let el: Element | null = img; el; el = el.parentElement) {
       const style = getComputedStyle(el);
       if (style.opacity !== '1' || style.visibility !== 'visible') return false;
     }
