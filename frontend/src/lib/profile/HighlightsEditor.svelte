@@ -207,6 +207,14 @@
     line-height: 1.45;
   }
 
+  /* Without field-sizing (Firefox, older Safari) the row cannot grow, so let it be resized. */
+  @supports not (field-sizing: content) {
+    .highlight-input {
+      resize: vertical;
+      min-block-size: calc(2lh + 1rem);
+    }
+  }
+
   .highlight-input:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;

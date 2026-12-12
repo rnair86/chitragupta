@@ -855,3 +855,51 @@ test('a save whose refresh fails still shows the saved entry', async ({ page }, 
 
   guards.assertClean();
 });
+
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 900 },
+  { name: 'mobile', width: 390, height: 844 }
+]) {
+  test(`a long unbroken entry title stays clear of the dates and actions on ${viewport.name}`, async ({
+    page
+  }, testInfo) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+      allowedConsoleErrors: [/status of 401/]
+    });
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await enrollActiveMember(
+      page,
+      baseURL,
+      uniqueName(`${testInfo.project.name}-${viewport.name}`),
+      'entry-member-10'
+    );
+    const work = await workSection(page);
+    await work.getByRole('button', { name: 'Add Work entry' }).click();
+    const form = work.getByTestId('entry-form');
+    await form.getByLabel('Company').fill('Acme');
+    await form.getByLabel('Position').fill('X'.repeat(200));
+    await form.getByLabel('Start Date').fill('2020-01');
+    await form.getByRole('button', { name: 'Add Entry' }).click();
+    await expect(work.getByTestId('section-status')).toHaveText('Entry added.');
+
+    const row = work.getByTestId('entry-row');
+    const title = row.locator('.entry-title > span').first();
+    const titleBox = await title.boundingBox();
+    const rowBox = await row.boundingBox();
+    const dates = await row.getByTestId('entry-dates').boundingBox();
+    const edit = await row.getByRole('button', { name: /^Edit / }).boundingBox();
+    if (!titleBox || !rowBox || !dates || !edit) throw new Error('entry row not laid out');
+
+    const overlaps = (a: typeof titleBox, b: typeof titleBox) =>
+      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
+    expect(overlaps(titleBox, dates)).toBe(false);
+    expect(overlaps(titleBox, edit)).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      viewport.width
+    );
+
+    guards.assertClean();
+  });
+}

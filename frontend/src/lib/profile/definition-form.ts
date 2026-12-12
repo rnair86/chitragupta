@@ -239,7 +239,7 @@ export function formatDateRange(entryType: string, data: Record<string, unknown>
   const text = (key: string) => (typeof data[key] === 'string' ? (data[key] as string) : '');
   const start = text('startDate') || text('date') || text('releaseDate');
   const end = text('endDate');
-  if (!start) return '';
+  if (!start) return end;
   if (end) return `${start} – ${end}`;
   return entryType === 'work' ? `${start} – Present` : start;
 }

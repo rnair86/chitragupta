@@ -319,10 +319,11 @@
         aria-describedby={describedBy(field.key, hintId)}
       />
     {/if}
+    {#if hint}
+      <p class="field-hint" id={hintId}>{hint}</p>
+    {/if}
     {#if errors[key]}
       <p class="field-error" id={`${id}-error`}>{errors[key]}</p>
-    {:else if hint}
-      <p class="field-hint" id={hintId}>{hint}</p>
     {/if}
   </div>
 {/snippet}
@@ -606,6 +607,14 @@
     white-space: nowrap;
   }
 
+  /* The global pressed state would put amber text on blue; keep the banner's own colours. */
+  .notice-action:hover:not(:disabled),
+  .notice-action:active:not(:disabled) {
+    border-color: currentColor;
+    background-color: transparent;
+    color: inherit;
+  }
+
   .notice:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -667,8 +676,9 @@
       justify-self: start;
     }
 
+    /* Same order on screen as in the DOM, so keyboard and visual order agree. */
     .form-actions {
-      flex-direction: column-reverse;
+      flex-direction: column;
     }
 
     .form-actions .button {

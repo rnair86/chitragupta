@@ -1169,6 +1169,13 @@
     color: var(--ink-primary);
   }
 
+  /* Long unbroken titles wrap inside their column instead of covering the dates and actions. */
+  .entry-title > span:first-child,
+  .entry-subtitle {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .entry-title .meta-badge {
     font-weight: 400;
     font-size: 0.6875rem;

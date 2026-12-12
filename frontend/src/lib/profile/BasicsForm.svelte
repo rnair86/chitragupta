@@ -224,10 +224,11 @@
       aria-describedby={describedBy(key, hint ? `${id}-hint` : undefined)}
       {...attrs}
     />
+    {#if hint}
+      <p class="field-hint" id={`${id}-hint`}>{hint}</p>
+    {/if}
     {#if errors[key]}
       <p class="field-error" id={`${id}-error`}>{errors[key]}</p>
-    {:else if hint}
-      <p class="field-hint" id={`${id}-hint`}>{hint}</p>
     {/if}
   </div>
 {/snippet}
@@ -437,12 +438,9 @@
           rows="6"
           aria-invalid={errors[summaryKey] ? 'true' : 'false'}
           aria-describedby={describedBy(summaryKey, 'basics-summary-hint')}></textarea>
+        <p class="field-hint" id="basics-summary-hint">Blank lines between paragraphs are kept.</p>
         {#if errors[summaryKey]}
           <p class="field-error" id="basics-summary-error">{errors[summaryKey]}</p>
-        {:else}
-          <p class="field-hint" id="basics-summary-hint">
-            Blank lines between paragraphs are kept.
-          </p>
         {/if}
       </div>
     </fieldset>
@@ -708,6 +706,14 @@
     white-space: nowrap;
   }
 
+  /* The global pressed state would put amber text on blue; keep the banner's own colours. */
+  .notice-action:hover:not(:disabled),
+  .notice-action:active:not(:disabled) {
+    border-color: currentColor;
+    background-color: transparent;
+    color: inherit;
+  }
+
   .notice:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -768,7 +774,7 @@
     }
 
     .link-row > :nth-child(2) {
-      grid-column: 1;
+      grid-column: 1 / -1;
     }
 
     .link-remove {
@@ -785,8 +791,9 @@
       justify-self: start;
     }
 
+    /* Same order on screen as in the DOM, so keyboard and visual order agree. */
     .form-actions {
-      flex-direction: column-reverse;
+      flex-direction: column;
     }
 
     .form-actions .button {

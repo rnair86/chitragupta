@@ -229,6 +229,8 @@ describe('definition form state', () => {
     expect(formatDateRange('project', { startDate: '2024' })).toBe('2024');
     expect(formatDateRange('award', { date: '2021-05' })).toBe('2021-05');
     expect(formatDateRange('skill', { name: 'Go' })).toBe('');
+    // An optional start: a graduation date alone still shows.
+    expect(formatDateRange('education', { endDate: '2024-05' })).toBe('2024-05');
   });
 
   it('drops blank highlight rows so server indexes match the rows on screen', () => {
