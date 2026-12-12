@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { attachBrowserGuards, getBaseURL, waitForTransitions } from './helpers.ts';
+import { attachBrowserGuards, expectBrandLogo, getBaseURL, waitForTransitions } from './helpers.ts';
 
 const adminUsername = process.env.ADMIN_USERNAME || 'e2eadmin';
 const adminPassword = process.env.ADMIN_PASSWORD || 'e2e-test-password-123';
@@ -50,6 +50,7 @@ test('redirects unauthenticated browser to /login, signs in admin, persists acro
   await expect(page).toHaveURL(`${baseURL}/admin`);
   await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
   await expect(page.getByTestId('signed-in-user')).toHaveText(adminUsername);
+  await expectBrandLogo(page);
 
   // Verify session cookie stored in browser context on plain-HTTP fixture (COOKIE_SECURE=false).
   const cookiesAfterLogin = await page.context().cookies(baseURL);

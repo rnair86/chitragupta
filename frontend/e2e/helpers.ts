@@ -7,6 +7,51 @@ export async function waitForTransitions(locator: Locator): Promise<void> {
   );
 }
 
+// Dark themes outline the navy logo tile with --border-subtle (#43474e); light themes do not.
+const brandRing = { light: 'rgba(0, 0, 0, 0)', dark: 'rgb(67, 71, 78)' } as const;
+
+// The top-bar brand mark shows the static app logo: decoded, same-origin, served with 200,
+// actually painted, and outlined only in dark themes.
+export async function expectBrandLogo(
+  page: Page,
+  scheme: keyof typeof brandRing = 'light'
+): Promise<void> {
+  const brand = page.getByRole('link', { name: 'Chitragupta' });
+  const logo = brand.getByTestId('brand-logo');
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute('alt', '');
+  // toBeVisible accepts opacity: 0, so check every box from the image up to <html>.
+  const painted = await logo.evaluate((img: HTMLImageElement) => {
+    for (let el: Element | null = img; el; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (style.opacity !== '1' || style.visibility !== 'visible') return false;
+    }
+    return true;
+  });
+  expect(painted).toBe(true);
+  await expect(brand.locator('.brand-mark')).toHaveCSS(
+    'box-shadow',
+    `${brandRing[scheme]} 0px 0px 0px 1px`
+  );
+  await expect
+    .poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+    .toBe(true);
+  const { src, naturalWidth } = await logo.evaluate((img: HTMLImageElement) => ({
+    src: img.currentSrc,
+    naturalWidth: img.naturalWidth
+  }));
+  expect(new URL(src).origin).toBe(new URL(page.url()).origin);
+  expect(new URL(src).pathname).toBe('/android-chrome-192x192.png');
+  expect(naturalWidth).toBe(192);
+  const box = await logo.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.width).toBe(28);
+  expect(box!.height).toBe(28);
+  const response = await page.request.get(src);
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toContain('image/png');
+}
+
 export function getBaseURL(): string {
   const url = process.env.E2E_BASE_URL;
   if (!url) {

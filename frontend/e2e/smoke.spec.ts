@@ -1,6 +1,12 @@
 import http from 'node:http';
 import { expect, test, type Locator } from '@playwright/test';
-import { assertCSPHeader, attachBrowserGuards, getBaseURL, waitForTransitions } from './helpers.ts';
+import {
+  assertCSPHeader,
+  attachBrowserGuards,
+  expectBrandLogo,
+  getBaseURL,
+  waitForTransitions
+} from './helpers.ts';
 
 function centerY(box: { y: number; height: number }): number {
   return box.y + box.height / 2;
@@ -32,6 +38,67 @@ test('loads SPA shell over plain HTTP on a non-localhost host without CSP, cross
 
   await expect(page).toHaveURL(`${baseURL}/login`);
   await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  await expectBrandLogo(page);
+
+  // Dark themes, whether from the OS or chosen explicitly, outline the navy tile.
+  const html = page.locator('html');
+  const chooseTheme = async (name: 'Light' | 'Dark' | 'System') => {
+    await page.getByRole('button', { name: /^Color theme/ }).click();
+    await page
+      .getByRole('menu', { name: 'Color theme' })
+      .getByRole('menuitemradio', { name })
+      .click();
+  };
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.reload();
+  await expect(html).not.toHaveAttribute('data-theme');
+  await expectBrandLogo(page, 'dark');
+  await chooseTheme('Light');
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await expectBrandLogo(page, 'light');
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await chooseTheme('Dark');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await expectBrandLogo(page, 'dark');
+  await chooseTheme('System');
+
+  guards.assertClean();
+});
+
+test('reserves the brand mark before the logo loads so the wordmark does not shift', async ({
+  page
+}) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/android-chrome-192x192.png', async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  // The held image would block the load event, so wait only for the DOM.
+  await page.goto(`${baseURL}/login`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  // Settle web fonts first so a font swap cannot be mistaken for an image-driven shift.
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const brand = page.getByRole('link', { name: 'Chitragupta' });
+  const logo = brand.getByTestId('brand-logo');
+  const wordmark = brand.getByText('Chitragupta', { exact: true });
+  expect(await logo.evaluate((img: HTMLImageElement) => img.complete)).toBe(false);
+  const markBefore = await brand.locator('.brand-mark').boundingBox();
+  const wordBefore = await wordmark.boundingBox();
+  expect(markBefore).toMatchObject({ width: 28, height: 28 });
+
+  release();
+  await expect
+    .poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+    .toBe(true);
+  expect(await brand.locator('.brand-mark').boundingBox()).toEqual(markBefore);
+  expect(await wordmark.boundingBox()).toEqual(wordBefore);
 
   guards.assertClean();
 });
@@ -191,6 +258,7 @@ test('meets 44x44 CSS px touch target size on mobile viewport without CSP or cro
   await page.setViewportSize({ width: 390, height: 844 });
 
   await page.goto(`${baseURL}/login`);
+  await expectBrandLogo(page);
   const brandBox = await page.getByRole('link', { name: 'Chitragupta' }).boundingBox();
   expect(brandBox).not.toBeNull();
   expect(brandBox!.width).toBeGreaterThanOrEqual(44);

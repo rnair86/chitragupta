@@ -76,6 +76,7 @@
   --code-surface: #f1f5f9;
   --border-subtle: #c4c6cf;
   --header-border: #e2e8f0;
+  --brand-mark-ring: transparent;
   --border-strong: #74777f;
 
   --ink-primary: #1a1c1e;
@@ -128,6 +129,7 @@
   --code-surface: #1e2229;
   --border-subtle: #43474e;
   --header-border: #2d3037;
+  --brand-mark-ring: var(--border-subtle);
   --border-strong: #8e9199;
 
   --ink-primary: #e3e2e6;
@@ -157,6 +159,7 @@
     --code-surface: #1e2229;
     --border-subtle: #43474e;
     --header-border: #2d3037;
+    --brand-mark-ring: var(--border-subtle);
     --border-strong: #8e9199;
 
     --ink-primary: #e3e2e6;
@@ -421,10 +424,18 @@ p {
   width: 28px;
   height: 28px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background-color: var(--accent-soft);
-  color: var(--accent);
+  overflow: hidden;
   flex-shrink: 0;
+  /* Outlines the navy tile where it would blend into a dark surface; transparent in light. */
+  box-shadow: 0 0 0 1px var(--brand-mark-ring);
+}
+
+/* The logo carries its own navy tile, so the mark needs no tint or border of its own. */
+.brand-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .theme-menu {

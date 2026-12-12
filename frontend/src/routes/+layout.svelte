@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation';
-  import { resolve } from '$app/paths';
+  import { asset, resolve } from '$app/paths';
   import { page } from '$app/state';
   import { tick, type Snippet } from 'svelte';
   import { apiClient, resolvePostAuthPath } from '#lib/api/client.ts';
@@ -204,20 +204,14 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href={brandHref}>
-        <span class="brand-mark" aria-hidden="true">
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-          </svg>
+        <span class="brand-mark">
+          <img
+            src={asset('android-chrome-192x192.png')}
+            width="28"
+            height="28"
+            alt=""
+            data-testid="brand-logo"
+          />
         </span>
         <span>Chitragupta</span>
       </a>
