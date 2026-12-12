@@ -1,6 +1,8 @@
 package sqlite
 
 import (
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -149,28 +151,28 @@ func TestProfileStoreIsolationAndSoftDeleteFiltering(t *testing.T) {
 		}
 		if err := tx.CreateProfileEntry(ctx, domain.ProfileEntry{
 			ID: entryALive, UserID: userA, SectionID: secA, EntryType: domain.EntryTypeWork,
-			Data: map[string]any{"name": "Acme", "position": "Engineer", "startDate": "2022-01"},
+			Data:         map[string]any{"name": "Acme", "position": "Engineer", "startDate": "2022-01"},
 			DisplayStyle: "full", SortOrder: 0, Version: 1, UpdatedAt: now,
 		}); err != nil {
 			return err
 		}
 		if err := tx.CreateProfileEntry(ctx, domain.ProfileEntry{
 			ID: entryADeleted, UserID: userA, SectionID: secA, EntryType: domain.EntryTypeWork,
-			Data: map[string]any{"name": "Deleted Co", "position": "Dev", "startDate": "2020-01"},
+			Data:         map[string]any{"name": "Deleted Co", "position": "Dev", "startDate": "2020-01"},
 			DisplayStyle: "full", SortOrder: 1, Version: 2, DeletedAt: &deletedAt, UpdatedAt: now,
 		}); err != nil {
 			return err
 		}
 		if err := tx.CreateProfileEntry(ctx, domain.ProfileEntry{
 			ID: entryBLive, UserID: userB, SectionID: secB, EntryType: domain.EntryTypeWork,
-			Data: map[string]any{"name": "Bob Co", "position": "Lead", "startDate": "2021-01"},
+			Data:         map[string]any{"name": "Bob Co", "position": "Lead", "startDate": "2021-01"},
 			DisplayStyle: "full", SortOrder: 0, Version: 1, UpdatedAt: now,
 		}); err != nil {
 			return err
 		}
 		return tx.CreateProfileRevision(ctx, domain.ProfileRevision{
 			ID: domain.NewID(), UserID: userA, Version: 1,
-			SnapshotJSON: `{"basics":{},"sections":[],"snapshot_schema_version":1}`,
+			SnapshotJSON:          `{"basics":{},"sections":[],"snapshot_schema_version":1}`,
 			SnapshotSchemaVersion: 1, ContentHash: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", CreatedBy: "user", CreatedAt: now,
 		})
 	})
@@ -236,11 +238,157 @@ func TestProfileStoreIsolationAndSoftDeleteFiltering(t *testing.T) {
 	err = store.InTx(ctx, func(tx domain.Tx) error {
 		return tx.CreateProfileRevision(ctx, domain.ProfileRevision{
 			ID: domain.NewID(), UserID: userA, Version: 2,
-			SnapshotJSON: `{"basics":{},"sections":[],"snapshot_schema_version":1}`,
+			SnapshotJSON:          `{"basics":{},"sections":[],"snapshot_schema_version":1}`,
 			SnapshotSchemaVersion: 1, ContentHash: "not-a-sha256", CreatedBy: "user", CreatedAt: now,
 		})
 	})
 	if err == nil {
 		t.Errorf("expected CHECK constraint error for invalid content_hash")
 	}
+}
+
+func TestProfileEntryReadsAndWritesAreOwnerScoped(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "entries.db"))
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	deletedAt := now
+
+	userA, userB := domain.NewID(), domain.NewID()
+	secA, secADeleted, secB := domain.NewID(), domain.NewID(), domain.NewID()
+	entryA, entryADeleted := domain.NewID(), domain.NewID()
+
+	err := store.InTx(ctx, func(tx domain.Tx) error {
+		for _, u := range []domain.User{
+			{ID: userA, Username: "alice", PasswordHash: "h", Role: domain.RoleUser, CreatedAt: now},
+			{ID: userB, Username: "bob", PasswordHash: "h", Role: domain.RoleUser, CreatedAt: now},
+		} {
+			if err := tx.CreateUser(ctx, u); err != nil {
+				return err
+			}
+		}
+		for _, s := range []domain.ProfileSection{
+			{ID: secA, UserID: userA, Slug: "work", Title: "Work", EntryType: domain.EntryTypeWork},
+			{ID: secADeleted, UserID: userA, Slug: "old", Title: "Old", EntryType: domain.EntryTypeGeneric, IsCustom: true, DeletedAt: &deletedAt},
+			{ID: secB, UserID: userB, Slug: "work", Title: "Work", EntryType: domain.EntryTypeWork},
+		} {
+			if err := tx.CreateProfileSection(ctx, s); err != nil {
+				return err
+			}
+		}
+		for _, e := range []domain.ProfileEntry{
+			{ID: entryA, UserID: userA, SectionID: secA, EntryType: domain.EntryTypeWork, SortOrder: 3, Version: 1, UpdatedAt: now,
+				Data: map[string]any{"name": "Acme", "position": "Engineer", "startDate": "2022-01", "custom": map[string]any{"ratio": json.Number("1.0")}}},
+			{ID: entryADeleted, UserID: userA, SectionID: secA, EntryType: domain.EntryTypeWork, SortOrder: 9, Version: 2, UpdatedAt: now, DeletedAt: &deletedAt,
+				Data: map[string]any{"name": "Gone", "position": "Dev", "startDate": "2020"}},
+		} {
+			if err := tx.CreateProfileEntry(ctx, e); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("section by id", func(t *testing.T) {
+		sec, err := store.ProfileSectionByID(ctx, userA, secA)
+		if err != nil || sec.ID != secA || sec.EntryType != domain.EntryTypeWork {
+			t.Fatalf("ProfileSectionByID = %+v, %v", sec, err)
+		}
+		for name, args := range map[string][2]string{"foreign": {userB, secA}, "deleted": {userA, secADeleted}, "unknown": {userA, domain.NewID()}} {
+			if _, err := store.ProfileSectionByID(ctx, args[0], args[1]); !errors.Is(err, domain.ErrNotFound) {
+				t.Errorf("%s section err = %v, want ErrNotFound", name, err)
+			}
+		}
+	})
+
+	t.Run("entry by id keeps number tokens", func(t *testing.T) {
+		e, err := store.ProfileEntryByID(ctx, userA, entryA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.SectionID != secA || e.Version != 1 || e.SortOrder != 3 {
+			t.Errorf("entry = %+v", e)
+		}
+		custom, _ := e.Data["custom"].(map[string]any)
+		if custom["ratio"] != json.Number("1.0") {
+			t.Errorf("custom.ratio = %#v, want json.Number(\"1.0\")", custom["ratio"])
+		}
+		for name, args := range map[string][2]string{"foreign": {userB, entryA}, "deleted": {userA, entryADeleted}, "unknown": {userA, domain.NewID()}} {
+			if _, err := store.ProfileEntryByID(ctx, args[0], args[1]); !errors.Is(err, domain.ErrNotFound) {
+				t.Errorf("%s entry err = %v, want ErrNotFound", name, err)
+			}
+		}
+		listed, err := store.ListProfileEntries(ctx, userA)
+		if err != nil || len(listed) != 1 {
+			t.Fatalf("ListProfileEntries = %+v, %v", listed, err)
+		}
+		if c, _ := listed[0].Data["custom"].(map[string]any); c["ratio"] != json.Number("1.0") {
+			t.Errorf("listed custom.ratio = %#v, want json.Number(\"1.0\")", c["ratio"])
+		}
+	})
+
+	t.Run("next sort order counts live entries only", func(t *testing.T) {
+		n, err := store.NextEntrySortOrder(ctx, userA, secA)
+		if err != nil || n != 4 {
+			t.Errorf("NextEntrySortOrder(secA) = %d, %v; want 4", n, err)
+		}
+		n, err = store.NextEntrySortOrder(ctx, userB, secB)
+		if err != nil || n != 0 {
+			t.Errorf("NextEntrySortOrder(empty) = %d, %v; want 0", n, err)
+		}
+	})
+
+	t.Run("update", func(t *testing.T) {
+		later := now.Add(time.Minute)
+		next := domain.ProfileEntry{ID: entryA, UserID: userA, Version: 2, UpdatedAt: later,
+			Data: map[string]any{"name": "Acme", "position": "Lead", "startDate": "2022-01"}}
+		if err := store.InTx(ctx, func(tx domain.Tx) error { return tx.UpdateProfileEntry(ctx, next) }); err != nil {
+			t.Fatal(err)
+		}
+		got, err := store.ProfileEntryByID(ctx, userA, entryA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Version != 2 || got.Data["position"] != "Lead" || !got.UpdatedAt.Equal(later) || got.SortOrder != 3 || got.DisplayStyle != "full" {
+			t.Errorf("after update = %+v", got)
+		}
+		foreign := next
+		foreign.UserID = userB
+		if err := store.InTx(ctx, func(tx domain.Tx) error { return tx.UpdateProfileEntry(ctx, foreign) }); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("foreign update err = %v, want ErrNotFound", err)
+		}
+		gone := next
+		gone.ID = entryADeleted
+		if err := store.InTx(ctx, func(tx domain.Tx) error { return tx.UpdateProfileEntry(ctx, gone) }); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("deleted update err = %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("soft delete", func(t *testing.T) {
+		del := func(user string) error {
+			return store.InTx(ctx, func(tx domain.Tx) error { return tx.SoftDeleteProfileEntry(ctx, user, entryA, 3, now) })
+		}
+		if err := del(userB); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("foreign delete err = %v, want ErrNotFound", err)
+		}
+		if err := del(userA); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.ProfileEntryByID(ctx, userA, entryA); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("deleted entry still readable: %v", err)
+		}
+		var version int
+		var deleted sql.NullInt64
+		if err := store.readers.QueryRowContext(ctx, `SELECT version, deleted_at FROM profile_entries WHERE id = ?`, entryA).Scan(&version, &deleted); err != nil {
+			t.Fatal(err)
+		}
+		if version != 3 || !deleted.Valid {
+			t.Errorf("row after delete: version %d, deleted_at %v", version, deleted)
+		}
+		if err := del(userA); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("second delete err = %v, want ErrNotFound", err)
+		}
+	})
 }

@@ -214,9 +214,6 @@
   {@const id = idFor(key) ?? key}
   <div class="field">
     <label class="field-label" for={id}>{label}</label>
-    {#if hint}
-      <span class="field-hint" id={`${id}-hint`}>{hint}</span>
-    {/if}
     <input
       class="input"
       {id}
@@ -227,10 +224,27 @@
       aria-describedby={describedBy(key, hint ? `${id}-hint` : undefined)}
       {...attrs}
     />
+    {#if hint}
+      <p class="field-hint" id={`${id}-hint`}>{hint}</p>
+    {/if}
     {#if errors[key]}
       <p class="field-error" id={`${id}-error`}>{errors[key]}</p>
     {/if}
   </div>
+{/snippet}
+
+{#snippet noticeIcon(kind: 'warning' | 'error')}
+  <svg class="notice-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+    {#if kind === 'warning'}
+      <path d="M10 3.5 2.5 16.5h15L10 3.5Z" />
+      <path d="M10 8.5v3.5" />
+      <path d="M10 14.25v.01" />
+    {:else}
+      <circle cx="10" cy="10" r="7.25" />
+      <path d="M10 6.5v4" />
+      <path d="M10 13.25v.01" />
+    {/if}
+  </svg>
 {/snippet}
 
 <form
@@ -250,12 +264,20 @@
       bind:this={conflictBox}
       data-testid="basics-conflict"
     >
-      <p class="notice-title">These basics changed elsewhere</p>
-      <p>
-        Your edits are still in the form, but they were not saved. Reload Latest loads the saved
-        version and discards your edits, so copy anything you want to keep first.
-      </p>
-      <button type="button" class="button" onclick={reloadLatest} disabled={reloading}>
+      {@render noticeIcon('warning')}
+      <div class="notice-body">
+        <p class="notice-title">These basics changed elsewhere</p>
+        <p>
+          Your edits are still in the form, but they were not saved. Reload Latest loads the saved
+          version and discards your edits, so copy anything you want to keep first.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="button notice-action"
+        onclick={reloadLatest}
+        disabled={reloading}
+      >
         {reloading ? 'Reloading' : 'Reload Latest'}
       </button>
     </div>
@@ -269,7 +291,10 @@
       bind:this={formErrorBox}
       data-testid="basics-form-error"
     >
-      <p>{formError}</p>
+      {@render noticeIcon('error')}
+      <div class="notice-body">
+        <p>{formError}</p>
+      </div>
     </div>
   {/if}
 
@@ -277,10 +302,6 @@
   <fieldset class="form-body" disabled={saving || reloading}>
     <div class="field-grid">
       {@render textField('name', 'name', 'Name', { autocomplete: 'name', maxlength: 200 })}
-      {@render textField('title', 'title', 'Headline', {
-        autocomplete: 'organization-title',
-        maxlength: 200
-      })}
       {@render textField('email', 'email', 'Email', {
         type: 'email',
         autocomplete: 'email',
@@ -292,6 +313,10 @@
         type: 'tel',
         autocomplete: 'tel',
         maxlength: 50
+      })}
+      {@render textField('title', 'title', 'Headline', {
+        autocomplete: 'organization-title',
+        maxlength: 200
       })}
     </div>
 
@@ -325,7 +350,7 @@
     <fieldset class="group">
       <legend class="group-legend">Links</legend>
       {#if draft.links.length === 0}
-        <p class="field-hint">No links yet. Add a portfolio, profile or code host.</p>
+        <p class="group-empty">No links yet. Add a portfolio, profile or code host.</p>
       {:else}
         <ol class="link-rows">
           {#each draft.links as link, i (i)}
@@ -370,18 +395,23 @@
               </div>
               <button
                 type="button"
-                class="button button--quiet link-remove"
+                class="icon-button link-remove"
                 onclick={() => removeLink(i)}
                 aria-label={`Remove link ${i + 1}${link.label ? `, ${link.label}` : ''}`}
               >
-                Remove
+                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                  <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />
+                </svg>
               </button>
             </li>
           {/each}
         </ol>
       {/if}
       {#if draft.links.length < MAX_LINKS}
-        <button type="button" class="button button--quiet" id="basics-add-link" onclick={addLink}>
+        <button type="button" class="text-action" id="basics-add-link" onclick={addLink}>
+          <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <path d="M10 4.5v11M4.5 10h11" />
+          </svg>
           Add Link
         </button>
       {/if}
@@ -398,9 +428,6 @@
       )}
       <div class="field">
         <label class="field-label" for="basics-summary">Summary</label>
-        <span class="field-hint" id="basics-summary-hint">
-          Blank lines between paragraphs are kept.
-        </span>
         <textarea
           class="input summary-input"
           id="basics-summary"
@@ -411,6 +438,7 @@
           rows="6"
           aria-invalid={errors[summaryKey] ? 'true' : 'false'}
           aria-describedby={describedBy(summaryKey, 'basics-summary-hint')}></textarea>
+        <p class="field-hint" id="basics-summary-hint">Blank lines between paragraphs are kept.</p>
         {#if errors[summaryKey]}
           <p class="field-error" id="basics-summary-error">{errors[summaryKey]}</p>
         {/if}
@@ -436,16 +464,16 @@
   </fieldset>
 
   <div class="form-actions">
-    <button type="submit" class="button button--primary" disabled={saving || reloading}>
-      {saving ? 'Saving' : 'Save Basics'}
-    </button>
     <button
       type="button"
-      class="button button--quiet"
+      class="button button--ghost"
       onclick={onCancel}
       disabled={saving || reloading}
     >
       Cancel
+    </button>
+    <button type="submit" class="button button--primary" disabled={saving || reloading}>
+      {saving ? 'Saving' : 'Save Basics'}
     </button>
   </div>
 </form>
@@ -469,35 +497,62 @@
 
   .field-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-    gap: var(--space-4) var(--space-6);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
   }
 
   .field-grid--location {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .group {
     margin: 0;
-    padding: 0;
+    padding: var(--space-6) 0 0;
     border: none;
+    border-top: 1px solid var(--header-border);
     min-inline-size: 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
   }
 
+  /* Floated so the legend sits inside the group, below its divider, instead of on the border. */
   .group-legend {
+    float: left;
+    width: 100%;
     padding: 0;
-    margin-bottom: var(--space-3);
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
     font-weight: 600;
     color: var(--ink-primary);
   }
 
+  .group-legend + * {
+    clear: both;
+  }
+
+  .group-empty {
+    margin: 0;
+    padding: var(--space-3);
+    border: 1px dashed var(--border-subtle);
+    border-radius: var(--radius-md);
+    font-size: 0.8125rem;
+    color: var(--ink-secondary);
+  }
+
+  .field-label {
+    color: var(--ink-primary);
+  }
+
+  .field-hint {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--ink-secondary);
+  }
+
   .input:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
 
   .input:user-invalid,
@@ -507,8 +562,9 @@
 
   .field-error {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 500;
+    line-height: 1.4;
     color: var(--status-error);
   }
 
@@ -526,7 +582,7 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--space-3);
   }
 
   .link-row {
@@ -536,29 +592,126 @@
     gap: var(--space-3);
   }
 
+  /* Line the remove button up with the inputs, below the labels. */
   .link-remove {
     margin-top: calc(0.8125rem * 1.4 + var(--space-1));
   }
 
-  #basics-add-link {
+  .icon-button,
+  .text-action {
+    border: none;
+    border-radius: var(--radius-md);
+    background-color: transparent;
+    cursor: pointer;
+    transition:
+      background-color 120ms ease-out,
+      color 120ms ease-out;
+  }
+
+  .icon-button {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    color: var(--ink-secondary);
+  }
+
+  .icon-button:hover:not(:disabled) {
+    background-color: var(--bg-subtle);
+    color: var(--status-error);
+  }
+
+  .icon-button svg,
+  .text-action svg {
+    inline-size: 18px;
+    block-size: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .text-action {
     align-self: flex-start;
+    /* Optical alignment: the icon, not the hover box, lines up with the inputs. */
+    margin-inline-start: calc(-1 * var(--space-2));
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 44px;
+    padding: 0 var(--space-3) 0 var(--space-2);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .text-action:hover:not(:disabled) {
+    background-color: var(--accent-soft);
+  }
+
+  .icon-button:focus-visible,
+  .text-action:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .icon-button:disabled,
+  .text-action:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 
   .notice {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
-    padding: var(--space-4);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
     border: 1px solid;
     border-radius: var(--radius-md);
     font-size: 0.875rem;
     line-height: 1.5;
   }
 
+  .notice-icon {
+    inline-size: 20px;
+    block-size: 20px;
+    margin-top: 1px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .notice-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
   .notice p {
     margin: 0;
     max-width: 68ch;
+  }
+
+  .notice-action {
+    align-self: center;
+    border-color: currentColor;
+    background-color: transparent;
+    color: inherit;
+    white-space: nowrap;
+  }
+
+  /* The global pressed state would put amber text on blue; keep the banner's own colours. */
+  .notice-action:hover:not(:disabled),
+  .notice-action:active:not(:disabled) {
+    border-color: currentColor;
+    background-color: transparent;
+    color: inherit;
   }
 
   .notice:focus-visible {
@@ -584,26 +737,74 @@
 
   .form-actions {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
+    justify-content: flex-end;
+    gap: var(--space-2);
     padding-top: var(--space-4);
     border-top: 1px solid var(--header-border);
   }
 
+  .button--ghost {
+    border-color: transparent;
+    background-color: transparent;
+  }
+
+  .button--ghost:hover:not(:disabled) {
+    border-color: transparent;
+    background-color: var(--bg-subtle);
+  }
+
   @media (max-width: 600px) {
-    .link-row {
+    .field-grid {
       grid-template-columns: minmax(0, 1fr);
-      padding-bottom: var(--space-4);
+    }
+
+    /* City and Region pair up; the country code takes its own row. */
+    .field-grid--location {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .field-grid--location > :last-child {
+      grid-column: 1 / -1;
+    }
+
+    .link-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding-bottom: var(--space-3);
       border-bottom: 1px solid var(--header-border);
     }
 
+    .link-row > :nth-child(2) {
+      grid-column: 1 / -1;
+    }
+
     .link-remove {
-      margin-top: 0;
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .notice {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .notice-action {
+      grid-column: 2;
       justify-self: start;
     }
 
+    /* Same order on screen as in the DOM, so keyboard and visual order agree. */
+    .form-actions {
+      flex-direction: column;
+    }
+
     .form-actions .button {
-      flex: 1 1 100%;
+      width: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .icon-button,
+    .text-action {
+      transition: none;
     }
   }
 </style>

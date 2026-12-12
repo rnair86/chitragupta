@@ -41,7 +41,7 @@ The body has no other fields. A response never sets `details` to an object, a st
 | `invalid_input` | 400 | Malformed JSON, wrong type, missing or out-of-range field, failed rule. Also Huma's own 422 validation failures, which are remapped to 400. | | `field` and `message` when a field can be identified (omitted for malformed JSON); plus `index` for list input |
 | `invalid_input` | 413 | Request body over the 1 MB cap. | | none |
 | `unsupported_schema_version` | 400 | Phase 6 and later. | | `field`, `message` |
-| `unsupported_field` | 400 | Phase 6 and later. A field for a phase not yet built. | | `field`, `message` |
+| `unsupported_field` | 400 | Phase 4 and later. A key outside an entry's field definition and outside `custom` (rest-routes section 4.3); from Phase 6 also a field for a phase not yet built. | | `field`, `message` |
 | `unauthorized` | 401 | No valid credentials: missing, expired or revoked session, bad login. | | none |
 | `forbidden` | 403 | Not allowed: a failed cross-origin check (made before credentials are checked), the `must_change_password` gate, or the wrong role. | | see section 4 for the gate |
 | `not_found` | 404 | Unknown ID, another user's ID, or an unmatched `/api/*` path. Unknown and foreign IDs are indistinguishable. | | none for REST. An MCP call that rejects bad IDs (design §9.2 rule 1) lists each one as `{ "field": "<input name>", "message": "<id> not found" }`, with `index` for list input, worded the same for unknown and foreign IDs |

@@ -6,11 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/url"
 	"regexp"
-	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 	"uuid"
@@ -32,7 +29,6 @@ const (
 	maxHeadlineLen    = 200
 	maxSummaryLen     = 10_000
 	maxMonogramLen    = 4
-	maxSafeInteger    = 1<<53 - 1
 )
 
 var countryCodePattern = regexp.MustCompile(`^[A-Za-z]{2}$`)
@@ -177,7 +173,7 @@ func normalizeBasics(userID string, in BasicsInput) (domain.ProfileBasics, error
 			}
 		}
 	}
-	if err := checkCustomNumbers("custom", out.Custom); err != nil {
+	if err := domain.CheckCustomNumbers("custom", out.Custom); err != nil {
 		return out, err
 	}
 	return out, nil
@@ -202,37 +198,4 @@ func decodeCustom(raw json.RawMessage) (map[string]any, error) {
 		return nil, invalidBasics("custom", nil, "must be a JSON object")
 	}
 	return m, nil
-}
-
-// checkCustomNumbers applies profile-snapshot.v1 section 2.4 to raw number tokens.
-func checkCustomNumbers(path string, v any) error {
-	switch t := v.(type) {
-	case json.Number:
-		s := string(t)
-		// ParseFloat reports ErrRange both for overflow (±Inf, rejected) and for underflow (0, accepted).
-		if f, err := strconv.ParseFloat(s, 64); errors.Is(err, strconv.ErrRange) && f != 0 {
-			return invalidBasics(path, nil, "number is out of range")
-		} else if err != nil && !errors.Is(err, strconv.ErrRange) {
-			return invalidBasics(path, nil, "is not a number")
-		}
-		if !strings.ContainsAny(s, ".eE") {
-			n, err := strconv.ParseInt(strings.TrimPrefix(s, "-"), 10, 64)
-			if err != nil || n > maxSafeInteger {
-				return invalidBasics(path, nil, "integer is too large to store exactly")
-			}
-		}
-	case map[string]any:
-		for _, k := range slices.Sorted(maps.Keys(t)) {
-			if err := checkCustomNumbers(path+"."+k, t[k]); err != nil {
-				return err
-			}
-		}
-	case []any:
-		for _, el := range t {
-			if err := checkCustomNumbers(path, el); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }

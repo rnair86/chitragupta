@@ -12,15 +12,15 @@ import (
 
 type profileDTO struct {
 	Basics struct {
-		Name            string           `json:"name"`
-		Title           string           `json:"title"`
-		Email           string           `json:"email"`
-		Phone           string           `json:"phone"`
-		Location        domain.Location  `json:"location"`
-		Links           []domain.Link    `json:"links"`
+		Name            string                  `json:"name"`
+		Title           string                  `json:"title"`
+		Email           string                  `json:"email"`
+		Phone           string                  `json:"phone"`
+		Location        domain.Location         `json:"location"`
+		Links           []domain.Link           `json:"links"`
 		SummaryVariants []domain.SummaryVariant `json:"summary_variants"`
-		Custom          map[string]any   `json:"custom"`
-		Version         int              `json:"version"`
+		Custom          map[string]any          `json:"custom"`
+		Version         int                     `json:"version"`
 	} `json:"basics"`
 	Sections []struct {
 		ID        string `json:"id"`
