@@ -76,7 +76,7 @@ Chitragupta is a self-hosted, multi-user career profile store and tailored docum
 
 ## 7. Boundaries
 * Do not hand-edit generated files (`openapi.json`, generated TypeScript types). Regenerate them.
-* Keep private Stitch mockups and prototype assets outside the application build and served files (`docs/DESIGN.md` §7).
+* Keep private Stitch mockups and prototype assets outside the application build and served files (`docs/DESIGN.md`, Implementation & References).
 * Do not commit `.env` files, SQLite `.db` files (except release fixtures in `backend/testdata/fixtures/`), `AGENTS.local.md`, real personal data or secrets.
 * Pre-approved dependencies: design §13. Ask before adding any other Go or npm/pnpm dependency.
 * The project is licensed under GPL-3.0.
