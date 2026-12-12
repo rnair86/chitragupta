@@ -1,6 +1,6 @@
 # errors.v1
 
-* **Status:** Approved (Phase 3 baseline); Phase 5 MCP extension draft pending maintainer approval (see Approval).
+* **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §9.2 (contract rules), §10 (security) and §11.5 (limits). If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** every `/api/v1` route (from Phase 3) and `/mcp` (from Phase 5).
 
@@ -289,9 +289,9 @@ An authenticated token invoking a registered tool outside its scopes is intercep
 
 ## Approval
 
-Phase 3 baseline approved together with `rest-routes.md`. Phase 5 MCP extension is pending maintainer approval together with `mcp-tools.md` and `get_profile.v1.md`; Phase 5 implementation (CHIT-21 onward) stays blocked until approved. Any later change to this file needs the maintainer's approval in its own pull request.
+Phase 3 baseline approved together with `rest-routes.md`. Phase 5 MCP extension approved together with `mcp-tools.md` and `get_profile.v1.md`; Phase 5 implementation (CHIT-21 onward) may begin. Any later change to this file needs the maintainer's approval in its own pull request.
 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
 | rnair86 (maintainer) | approved (Phase 3 baseline), by merging https://github.com/rnair86/chitragupta/pull/26 | 2026-12-10 |
-| maintainer | pending (Phase 5 MCP extension) | |
+| rnair86 (maintainer) | approved (Phase 5 MCP extension), by merging https://github.com/rnair86/chitragupta/pull/45 | 2026-12-12 |

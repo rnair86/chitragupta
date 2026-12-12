@@ -1,6 +1,6 @@
 # mcp-tools
 
-* **Status:** Draft, pending maintainer approval (see Approval).
+* **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §9.1 (scopes), §9.2 (contract rules), §9.3 (contract files), §10 (security), §11.3 (observability), §11.5 (limits) and §16 (open items). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** HTTP transport rejections and MCP tool errors both use the object shape in `errors.v1.md`.
 * **Scope:** Transport, authentication, scopes, output-schema rules, error handling and Phase 5 tool registration (`get_profile.v1.md`) are binding detail. Later tools and prompts are listed by phase for planning only; each phase's own contract fixes their schemas and rules.
@@ -259,8 +259,8 @@ Compare with section 6.1: an invalid or missing token never reaches MCP and fail
 
 ## Approval
 
-Not approved. Phase 5 implementation (CHIT-21 onward) stays blocked until the maintainer records approval of this file, `get_profile.v1.md` and the Phase 5 update to `errors.v1.md` in the contract PR.
+Approved together with `get_profile.v1.md` and the Phase 5 update to `errors.v1.md`. Phase 5 implementation (CHIT-21 onward) may begin. Any later change to this file (including adopting a compatibility fallback from section 5.3 after probing) needs the maintainer's approval in its own pull request.
 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
-| maintainer | pending | |
+| rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/45 | 2026-12-12 |
