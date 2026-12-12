@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
@@ -56,7 +57,10 @@ func (r reader) ProfileBasicsByUser(ctx context.Context, userID string) (domain.
 	if b.SummaryVariants == nil {
 		b.SummaryVariants = []domain.SummaryVariant{}
 	}
-	if err := json.Unmarshal([]byte(customJSON), &b.Custom); err != nil {
+	// UseNumber keeps number tokens as written (profile-snapshot.v1 section 2.4).
+	dec := json.NewDecoder(strings.NewReader(customJSON))
+	dec.UseNumber()
+	if err := dec.Decode(&b.Custom); err != nil {
 		return domain.ProfileBasics{}, fmt.Errorf("decoding custom_json: %w", err)
 	}
 	if b.Custom == nil {

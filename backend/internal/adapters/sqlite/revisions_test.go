@@ -1,8 +1,10 @@
 package sqlite
 
 import (
+	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -72,5 +74,32 @@ func TestBasicsAndRevisionCommitTogetherOrNotAtAll(t *testing.T) {
 	}
 	if _, err := store.LatestProfileRevision(ctx, other); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("another member's latest: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestBasicsCustomNumbersReloadAsWritten(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "custom.db"))
+	userID := domain.NewID()
+	custom := map[string]any{
+		"tiny": json.Number("1e-400"),
+		"big":  json.Number("9007199254740991"),
+		"list": []any{json.Number("1.0"), "text", true, nil},
+	}
+	err := store.InTx(ctx, func(tx domain.Tx) error {
+		if err := tx.CreateUser(ctx, domain.User{ID: userID, Username: "numbers", PasswordHash: "h", Role: domain.RoleUser, CreatedAt: time.Now()}); err != nil {
+			return err
+		}
+		return tx.UpsertProfileBasics(ctx, domain.ProfileBasics{UserID: userID, Custom: custom, Version: 1})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.ProfileBasicsByUser(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Custom, custom) {
+		t.Errorf("custom reloaded as %#v, want %#v", got.Custom, custom)
 	}
 }
