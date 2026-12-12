@@ -254,6 +254,53 @@ func (s *fakeStore) CreateProfileEntry(_ context.Context, e domain.ProfileEntry)
 	return nil
 }
 
+func (s *fakeStore) ProfileSectionByID(_ context.Context, userID, sectionID string) (domain.ProfileSection, error) {
+	sec, ok := s.profileSections[sectionID]
+	if !ok || sec.UserID != userID || sec.DeletedAt != nil {
+		return domain.ProfileSection{}, domain.ErrNotFound
+	}
+	sec.Entries = []domain.ProfileEntry{}
+	return sec, nil
+}
+
+func (s *fakeStore) ProfileEntryByID(_ context.Context, userID, entryID string) (domain.ProfileEntry, error) {
+	e, ok := s.profileEntries[entryID]
+	if !ok || e.UserID != userID || e.DeletedAt != nil {
+		return domain.ProfileEntry{}, domain.ErrNotFound
+	}
+	return e, nil
+}
+
+func (s *fakeStore) NextEntrySortOrder(_ context.Context, userID, sectionID string) (int, error) {
+	next := 0
+	for _, e := range s.profileEntries {
+		if e.UserID == userID && e.SectionID == sectionID && e.DeletedAt == nil && e.SortOrder >= next {
+			next = e.SortOrder + 1
+		}
+	}
+	return next, nil
+}
+
+func (s *fakeStore) UpdateProfileEntry(_ context.Context, e domain.ProfileEntry) error {
+	cur, ok := s.profileEntries[e.ID]
+	if !ok || cur.UserID != e.UserID || cur.DeletedAt != nil {
+		return domain.ErrNotFound
+	}
+	cur.Data, cur.Version, cur.UpdatedAt = e.Data, e.Version, e.UpdatedAt
+	s.profileEntries[e.ID] = cur
+	return nil
+}
+
+func (s *fakeStore) SoftDeleteProfileEntry(_ context.Context, userID, entryID string, version int, deletedAt time.Time) error {
+	cur, ok := s.profileEntries[entryID]
+	if !ok || cur.UserID != userID || cur.DeletedAt != nil {
+		return domain.ErrNotFound
+	}
+	cur.DeletedAt, cur.Version, cur.UpdatedAt = &deletedAt, version, deletedAt
+	s.profileEntries[entryID] = cur
+	return nil
+}
+
 func (s *fakeStore) LatestProfileRevision(_ context.Context, userID string) (domain.ProfileRevision, error) {
 	var latest domain.ProfileRevision
 	found := false

@@ -36,6 +36,11 @@ type ProfileReader interface {
 	LatestProfileRevision(ctx context.Context, userID string) (ProfileRevision, error)
 	ListProfileSections(ctx context.Context, userID string) ([]ProfileSection, error)
 	ListProfileEntries(ctx context.Context, userID string) ([]ProfileEntry, error)
+	// ProfileSectionByID and ProfileEntryByID return ErrNotFound unless the row is live and owned by userID.
+	ProfileSectionByID(ctx context.Context, userID, sectionID string) (ProfileSection, error)
+	ProfileEntryByID(ctx context.Context, userID, entryID string) (ProfileEntry, error)
+	// NextEntrySortOrder is one above the highest live entry's sort_order in the section, or 0.
+	NextEntrySortOrder(ctx context.Context, userID, sectionID string) (int, error)
 }
 
 // Reader groups the read methods of every repository.
@@ -66,6 +71,10 @@ type Tx interface {
 	UpsertProfileBasics(ctx context.Context, basics ProfileBasics) error
 	CreateProfileSection(ctx context.Context, section ProfileSection) error
 	CreateProfileEntry(ctx context.Context, entry ProfileEntry) error
+	// UpdateProfileEntry writes data, version and updated_at of a live entry owned by entry.UserID,
+	// and SoftDeleteProfileEntry sets deleted_at and version; both return ErrNotFound otherwise.
+	UpdateProfileEntry(ctx context.Context, entry ProfileEntry) error
+	SoftDeleteProfileEntry(ctx context.Context, userID, entryID string, version int, deletedAt time.Time) error
 	CreateProfileRevision(ctx context.Context, rev ProfileRevision) error
 	DeleteUserProfileRevisions(ctx context.Context, userID string) error
 	DeleteUserProfileEntries(ctx context.Context, userID string) error

@@ -201,9 +201,48 @@ func (w writer) CreateProfileSection(ctx context.Context, s domain.ProfileSectio
 	return nil
 }
 
+const entryColumns = `id, user_id, section_id, entry_type, data_json, display_style, is_featured, sort_order, version, updated_at`
+
+func scanProfileEntry(row rowScanner) (domain.ProfileEntry, error) {
+	var (
+		e          domain.ProfileEntry
+		entryType  string
+		dataJSON   string
+		isFeatured int
+		updatedMs  int64
+	)
+	if err := row.Scan(
+		&e.ID,
+		&e.UserID,
+		&e.SectionID,
+		&entryType,
+		&dataJSON,
+		&e.DisplayStyle,
+		&isFeatured,
+		&e.SortOrder,
+		&e.Version,
+		&updatedMs,
+	); err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	e.EntryType = domain.EntryType(entryType)
+	e.IsFeatured = isFeatured != 0
+	e.UpdatedAt = time.UnixMilli(updatedMs).UTC()
+	// UseNumber keeps number tokens inside custom as written (profile-snapshot.v1 section 2.4).
+	dec := json.NewDecoder(strings.NewReader(dataJSON))
+	dec.UseNumber()
+	if err := dec.Decode(&e.Data); err != nil {
+		return domain.ProfileEntry{}, fmt.Errorf("decoding entry data_json: %w", err)
+	}
+	if e.Data == nil {
+		e.Data = map[string]any{}
+	}
+	return e, nil
+}
+
 func (r reader) ListProfileEntries(ctx context.Context, userID string) ([]domain.ProfileEntry, error) {
 	rows, err := r.q.QueryContext(ctx, `
-		SELECT id, user_id, section_id, entry_type, data_json, display_style, is_featured, sort_order, version, updated_at
+		SELECT `+entryColumns+`
 		FROM profile_entries
 		WHERE user_id = ? AND deleted_at IS NULL
 		ORDER BY sort_order ASC, id ASC`, userID)
@@ -214,35 +253,9 @@ func (r reader) ListProfileEntries(ctx context.Context, userID string) ([]domain
 
 	entries := []domain.ProfileEntry{}
 	for rows.Next() {
-		var (
-			e          domain.ProfileEntry
-			entryType  string
-			dataJSON   string
-			isFeatured int
-			updatedMs  int64
-		)
-		if err := rows.Scan(
-			&e.ID,
-			&e.UserID,
-			&e.SectionID,
-			&entryType,
-			&dataJSON,
-			&e.DisplayStyle,
-			&isFeatured,
-			&e.SortOrder,
-			&e.Version,
-			&updatedMs,
-		); err != nil {
+		e, err := scanProfileEntry(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scanning profile entry: %w", err)
-		}
-		e.EntryType = domain.EntryType(entryType)
-		e.IsFeatured = isFeatured != 0
-		e.UpdatedAt = time.UnixMilli(updatedMs).UTC()
-		if err := json.Unmarshal([]byte(dataJSON), &e.Data); err != nil {
-			return nil, fmt.Errorf("decoding entry data_json: %w", err)
-		}
-		if e.Data == nil {
-			e.Data = map[string]any{}
 		}
 		entries = append(entries, e)
 	}
@@ -250,6 +263,98 @@ func (r reader) ListProfileEntries(ctx context.Context, userID string) ([]domain
 		return nil, fmt.Errorf("iterating profile entries: %w", err)
 	}
 	return entries, nil
+}
+
+func (r reader) ProfileEntryByID(ctx context.Context, userID, entryID string) (domain.ProfileEntry, error) {
+	e, err := scanProfileEntry(r.q.QueryRowContext(ctx, `
+		SELECT `+entryColumns+`
+		FROM profile_entries
+		WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, entryID, userID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ProfileEntry{}, fmt.Errorf("reading profile entry %s: %w", entryID, domain.ErrNotFound)
+	}
+	if err != nil {
+		return domain.ProfileEntry{}, fmt.Errorf("reading profile entry %s: %w", entryID, err)
+	}
+	return e, nil
+}
+
+func (r reader) ProfileSectionByID(ctx context.Context, userID, sectionID string) (domain.ProfileSection, error) {
+	var (
+		s         domain.ProfileSection
+		entryType string
+		isHidden  int
+		isCustom  int
+	)
+	err := r.q.QueryRowContext(ctx, `
+		SELECT id, user_id, slug, title, entry_type, sort_order, is_hidden, is_custom
+		FROM profile_sections
+		WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, sectionID, userID).Scan(
+		&s.ID, &s.UserID, &s.Slug, &s.Title, &entryType, &s.SortOrder, &isHidden, &isCustom,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ProfileSection{}, fmt.Errorf("reading profile section %s: %w", sectionID, domain.ErrNotFound)
+	}
+	if err != nil {
+		return domain.ProfileSection{}, fmt.Errorf("reading profile section %s: %w", sectionID, err)
+	}
+	s.EntryType = domain.EntryType(entryType)
+	s.IsHidden = isHidden != 0
+	s.IsCustom = isCustom != 0
+	s.Entries = []domain.ProfileEntry{}
+	return s, nil
+}
+
+func (r reader) NextEntrySortOrder(ctx context.Context, userID, sectionID string) (int, error) {
+	var next int
+	err := r.q.QueryRowContext(ctx, `
+		SELECT COALESCE(MAX(sort_order) + 1, 0)
+		FROM profile_entries
+		WHERE user_id = ? AND section_id = ? AND deleted_at IS NULL`, userID, sectionID).Scan(&next)
+	if err != nil {
+		return 0, fmt.Errorf("reading next entry sort order for section %s: %w", sectionID, err)
+	}
+	return next, nil
+}
+
+func (w writer) UpdateProfileEntry(ctx context.Context, e domain.ProfileEntry) error {
+	dataBytes, err := json.Marshal(e.Data)
+	if err != nil {
+		return fmt.Errorf("encoding entry data_json: %w", err)
+	}
+	res, err := w.q.ExecContext(ctx, `
+		UPDATE profile_entries
+		SET data_json = ?, version = ?, updated_at = ?
+		WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+		string(dataBytes), e.Version, e.UpdatedAt.UTC().UnixMilli(), e.ID, e.UserID)
+	if err != nil {
+		return fmt.Errorf("updating profile entry %s: %w", e.ID, err)
+	}
+	return requireOneRow(res, "updating profile entry "+e.ID)
+}
+
+func (w writer) SoftDeleteProfileEntry(ctx context.Context, userID, entryID string, version int, deletedAt time.Time) error {
+	ms := deletedAt.UTC().UnixMilli()
+	res, err := w.q.ExecContext(ctx, `
+		UPDATE profile_entries
+		SET deleted_at = ?, version = ?, updated_at = ?
+		WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+		ms, version, ms, entryID, userID)
+	if err != nil {
+		return fmt.Errorf("deleting profile entry %s: %w", entryID, err)
+	}
+	return requireOneRow(res, "deleting profile entry "+entryID)
+}
+
+func requireOneRow(res sql.Result, doing string) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("%s: %w", doing, err)
+	}
+	if n != 1 {
+		return fmt.Errorf("%s: %w", doing, domain.ErrNotFound)
+	}
+	return nil
 }
 
 func (w writer) CreateProfileEntry(ctx context.Context, e domain.ProfileEntry) error {
