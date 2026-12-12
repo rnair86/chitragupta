@@ -65,13 +65,41 @@ type profileSectionResponse struct {
 	Entries   []profileEntryResponse `json:"entries" nullable:"false"`
 }
 
+type fieldDefinitionResponse struct {
+	Key        string           `json:"key"`
+	Label      string           `json:"label"`
+	Kind       domain.FieldKind `json:"kind" enum:"text,longtext,date,url,list,enum,highlights"`
+	Required   bool             `json:"required"`
+	EnumValues []string         `json:"enum_values,omitempty"`
+}
+
+type entryTypeDefinitionResponse struct {
+	EntryType domain.EntryType          `json:"entry_type"`
+	Fields    []fieldDefinitionResponse `json:"fields" nullable:"false"`
+}
+
 type getProfileInput struct{}
 
 type getProfileOutput struct {
 	Body struct {
-		Basics   profileBasicsResponse    `json:"basics"`
-		Sections []profileSectionResponse `json:"sections" nullable:"false"`
+		Basics           profileBasicsResponse         `json:"basics"`
+		Sections         []profileSectionResponse      `json:"sections" nullable:"false"`
+		FieldDefinitions []entryTypeDefinitionResponse `json:"field_definitions" nullable:"false"`
 	}
+}
+
+func toFieldDefinitionsResponse(defs []domain.EntryTypeDef) []entryTypeDefinitionResponse {
+	out := make([]entryTypeDefinitionResponse, 0, len(defs))
+	for _, d := range defs {
+		fields := make([]fieldDefinitionResponse, 0, len(d.Fields))
+		for _, f := range d.Fields {
+			fields = append(fields, fieldDefinitionResponse{
+				Key: f.Key, Label: f.Label, Kind: f.Kind, Required: f.Required, EnumValues: f.EnumValues,
+			})
+		}
+		out = append(out, entryTypeDefinitionResponse{EntryType: d.EntryType, Fields: fields})
+	}
+	return out
 }
 
 func toProfileBasicsResponse(b domain.ProfileBasics) profileBasicsResponse {
@@ -111,22 +139,26 @@ func toProfileBasicsResponse(b domain.ProfileBasics) profileBasicsResponse {
 	}
 }
 
+func toProfileEntryResponse(e domain.ProfileEntry) profileEntryResponse {
+	data := e.Data
+	if data == nil {
+		data = map[string]any{}
+	}
+	return profileEntryResponse{
+		ID:           e.ID,
+		Data:         data,
+		DisplayStyle: e.DisplayStyle,
+		IsFeatured:   e.IsFeatured,
+		SortOrder:    e.SortOrder,
+		Version:      e.Version,
+		UpdatedAt:    e.UpdatedAt.UTC().Format(time.RFC3339),
+	}
+}
+
 func toProfileSectionResponse(s domain.ProfileSection) profileSectionResponse {
 	entries := make([]profileEntryResponse, 0, len(s.Entries))
 	for _, e := range s.Entries {
-		data := e.Data
-		if data == nil {
-			data = map[string]any{}
-		}
-		entries = append(entries, profileEntryResponse{
-			ID:           e.ID,
-			Data:         data,
-			DisplayStyle: e.DisplayStyle,
-			IsFeatured:   e.IsFeatured,
-			SortOrder:    e.SortOrder,
-			Version:      e.Version,
-			UpdatedAt:    e.UpdatedAt.UTC().Format(time.RFC3339),
-		})
+		entries = append(entries, toProfileEntryResponse(e))
 	}
 	return profileSectionResponse{
 		ID:        s.ID,
@@ -166,6 +198,7 @@ func registerProfileRoutes(api huma.API, deps apiDeps) {
 		for _, s := range profile.Sections {
 			out.Body.Sections = append(out.Body.Sections, toProfileSectionResponse(s))
 		}
+		out.Body.FieldDefinitions = toFieldDefinitionsResponse(domain.FieldDefinitions())
 		return out, nil
 	})
 }
@@ -254,5 +287,101 @@ func registerProfileBasicsRoutes(api huma.API, deps apiDeps) {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
 		}
 		return &putBasicsOutput{Body: toProfileBasicsResponse(saved)}, nil
+	})
+}
+
+type createEntryInput struct {
+	SectionID string `path:"section_id"`
+	Body      struct {
+		Data rawJSONObject `json:"data"`
+	}
+}
+
+type updateEntryInput struct {
+	EntryID string `path:"entry_id"`
+	Body    struct {
+		ExpectedVersion int           `json:"expected_version" minimum:"1"`
+		Data            rawJSONObject `json:"data"`
+	}
+}
+
+type deleteEntryInput struct {
+	EntryID         string `path:"entry_id"`
+	ExpectedVersion int    `query:"expected_version" minimum:"1" required:"true"`
+}
+
+type entryOutput struct {
+	Body profileEntryResponse
+}
+
+func registerProfileEntryRoutes(api huma.API, deps apiDeps) {
+	memberOnly := huma.Middlewares{deps.guards.requireSession(false, domain.RoleUser)}
+	member := func(ctx context.Context) (string, error) {
+		auth, ok := authSessionFromContext(ctx)
+		if !ok {
+			return "", mapDomainError(ctx, deps.cfg.Logger, domain.ErrUnauthorized, "Sign in to continue")
+		}
+		return auth.User.ID, nil
+	}
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "create-profile-entry",
+		Method:        http.MethodPost,
+		Path:          apiBasePath + "/profile/sections/{section_id}/entries",
+		Summary:       "Add an entry to one of the signed-in member's sections and record a revision",
+		Tags:          []string{"profile"},
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+		Middlewares:   memberOnly,
+	}, func(ctx context.Context, in *createEntryInput) (*entryOutput, error) {
+		userID, err := member(ctx)
+		if err != nil {
+			return nil, err
+		}
+		created, err := deps.cfg.App.CreateProfileEntry(ctx, userID, in.SectionID, json.RawMessage(in.Body.Data))
+		if err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		return &entryOutput{Body: toProfileEntryResponse(created)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "update-profile-entry",
+		Method:      http.MethodPut,
+		Path:        apiBasePath + "/profile/entries/{entry_id}",
+		Summary:     "Replace one of the signed-in member's entries and record a revision when the profile changed",
+		Tags:        []string{"profile"},
+		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
+		Middlewares: memberOnly,
+	}, func(ctx context.Context, in *updateEntryInput) (*entryOutput, error) {
+		userID, err := member(ctx)
+		if err != nil {
+			return nil, err
+		}
+		saved, err := deps.cfg.App.UpdateProfileEntry(ctx, userID, in.EntryID, in.Body.ExpectedVersion, json.RawMessage(in.Body.Data))
+		if err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		return &entryOutput{Body: toProfileEntryResponse(saved)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "delete-profile-entry",
+		Method:        http.MethodDelete,
+		Path:          apiBasePath + "/profile/entries/{entry_id}",
+		Summary:       "Soft-delete one of the signed-in member's entries and record a revision",
+		Tags:          []string{"profile"},
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
+		Middlewares:   memberOnly,
+	}, func(ctx context.Context, in *deleteEntryInput) (*struct{}, error) {
+		userID, err := member(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := deps.cfg.App.DeleteProfileEntry(ctx, userID, in.EntryID, in.ExpectedVersion); err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		return nil, nil
 	})
 }

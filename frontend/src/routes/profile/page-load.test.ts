@@ -40,6 +40,7 @@ describe('profile page load', () => {
         custom: {},
         version: 0
       },
+      field_definitions: [],
       sections: [
         {
           id: '01960a3e-8000-7a00-8000-000000000101',
