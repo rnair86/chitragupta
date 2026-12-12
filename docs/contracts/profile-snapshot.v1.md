@@ -1,7 +1,7 @@
 # profile-snapshot.v1
 
 * **Status:** Approved (see Approval).
-* **Binding source:** `docs/design.md` §5.2 (profile tables), §6.2 (entry types), §6.3 (revisions) and §6.4 (versions and soft delete). If this file and the design disagree, the design wins and this file is corrected.
+* **Binding source:** `docs/system_design.md` §5.2 (profile tables), §6.2 (entry types), §6.3 (revisions) and §6.4 (versions and soft delete). If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** every explicit Master Profile save from Phase 4 on (form submit, `chitragupta seed`, and later the MCP profile writes), and by restore (Phase 8), which reads snapshots back.
 * **Out of scope:** the snapshot encoder and its tests (CHIT-17), history UI, checkpoints and restore.
 
