@@ -5,10 +5,12 @@
   import { apiClient, isPasswordChangeGate, type ProfileBasics } from '#lib/api/client.ts';
   import {
     MAX_LINKS,
+    constraintMessage,
     detailKey,
     draftFromBasics,
     emptyLink,
     fieldMessage,
+    pruneBlankLinks,
     toPutBody,
     validateDraft,
     type BasicsDraft,
@@ -40,6 +42,7 @@
   let reloading = $state(false);
   let conflictBox = $state<HTMLDivElement | null>(null);
   let formErrorBox = $state<HTMLDivElement | null>(null);
+  let formEl = $state<HTMLFormElement | null>(null);
 
   const fieldIds: Record<string, string> = {
     name: 'basics-name',
@@ -80,8 +83,7 @@
         ? unplaced.join(' ')
         : 'Some fields need attention. Fix the marked fields and save again.';
     await tick();
-    const firstKey = Object.keys(next)[0];
-    const target = firstKey ? document.getElementById(idFor(firstKey) ?? '') : formErrorBox;
+    const target = formEl?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? formErrorBox;
     target?.focus();
   }
 
@@ -95,7 +97,21 @@
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
     if (saving) return;
-    const issues = validateDraft(draft);
+    pruneBlankLinks(draft);
+    await tick();
+    const issues: FieldIssue[] = [];
+    for (const el of formEl?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+      '[data-key]'
+    ) ?? []) {
+      if (el.validity.valid) continue;
+      const [field, index] = (el.dataset.key ?? '').split(':');
+      issues.push({
+        field,
+        index: index === undefined ? undefined : Number(index),
+        message: constraintMessage(el.dataset.key ?? '', el.validationMessage)
+      });
+    }
+    issues.push(...validateDraft(draft));
     if (issues.length > 0) {
       await showIssues(issues);
       return;
@@ -107,6 +123,9 @@
       const { data, error, response } = await apiClient.PUT('/api/v1/profile/basics', {
         body: toPutBody(draft, base)
       });
+      // Re-enable the fields before any focus move below; a disabled field cannot take focus.
+      saving = false;
+      await tick();
       if (isPasswordChangeGate(response.status, error)) {
         await goto(resolve('/change-password'));
         return;
@@ -209,6 +228,8 @@
 
 <form
   class="basics-form"
+  novalidate
+  bind:this={formEl}
   aria-labelledby="basics-heading"
   oninput={clearFieldError}
   onsubmit={handleSubmit}
@@ -245,164 +266,167 @@
     </div>
   {/if}
 
-  <div class="field-grid">
-    {@render textField('name', 'name', 'Name', { autocomplete: 'name', maxlength: 200 })}
-    {@render textField('title', 'title', 'Headline', {
-      autocomplete: 'organization-title',
-      maxlength: 200
-    })}
-    {@render textField('email', 'email', 'Email', {
-      type: 'email',
-      autocomplete: 'email',
-      maxlength: 254,
-      autocapitalize: 'none',
-      spellcheck: false
-    })}
-    {@render textField('phone', 'phone', 'Phone', {
-      type: 'tel',
-      autocomplete: 'tel',
-      maxlength: 50
-    })}
-  </div>
+  <!-- Disabled while a request is in flight so later typing cannot be lost on success. -->
+  <fieldset class="form-body" disabled={saving || reloading}>
+    <div class="field-grid">
+      {@render textField('name', 'name', 'Name', { autocomplete: 'name', maxlength: 200 })}
+      {@render textField('title', 'title', 'Headline', {
+        autocomplete: 'organization-title',
+        maxlength: 200
+      })}
+      {@render textField('email', 'email', 'Email', {
+        type: 'email',
+        autocomplete: 'email',
+        maxlength: 254,
+        autocapitalize: 'none',
+        spellcheck: false
+      })}
+      {@render textField('phone', 'phone', 'Phone', {
+        type: 'tel',
+        autocomplete: 'tel',
+        maxlength: 50
+      })}
+    </div>
 
-  <fieldset class="group">
-    <legend class="group-legend">Location</legend>
-    <div class="field-grid field-grid--location">
-      {@render textField('location.city', 'city', 'City', {
-        autocomplete: 'address-level2',
-        maxlength: 200
-      })}
-      {@render textField('location.region', 'region', 'Region', {
-        autocomplete: 'address-level1',
-        maxlength: 200
-      })}
+    <fieldset class="group">
+      <legend class="group-legend">Location</legend>
+      <div class="field-grid field-grid--location">
+        {@render textField('location.city', 'city', 'City', {
+          autocomplete: 'address-level2',
+          maxlength: 200
+        })}
+        {@render textField('location.region', 'region', 'Region', {
+          autocomplete: 'address-level1',
+          maxlength: 200
+        })}
+        {@render textField(
+          'location.countryCode',
+          'countryCode',
+          'Country Code',
+          {
+            autocomplete: 'country',
+            maxlength: 2,
+            pattern: '[A-Za-z]{2}',
+            autocapitalize: 'characters',
+            spellcheck: false
+          },
+          'Two letters, such as US.'
+        )}
+      </div>
+    </fieldset>
+
+    <fieldset class="group">
+      <legend class="group-legend">Links</legend>
+      {#if draft.links.length === 0}
+        <p class="field-hint">No links yet. Add a portfolio, profile or code host.</p>
+      {:else}
+        <ol class="link-rows">
+          {#each draft.links as link, i (i)}
+            {@const labelKey = `links.label:${i}`}
+            {@const urlKey = `links.url:${i}`}
+            <li class="link-row">
+              <div class="field">
+                <label class="field-label" for={`basics-link-label-${i}`}>Label</label>
+                <input
+                  class="input"
+                  id={`basics-link-label-${i}`}
+                  name={`link-label-${i}`}
+                  data-key={labelKey}
+                  bind:value={link.label}
+                  maxlength="100"
+                  aria-invalid={errors[labelKey] ? 'true' : 'false'}
+                  aria-describedby={describedBy(labelKey)}
+                />
+                {#if errors[labelKey]}
+                  <p class="field-error" id={`basics-link-label-${i}-error`}>{errors[labelKey]}</p>
+                {/if}
+              </div>
+              <div class="field">
+                <label class="field-label" for={`basics-link-url-${i}`}>URL</label>
+                <input
+                  class="input"
+                  id={`basics-link-url-${i}`}
+                  name={`link-url-${i}`}
+                  type="url"
+                  data-key={urlKey}
+                  bind:value={link.url}
+                  maxlength="2048"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  placeholder="https://"
+                  aria-invalid={errors[urlKey] ? 'true' : 'false'}
+                  aria-describedby={describedBy(urlKey)}
+                />
+                {#if errors[urlKey]}
+                  <p class="field-error" id={`basics-link-url-${i}-error`}>{errors[urlKey]}</p>
+                {/if}
+              </div>
+              <button
+                type="button"
+                class="button button--quiet link-remove"
+                onclick={() => removeLink(i)}
+                aria-label={`Remove link ${i + 1}${link.label ? `, ${link.label}` : ''}`}
+              >
+                Remove
+              </button>
+            </li>
+          {/each}
+        </ol>
+      {/if}
+      {#if draft.links.length < MAX_LINKS}
+        <button type="button" class="button button--quiet" id="basics-add-link" onclick={addLink}>
+          Add Link
+        </button>
+      {/if}
+    </fieldset>
+
+    <fieldset class="group">
+      <legend class="group-legend">Summary</legend>
       {@render textField(
-        'location.countryCode',
-        'countryCode',
-        'Country Code',
-        {
-          autocomplete: 'country',
-          maxlength: 2,
-          pattern: '[A-Za-z]{2}',
-          autocapitalize: 'characters',
-          spellcheck: false
-        },
-        'Two letters, such as US.'
+        'summary_variants.headline:0',
+        'tagline',
+        'Tagline',
+        { maxlength: 200 },
+        'A one-line pitch. It is kept only with a summary.'
+      )}
+      <div class="field">
+        <label class="field-label" for="basics-summary">Summary</label>
+        <span class="field-hint" id="basics-summary-hint">
+          Blank lines between paragraphs are kept.
+        </span>
+        <textarea
+          class="input summary-input"
+          id="basics-summary"
+          name="summary"
+          data-key={summaryKey}
+          bind:value={draft.summary}
+          maxlength="10000"
+          rows="6"
+          aria-invalid={errors[summaryKey] ? 'true' : 'false'}
+          aria-describedby={describedBy(summaryKey, 'basics-summary-hint')}></textarea>
+        {#if errors[summaryKey]}
+          <p class="field-error" id="basics-summary-error">{errors[summaryKey]}</p>
+        {/if}
+      </div>
+    </fieldset>
+
+    <div class="field-grid">
+      {@render textField(
+        'custom.seeking',
+        'seeking',
+        'Seeking',
+        { maxlength: 200 },
+        'The roles you are looking for.'
+      )}
+      {@render textField(
+        'custom.monogram',
+        'monogram',
+        'Monogram',
+        { maxlength: 4, autocapitalize: 'characters' },
+        'Up to 4 characters, shown on some templates.'
       )}
     </div>
   </fieldset>
-
-  <fieldset class="group">
-    <legend class="group-legend">Links</legend>
-    {#if draft.links.length === 0}
-      <p class="field-hint">No links yet. Add a portfolio, profile or code host.</p>
-    {:else}
-      <ol class="link-rows">
-        {#each draft.links as link, i (i)}
-          {@const labelKey = `links.label:${i}`}
-          {@const urlKey = `links.url:${i}`}
-          <li class="link-row">
-            <div class="field">
-              <label class="field-label" for={`basics-link-label-${i}`}>Label</label>
-              <input
-                class="input"
-                id={`basics-link-label-${i}`}
-                name={`link-label-${i}`}
-                data-key={labelKey}
-                bind:value={link.label}
-                maxlength="200"
-                aria-invalid={errors[labelKey] ? 'true' : 'false'}
-                aria-describedby={describedBy(labelKey)}
-              />
-              {#if errors[labelKey]}
-                <p class="field-error" id={`basics-link-label-${i}-error`}>{errors[labelKey]}</p>
-              {/if}
-            </div>
-            <div class="field">
-              <label class="field-label" for={`basics-link-url-${i}`}>URL</label>
-              <input
-                class="input"
-                id={`basics-link-url-${i}`}
-                name={`link-url-${i}`}
-                type="url"
-                data-key={urlKey}
-                bind:value={link.url}
-                maxlength="2048"
-                autocapitalize="none"
-                spellcheck="false"
-                placeholder="https://"
-                aria-invalid={errors[urlKey] ? 'true' : 'false'}
-                aria-describedby={describedBy(urlKey)}
-              />
-              {#if errors[urlKey]}
-                <p class="field-error" id={`basics-link-url-${i}-error`}>{errors[urlKey]}</p>
-              {/if}
-            </div>
-            <button
-              type="button"
-              class="button button--quiet link-remove"
-              onclick={() => removeLink(i)}
-              aria-label={`Remove link ${i + 1}${link.label ? `, ${link.label}` : ''}`}
-            >
-              Remove
-            </button>
-          </li>
-        {/each}
-      </ol>
-    {/if}
-    {#if draft.links.length < MAX_LINKS}
-      <button type="button" class="button button--quiet" id="basics-add-link" onclick={addLink}>
-        Add Link
-      </button>
-    {/if}
-  </fieldset>
-
-  <fieldset class="group">
-    <legend class="group-legend">Summary</legend>
-    {@render textField(
-      'summary_variants.headline:0',
-      'tagline',
-      'Tagline',
-      { maxlength: 200 },
-      'A one-line pitch. It is kept only with a summary.'
-    )}
-    <div class="field">
-      <label class="field-label" for="basics-summary">Summary</label>
-      <span class="field-hint" id="basics-summary-hint">
-        Blank lines between paragraphs are kept.
-      </span>
-      <textarea
-        class="input summary-input"
-        id="basics-summary"
-        name="summary"
-        data-key={summaryKey}
-        bind:value={draft.summary}
-        maxlength="10000"
-        rows="6"
-        aria-invalid={errors[summaryKey] ? 'true' : 'false'}
-        aria-describedby={describedBy(summaryKey, 'basics-summary-hint')}></textarea>
-      {#if errors[summaryKey]}
-        <p class="field-error" id="basics-summary-error">{errors[summaryKey]}</p>
-      {/if}
-    </div>
-  </fieldset>
-
-  <div class="field-grid">
-    {@render textField(
-      'custom.seeking',
-      'seeking',
-      'Seeking',
-      { maxlength: 200 },
-      'The roles you are looking for.'
-    )}
-    {@render textField(
-      'custom.monogram',
-      'monogram',
-      'Monogram',
-      { maxlength: 4, autocapitalize: 'characters' },
-      'Up to 4 characters, shown on some templates.'
-    )}
-  </div>
 
   <div class="form-actions">
     <button type="submit" class="button button--primary" disabled={saving}>
@@ -416,6 +440,16 @@
 
 <style>
   .basics-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .form-body {
+    margin: 0;
+    padding: 0;
+    border: none;
+    min-inline-size: 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-6);

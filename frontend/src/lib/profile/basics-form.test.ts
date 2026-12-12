@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ProfileBasics } from '#lib/api/client.ts';
 import {
+  constraintMessage,
   detailKey,
   draftFromBasics,
   emptyLink,
   fieldMessage,
   isDirty,
+  pruneBlankLinks,
   toPutBody,
   validateDraft
 } from './basics-form.ts';
@@ -122,5 +124,26 @@ describe('basics form state', () => {
     expect(
       fieldMessage({ field: 'custom.monogram', message: 'must be at most 4 characters' })
     ).toBe('Monogram must be at most 4 characters.');
+  });
+
+  it('prunes blank link rows so server error indexes match the rows on screen', () => {
+    const draft = draftFromBasics(saved);
+    draft.links = [emptyLink(), { label: 'Files', url: 'ftp://files.example.com' }, emptyLink()];
+    pruneBlankLinks(draft);
+    expect(draft.links).toEqual([{ label: 'Files', url: 'ftp://files.example.com' }]);
+    expect(toPutBody(draft, saved).links).toEqual(draft.links);
+  });
+
+  it('words browser constraint failures as inline messages', () => {
+    expect(constraintMessage('email', 'x')).toBe('Email must look like name@example.com.');
+    expect(constraintMessage('location.countryCode', 'x')).toBe(
+      'Country Code must be two letters, such as US.'
+    );
+    expect(constraintMessage('links.url:2', 'x')).toBe(
+      'URL must be a full address starting with http:// or https://.'
+    );
+    expect(constraintMessage('name', 'Please shorten this text.')).toBe(
+      'Please shorten this text.'
+    );
   });
 });

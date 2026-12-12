@@ -227,7 +227,21 @@ test('member saves basics, sees them after reload, and an unchanged save stays a
   await expect(page.getByLabel('Summary', { exact: true })).toHaveValue(
     'First paragraph.\n\nSecond paragraph.'
   );
+  // While the save is in flight the fields cannot change, so nothing typed then is lost.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    '**/api/v1/profile/basics',
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+    { times: 1 }
+  );
   await page.getByRole('button', { name: 'Save Basics' }).click();
+  await expect(page.getByLabel('Name')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Saving' })).toBeDisabled();
+  release();
   await expect(page.getByTestId('basics-status')).toHaveText('Basics saved.');
   await expect(page.getByTestId('basics-version')).toHaveText('v1');
 
@@ -315,6 +329,32 @@ test('basics form explains client and server validation next to the field', asyn
   await expect(url).toBeFocused();
   await expect(url).toHaveAccessibleDescription('URL must be an absolute http or https URL.');
   await expect(page.getByTestId('basics-version')).toHaveText('v0');
+
+  // A blank row above the bad link must not shift the server's index onto the wrong row.
+  await page.getByRole('button', { name: /^Remove link 1/ }).click();
+  await page.getByRole('button', { name: 'Add Link' }).click();
+  await page.getByRole('button', { name: 'Add Link' }).click();
+  await page.getByLabel('Label').nth(1).fill('Files');
+  await page.getByLabel('URL').nth(1).fill('ftp://files.example.com');
+  await page.getByRole('button', { name: 'Save Basics' }).click();
+  await expect(page.getByLabel('URL')).toHaveCount(1);
+  await expect(page.getByLabel('URL')).toHaveValue('ftp://files.example.com');
+  await expect(page.getByLabel('URL')).toBeFocused();
+  await expect(page.getByLabel('URL')).toHaveAccessibleDescription(
+    'URL must be an absolute http or https URL.'
+  );
+
+  // Browser constraint failures show inline, not as a native popup.
+  await page.getByLabel('URL').fill('https://example.com/files');
+  await page.getByLabel('Country Code').fill('12');
+  await page.getByRole('button', { name: 'Save Basics' }).click();
+  const country = page.getByLabel('Country Code');
+  await expect(country).toBeFocused();
+  await expect(country).toHaveAttribute('aria-invalid', 'true');
+  await expect(country).toHaveAccessibleDescription(
+    /Country Code must be two letters, such as US\./
+  );
+  await expect(page.getByLabel('Label')).toHaveAttribute('maxlength', '100');
 
   guards.assertClean();
 });

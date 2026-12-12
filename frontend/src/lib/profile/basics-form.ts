@@ -62,6 +62,23 @@ export function draftFromBasics(basics: ProfileBasics): BasicsDraft {
 
 const isBlank = (value: string) => value.trim() === '';
 
+// Fully blank rows are never sent. Removing them from the draft before saving keeps the
+// server's links.* detail indexes pointing at the rows the member sees.
+export function pruneBlankLinks(draft: BasicsDraft): void {
+  draft.links = draft.links.filter((l) => !(isBlank(l.label) && isBlank(l.url)));
+}
+
+const constraintMessages: Record<string, string> = {
+  email: 'Email must look like name@example.com.',
+  'location.countryCode': 'Country Code must be two letters, such as US.',
+  'links.url': 'URL must be a full address starting with http:// or https://.'
+};
+
+// The form uses novalidate so failures show inline; this words a failed browser constraint.
+export function constraintMessage(key: string, browserMessage: string): string {
+  return constraintMessages[key.replace(/:\d+$/, '')] ?? browserMessage;
+}
+
 export function validateDraft(draft: BasicsDraft): FieldIssue[] {
   const issues: FieldIssue[] = [];
   draft.links.forEach((link, index) => {
