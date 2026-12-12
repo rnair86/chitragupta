@@ -76,7 +76,7 @@ Chitragupta stores one Master Profile per user, lets local AI agents (Claude Cod
 ### 3.1 Stack
 
 * **Backend:** Go 1.27, one module in `/backend` (`github.com/rnair86/chitragupta/backend`), one shipped binary. A separate development-only program, `backend/cmd/gen-openapi`, writes the OpenAPI spec and is not shipped.
-* **Frontend:** SvelteKit (Svelte 5, TypeScript, Vite, `adapter-static` with `fallback: 'index.html'`, `ssr = false`) in `/frontend`, built with Node.js 26 and pnpm. The build output goes to `backend/internal/transport/http/web/dist/`; `web/embed.go` holds `//go:embed all:dist`. A placeholder `dist/index.html` is committed and the rest of `dist/` is gitignored. No Node.js at runtime.
+* **Frontend:** SvelteKit (Svelte 5, TypeScript, Vite, `adapter-static` with `fallback: 'index.html'`, `ssr = false`) in `/frontend`, built with Node.js 26 and pnpm. The build output goes to `backend/internal/transport/http/web/dist/`; `web/embed.go` holds `//go:embed all:dist`. A placeholder `dist/index.html` is committed and the rest of `dist/` is gitignored. No Node.js at runtime. The server returns the SPA page only for paths without a file extension; a missing file under `/_app` or any missing path whose last segment has an extension returns 404 `not_found`.
 * **Database:** SQLite (WAL) via pure-Go `modernc.org/sqlite`, file `DATA_DIR/chitragupta.db`, with FTS5 for keyword search.
 * **Vectors:** `modernc.org/sqlite/vec` (sqlite-vec v0.1.9 transpiled to Go) in a separate, disposable `DATA_DIR/vectors.db`.
 * **Embeddings:** Ollama `POST /api/embed`, default model `nomic-embed-text`.

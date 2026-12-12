@@ -290,7 +290,8 @@ func TestCrossOriginAndValidationAndThrottleErrors(t *testing.T) {
 	// Runtime docs/openapi pages are disabled.
 	for _, p := range []string{"/docs", "/openapi.json", "/api/v1/docs", "/api/v1/openapi.json", "/schemas/APIError.json"} {
 		w := doJSON(env.handler, http.MethodGet, "http://app.test:8090"+p, "", nil)
-		if strings.HasPrefix(p, "/api/v1/") {
+		// Missing paths with a file extension 404 like the API (CHIT-47); the rest get the SPA page.
+		if strings.HasPrefix(p, "/api/v1/") || strings.HasSuffix(p, ".json") {
 			assertError(t, w, http.StatusNotFound, "not_found")
 		} else if strings.Contains(w.Header().Get("Content-Type"), "application/json") {
 			t.Errorf("runtime doc route %s returned JSON %d", p, w.Code)
