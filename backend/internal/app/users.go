@@ -140,6 +140,42 @@ func (a *App) ListUsers(ctx context.Context) ([]domain.User, error) {
 	return users, nil
 }
 
+// CreateSeedMember atomically checks that no member exists and creates the demo account.
+func (a *App) CreateSeedMember(ctx context.Context, password string, allowExistingMembers bool) (domain.User, error) {
+	if err := domain.ValidatePassword(password); err != nil {
+		return domain.User{}, err
+	}
+	hash, err := a.hasher.Hash(ctx, password)
+	if err != nil {
+		return domain.User{}, fmt.Errorf("hashing seed password: %w", err)
+	}
+	user := domain.User{ID: domain.NewID(), Username: "demo", PasswordHash: hash, Role: domain.RoleUser, CreatedAt: a.now().UTC()}
+	err = a.store.InTx(ctx, func(tx domain.Tx) error {
+		users, err := tx.ListUsers(ctx)
+		if err != nil {
+			return err
+		}
+		for _, existing := range users {
+			if !allowExistingMembers && existing.Role != domain.RoleAdmin {
+				return fmt.Errorf("seed requires no existing members: %w", domain.ErrConflict)
+			}
+		}
+		if err := tx.CreateUser(ctx, user); err != nil {
+			return err
+		}
+		for _, section := range domain.NewDefaultSectionsForUser(user.ID) {
+			if err := tx.CreateProfileSection(ctx, section); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return domain.User{}, fmt.Errorf("creating seed member: %w", err)
+	}
+	return user, nil
+}
+
 // CreateMember creates a role-user account with a caller-supplied temporary password.
 // The member must change it at first sign-in.
 func (a *App) CreateMember(ctx context.Context, username, password string) (domain.User, error) {

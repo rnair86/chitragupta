@@ -246,6 +246,14 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         { stdio: 'inherit' }
       );
       await waitForReady(readyURL, 30_000);
+      process.env.E2E_SEED_PASSWORD = execFileSync(
+        'docker',
+        ['exec', containerName, '/usr/local/bin/chitragupta', 'seed'],
+        {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe']
+        }
+      ).trim();
     } catch (err) {
       try {
         execFileSync('docker', ['logs', containerName], { stdio: 'inherit' });
@@ -344,6 +352,12 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
     try {
       await waitForReady(readyURL, 20_000, { earlyExit: () => earlyExitReason });
+      process.env.E2E_SEED_PASSWORD = execFileSync(binPath, ['seed'], {
+        cwd: tempDir,
+        env: { ...process.env, DATA_DIR: dataDir },
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe']
+      }).trim();
     } catch (err) {
       throw new Error(`${String(err)}\nServer output:\n${outputTail}`, { cause: err });
     }

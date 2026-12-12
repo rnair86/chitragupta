@@ -6,6 +6,44 @@ const adminPassword = process.env.ADMIN_PASSWORD || 'e2e-test-password-123';
 const uniqueName = (projectName: string) =>
   `p${projectName.slice(0, 3)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+test('seeded member preserves a stale draft until reload in two tabs', async ({
+  page,
+  context
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'chromium',
+    'One shared seeded account is used across browser projects'
+  );
+  const password = process.env.E2E_SEED_PASSWORD;
+  if (!password) throw new Error('Missing seeded test credential');
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/, /status of 409/]
+  });
+  await signIn(page, baseURL, 'demo', password);
+  await expect(page.getByTestId('profile-basics')).toContainText('Alex Morgan');
+  const other = await context.newPage();
+  const otherGuards = await attachBrowserGuards(other, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/, /status of 409/]
+  });
+  await other.goto(`${baseURL}/profile`);
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await other.getByRole('button', { name: 'Edit Basics' }).click();
+  await page.getByLabel('Name').fill('Alex Saved');
+  await page.getByRole('button', { name: 'Save Basics' }).click();
+  await expect(page.getByTestId('profile-basics')).toContainText('Alex Saved');
+  await other.getByLabel('Name').fill('Alex Draft');
+  await other.getByRole('button', { name: 'Save Basics' }).click();
+  const conflict = other.getByTestId('basics-conflict');
+  await expect(conflict).toContainText('discard');
+  await expect(other.getByLabel('Name')).toHaveValue('Alex Draft');
+  await conflict.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(other.getByLabel('Name')).toHaveValue('Alex Saved');
+  guards.assertClean();
+  otherGuards.assertClean();
+  await other.close();
+});
+
 const defaultSections = [
   { slug: 'work', title: 'Work' },
   { slug: 'education', title: 'Education' },
@@ -71,6 +109,7 @@ test('member opens Master Profile with Basics and ten default sections in order;
   await expect(page.getByTestId('profile-basics')).toBeVisible();
   await expect(page.getByTestId('basics-version')).toHaveText('v0');
   await expect(page.getByTestId('basics-empty')).toBeVisible();
+  await expect(page.getByTestId('entry-row')).toHaveCount(0);
 
   const sections = page.getByTestId('profile-section');
   await expect(sections).toHaveCount(10);

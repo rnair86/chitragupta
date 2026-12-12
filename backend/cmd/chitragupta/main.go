@@ -38,6 +38,16 @@ func runWithInput(ctx context.Context, args []string, getenv func(string) string
 
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
 	switch args[0] {
+	case "seed":
+		if len(args) > 2 || (len(args) == 2 && args[1] != "--force-dev") {
+			logger.Error("usage: seed [--force-dev]")
+			return 2
+		}
+		if err := seed(ctx, getenv, stdout, len(args) == 2); err != nil {
+			logger.Error("seed failed", "error", err)
+			return 1
+		}
+		return 0
 	case "admin":
 		if len(args) != 3 || (args[1] != "set-password" && args[1] != "create-user") {
 			logger.Error("usage: admin set-password|create-user <username>")
