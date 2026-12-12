@@ -6,7 +6,8 @@ export interface ReadyPageData {
   error: string | null;
 }
 
-export const load: PageLoad = async ({ fetch }): Promise<ReadyPageData> => {
+export const load: PageLoad = async ({ fetch, parent }): Promise<ReadyPageData> => {
+  await parent();
   try {
     const res = await fetch('/ready');
     if (!res.ok) {

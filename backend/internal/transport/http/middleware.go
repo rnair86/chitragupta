@@ -1,6 +1,7 @@
 package httptransport
 
 import (
+	"context"
 	"crypto/rand"
 	"log/slog"
 	"net"
@@ -14,15 +15,19 @@ import (
 
 const maxBodyBytes = 1 << 20
 
-type errorBody struct {
-	Code    string           `json:"code"`
-	Message string           `json:"message"`
-	Details []map[string]any `json:"details,omitempty"`
+type (
+	requestIDContextKey struct{}
+	clientIPContextKey  struct{}
+)
+
+func requestIDFromContext(ctx context.Context) string {
+	id, _ := ctx.Value(requestIDContextKey{}).(string)
+	return id
 }
 
-// writeError writes the error body shared by REST and MCP for rejections made outside the API framework.
-func writeError(w http.ResponseWriter, status int, code, message string, details ...map[string]any) {
-	writeJSON(w, status, errorBody{Code: code, Message: message, Details: details})
+func clientIPFromContext(ctx context.Context) string {
+	ip, _ := ctx.Value(clientIPContextKey{}).(string)
+	return ip
 }
 
 type statusRecorder struct {
@@ -38,13 +43,17 @@ func (s *statusRecorder) WriteHeader(status int) {
 func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 // logRequests logs the route pattern, never the path: paths can carry credentials such as download tokens.
-func logRequests(logger *slog.Logger, mux *http.ServeMux, trusted []netip.Prefix, next http.Handler) http.Handler {
+func logRequests(logger *slog.Logger, routePattern func(*http.Request) string, trusted []netip.Prefix, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		id := rand.Text()
+		ip := clientIP(r, trusted)
 		w.Header().Set("X-Request-ID", id)
 		// Asked up front so requests rejected before routing still log their route.
-		_, route := mux.Handler(r)
+		route := routePattern(r)
+		ctx := context.WithValue(r.Context(), requestIDContextKey{}, id)
+		ctx = context.WithValue(ctx, clientIPContextKey{}, ip)
+		r = r.WithContext(ctx)
 		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 
 		next.ServeHTTP(recorder, r)
@@ -55,7 +64,7 @@ func logRequests(logger *slog.Logger, mux *http.ServeMux, trusted []netip.Prefix
 			slog.String("route", route),
 			slog.Int("status", recorder.status),
 			slog.Duration("duration", time.Since(start)),
-			slog.String("client_ip", clientIP(r, trusted)),
+			slog.String("client_ip", ip),
 		)
 	})
 }
@@ -82,6 +91,9 @@ func checkHost(base *url.URL, next http.Handler) http.Handler {
 	matches := hostMatcher(base)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/health" && r.URL.Path != "/ready" && !matches(r.Host) {
+			if underPrefix(r.URL.Path, apiBasePath) {
+				w.Header().Set("Cache-Control", "no-store")
+			}
 			writeError(w, http.StatusMisdirectedRequest, "misdirected_request", "Host does not match this server")
 			return
 		}
@@ -93,7 +105,7 @@ func limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if underPrefix(r.URL.Path, "/api/v1") || underPrefix(r.URL.Path, "/mcp") {
 			if r.ContentLength > maxBodyBytes {
-				writeError(w, http.StatusRequestEntityTooLarge, "invalid_input", "request body is larger than 1 MB")
+				writeError(w, http.StatusRequestEntityTooLarge, "invalid_input", "The request body is larger than 1 MB")
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)

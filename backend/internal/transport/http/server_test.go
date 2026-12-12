@@ -112,6 +112,18 @@ func TestSPAFallback(t *testing.T) {
 	}
 	assertError(t, do(handler, http.MethodGet, "http://app.test/_app/immutable/missing.js", nil),
 		http.StatusNotFound, "not_found")
+
+	// A missing path that names a file must fail visibly, not resolve to the SPA page.
+	for _, path := range []string{"/fonts/missing-probe.woff2", "/favicon-99.png"} {
+		t.Run("missing file "+path, func(t *testing.T) {
+			assertError(t, do(handler, http.MethodGet, "http://app.test"+path, nil), http.StatusNotFound, "not_found")
+		})
+	}
+	if w := do(handler, http.MethodHead, "http://app.test/fonts/missing-probe.woff2", nil); w.Code != http.StatusNotFound {
+		t.Errorf("HEAD missing file = %d, want 404", w.Code)
+	}
+	assertError(t, do(handler, http.MethodPost, "http://app.test/fonts/missing-probe.woff2", nil),
+		http.StatusMethodNotAllowed, "method_not_allowed")
 }
 
 func TestReservedRoutes(t *testing.T) {

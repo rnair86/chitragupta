@@ -161,7 +161,11 @@ func TestBackupKeepsNewestManualFiles(t *testing.T) {
 		filepath.Base(newerUpgrade),
 		filepath.Base(olderUpgrade),
 	})
-	latest, err := LatestPreUpgradeBackup(ctx, filepath.Dir(path), "v0.9.0", 1)
+	steps, err := loadSteps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := LatestPreUpgradeBackup(ctx, filepath.Dir(path), "v0.9.0", len(steps))
 	if err != nil || latest != newerUpgrade || filepath.Base(latest) != "pre-upgrade-v0.9.0-to-v0.10.1-20261208T190515.712Z.db" {
 		t.Fatalf("latest upgrade backup = %q, %v, want %q", latest, err, newerUpgrade)
 	}

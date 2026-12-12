@@ -20,6 +20,7 @@ const applicationID = 0x43484750
 var (
 	ErrForeignDatabase = errors.New("not a Chitragupta database")
 	ErrNewerSchema     = errors.New("database schema is newer than this binary")
+	ErrSchemaMismatch  = errors.New("database schema version does not match this binary")
 	ErrOrphanedLog     = errors.New("a write-ahead log exists without its database")
 	ErrSymlink         = errors.New("the database file must not be a symlink")
 )

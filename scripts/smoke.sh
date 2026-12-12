@@ -32,7 +32,11 @@ user=$(docker image inspect -f '{{.Config.User}}' "$image")
 [ "$user" = "65532:65532" ] || fail "image user is '$user', want 65532:65532"
 
 docker volume create "$volume" >/dev/null
-docker run -d --name "$name" -v "$volume:/data" -p "127.0.0.1:$port:8080" -e "APP_BASE_URL=$base" "$image" >/dev/null
+docker run -d --name "$name" -v "$volume:/data" -p "127.0.0.1:$port:8080" \
+	-e "APP_BASE_URL=$base" \
+	-e "ADMIN_USERNAME=smokeadmin" \
+	-e "ADMIN_PASSWORD=smoke-test-password-123" \
+	"$image" >/dev/null
 
 health=
 for _ in $(seq 60); do

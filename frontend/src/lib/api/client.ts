@@ -1,0 +1,121 @@
+import createClient from 'openapi-fetch';
+import type { components, paths } from './schema.d.ts';
+
+export type AuthUser = components['schemas']['AuthUserResponse'];
+export type AdminUser = components['schemas']['AdminUserResponse'];
+export type ProfileData = components['schemas']['GetProfileOutputBody'];
+export type ProfileBasics = components['schemas']['ProfileBasicsResponse'];
+export type PutBasicsBody = components['schemas']['PutBasicsInputBody'];
+export type ProfileSection = components['schemas']['ProfileSectionResponse'];
+export type ProfileEntry = components['schemas']['ProfileEntryResponse'];
+export type ApiError = components['schemas']['APIError'];
+export type ApiErrorDetail = components['schemas']['Detail'];
+
+export type ApiClient = ReturnType<typeof createApiClient>;
+
+export function createApiClient(customFetch?: typeof fetch) {
+  return createClient<paths>({
+    baseUrl: '',
+    credentials: 'same-origin',
+    ...(customFetch ? { fetch: customFetch } : {})
+  });
+}
+
+export const apiClient = createApiClient();
+
+export function formatLoginError(status: number, error: ApiError | undefined): string {
+  if (status === 429) {
+    const retryAfter = error?.details?.[0]?.retry_after_s;
+    if (typeof retryAfter === 'number' && retryAfter > 0) {
+      const unit = retryAfter === 1 ? 'second' : 'seconds';
+      return `Too many sign-in attempts. Try again in ${retryAfter} ${unit}.`;
+    }
+    return 'Too many sign-in attempts. Try again shortly.';
+  }
+  if (status === 401) {
+    return 'Username or password is not correct.';
+  }
+  if (status === 400) {
+    const firstDetail = error?.details?.[0];
+    if (firstDetail?.field === 'username') {
+      return 'Username must be 3 to 32 characters using lowercase letters, numbers, underscores, dots, or hyphens.';
+    }
+    if (firstDetail?.field === 'password') {
+      return 'Enter your password to continue.';
+    }
+    return error?.message || 'Check your username and password and try again.';
+  }
+  if (status === 403) {
+    return error?.message || 'Sign-in was blocked for this origin.';
+  }
+  return error?.message || 'Could not complete sign-in. Try again.';
+}
+
+export function resolvePostAuthPath(user: AuthUser): '/admin' | '/profile' | '/change-password' {
+  if (user.must_change_password) return '/change-password';
+  return user.role === 'admin' ? '/admin' : '/profile';
+}
+
+export function computeRouteRedirect(user: AuthUser | null, pathname: string): string | null {
+  if (!user) {
+    return pathname === '/login' ? null : '/login';
+  }
+  // The server gates every other route too; this only keeps the SPA from showing dead screens.
+  if (user.must_change_password) {
+    return pathname === '/change-password' ? null : '/change-password';
+  }
+  if (pathname === '/login') {
+    return resolvePostAuthPath(user);
+  }
+  if (
+    user.role === 'admin' &&
+    (pathname === '/' || pathname === '/profile' || pathname.startsWith('/profile/'))
+  ) {
+    return '/admin';
+  }
+  if (
+    user.role !== 'admin' &&
+    (pathname === '/' || pathname === '/admin' || pathname.startsWith('/admin/'))
+  ) {
+    return '/profile';
+  }
+  return null;
+}
+
+// errors.v1 section 4: the gate is a 403 `forbidden` whose first detail field is must_change_password.
+export function isPasswordChangeGate(status: number, error: ApiError | undefined): boolean {
+  return (
+    status === 403 &&
+    error?.code === 'forbidden' &&
+    error.details?.[0]?.field === 'must_change_password'
+  );
+}
+
+const USERNAME_RULE =
+  'Username must be 3 to 32 characters using lowercase letters, numbers, underscores, dots, or hyphens.';
+
+export function formatChangePasswordError(status: number, error: ApiError | undefined): string {
+  if (status === 400) {
+    const field = error?.details?.[0]?.field;
+    if (field === 'current_password') return 'Current password is not correct.';
+    if (field === 'new_password') {
+      return 'New password must be at least 12 characters and different from the current one.';
+    }
+    return error?.message || 'Check the password fields and try again.';
+  }
+  if (status === 401) return 'Your session has ended. Sign in again.';
+  if (status === 403) return error?.message || 'The change was blocked for this origin.';
+  return 'Could not change the password. Try again.';
+}
+
+export function formatCreateUserError(status: number, error: ApiError | undefined): string {
+  if (status === 409) return 'That username is already taken. Choose a different one.';
+  if (status === 400) {
+    return error?.details?.[0]?.field === 'username'
+      ? USERNAME_RULE
+      : error?.message || 'Check the username and try again.';
+  }
+  if (status === 401) return 'Your session has ended. Sign in again.';
+  if (status === 403) return 'You do not have access to create users.';
+  return 'Could not create the user. Try again.';
+}

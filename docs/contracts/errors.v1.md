@@ -1,0 +1,265 @@
+# errors.v1
+
+* **Status:** Approved (see Approval).
+* **Binding source:** `docs/design.md` §9.2 (contract rules), §10 (security) and §11.5 (limits). If this file and the design disagree, the design wins and this file is corrected.
+* **Used by:** every `/api/v1` route and `/mcp`. Phase 3 is the first phase that returns these errors over REST.
+
+## 1. Body
+
+Every error carries one object. REST returns it as the response body; MCP returns it as `structuredContent.error` with `isError: true`.
+
+```json
+{
+  "code": "invalid_input",
+  "message": "Some fields are not valid",
+  "details": [{ "field": "username", "message": "Use 3 to 32 characters from a-z, 0-9, _ . -" }]
+}
+```
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `code` | string | Required. One of the codes in section 2. Clients switch on this, never on `message`. |
+| `message` | string | Required. Plain-language sentence for a person. It never contains tokens, cookies, passwords, profile text, job descriptions or Markdown bodies, and never the cause of an internal failure. |
+| `details` | array of objects | Optional. **Omitted** when there is nothing to list; never `null` and never `[]`. When present it holds at least one object. |
+
+Each `details` object may hold only these fields, and **a field with no value is omitted**:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `index` | integer, 0-based | Position of the failing item in a list input such as a batch. Omitted for single-item input. **A real `0` is sent**: omission means "not a list input", never "first item". |
+| `field` | string | Name of the input field at fault. |
+| `message` | string | What is wrong with that field or item. |
+| `retry_after_s` | integer, seconds | Used by `rate_limited` and `busy`. |
+| `category` | string | Used by `render_failed`. Values are defined by `render_document.v1`. |
+
+The body has no other fields. A response never sets `details` to an object, a string or a nested list.
+
+## 2. Codes and HTTP statuses
+
+| `code` | HTTP | Meaning | Extra headers | Details |
+| --- | --- | --- | --- | --- |
+| `invalid_input` | 400 | Malformed JSON, wrong type, missing or out-of-range field, failed rule. Also Huma's own 422 validation failures, which are remapped to 400. | | `field` and `message` when a field can be identified (omitted for malformed JSON); plus `index` for list input |
+| `invalid_input` | 413 | Request body over the 1 MB cap. | | none |
+| `unsupported_schema_version` | 400 | Phase 6 and later. | | `field`, `message` |
+| `unsupported_field` | 400 | Phase 6 and later. A field for a phase not yet built. | | `field`, `message` |
+| `unauthorized` | 401 | No valid credentials: missing, expired or revoked session, bad login. | | none |
+| `forbidden` | 403 | Not allowed: a failed cross-origin check (made before credentials are checked), the `must_change_password` gate, or the wrong role. | | see section 4 for the gate |
+| `not_found` | 404 | Unknown ID, another user's ID, or an unmatched `/api/*` path. Unknown and foreign IDs are indistinguishable. | | none for REST. An MCP call that rejects bad IDs (design §9.2 rule 1) lists each one as `{ "field": "<input name>", "message": "<id> not found" }`, with `index` for list input, worded the same for unknown and foreign IDs |
+| `method_not_allowed` | 405 | Known path, wrong method. | `Allow` | none |
+| `conflict` | 409 | Version mismatch (`expected_version`) or a uniqueness clash such as a duplicate username. | | `field` and `message` when one field is at fault |
+| `idempotency_key_reused` | 409 | Phase 6 and later. Same key, different payload. | | none |
+| `misdirected_request` | 421 | `Host` does not match `APP_BASE_URL` (except `/health` and `/ready`). | | none |
+| `rate_limited` | 429 | A throttle refused the request. | `Retry-After` | `[{ "retry_after_s": N }]` |
+| `busy` | 503 | Render queue or admission control is full. Phase 7 and later. | `Retry-After` | `[{ "retry_after_s": N }]` |
+| `render_failed` | 500 | The renderer failed. Phase 7 and later. | | `[{ "category": "..." }]` |
+| `internal_error` | 500 | Unexpected failure. Logged with the request ID; the cause is never returned. | | none |
+
+Notes:
+
+* `Retry-After` is whole seconds and equals `retry_after_s`.
+* Sentinel mapping is fixed by design §9.2: `ErrNotFound` 404, `ErrConflict` 409, `ErrInvalidInput` 400, `ErrForbidden` 403, `ErrUnauthorized` 401. Every other code is a coded `domain.Error`.
+* Every response carries `X-Request-ID`. For `internal_error` the client can quote it; the server logs the cause against it.
+* Error responses are `application/json`. MCP has no `unauthorized` code: a bad token is rejected with HTTP 401 before MCP handling.
+
+## 3. Rejection order
+
+The first check that fails decides the response.
+
+1. Host mismatch: 421 `misdirected_request`.
+2. Cross-origin check (`net/http.CrossOriginProtection`, state-changing methods): 403 `forbidden`.
+3. Authentication: 401 `unauthorized`.
+4. `must_change_password` gate: 403 `forbidden`.
+5. Role check: 403 `forbidden`.
+6. Body size and validation. The shared body limiter rejects a declared `Content-Length` over 1 MB with 413 before any handler runs, so that case can precede authentication. A body that overflows while being read (no or wrong `Content-Length`) is detected at read time, after authentication. Then validation: 400.
+7. Business rules: 404, 409, 429 and the rest.
+
+Rejections in steps 1 to 5 are written by one shared helper. Huma's generated OpenAPI error schema and its own validation errors use the same body (`huma.NewError` is overridden once at setup).
+
+Login throttling is the one business rule that runs before the password check: the IP bucket is checked first, then the username bucket, so a throttled request never reveals whether the password was right.
+
+## 4. The `must_change_password` gate
+
+A signed-in user whose `must_change_password` is true gets this response on every `/api/v1` route except `POST /auth/change-password`, `POST /auth/logout` and `GET /auth/me`:
+
+```json
+{
+  "code": "forbidden",
+  "message": "Change your password to continue",
+  "details": [{ "field": "must_change_password", "message": "A new password is required" }]
+}
+```
+
+The SPA recognizes the gate by `code: forbidden` plus `details[0].field == "must_change_password"` and sends the user to `/change-password`. No other 403 uses that field. The gate does not apply to `/mcp` tokens or to `/dl/` links.
+
+## 5. Examples
+
+Each example shows the status line, the headers that matter, and the body.
+
+### 5.1 Success (for contrast): `GET /api/v1/auth/me`
+
+```http
+200 OK
+Content-Type: application/json
+
+{ "id": "01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e60", "username": "demo", "role": "user", "must_change_password": false }
+```
+
+A success has no `code`, `message` or `details`.
+
+### 5.2 Malformed JSON: `POST /api/v1/auth/login` with body `{"username":`
+
+```http
+400 Bad Request
+
+{ "code": "invalid_input", "message": "The request body is not valid JSON" }
+```
+
+`details` is omitted because no single field is at fault.
+
+### 5.3 Validation error on one field: `POST /api/v1/admin/users`
+
+```http
+400 Bad Request
+
+{
+  "code": "invalid_input",
+  "message": "Some fields are not valid",
+  "details": [{ "field": "username", "message": "Use 3 to 32 characters from a-z, 0-9, _ . -" }]
+}
+```
+
+No `index` is sent because the input is a single item.
+
+### 5.4 Validation error at index zero (list input, illustrative)
+
+No Phase 3 route takes a list. This shape applies to any later route or MCP tool that takes a list (for example the Phase 9 batch upsert):
+
+```http
+400 Bad Request
+
+{
+  "code": "invalid_input",
+  "message": "Some items are not valid",
+  "details": [
+    { "index": 0, "field": "entries.start_date", "message": "Use YYYY-MM or YYYY-MM-DD" },
+    { "index": 2, "field": "entries.title", "message": "Required" }
+  ]
+}
+```
+
+`index: 0` is present. A client reads a missing `index` as "single-item input" and a present `0` as "the first item".
+
+### 5.5 Authentication failure: `POST /api/v1/auth/login`
+
+```http
+401 Unauthorized
+
+{ "code": "unauthorized", "message": "Username or password is not correct" }
+```
+
+The same body is returned for an unknown username, a wrong password and a disabled account, so the response reveals nothing about which usernames exist.
+
+### 5.6 No session: `GET /api/v1/auth/me` without a cookie
+
+```http
+401 Unauthorized
+
+{ "code": "unauthorized", "message": "Sign in to continue" }
+```
+
+### 5.7 Wrong role: a non-admin calls `GET /api/v1/admin/users`
+
+```http
+403 Forbidden
+
+{ "code": "forbidden", "message": "You do not have access to this" }
+```
+
+### 5.8 Duplicate username: `POST /api/v1/admin/users`
+
+```http
+409 Conflict
+
+{
+  "code": "conflict",
+  "message": "That username is already taken",
+  "details": [{ "field": "username", "message": "Choose a different username" }]
+}
+```
+
+Usernames are compared after the lowercase rule in section 2 of `rest-routes.md`, so `Demo` is rejected as invalid input and `demo` as a duplicate.
+
+### 5.9 Throttled login: `POST /api/v1/auth/login`
+
+```http
+429 Too Many Requests
+Retry-After: 42
+
+{
+  "code": "rate_limited",
+  "message": "Too many sign-in attempts. Try again shortly",
+  "details": [{ "retry_after_s": 42 }]
+}
+```
+
+### 5.10 Unmatched path and wrong method
+
+```http
+404 Not Found
+
+{ "code": "not_found", "message": "No such route" }
+```
+
+```http
+405 Method Not Allowed
+Allow: GET
+
+{ "code": "method_not_allowed", "message": "This route does not accept that method" }
+```
+
+### 5.11 Host mismatch
+
+```http
+421 Misdirected Request
+
+{ "code": "misdirected_request", "message": "Host does not match this server" }
+```
+
+### 5.12 Oversized body
+
+```http
+413 Content Too Large
+
+{ "code": "invalid_input", "message": "The request body is larger than 1 MB" }
+```
+
+### 5.13 MCP form (same object)
+
+```json
+{
+  "isError": true,
+  "structuredContent": {
+    "error": {
+      "code": "conflict",
+      "message": "This entry changed elsewhere",
+      "details": [{ "field": "expected_version", "message": "Current version is 7" }]
+    }
+  },
+  "content": [{ "type": "text", "text": "{\"error\":{\"code\":\"conflict\",\"message\":\"This entry changed elsewhere\",\"details\":[{\"field\":\"expected_version\",\"message\":\"Current version is 7\"}]}}" }]
+}
+```
+
+## 6. Rules for implementers
+
+* Build `details` from `domain.Detail`. Numbers are pointers so a real `0` survives `omitempty`.
+* Never put a secret, profile text or job-description text in `message` or `details`.
+* Add a code only by changing this file and design §9.2 together.
+* Regenerate `openapi.json` and the TypeScript client in the same change as any DTO or handler change.
+
+## Approval
+
+Approved together with `rest-routes.md`. Phase 3 implementation may begin. Any later change to this file needs the maintainer's approval in its own pull request.
+
+| Reviewer | Decision | Date |
+| --- | --- | --- |
+| rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/26 | 2026-12-10 |

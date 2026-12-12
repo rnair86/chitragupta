@@ -76,7 +76,7 @@ Chitragupta stores one Master Profile per user, lets local AI agents (Claude Cod
 ### 3.1 Stack
 
 * **Backend:** Go 1.27, one module in `/backend` (`github.com/rnair86/chitragupta/backend`), one shipped binary. A separate development-only program, `backend/cmd/gen-openapi`, writes the OpenAPI spec and is not shipped.
-* **Frontend:** SvelteKit (Svelte 5, TypeScript, Vite, `adapter-static` with `fallback: 'index.html'`, `ssr = false`) in `/frontend`, built with Node.js 26 and pnpm. The build output goes to `backend/internal/transport/http/web/dist/`; `web/embed.go` holds `//go:embed all:dist`. A placeholder `dist/index.html` is committed and the rest of `dist/` is gitignored. No Node.js at runtime.
+* **Frontend:** SvelteKit (Svelte 5, TypeScript, Vite, `adapter-static` with `fallback: 'index.html'`, `ssr = false`) in `/frontend`, built with Node.js 26 and pnpm. The build output goes to `backend/internal/transport/http/web/dist/`; `web/embed.go` holds `//go:embed all:dist`. A placeholder `dist/index.html` is committed and the rest of `dist/` is gitignored. No Node.js at runtime. The server returns the SPA page only for paths without a file extension; a missing file under `/_app` or any missing path whose last segment has an extension returns 404 `not_found`.
 * **Database:** SQLite (WAL) via pure-Go `modernc.org/sqlite`, file `DATA_DIR/chitragupta.db`, with FTS5 for keyword search.
 * **Vectors:** `modernc.org/sqlite/vec` (sqlite-vec v0.1.9 transpiled to Go) in a separate, disposable `DATA_DIR/vectors.db`.
 * **Embeddings:** Ollama `POST /api/embed`, default model `nomic-embed-text`.
@@ -164,7 +164,7 @@ The [web UX guidelines](DESIGN.md) specify the palette, type scale, layout and i
 * `profile_basics` (`user_id`, `name`, `title`, `email`, `phone`, `location_json`, `links_json`, `summary_variants_json`, `custom_json`, `version`). Phase 4. `summary_variants_json` holds `[{ id, name, headline?, summary }]`; `title` is the default headline.
 * `profile_sections` (`id`, `user_id`, `slug`, `title`, `entry_type`, `sort_order`, `is_hidden`, `is_custom`, `deleted_at`). Phase 4.
 * `profile_entries` (`id`, `user_id`, `section_id`, `entry_type`, `data_json`, `display_style`, `is_featured`, `sort_order`, `version`, `deleted_at`, `updated_at`). Phase 4. Deletes are soft (§6.4).
-* `profile_revisions` (`id`, `user_id`, `version`, `snapshot_json`, `snapshot_schema_version`, `content_hash`, `created_by` (`user` / `agent` / `system`), `api_token_id`, `change_summary`, `created_at`). Append-only. Phase 4.
+* `profile_revisions` (`id`, `user_id`, `version`, `snapshot_json`, `snapshot_schema_version`, `content_hash`, `created_by` (`user` / `agent` / `system`), `api_token_id`, `change_summary`, `created_at`). Append-only. Phase 4. `snapshot_json` holds the canonical snapshot bytes and `content_hash` is their SHA-256 in lowercase hex (`docs/contracts/profile-snapshot.v1.md`).
 * `profile_checkpoints` (`revision_id`, `name`, `created_at`). Phase 8.
 
 ### 5.3 Documents, templates and artifacts
@@ -230,7 +230,7 @@ Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (
 ### 6.3 Revisions
 
 * Every explicit save (form submit or agent call) appends one `profile_revisions` row in the same transaction. There is no autosave of the Master Profile.
-* Snapshots are canonical JSON (sorted keys) and include basics, sections and live entries. They exclude `version`, `updated_at` and `deleted_at`. A save whose `content_hash` equals the previous revision's is skipped.
+* Snapshots follow `docs/contracts/profile-snapshot.v1.md`: canonical JSON per RFC 8785 holding basics and every live section (hidden ones included), each with its live entries. They exclude `version`, `updated_at` and `deleted_at`, and, inside basics and each entry's data (but not inside `custom`), omit every key whose value is absent, null or empty, so adding an optional field leaves existing hashes unchanged. Section and entry arrays are ordered by `sort_order`, then `id`; highlights and other lists keep the user's order. `content_hash` is the SHA-256 of those bytes. A save whose `content_hash` equals the latest revision's is skipped.
 * `batch_upsert_profile_entries` produces exactly one revision.
 * **Restore** is forward-only and appends a new revision ("Restored from vN"):
   * entries absent from the snapshot are soft-deleted;
@@ -374,7 +374,7 @@ Tokens hold a set of scopes. Write scopes imply `read`.
 1. Unknown or foreign IDs reject the whole call and list the bad IDs.
 2. Highlights are matched by ID (with ID = update, without = new); deletion only via `remove_highlight_ids`.
 3. Write tools accept an optional `idempotency_key` (per token, `IDEMPOTENCY_TTL`). A retry returns the original result; a different payload with the same key returns `idempotency_key_reused`. The request hash covers the tool name and the canonical JSON of the parsed input, without the key, so reordered keys still match. The key is checked before the version check.
-4. Errors use `structuredContent.error { code, message, details[] }` with `isError: true`. Validation details are `{ index, field, message }` (`index` is the item's position in a list input such as a batch, omitted for single-item input). Codes: `conflict`, `forbidden`, `not_found`, `invalid_input`, `unsupported_schema_version`, `unsupported_field`, `idempotency_key_reused`, `rate_limited` and `busy` (details `[{ retry_after_s }]`), `render_failed` (details `[{ category }]`), `internal_error`. `details` is always a list of objects whose unused fields are omitted.
+4. Errors use `structuredContent.error { code, message, details[] }` with `isError: true`. Validation details are `{ index, field, message }` (`index` is the item's position in a list input such as a batch, omitted for single-item input). Codes: `conflict`, `forbidden`, `not_found`, `invalid_input`, `unsupported_schema_version`, `unsupported_field`, `idempotency_key_reused`, `rate_limited` and `busy` (details `[{ retry_after_s }]`), `render_failed` (details `[{ category }]`), `internal_error`. `details` is always a list of objects whose unused fields are omitted, and is itself omitted when empty (never `null` or `[]`); a real `index` of `0` is sent.
 5. `save_resume` accepts `schema_version` N and N-1. Fields for phases not yet built are rejected with `unsupported_field`.
 6. Output schemas are `type: object` with a `oneOf` of the result and error shapes. Every result also carries its JSON as a text content block.
 7. Updates require `expected_version`.
@@ -410,8 +410,8 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 | File | Before phase |
 | --- | --- |
 | `rest-routes.md` (path, method, auth, phase) | 3 |
-| `errors.v1` (error body, codes, HTTP statuses) | 3 |
-| `profile-snapshot.v1` | 4 |
+| `errors.v1.md` (error body, codes, HTTP statuses) | 3 |
+| `profile-snapshot.v1.md` (snapshot content, canonical bytes, `content_hash`) | 4 |
 | `mcp-tools.md` (inputs, outputs, scope, error codes) | 5 |
 | `get_profile.v1` | 5 |
 | `save_resume.v1` | 6 |
@@ -434,7 +434,7 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 * **`/mcp`:** Bearer tokens only; never session cookies. Every method other than `POST` on `/mcp` returns 405 with `Allow: POST` (stateless mode offers no stream or session).
 * **Content Security Policy:** `default-src 'self'`; `script-src 'self' 'sha256-…'` (computed at startup from the inline bootstrap script in the embedded `index.html`); `style-src 'self' 'unsafe-inline'` (retained after the Phase 1 Playwright probe confirmed SvelteKit injects an inline style that `style-src 'self'` blocks in Chromium and WebKit); `img-src 'self' blob:`; `base-uri 'none'`; `form-action 'self'`; `frame-ancestors 'none'`.
 * **Untrusted text:** Markdown and job descriptions are never rendered as HTML. SVG previews are shown only through `<img>`.
-* **Revocation:** changing your own password revokes your other sessions and keeps the current one; setting a temporary password or disabling a user revokes all sessions. Disable also rejects API tokens and signed links. `must_change_password` is enforced on every `/api/v1` route except change-password, logout and `GET /auth/me` (which reports the flag so the SPA can redirect); it does not block MCP tokens.
+* **Revocation:** changing your own password revokes your other sessions and keeps the current one; setting a temporary password or disabling a user revokes all sessions. Disable also rejects API tokens and signed links. `must_change_password` is enforced on every `/api/v1` route except login (which has no session context), change-password, logout and `GET /auth/me` (which reports the flag so the SPA can redirect); it does not block MCP tokens.
 * **Throttling:** per client IP and per username on login (and on signup in 1.x), `LOGIN_RATE`. MCP write tools are limited per user (`WRITE_RATE`). Each throttle (login by IP, login by username, MCP writes by user, export by user) is its own instance capped at 10,000 entries; login checks the IP first. A bucket is idle once fully refilled; at the cap, idle buckets are swept first, and only if none is idle is a new key refused (active buckets are never dropped). A sweep runs at most once a second, so a full instance with no idle bucket refuses new keys without rescanning.
 * **Signing key:** stored in the database, so backups contain it and a restore restores it (accepted). Backups also contain password and token hashes and are labelled sensitive. The key is 32 bytes from `crypto/rand`; `chitragupta admin rotate-signing-key` replaces it, and the new key takes effect at the next start, invalidating every outstanding link.
 
@@ -466,7 +466,7 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 * **Restore:** `chitragupta restore <file>` takes the lock or exits with "server is running", and passes the held lock to the adapter's restore, which cannot run without it. It opens the backup read-only and requires our application ID, a supported schema and `integrity_check` = `ok`, then stages a copy beside the live file and checks that copy again. Only then does it move the current `chitragupta.db`, `-wal` and `-shm` (whichever exist) to `DATA_DIR/replaced-<ts>/` (created only when there is something to move) and rename the staged copy into place; if any step fails, the moved files are put back. A foreign, damaged, too-new or live-database source leaves the live files untouched. It never migrates, and (from Phase 15, in the composition root, because the vector adapter owns the file) deletes `vectors.db`. Run it with the service stopped, for example `docker compose run --rm app restore <file>`. Rollback: restore the pre-upgrade backup, then start the older tag.
 * **Subcommands** never migrate. `seed`, `admin set-password`, `admin create-user`, `admin create-token` and `admin rotate-signing-key` refuse unless `user_version` equals the binary's ("start the server once first"). `backup` and `restore` work on any supported schema. `seed` and the `admin` subcommands take no lock and run beside a live server (their writes use the same `BEGIN IMMEDIATE` transactions); `seed --force-dev` and `restore` take the lock.
 * **`seed`** creates the fictional user `demo` (it writes only the password to stdout, once; logs go to stderr) and loads the fixture embedded from `backend/seeddata/` through `internal/app` use cases. It refuses when any non-admin user exists unless `--force-dev`, which replaces only `demo` (delete, then recreate) and takes the server lock, so a destructive dev reset needs the server deliberately stopped. `demo` is created with `must_change_password = 0`.
-* **CLI passwords** are read from stdin, never arguments. `admin set-password` does not set `must_change_password` on the admin's own account.
+* **CLI passwords** are read from stdin, never arguments, and must be a single line (a browser password field drops line breaks, so a multi-line password could never sign in there). `admin create-user` creates a member with `must_change_password` set. `admin set-password` does not set `must_change_password` on the admin's own account; for a member it sets the flag and revokes every session.
 * **`admin rotate-signing-key`** replaces `signing_key`; the new key takes effect at the next start and invalidates outstanding links.
 * **`healthcheck`** performs `GET http://127.0.0.1:<port>/health` with the port taken from `LISTEN_ADDR`, exits 0 or 1, and does not open the database.
 * Deleted user data remains in older backups until retention removes them.

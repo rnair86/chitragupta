@@ -79,6 +79,16 @@ async function verifyHostResolves(hostname: string): Promise<void> {
   }
 }
 
+async function verifyResolvesToLoopback(hostname: string): Promise<void> {
+  const addresses = await dns.lookup(hostname, { all: true });
+  if (!addresses.some(({ address }) => address === '127.0.0.1' || address === '::1')) {
+    throw new Error(
+      `E2E hostname "${hostname}" resolves to ${addresses.map((a) => a.address).join(', ')}, but the test server listens on 127.0.0.1 only. ` +
+        `Map "127.0.0.1 ${hostname}" in your hosts file.`
+    );
+  }
+}
+
 interface ReadyCheckOptions {
   earlyExit?: () => string | null;
 }
@@ -223,6 +233,14 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
           `${target.port}:8080`,
           '-e',
           `APP_BASE_URL=${baseURL}`,
+          '-e',
+          'COOKIE_SECURE=false',
+          '-e',
+          `LOGIN_RATE=${process.env.LOGIN_RATE || '60'}`,
+          '-e',
+          `ADMIN_USERNAME=${process.env.ADMIN_USERNAME || 'e2eadmin'}`,
+          '-e',
+          `ADMIN_PASSWORD=${process.env.ADMIN_PASSWORD || 'e2e-test-password-123'}`,
           e2eImage
         ],
         { stdio: 'inherit' }
@@ -245,6 +263,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       cleanupDocker(containerName, volumeName);
     };
   }
+
+  await verifyResolvesToLoopback(target.hostname);
 
   let savedPlaceholder: Buffer | null = null;
   if (fs.existsSync(distIndexPath)) {
@@ -295,9 +315,14 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       cwd: tempDir,
       env: {
         ...process.env,
-        LISTEN_ADDR: `:${target.port}`,
+        // Loopback only: binding all interfaces from a fresh temp path makes Windows Firewall prompt on every run.
+        LISTEN_ADDR: `127.0.0.1:${target.port}`,
         APP_BASE_URL: baseURL,
-        DATA_DIR: dataDir
+        COOKIE_SECURE: 'false',
+        LOGIN_RATE: process.env.LOGIN_RATE || '60',
+        DATA_DIR: dataDir,
+        ADMIN_USERNAME: process.env.ADMIN_USERNAME || 'e2eadmin',
+        ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || 'e2e-test-password-123'
       },
       stdio: ['ignore', 'pipe', 'pipe']
     });

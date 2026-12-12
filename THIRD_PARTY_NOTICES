@@ -44,6 +44,9 @@ Go modules linked into the binary
   One entry per module, headed "<module path> (<license>)" so the CI check
   can find it. modernc.org/sqlite is listed above.
 
+  github.com/danielgtaylor/huma/v2 (MIT)
+    Source and license: https://github.com/danielgtaylor/huma
+
   github.com/dustin/go-humanize (MIT)
     Source and license: https://github.com/dustin/go-humanize
 
@@ -52,6 +55,9 @@ Go modules linked into the binary
 
   github.com/remyoudompheng/bigfft (BSD-3-Clause)
     Source and license: https://github.com/remyoudompheng/bigfft
+
+  golang.org/x/crypto (BSD-3-Clause)
+    Source and license: https://go.googlesource.com/crypto
 
   golang.org/x/sys (BSD-3-Clause)
     Source and license: https://go.googlesource.com/sys
@@ -65,6 +71,14 @@ Go modules linked into the binary
   modernc.org/memory (BSD-3-Clause)
     Source and license: https://gitlab.com/cznic/memory
 
+Bundled UI fonts (SIL Open Font License 1.1)
+  Wix Madefor Display, Instrument Sans and Red Hat Mono.
+  Bundled as self-hosted .woff2 files in frontend/static/fonts/ for offline LAN
+  rendering with zero external font CDN requests.
+    https://github.com/wix-incubator/wixmadefor
+    https://github.com/Instrument/instrument-sans
+    https://github.com/RedHatOfficial/RedHatFont
+
 Bundled frontend runtime
   Svelte (MIT)
     Component compiler and runtime bundled into the embedded SPA.
@@ -73,3 +87,7 @@ Bundled frontend runtime
   SvelteKit (MIT)
     Client-side router and application runtime bundled into the embedded SPA.
     Source and license: https://github.com/sveltejs/kit
+
+  openapi-fetch (MIT)
+    Typed fetch client bundled into the embedded SPA.
+    Source and license: https://github.com/openapi-ts/openapi-typescript

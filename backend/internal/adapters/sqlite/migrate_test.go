@@ -53,14 +53,20 @@ func TestOpenInitializesAndReopens(t *testing.T) {
 	}
 	path := filepath.Join(dir, "chitragupta.db")
 
+	steps, err := loadSteps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantVersion := len(steps)
+
 	for _, run := range []string{"fresh", "restart"} {
 		store, err := Open(t.Context(), path, testOptions)
 		if err != nil {
 			t.Fatalf("%s: %v", run, err)
 		}
 		version, err := store.Ready(t.Context())
-		if err != nil || version != 1 {
-			t.Errorf("%s: Ready = %d, %v, want 1", run, version, err)
+		if err != nil || version != wantVersion {
+			t.Errorf("%s: Ready = %d, %v, want %d", run, version, err, wantVersion)
 		}
 		if got := pragma(t, store.writer, "application_id"); got != "1128810320" {
 			t.Errorf("%s: application_id = %s", run, got)
@@ -120,10 +126,14 @@ func TestSchemaState(t *testing.T) {
 		t.Errorf("empty file = %+v, %v, want fresh", state, err)
 	}
 
+	steps, err := loadSteps()
+	if err != nil {
+		t.Fatal(err)
+	}
 	current := filepath.Join(dir, "current")
 	openTest(t, current)
-	if state, err := SchemaState(t.Context(), current); err != nil || state.Fresh || state.Version != 1 {
-		t.Errorf("migrated file = %+v, %v, want version 1", state, err)
+	if state, err := SchemaState(t.Context(), current); err != nil || state.Fresh || state.Version != len(steps) {
+		t.Errorf("migrated file = %+v, %v, want version %d", state, err, len(steps))
 	}
 }
 
@@ -273,7 +283,7 @@ func TestFailingStepKeepsLastVersion(t *testing.T) {
 	for name, failing := range cases {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "db")
-			steps := append(base[:len(base):len(base)], step{version: 2, run: failing})
+			steps := append(base[:len(base):len(base)], step{version: len(base) + 1, run: failing})
 			func() {
 				if name == "panic" {
 					defer func() {
@@ -288,8 +298,8 @@ func TestFailingStepKeepsLastVersion(t *testing.T) {
 			}()
 
 			state, err := SchemaState(t.Context(), path)
-			if err != nil || state.Version != 1 {
-				t.Errorf("state = %+v, %v, want version 1", state, err)
+			if err != nil || state.Version != len(base) {
+				t.Errorf("state = %+v, %v, want version %d", state, err, len(base))
 			}
 			store := openTest(t, path)
 			var tables int

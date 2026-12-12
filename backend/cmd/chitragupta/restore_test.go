@@ -20,6 +20,7 @@ func TestRestoreWhileServerIsRunning(t *testing.T) {
 	server := make(chan int, 1)
 	serverEnv := env(map[string]string{
 		"DATA_DIR": dir, "APP_BASE_URL": "http://" + addr, "LISTEN_ADDR": addr, "GOMEMLIMIT": "off",
+		"ADMIN_USERNAME": "admin", "ADMIN_PASSWORD": "correct-horse-battery",
 	})
 	go func() { server <- run(ctx, nil, serverEnv, &bytes.Buffer{}, &bytes.Buffer{}) }()
 	t.Cleanup(func() {
@@ -58,6 +59,7 @@ func TestBackupStopRestoreAndRestart(t *testing.T) {
 	addr := freeAddr(t)
 	serverEnv := env(map[string]string{
 		"DATA_DIR": dir, "APP_BASE_URL": "http://" + addr, "LISTEN_ADDR": addr, "GOMEMLIMIT": "off",
+		"ADMIN_USERNAME": "admin", "ADMIN_PASSWORD": "correct-horse-battery",
 	})
 	startServer := func() (stop func()) {
 		ctx, cancel := context.WithCancel(t.Context())

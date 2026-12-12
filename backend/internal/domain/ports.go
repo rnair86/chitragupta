@@ -1,15 +1,49 @@
 package domain
 
-import "context"
+import (
+	"context"
+	"time"
+)
+
+// PasswordHasher encodes passwords into PHC verifiers and verifies passwords against them.
+type PasswordHasher interface {
+	Hash(ctx context.Context, password string) (string, error)
+	Verify(ctx context.Context, password, encodedHash string) (bool, error)
+}
 
 // SettingsReader returns ErrNotFound for a key that was never set.
 type SettingsReader interface {
 	Setting(ctx context.Context, key string) (string, error)
 }
 
+// UserReader reads user accounts. Lookup methods return ErrNotFound when no matching row exists.
+type UserReader interface {
+	UserByID(ctx context.Context, id string) (User, error)
+	UserByUsername(ctx context.Context, username string) (User, error)
+	HasAdmin(ctx context.Context) (bool, error)
+	ListUsers(ctx context.Context) ([]User, error)
+}
+
+// SessionReader reads browser sessions. Lookup methods return ErrNotFound when no matching row exists.
+type SessionReader interface {
+	SessionByTokenHash(ctx context.Context, tokenHash string) (Session, error)
+}
+
+// ProfileReader reads a member's Master Profile rows.
+// ProfileBasicsByUser and LatestProfileRevision return ErrNotFound when there is no row yet.
+type ProfileReader interface {
+	ProfileBasicsByUser(ctx context.Context, userID string) (ProfileBasics, error)
+	LatestProfileRevision(ctx context.Context, userID string) (ProfileRevision, error)
+	ListProfileSections(ctx context.Context, userID string) ([]ProfileSection, error)
+	ListProfileEntries(ctx context.Context, userID string) ([]ProfileEntry, error)
+}
+
 // Reader groups the read methods of every repository.
 type Reader interface {
 	SettingsReader
+	UserReader
+	SessionReader
+	ProfileReader
 }
 
 // Tx is a unit of work. Its reads see its own writes.
@@ -17,6 +51,26 @@ type Tx interface {
 	Reader
 	SetSetting(ctx context.Context, key, value string) error
 	DeleteSetting(ctx context.Context, key string) error
+
+	CreateUser(ctx context.Context, user User) error
+	DeleteUser(ctx context.Context, userID string) error
+	UpdateUserPassword(ctx context.Context, userID, passwordHash string, mustChangePassword bool) error
+
+	CreateSession(ctx context.Context, session Session) error
+	UpdateSessionExpiry(ctx context.Context, sessionID string, expiresAt time.Time) error
+	DeleteSession(ctx context.Context, sessionID string) error
+	DeleteUserSessions(ctx context.Context, userID string) error
+	DeleteOtherUserSessions(ctx context.Context, userID, keepSessionID string) error
+	DeleteExpiredSessions(ctx context.Context, now time.Time, limit int) (int64, error)
+
+	UpsertProfileBasics(ctx context.Context, basics ProfileBasics) error
+	CreateProfileSection(ctx context.Context, section ProfileSection) error
+	CreateProfileEntry(ctx context.Context, entry ProfileEntry) error
+	CreateProfileRevision(ctx context.Context, rev ProfileRevision) error
+	DeleteUserProfileRevisions(ctx context.Context, userID string) error
+	DeleteUserProfileEntries(ctx context.Context, userID string) error
+	DeleteUserProfileSections(ctx context.Context, userID string) error
+	DeleteUserProfileBasics(ctx context.Context, userID string) error
 }
 
 // Store runs Reader calls outside any transaction. InTx commits when fn returns nil
