@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   assertCSPHeader,
   attachBrowserGuards,
@@ -224,6 +224,14 @@ test('serves SPA fallback on deep links and redirects unauthenticated users to /
   guards.assertClean();
 });
 
+// The heading renders in the web fonts, so once it is visible their downloads have started;
+// document.fonts reports 'loaded' only after every pending font load has finished.
+async function waitForSettledPage(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loaded');
+}
+
 test('loads and reloads a nested deep link without failed asset requests', async ({ page }) => {
   const baseURL = getBaseURL();
   const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
@@ -241,8 +249,12 @@ test('loads and reloads a nested deep link without failed asset requests', async
 
   await page.goto(`${baseURL}/profile/example`);
   await expect(page).toHaveURL(`${baseURL}/login`);
+  // Reloading while the self-hosted fonts are still downloading aborts them, and Chromium
+  // reports those as failed requests. Let the page settle first, and again before asserting.
+  await waitForSettledPage(page);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  await waitForSettledPage(page);
 
   expect(failedRequests).toEqual([]);
   guards.assertClean();
