@@ -397,3 +397,27 @@ func TestSaveBasicsEmptyVariantIDMeansNew(t *testing.T) {
 		t.Errorf("ids = %q, %q, want two distinct new UUIDs", a, b)
 	}
 }
+
+// A number rewritten in an equal form (1 to 1.0) is stored as written, but the snapshot,
+// which uses canonical numbers, is unchanged, so no revision is appended.
+func TestSaveBasicsKeepsRewrittenNumberTokens(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+	in := basicsInput(0, "Jordan Example")
+	in.Custom = json.RawMessage(`{"n":1}`)
+	if _, err := svc.SaveProfileBasics(ctx, userID, in); err != nil {
+		t.Fatal(err)
+	}
+	in.ExpectedVersion = 1
+	in.Custom = json.RawMessage(`{"n":1.0}`)
+	saved, err := svc.SaveProfileBasics(ctx, userID, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Version != 2 || store.profileBasics[userID].Custom["n"] != json.Number("1.0") {
+		t.Errorf("rewritten token not stored: version %d, custom %v", saved.Version, store.profileBasics[userID].Custom)
+	}
+	if n := len(store.revisionsFor(userID)); n != 1 {
+		t.Errorf("revisions = %d, want 1 (canonical snapshot unchanged)", n)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -306,12 +307,10 @@ func ecmaNumber(f float64) (string, error) {
 	return sign + out, nil
 }
 
-// SameContent reports whether two basics hold the same values, ignoring UserID and Version.
-// Values are compared in canonical form, so 1.0 and 1 in custom, or a nil and an empty list, are equal.
+// SameContent reports whether two basics hold exactly the same stored values, ignoring UserID and Version.
+// Number tokens in custom compare as written, so 1 and 1.0 differ here even though they snapshot the same.
 func (b ProfileBasics) SameContent(o ProfileBasics) bool {
-	var x, y strings.Builder
-	if writeCanonical(&x, basicsValue(b)) != nil || writeCanonical(&y, basicsValue(o)) != nil {
-		return false
-	}
-	return x.String() == y.String()
+	b.UserID, o.UserID = "", ""
+	b.Version, o.Version = 0, 0
+	return reflect.DeepEqual(b, o)
 }
