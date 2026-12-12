@@ -62,7 +62,7 @@
 
 <fieldset class="highlights" aria-describedby={`${idPrefix}-highlights-hint`}>
   <legend class="highlights-legend">{label}</legend>
-  <p class="field-hint" id={`${idPrefix}-highlights-hint`}>
+  <p class="highlights-hint" id={`${idPrefix}-highlights-hint`}>
     One achievement per row. Use the arrows to change the order.
   </p>
 
@@ -71,7 +71,6 @@
       {#each draft.highlights as row, i (row.key)}
         {@const error = rowError(i)}
         <li class="highlight-row" data-testid="highlight-row">
-          <span class="highlight-number" aria-hidden="true">{i + 1}</span>
           <div class="highlight-text">
             <label class="visually-hidden" for={textId(i)}>Highlight {i + 1}</label>
             <textarea
@@ -80,7 +79,7 @@
               name={`highlight-${i}`}
               data-key={errorKey(i)}
               bind:value={row.text}
-              rows="2"
+              rows="1"
               maxlength="2000"
               aria-invalid={error ? 'true' : 'false'}
               aria-describedby={error ? `${textId(i)}-error` : undefined}></textarea>
@@ -98,7 +97,7 @@
               aria-label={`Move highlight ${i + 1} up`}
             >
               <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                <path d="M10 15V5M5 10l5-5 5 5" />
+                <path d="M10 15V5M5.5 9.5 10 5l4.5 4.5" />
               </svg>
             </button>
             <button
@@ -110,7 +109,7 @@
               aria-label={`Move highlight ${i + 1} down`}
             >
               <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                <path d="M10 5v10M5 10l5 5 5-5" />
+                <path d="M10 5v10M5.5 10.5 10 15l4.5-4.5" />
               </svg>
             </button>
             <button
@@ -120,7 +119,7 @@
               aria-label={`Remove highlight ${i + 1}`}
             >
               <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                <path d="M5 5l10 10M15 5L5 15" />
+                <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />
               </svg>
             </button>
           </div>
@@ -128,16 +127,14 @@
       {/each}
     </ol>
   {:else}
-    <p class="field-hint">No highlights yet.</p>
+    <p class="highlights-empty">No highlights yet.</p>
   {/if}
 
   {#if draft.highlights.length < MAX_HIGHLIGHTS}
-    <button
-      type="button"
-      class="button button--quiet add-highlight"
-      id={`${idPrefix}-add-highlight`}
-      onclick={add}
-    >
+    <button type="button" class="add-highlight" id={`${idPrefix}-add-highlight`} onclick={add}>
+      <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+        <path d="M10 4.5v11M4.5 10h11" />
+      </svg>
       Add Highlight
     </button>
   {/if}
@@ -153,26 +150,35 @@
     min-inline-size: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
 
   .highlights-legend {
     padding: 0;
-    margin-bottom: var(--space-1);
     font-size: 0.8125rem;
     font-weight: 500;
+    color: var(--ink-primary);
+  }
+
+  .highlights-hint,
+  .highlights-empty {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
     color: var(--ink-secondary);
   }
 
-  .field-hint {
-    margin: 0;
+  .highlights-empty {
+    max-width: none;
+    padding: var(--space-3);
+    border: 1px dashed var(--border-subtle);
+    border-radius: var(--radius-md);
     font-size: 0.8125rem;
-    color: var(--ink-secondary);
   }
 
   .highlight-rows {
     list-style: none;
-    margin: 0;
+    margin: var(--space-1) 0 0;
     padding: 0;
     display: flex;
     flex-direction: column;
@@ -181,18 +187,9 @@
 
   .highlight-row {
     display: grid;
-    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
-    gap: var(--space-2);
-  }
-
-  .highlight-number {
-    padding-top: 0.75rem;
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink-secondary);
-    text-align: end;
+    gap: var(--space-1);
   }
 
   .highlight-text {
@@ -201,16 +198,18 @@
     gap: var(--space-1);
   }
 
+  /* One line like the mockup's input, growing for longer achievements. */
   .highlight-input {
-    resize: vertical;
+    resize: none;
     field-sizing: content;
-    min-block-size: calc(2lh + 1rem);
+    min-block-size: 44px;
+    max-block-size: 10lh;
     line-height: 1.45;
   }
 
   .highlight-input:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
 
   .highlight-input[aria-invalid='true'] {
@@ -219,14 +218,24 @@
 
   .field-error {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 500;
     color: var(--status-error);
   }
 
   .highlight-actions {
     display: flex;
-    gap: var(--space-1);
+  }
+
+  .icon-button,
+  .add-highlight {
+    border: none;
+    border-radius: var(--radius-md);
+    background-color: transparent;
+    cursor: pointer;
+    transition:
+      background-color 120ms ease-out,
+      color 120ms ease-out;
   }
 
   .icon-button {
@@ -235,18 +244,11 @@
     inline-size: 44px;
     block-size: 44px;
     padding: 0;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    background-color: var(--bg-surface);
     color: var(--ink-secondary);
-    cursor: pointer;
-    transition:
-      background-color 120ms ease-out,
-      border-color 120ms ease-out,
-      color 120ms ease-out;
   }
 
-  .icon-button svg {
+  .icon-button svg,
+  .add-highlight svg {
     inline-size: 18px;
     block-size: 18px;
     fill: none;
@@ -258,27 +260,39 @@
 
   .icon-button:hover:not(:disabled) {
     background-color: var(--bg-subtle);
-    border-color: var(--accent);
     color: var(--ink-primary);
   }
 
   .icon-button--remove:hover:not(:disabled) {
-    border-color: var(--status-error);
     color: var(--status-error);
   }
 
-  .icon-button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
   .icon-button:disabled {
-    opacity: 0.4;
+    opacity: 0.3;
     cursor: not-allowed;
   }
 
   .add-highlight {
     align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 44px;
+    padding: 0 var(--space-3) 0 var(--space-2);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .add-highlight:hover {
+    background-color: var(--accent-soft);
+  }
+
+  .icon-button:focus-visible,
+  .add-highlight:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
   .visually-hidden {
@@ -293,17 +307,17 @@
   @media (max-width: 600px) {
     .highlight-row {
       grid-template-columns: minmax(0, 1fr);
-      padding-bottom: var(--space-3);
-      border-bottom: 1px solid var(--header-border);
     }
 
-    .highlight-number {
-      display: none;
+    .highlight-actions {
+      justify-content: flex-end;
+      margin-top: calc(-1 * var(--space-1));
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .icon-button {
+    .icon-button,
+    .add-highlight {
       transition: none;
     }
   }

@@ -16,6 +16,7 @@
     entryFieldMessage,
     enumLabel,
     fieldHint,
+    layoutFields,
     pruneBlankHighlights,
     serializeEntryBody,
     toEntryData,
@@ -256,19 +257,16 @@
   }
 </script>
 
-{#snippet control(field: FieldDefinition)}
+{#snippet control(field: FieldDefinition, span: string, narrowSpan: string)}
   {@const id = fieldId(field.key)}
   {@const key = `data.${field.key}`}
   {@const hint = fieldHint(definition.entry_type, field)}
   {@const hintId = hint ? `${id}-hint` : undefined}
   {@const invalid = errors[key] ? 'true' : 'false'}
-  <div class="field" class:field--wide={field.kind === 'longtext' || field.kind === 'list'}>
+  <div class={`field field--${span} field--narrow-${narrowSpan}`}>
     <label class="field-label" for={id}>
       {field.label}{#if field.required}<span class="required-mark" aria-hidden="true"> *</span>{/if}
     </label>
-    {#if hint}
-      <span class="field-hint" id={hintId}>{hint}</span>
-    {/if}
     {#if field.kind === 'longtext' || field.kind === 'list'}
       <textarea
         class="input text-area"
@@ -278,7 +276,7 @@
         data-key={key}
         bind:value={draft.values[field.key]}
         maxlength={field.kind === 'longtext' ? 10000 : undefined}
-        rows={field.kind === 'longtext' ? 4 : 3}
+        rows={field.kind === 'longtext' ? 3 : 2}
         required={field.required}
         aria-invalid={invalid}
         aria-describedby={describedBy(field.key, hintId)}></textarea>
@@ -309,7 +307,11 @@
         bind:value={draft.values[field.key]}
         maxlength={field.kind === 'url' ? 2048 : field.kind === 'date' ? 10 : 200}
         inputmode={field.kind === 'date' ? 'numeric' : undefined}
-        placeholder={field.kind === 'url' ? 'https://' : undefined}
+        placeholder={field.kind === 'url'
+          ? 'https://'
+          : field.kind === 'date'
+            ? 'YYYY-MM'
+            : undefined}
         autocapitalize={field.kind === 'url' || field.kind === 'date' ? 'none' : undefined}
         spellcheck={field.kind === 'url' || field.kind === 'date' ? false : undefined}
         required={field.required}
@@ -319,6 +321,8 @@
     {/if}
     {#if errors[key]}
       <p class="field-error" id={`${id}-error`}>{errors[key]}</p>
+    {:else if hint}
+      <p class="field-hint" id={hintId}>{hint}</p>
     {/if}
   </div>
 {/snippet}
@@ -336,7 +340,7 @@
     <h3 id={headingId} class="entry-form-title">
       {isNew ? `New ${sectionTitle} Entry` : `Edit ${sectionTitle} Entry`}
     </h3>
-    <p class="field-hint">Fields marked * are required.</p>
+    <p class="required-note"><span aria-hidden="true">*</span> Required</p>
   </div>
 
   {#if conflict}
@@ -347,20 +351,32 @@
       bind:this={conflictBox}
       data-testid="entry-conflict"
     >
-      {#if conflict === 'changed'}
-        <p class="notice-title">This entry changed elsewhere. Reload to continue.</p>
-        <p>
-          Your edits are still in the form, but they were not saved. Reload Latest loads the saved
-          entry and discards your edits, so copy anything you want to keep first.
-        </p>
-      {:else}
-        <p class="notice-title">This entry was deleted elsewhere.</p>
-        <p>
-          Your edits are still in the form, but they were not saved. Reload Latest closes this form,
-          so copy anything you want to keep first.
-        </p>
-      {/if}
-      <button type="button" class="button" onclick={reloadLatest} disabled={reloading}>
+      <svg class="notice-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+        <path d="M10 3.5 2.5 16.5h15L10 3.5Z" />
+        <path d="M10 8.5v3.5" />
+        <path d="M10 14.25v.01" />
+      </svg>
+      <div class="notice-body">
+        {#if conflict === 'changed'}
+          <p class="notice-title">This entry changed elsewhere. Reload to continue.</p>
+          <p>
+            Your edits are still in the form, but they were not saved. Reload Latest loads the saved
+            entry and discards your edits, so copy anything you want to keep first.
+          </p>
+        {:else}
+          <p class="notice-title">This entry was deleted elsewhere.</p>
+          <p>
+            Your edits are still in the form, but they were not saved. Reload Latest closes this
+            form, so copy anything you want to keep first.
+          </p>
+        {/if}
+      </div>
+      <button
+        type="button"
+        class="button notice-action"
+        onclick={reloadLatest}
+        disabled={reloading}
+      >
         {reloading ? 'Reloading' : 'Reload Latest'}
       </button>
     </div>
@@ -374,17 +390,22 @@
       bind:this={formErrorBox}
       data-testid="entry-form-error"
     >
-      <p>{formError}</p>
+      <svg class="notice-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+        <circle cx="10" cy="10" r="7.25" />
+        <path d="M10 6.5v4" />
+        <path d="M10 13.25v.01" />
+      </svg>
+      <div class="notice-body">
+        <p>{formError}</p>
+      </div>
     </div>
   {/if}
 
   <!-- Disabled while a request is in flight so later typing cannot be lost on success. -->
   <fieldset class="form-body" disabled={busy}>
     <div class="field-grid">
-      {#each definition.fields as field (field.key)}
-        {#if field.kind !== 'highlights'}
-          {@render control(field)}
-        {/if}
+      {#each layoutFields(definition) as item (item.field.key)}
+        {@render control(item.field, item.span, item.narrowSpan)}
       {/each}
     </div>
     {#each definition.fields as field (field.key)}
@@ -401,11 +422,11 @@
   </fieldset>
 
   <div class="form-actions">
+    <button type="button" class="button button--ghost" onclick={onCancel} disabled={busy}>
+      Cancel
+    </button>
     <button type="submit" class="button button--primary" disabled={busy}>
       {saving ? 'Saving' : isNew ? 'Add Entry' : 'Save Entry'}
-    </button>
-    <button type="button" class="button button--quiet" onclick={onCancel} disabled={busy}>
-      Cancel
     </button>
   </div>
 </form>
@@ -415,25 +436,39 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-6);
-    padding: var(--space-4);
+    padding: var(--space-6);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    background-color: var(--bg-subtle);
+    border-radius: var(--radius-lg);
+    background-color: var(--bg-surface);
+    box-shadow: var(--shadow-card);
   }
 
   .entry-form-head {
     display: flex;
-    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: var(--space-1) var(--space-4);
+    gap: var(--space-4);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--header-border);
   }
 
   .entry-form-title {
     margin: 0;
-    font-size: 0.9375rem;
+    font-size: 1rem;
     font-weight: 600;
+    letter-spacing: -0.01em;
     color: var(--ink-primary);
+  }
+
+  .required-note {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--ink-secondary);
+  }
+
+  .required-note span,
+  .required-mark {
+    color: var(--status-error);
   }
 
   .form-body {
@@ -446,29 +481,48 @@
     gap: var(--space-6);
   }
 
+  /* Six tracks: text fields take three (pairs), dates and choices two (rows of three). */
   .field-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-    gap: var(--space-4) var(--space-6);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-4);
+    align-items: start;
   }
 
-  .field--wide {
-    grid-column: 1 / -1;
+  .field {
+    gap: 0.375rem;
+  }
+
+  .field--full {
+    grid-column: span 6;
+  }
+
+  .field--half {
+    grid-column: span 3;
+  }
+
+  .field--third {
+    grid-column: span 2;
+  }
+
+  .field-label {
+    color: var(--ink-primary);
   }
 
   .field-hint {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
+    line-height: 1.4;
     color: var(--ink-secondary);
   }
 
-  .required-mark {
-    color: var(--status-error);
+  .input {
+    min-block-size: 44px;
   }
 
   .input:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
 
   .input[aria-invalid='true'] {
@@ -477,7 +531,13 @@
 
   .input--mono {
     font-family: var(--font-mono);
+    font-size: 0.875rem;
     font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+  }
+
+  .input--mono::placeholder {
+    letter-spacing: 0.02em;
   }
 
   .select {
@@ -487,37 +547,63 @@
   .text-area {
     resize: vertical;
     field-sizing: content;
-    min-block-size: 4lh;
+    min-block-size: calc(3lh + 1rem);
     max-block-size: 20lh;
     line-height: 1.5;
   }
 
   .text-area--list {
-    min-block-size: 3lh;
+    min-block-size: calc(2lh + 1rem);
   }
 
   .field-error {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 500;
+    line-height: 1.4;
     color: var(--status-error);
   }
 
   .notice {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
-    padding: var(--space-4);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
     border: 1px solid;
     border-radius: var(--radius-md);
     font-size: 0.875rem;
     line-height: 1.5;
   }
 
+  .notice-icon {
+    inline-size: 20px;
+    block-size: 20px;
+    margin-top: 1px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .notice-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
   .notice p {
     margin: 0;
     max-width: 68ch;
+  }
+
+  .notice-action {
+    align-self: center;
+    border-color: currentColor;
+    background-color: transparent;
+    color: inherit;
+    white-space: nowrap;
   }
 
   .notice:focus-visible {
@@ -543,19 +629,50 @@
 
   .form-actions {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
+    justify-content: flex-end;
+    gap: var(--space-2);
     padding-top: var(--space-4);
-    border-top: 1px solid var(--border-subtle);
+    border-top: 1px solid var(--header-border);
+  }
+
+  .button--ghost {
+    border-color: transparent;
+    background-color: transparent;
+  }
+
+  .button--ghost:hover:not(:disabled) {
+    border-color: transparent;
+    background-color: var(--bg-subtle);
   }
 
   @media (max-width: 600px) {
     .entry-form {
-      padding: var(--space-3);
+      padding: var(--space-4);
+    }
+
+    .field--narrow-full {
+      grid-column: span 6;
+    }
+
+    .field--narrow-half {
+      grid-column: span 3;
+    }
+
+    .notice {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .notice-action {
+      grid-column: 2;
+      justify-self: start;
+    }
+
+    .form-actions {
+      flex-direction: column-reverse;
     }
 
     .form-actions .button {
-      flex: 1 1 100%;
+      width: 100%;
     }
   }
 </style>

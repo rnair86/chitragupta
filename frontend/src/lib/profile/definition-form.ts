@@ -190,15 +190,58 @@ export function enumLabel(value: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+// Date fields show their format as a placeholder and in the error message, so only the meaning
+// of an empty work end date and the list input convention need a hint.
 export function fieldHint(entryType: string, field: FieldDefinition): string | undefined {
-  if (field.kind === 'date') {
-    const base = 'YYYY, YYYY-MM or YYYY-MM-DD.';
-    return entryType === 'work' && field.key === 'endDate'
-      ? `${base} Leave empty for a current role.`
-      : base;
-  }
+  if (entryType === 'work' && field.key === 'endDate') return 'Leave empty for a current role.';
   if (field.kind === 'list') return 'One per line.';
   return undefined;
+}
+
+export type FieldSpan = 'full' | 'half' | 'third';
+
+export interface FieldLayout {
+  field: FieldDefinition;
+  span: FieldSpan;
+  // On phones text is full width and short fields pair up, like Start and End in the mockup.
+  narrowSpan: 'full' | 'half';
+}
+
+// Orders the form like the mockups: text fields in pairs, then dates and choices on one row, then
+// long fields. Highlights have their own editor and are left out.
+export function layoutFields(def: EntryTypeDefinition): FieldLayout[] {
+  const regular = def.fields.filter((f) => f.kind === 'text' || f.kind === 'url');
+  const short = [
+    ...def.fields.filter((f) => f.kind === 'date'),
+    ...def.fields.filter((f) => f.kind === 'enum')
+  ];
+  const wide = def.fields.filter((f) => f.kind === 'longtext' || f.kind === 'list');
+  const shortSpan: FieldSpan = short.length >= 3 ? 'third' : 'half';
+  return [
+    ...regular.map((field, i) => ({
+      field,
+      // An odd one out takes the whole row instead of leaving a gap beside it.
+      span: (i === regular.length - 1 && regular.length % 2 === 1 ? 'full' : 'half') as FieldSpan,
+      narrowSpan: 'full' as const
+    })),
+    ...short.map((field, i) => ({
+      field,
+      span: shortSpan,
+      narrowSpan:
+        i === short.length - 1 && short.length % 2 === 1 ? ('full' as const) : ('half' as const)
+    })),
+    ...wide.map((field) => ({ field, span: 'full' as FieldSpan, narrowSpan: 'full' as const }))
+  ];
+}
+
+// An empty work end date means a current role (CHIT-18), shown as Present.
+export function formatDateRange(entryType: string, data: Record<string, unknown>): string {
+  const text = (key: string) => (typeof data[key] === 'string' ? (data[key] as string) : '');
+  const start = text('startDate') || text('date') || text('releaseDate');
+  const end = text('endDate');
+  if (!start) return '';
+  if (end) return `${start} – ${end}`;
+  return entryType === 'work' ? `${start} – Present` : start;
 }
 
 // Server details name a dotted path and a sentence fragment ("must be a date"); prefix a label.

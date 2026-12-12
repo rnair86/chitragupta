@@ -6,6 +6,8 @@ import {
   enumLabel,
   entryFieldMessage,
   fieldHint,
+  formatDateRange,
+  layoutFields,
   moveHighlight,
   pruneBlankHighlights,
   removeHighlight,
@@ -169,13 +171,64 @@ describe('definition form state', () => {
     );
   });
 
-  it('explains an empty end date on work entries', () => {
-    expect(fieldHint('work', work.fields[5])).toBe(
-      'YYYY, YYYY-MM or YYYY-MM-DD. Leave empty for a current role.'
-    );
-    expect(fieldHint('work', work.fields[4])).toBe('YYYY, YYYY-MM or YYYY-MM-DD.');
+  it('hints only where the label and placeholder are not enough', () => {
+    expect(fieldHint('work', work.fields[5])).toBe('Leave empty for a current role.');
+    expect(fieldHint('work', work.fields[4])).toBeUndefined();
     expect(fieldHint('work', work.fields[7])).toBe('One per line.');
     expect(fieldHint('work', work.fields[0])).toBeUndefined();
+  });
+
+  it('lays out text in pairs, dates and choices in a row of three, long fields full width', () => {
+    expect(layoutFields(work).map((f) => `${f.field.key}:${f.span}`)).toEqual([
+      'name:half',
+      'position:half',
+      'url:full',
+      'startDate:third',
+      'endDate:third',
+      'employment_type:third',
+      'summary:full',
+      'keywords:full'
+    ]);
+  });
+
+  it('pairs short fields on phones and gives an odd one out the full row', () => {
+    expect(layoutFields(work).map((f) => `${f.field.key}:${f.narrowSpan}`)).toEqual([
+      'name:full',
+      'position:full',
+      'url:full',
+      'startDate:half',
+      'endDate:half',
+      'employment_type:full',
+      'summary:full',
+      'keywords:full'
+    ]);
+  });
+
+  it('widens a lone text field and splits two short fields in half', () => {
+    const def: EntryTypeDefinition = {
+      entry_type: 'project',
+      fields: [
+        { key: 'name', label: 'Name', kind: 'text', required: true },
+        { key: 'startDate', label: 'Start Date', kind: 'date', required: false },
+        { key: 'endDate', label: 'End Date', kind: 'date', required: false },
+        { key: 'highlights', label: 'Highlights', kind: 'highlights', required: false }
+      ]
+    };
+    expect(layoutFields(def).map((f) => `${f.field.key}:${f.span}`)).toEqual([
+      'name:full',
+      'startDate:half',
+      'endDate:half'
+    ]);
+  });
+
+  it('formats a date range, showing Present for a current role', () => {
+    expect(formatDateRange('work', { startDate: '2022-03' })).toBe('2022-03 – Present');
+    expect(formatDateRange('work', { startDate: '2019-06', endDate: '2022-02' })).toBe(
+      '2019-06 – 2022-02'
+    );
+    expect(formatDateRange('project', { startDate: '2024' })).toBe('2024');
+    expect(formatDateRange('award', { date: '2021-05' })).toBe('2021-05');
+    expect(formatDateRange('skill', { name: 'Go' })).toBe('');
   });
 
   it('drops blank highlight rows so server indexes match the rows on screen', () => {

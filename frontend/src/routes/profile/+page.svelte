@@ -13,6 +13,7 @@
   import BasicsForm from '#lib/profile/BasicsForm.svelte';
   import DefinitionForm from '#lib/profile/DefinitionForm.svelte';
   import { withSavedEntry, withoutEntry } from '#lib/profile/profile-merge.ts';
+  import { formatDateRange } from '#lib/profile/definition-form.ts';
   import type { PageData } from './$types';
 
   type EntryEditor =
@@ -308,20 +309,6 @@
         break;
       }
     }
-    const start =
-      typeof entry.data.startDate === 'string'
-        ? entry.data.startDate
-        : typeof entry.data.date === 'string'
-          ? entry.data.date
-          : typeof entry.data.releaseDate === 'string'
-            ? entry.data.releaseDate
-            : '';
-    const end = typeof entry.data.endDate === 'string' ? entry.data.endDate : '';
-    if (start && end) {
-      parts.push(`${start} - ${end}`);
-    } else if (start) {
-      parts.push(start);
-    }
     return parts.join(' · ');
   }
 
@@ -566,6 +553,9 @@
                   disabled={entryEditor !== null}
                   aria-label={`Add ${section.title} entry`}
                 >
+                  <svg class="button-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                    <path d="M10 4.5v11M4.5 10h11" />
+                  </svg>
                   Add Entry
                 </button>
               {/if}
@@ -624,33 +614,57 @@
                       />
                     </div>
                   {:else}
+                    {@const dates = formatDateRange(section.entry_type, entry.data)}
                     <div class="entry-head">
                       <div class="entry-heading">
-                        <p class="entry-title">{entryHeading(entry)}</p>
+                        <p class="entry-title">
+                          <span>{entryHeading(entry)}</span>
+                          <span class="meta-badge" data-testid="entry-version">
+                            v{entry.version}
+                          </span>
+                        </p>
                         {#if entrySubtitle(entry)}
                           <p class="entry-subtitle">{entrySubtitle(entry)}</p>
                         {/if}
                       </div>
+                      {#if dates}
+                        <p class="entry-dates" data-testid="entry-dates">{dates}</p>
+                      {/if}
                       <div class="entry-actions">
-                        <span class="meta-badge" data-testid="entry-version">v{entry.version}</span>
                         {#if definition}
                           <button
                             type="button"
-                            class="button button--quiet button--compact"
+                            class="button button--ghost button--compact"
                             id={`edit-${entry.id}`}
                             onclick={() => openEditEntry(section, entry)}
                             disabled={entryEditor !== null}
                             aria-label={`Edit ${entryHeading(entry)}`}
                           >
+                            <svg
+                              class="button-icon"
+                              viewBox="0 0 20 20"
+                              aria-hidden="true"
+                              focusable="false"
+                            >
+                              <path d="M12.5 4.5l3 3L7 16H4v-3l8.5-8.5Z" />
+                            </svg>
                             Edit
                           </button>
                         {/if}
                         <button
                           type="button"
-                          class="button button--quiet button--compact button--danger"
+                          class="button button--ghost button--compact button--danger"
                           onclick={() => askDelete(section, entry)}
                           aria-label={`Delete ${entryHeading(entry)}`}
                         >
+                          <svg
+                            class="button-icon"
+                            viewBox="0 0 20 20"
+                            aria-hidden="true"
+                            focusable="false"
+                          >
+                            <path d="M4.5 6h11M8 6V4.5h4V6M6 6l.75 9.5h6.5L14 6" />
+                          </svg>
                           Delete
                         </button>
                       </div>
@@ -972,22 +986,60 @@
     padding-bottom: 0;
   }
 
+  /* Heading, a right-aligned date column and the actions share one line, centred on the 44px
+     buttons, so dates and actions line up from entry to entry. */
   .entry-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-3);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'heading dates actions';
+    align-items: center;
+    column-gap: var(--space-4);
   }
 
   .entry-heading {
+    grid-area: heading;
     min-width: 0;
   }
 
+  .entry-dates {
+    grid-area: dates;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-secondary);
+    text-align: end;
+    white-space: nowrap;
+  }
+
   .entry-actions {
+    grid-area: actions;
     display: flex;
-    flex-shrink: 0;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
+  }
+
+  .button-icon {
+    inline-size: 16px;
+    block-size: 16px;
+    margin-inline-end: var(--space-2);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .button--ghost {
+    border-color: transparent;
+    background-color: transparent;
+    color: var(--ink-secondary);
+  }
+
+  .button--ghost:hover:not(:disabled) {
+    border-color: transparent;
+    background-color: var(--bg-subtle);
+    color: var(--ink-primary);
   }
 
   .entry-editor {
@@ -1002,12 +1054,9 @@
     padding-inline: var(--space-3);
   }
 
-  .button--danger {
-    color: var(--status-error);
-  }
-
+  .button--danger,
   .button--danger:hover:not(:disabled) {
-    border-color: var(--status-error);
+    color: var(--status-error);
   }
 
   .button--danger-solid {
@@ -1111,13 +1160,22 @@
 
   .entry-title {
     margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
     font-size: 0.9375rem;
     font-weight: 600;
     color: var(--ink-primary);
   }
 
+  .entry-title .meta-badge {
+    font-weight: 400;
+    font-size: 0.6875rem;
+  }
+
   .entry-subtitle {
-    margin: var(--space-1) 0 0;
+    margin: 0.125rem 0 0;
     font-size: 0.8125rem;
     color: var(--ink-secondary);
   }
@@ -1161,7 +1219,18 @@
 
   @media (max-width: 600px) {
     .entry-head {
-      flex-direction: column;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: 'heading' 'dates' 'actions';
+      row-gap: var(--space-1);
+    }
+
+    .entry-dates {
+      text-align: start;
+    }
+
+    /* Ghost buttons: pull the first label back to the text edge. */
+    .entry-actions {
+      margin-inline-start: calc(-1 * var(--space-3));
     }
 
     .confirm-actions .button {
