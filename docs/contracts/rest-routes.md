@@ -155,6 +155,9 @@ Request:
 | --- | --- | --- | --- | --- | --- |
 | `GET /profile` | `session` | user | no | 200 | 401, 403 |
 | `PUT /profile/basics` | `session` | user | no | 200 | 400, 401, 403, 409 |
+| `POST /profile/sections/{section_id}/entries` | `session` | user | no | 201 | 400, 401, 403, 404 |
+| `PUT /profile/entries/{entry_id}` | `session` | user | no | 200 | 400, 401, 403, 404, 409 |
+| `DELETE /profile/entries/{entry_id}` | `session` | user | no | 204 | 400, 401, 403, 404, 409 |
 
 Every route can also return 413, 421, 500 and, for state-changing routes, a cross-origin 403.
 
@@ -164,6 +167,7 @@ Every route can also return 413, 421, 500 and, for state-changing routes, a cros
 * **Empty basics and initial version:** a newly created member or an existing member upgraded from schema `0002` has no `profile_basics` row until their first save. `GET /profile` returns an empty `basics` object with `name`, `title`, `email` and `phone` set to `""`, `location` set to `{}`, `links` set to `[]`, `summary_variants` set to `[]`, `custom` set to `{}`, and `version` set to `0`. The first basics save sends `expected_version: 0` and writes `version: 1`.
 * **Default sections:** a new or migrated member receives the ten standard sections in default order (`work`, `education`, `projects`, `skills`, `certificates`, `awards`, `publications`, `volunteer`, `languages`, `interests`), each with `entries: []`.
 * **Isolation and role:** only the authenticated member's rows are returned. A signed-in `admin` gets 403 `forbidden`.
+* **Field definitions:** `field_definitions` lists all eleven entry types (design §6.2) in the order work, education, project, skill, certificate, award, publication, volunteer, language, interest, generic. Each item is `{ "entry_type", "fields" }`; each field is `{ "key", "label", "kind", "required" }` plus `enum_values` (the allowed values in order) for the `enum` kind only. Forms are built from these definitions, so the example below shows one type and one field.
 
 ```json
 {
@@ -200,6 +204,20 @@ Every route can also return 413, 421, 500 and, for state-changing routes, a cros
           "sort_order": 0,
           "version": 1,
           "updated_at": "2026-12-10T22:00:00Z"
+        }
+      ]
+    }
+  ],
+  "field_definitions": [
+    {
+      "entry_type": "work",
+      "fields": [
+        {
+          "key": "employment_type",
+          "label": "Employment Type",
+          "kind": "enum",
+          "required": false,
+          "enum_values": ["full_time", "part_time", "contract", "internship", "freelance", "career_break", "other"]
         }
       ]
     }
@@ -255,6 +273,70 @@ Browser clients parse `custom` as JavaScript numbers, so a save from the web for
   * Otherwise the basics row is written with `version` incremented by one (the first save writes `version: 1`).
   * In both cases the server then builds the canonical snapshot (`profile-snapshot.v1.md`) and appends a `profile_revisions` row (`created_by: user`, `api_token_id` null, `snapshot_schema_version: 1`, next per-user revision version) unless its `content_hash` equals the member's latest revision's (`profile-snapshot.v1.md` section 3). Changing a value and later changing it back appends a revision each time. A cleared field and a never-set field hash the same, so a save that only swaps one for the other writes basics but appends no revision.
 * **Response.** 200 with the saved basics, in the same shape as `basics` in `GET /profile` (section 4.1), including the new or unchanged `version`.
+
+### 4.3 Entry data
+
+`POST /profile/sections/{section_id}/entries` and `PUT /profile/entries/{entry_id}` both carry `data`, an object checked against the field definition of the entry's type (design §6.2, section 4.1). One validator serves all eleven types.
+
+* **Keys.** `data` may hold the definition's keys and `custom`. Any other key is 400 `unsupported_field` with `field` set to `data.<key>`. Unknown keys are checked before any value.
+* **Empty values.** A key whose value is `null`, `""` (after trimming) or `[]` is treated as absent and is not stored. A required key that is absent is 400 `invalid_input` ("is required"). A work entry with no `endDate` is a current role.
+* **Kinds.**
+
+| Kind | Rules |
+| --- | --- |
+| `text` | String, single line, trimmed, at most 200 characters. |
+| `longtext` | String. CRLF becomes LF and outer whitespace is trimmed. At most 10,000 characters. |
+| `date` | String `YYYY`, `YYYY-MM` or `YYYY-MM-DD` with a four-digit year, trimmed. Month and day must exist on the calendar (`2023-02-29` is rejected). |
+| `url` | String, single line, trimmed, at most 2048 characters, an absolute `http` or `https` URL. |
+| `list` | Array of strings, at most 100 items. Each item is a trimmed single line of 1 to 200 characters. Stored in the given order. |
+| `enum` | String, exactly one of the field's `enum_values`. |
+| `highlights` | Array of at most 100 items `{ "id"?, "text" }`. `text` is a trimmed single line of 1 to 2,000 characters. Stored in the given order. ID rules are below. |
+
+* **`custom`.** A free-form object, stored and returned as given except for key order, with the number rules of section 4.2 on paths such as `data.custom.stats.count`.
+* **Highlight IDs.** A highlight without `id` (absent, empty or only whitespace) gets a new UUIDv7. A supplied `id` must be a UUID that is already a highlight of the entry being updated, so a new entry may not supply one; otherwise 400 `invalid_input` on `data.highlights.id` with its `index`. Two highlights may not share an `id`. A highlight left out of an update is removed. Keeping an `id` keeps the highlight's identity across edits.
+* **Errors.** A failed rule is 400 `invalid_input` with `field` set to the dotted path (`data.startDate`, `data.highlights.text`) and `index` for a list item. Wrong JSON types fail the same way. Only the first failure is reported.
+
+### 4.4 `POST /profile/sections/{section_id}/entries`
+
+Adds an entry to one of the member's live sections. Request:
+
+```json
+{
+  "data": {
+    "name": "Example Robotics",
+    "position": "Data Engineer",
+    "employment_type": "full_time",
+    "startDate": "2022-03",
+    "highlights": [{ "text": "Cut nightly batch time from 4 hours to 50 minutes." }]
+  }
+}
+```
+
+* `data` is required and follows section 4.3.
+* An unknown, another member's or deleted `section_id` is 404 `not_found`.
+* The entry takes the section's `entry_type`, `display_style: "full"`, `is_featured: false`, `version: 1`, and a `sort_order` one above the highest live entry in that section (`0` for the first).
+* The entry write and the revision rule of section 4.2 run in one transaction.
+* **Response.** 201 with the entry in the shape of an entry in `GET /profile` (section 4.1).
+
+### 4.5 `PUT /profile/entries/{entry_id}`
+
+Replaces one live entry's `data` as one explicit save. Request: `{ "expected_version": 1, "data": { ... } }`.
+
+* `expected_version` is required, an integer of at least 1. `data` follows section 4.3.
+* An unknown, another member's or deleted `entry_id` is 404 `not_found`.
+* A stale `expected_version` is 409 `conflict` with `details: [{ "field": "expected_version", "message": "entry changed since you loaded it" }]` and writes nothing.
+* `display_style`, `is_featured`, `sort_order` and the section do not change.
+* If the validated `data` equals the stored `data`, the row is not written and the response keeps the `version`. Otherwise `version` goes up by one and `updated_at` is set. Either way the revision rule of section 4.2 runs in the same transaction.
+* **Response.** 200 with the saved entry, in the same shape as section 4.4.
+
+### 4.6 `DELETE /profile/entries/{entry_id}?expected_version=N`
+
+Soft-deletes one live entry (design §6.4).
+
+* The `expected_version` query parameter is required, an integer of at least 1.
+* 404 and 409 follow section 4.5. Deleting an entry that is already deleted is 404.
+* The entry's `deleted_at` is set and its `version` goes up by one. It no longer appears in `GET /profile` or in new snapshots, so the revision rule of section 4.2 appends a revision. Earlier revisions are never changed and stay readable.
+* **Response.** 204 with no body.
 
 ## 5. Test-only route
 
