@@ -5,6 +5,7 @@ export type AuthUser = components['schemas']['AuthUserResponse'];
 export type AdminUser = components['schemas']['AdminUserResponse'];
 export type ProfileData = components['schemas']['GetProfileOutputBody'];
 export type ProfileBasics = components['schemas']['ProfileBasicsResponse'];
+export type PutBasicsBody = components['schemas']['PutBasicsInputBody'];
 export type ProfileSection = components['schemas']['ProfileSectionResponse'];
 export type ProfileEntry = components['schemas']['ProfileEntryResponse'];
 export type ApiError = components['schemas']['APIError'];

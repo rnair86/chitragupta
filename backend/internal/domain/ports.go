@@ -30,9 +30,10 @@ type SessionReader interface {
 }
 
 // ProfileReader reads a member's Master Profile rows.
-// ProfileBasicsByUser returns ErrNotFound when the user has not saved basics yet.
+// ProfileBasicsByUser and LatestProfileRevision return ErrNotFound when there is no row yet.
 type ProfileReader interface {
 	ProfileBasicsByUser(ctx context.Context, userID string) (ProfileBasics, error)
+	LatestProfileRevision(ctx context.Context, userID string) (ProfileRevision, error)
 	ListProfileSections(ctx context.Context, userID string) ([]ProfileSection, error)
 	ListProfileEntries(ctx context.Context, userID string) ([]ProfileEntry, error)
 }

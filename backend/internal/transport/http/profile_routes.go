@@ -2,11 +2,13 @@ package httptransport
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/rnair86/chitragupta/backend/internal/app"
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
@@ -165,5 +167,92 @@ func registerProfileRoutes(api huma.API, deps apiDeps) {
 			out.Body.Sections = append(out.Body.Sections, toProfileSectionResponse(s))
 		}
 		return out, nil
+	})
+}
+
+// rawJSONObject keeps a request field's bytes so the app can decode number tokens as written
+// (profile-snapshot.v1 section 2.4). Its OpenAPI schema is a free-form object.
+type rawJSONObject []byte
+
+func (o *rawJSONObject) UnmarshalJSON(b []byte) error {
+	*o = append((*o)[:0], b...)
+	return nil
+}
+
+func (rawJSONObject) Schema(huma.Registry) *huma.Schema {
+	return &huma.Schema{Type: huma.TypeObject, AdditionalProperties: true}
+}
+
+type basicsLinkRequest struct {
+	Label string `json:"label"`
+	URL   string `json:"url"`
+}
+
+type basicsSummaryVariantRequest struct {
+	ID       string `json:"id,omitempty"`
+	Name     string `json:"name"`
+	Headline string `json:"headline,omitempty"`
+	Summary  string `json:"summary"`
+}
+
+type putBasicsInput struct {
+	Body struct {
+		ExpectedVersion int                           `json:"expected_version" minimum:"0"`
+		Name            string                        `json:"name"`
+		Title           string                        `json:"title"`
+		Email           string                        `json:"email"`
+		Phone           string                        `json:"phone"`
+		Location        profileLocationResponse       `json:"location"`
+		Links           []basicsLinkRequest           `json:"links" nullable:"false"`
+		SummaryVariants []basicsSummaryVariantRequest `json:"summary_variants" nullable:"false"`
+		Custom          rawJSONObject                 `json:"custom"`
+	}
+}
+
+type putBasicsOutput struct {
+	Body profileBasicsResponse
+}
+
+func registerProfileBasicsRoutes(api huma.API, deps apiDeps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "put-profile-basics",
+		Method:      http.MethodPut,
+		Path:        apiBasePath + "/profile/basics",
+		Summary:     "Save the signed-in member's basics and record a revision when the profile changed",
+		Tags:        []string{"profile"},
+		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict},
+		Middlewares: huma.Middlewares{deps.guards.requireSession(false, domain.RoleUser)},
+	}, func(ctx context.Context, in *putBasicsInput) (*putBasicsOutput, error) {
+		auth, ok := authSessionFromContext(ctx)
+		if !ok {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, domain.ErrUnauthorized, "Sign in to continue")
+		}
+		b := in.Body
+		links := make([]domain.Link, 0, len(b.Links))
+		for _, l := range b.Links {
+			links = append(links, domain.Link{Label: l.Label, URL: l.URL})
+		}
+		variants := make([]domain.SummaryVariant, 0, len(b.SummaryVariants))
+		for _, v := range b.SummaryVariants {
+			variants = append(variants, domain.SummaryVariant{ID: v.ID, Name: v.Name, Headline: v.Headline, Summary: v.Summary})
+		}
+		saved, err := deps.cfg.App.SaveProfileBasics(ctx, auth.User.ID, app.BasicsInput{
+			ExpectedVersion: b.ExpectedVersion,
+			Name:            b.Name,
+			Title:           b.Title,
+			Email:           b.Email,
+			Phone:           b.Phone,
+			Location: domain.Location{
+				Address: b.Location.Address, PostalCode: b.Location.PostalCode, City: b.Location.City,
+				Region: b.Location.Region, CountryCode: b.Location.CountryCode,
+			},
+			Links:           links,
+			SummaryVariants: variants,
+			Custom:          json.RawMessage(b.Custom),
+		})
+		if err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		return &putBasicsOutput{Body: toProfileBasicsResponse(saved)}, nil
 	})
 }

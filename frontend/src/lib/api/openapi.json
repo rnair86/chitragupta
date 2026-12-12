@@ -77,6 +77,38 @@
         "required": ["id", "username", "role", "must_change_password"],
         "type": "object"
       },
+      "BasicsLinkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": ["label", "url"],
+        "type": "object"
+      },
+      "BasicsSummaryVariantRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "headline": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": ["name", "summary"],
+        "type": "object"
+      },
       "ChangePasswordInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -375,6 +407,59 @@
           }
         },
         "required": ["id", "name", "summary"],
+        "type": "object"
+      },
+      "PutBasicsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "custom": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "email": {
+            "type": "string"
+          },
+          "expected_version": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/BasicsLinkRequest"
+            },
+            "type": "array"
+          },
+          "location": {
+            "$ref": "#/components/schemas/ProfileLocationResponse"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "summary_variants": {
+            "items": {
+              "$ref": "#/components/schemas/BasicsSummaryVariantRequest"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "name",
+          "title",
+          "email",
+          "phone",
+          "location",
+          "links",
+          "summary_variants",
+          "custom"
+        ],
         "type": "object"
       }
     }
@@ -793,6 +878,95 @@
           }
         },
         "summary": "Read the signed-in member's Master Profile",
+        "tags": ["profile"]
+      }
+    },
+    "/api/v1/profile/basics": {
+      "put": {
+        "operationId": "put-profile-basics",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutBasicsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileBasicsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Save the signed-in member's basics and record a revision when the profile changed",
         "tags": ["profile"]
       }
     }

@@ -11,19 +11,25 @@ import (
 // GetProfile returns the authenticated member's Master Profile (basics plus live sections and live entries).
 // When the member has not saved basics yet, it returns an empty ProfileBasics with Version == 0.
 func (a *App) GetProfile(ctx context.Context, userID string) (domain.Profile, error) {
-	basics, err := a.store.ProfileBasicsByUser(ctx, userID)
+	return loadProfile(ctx, a.store, userID)
+}
+
+// loadProfile reads basics and live sections with their live entries through any reader,
+// so a transaction can snapshot the state it is about to commit.
+func loadProfile(ctx context.Context, store domain.ProfileReader, userID string) (domain.Profile, error) {
+	basics, err := store.ProfileBasicsByUser(ctx, userID)
 	if errors.Is(err, domain.ErrNotFound) {
 		basics = domain.EmptyProfileBasics(userID)
 	} else if err != nil {
 		return domain.Profile{}, fmt.Errorf("reading profile basics: %w", err)
 	}
 
-	sections, err := a.store.ListProfileSections(ctx, userID)
+	sections, err := store.ListProfileSections(ctx, userID)
 	if err != nil {
 		return domain.Profile{}, fmt.Errorf("listing profile sections: %w", err)
 	}
 
-	entries, err := a.store.ListProfileEntries(ctx, userID)
+	entries, err := store.ListProfileEntries(ctx, userID)
 	if err != nil {
 		return domain.Profile{}, fmt.Errorf("listing profile entries: %w", err)
 	}
