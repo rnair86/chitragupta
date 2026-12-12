@@ -152,9 +152,22 @@
     conflictBox?.focus();
   }
 
+  // Set synchronously on submit, before any await, so a second submit event cannot slip into the
+  // gap before `saving` is set and send a duplicate request.
+  let submitting = false;
+
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || submitting) return;
+    submitting = true;
+    try {
+      await submitEntry();
+    } finally {
+      submitting = false;
+    }
+  }
+
+  async function submitEntry() {
     // Blank rows are never sent, so drop them first and the server's highlight indexes match.
     pruneBlankHighlights(draft);
     await tick();

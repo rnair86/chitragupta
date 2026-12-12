@@ -790,3 +790,68 @@ test('editing an entry keeps a large custom number it was created with', async (
 
   guards.assertClean();
 });
+
+test('two quick submits of a new entry create it once', async ({ page }, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'entry-member-8');
+  const work = await workSection(page);
+  await work.getByRole('button', { name: 'Add Work entry' }).click();
+  const form = work.getByTestId('entry-form');
+  await form.getByLabel('Company').fill('Acme');
+  await form.getByLabel('Position').fill('Engineer');
+  await form.getByLabel('Start Date').fill('2020');
+  await form.evaluate((el: HTMLFormElement) => {
+    el.requestSubmit();
+    el.requestSubmit();
+  });
+  await expect(work.getByTestId('section-status')).toHaveText('Entry added.');
+
+  const count = await page.evaluate(async () => {
+    const profile = await (await fetch('/api/v1/profile')).json();
+    return profile.sections.find((s: { slug: string }) => s.slug === 'work').entries.length;
+  });
+  expect(count).toBe(1);
+
+  guards.assertClean();
+});
+
+test('a save whose refresh fails still shows the saved entry', async ({ page }, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/, /status of 500/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'entry-member-9');
+  const work = await workSection(page);
+  await work.getByRole('button', { name: 'Add Work entry' }).click();
+  const form = work.getByTestId('entry-form');
+  await form.getByLabel('Company').fill('Acme');
+  await form.getByLabel('Position').fill('Engineer');
+  await form.getByLabel('Start Date').fill('2020');
+
+  const failProfile = (url: URL) => url.pathname === '/api/v1/profile';
+  await page.route(failProfile, (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: '{"code":"internal","message":"Internal error"}'
+    })
+  );
+  await form.getByRole('button', { name: 'Add Entry' }).click();
+  await expect(work.getByTestId('section-status')).toHaveText('Entry added.');
+  await expect(page.getByTestId('profile-refresh-error')).toBeVisible();
+  await expect(work.getByTestId('entry-row')).toHaveCount(1);
+  await expect(work.getByTestId('entry-row')).toContainText('Engineer');
+
+  await page.unroute(failProfile);
+  await page
+    .getByTestId('profile-refresh-error')
+    .getByRole('button', { name: 'Try Again' })
+    .click();
+  await expect(page.getByTestId('profile-refresh-error')).toHaveCount(0);
+  await expect(work.getByTestId('entry-row')).toHaveCount(1);
+
+  guards.assertClean();
+});

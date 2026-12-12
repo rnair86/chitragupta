@@ -134,6 +134,18 @@ func TestValidateEntryDataTreatsBlankListAsAbsent(t *testing.T) {
 	}
 }
 
+func TestValidateEntryDataTreatsEmptyCustomAsAbsent(t *testing.T) {
+	for _, custom := range []string{`""`, `[]`, `null`, `{}`} {
+		got, err := ValidateEntryData(EntryTypeSkill, decodeData(t, `{"name":"Data","custom":`+custom+`}`))
+		if err != nil {
+			t.Fatalf("custom %s: %v", custom, err)
+		}
+		if want := map[string]any{"name": "Data"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("custom %s: got %#v, want %#v", custom, got, want)
+		}
+	}
+}
+
 func TestValidateEntryDataRequiresFieldSentEmptyInAnyShape(t *testing.T) {
 	_, err := ValidateEntryData(EntryTypeWork, decodeData(t, `{"name":[],"position":"Engineer","startDate":"2020"}`))
 	wantFieldError(t, err, "invalid_input", "data.name", nil)

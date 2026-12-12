@@ -79,7 +79,7 @@ func ValidateEntryData(entryType EntryType, raw map[string]any) (map[string]any,
 		out[f.Key] = v
 	}
 
-	if c, present := raw["custom"]; present && c != nil {
+	if c, present := raw["custom"]; present && !isEmptyValue(c) {
 		m, ok := c.(map[string]any)
 		if !ok {
 			return nil, InvalidField("data.custom", nil, "must be a JSON object")

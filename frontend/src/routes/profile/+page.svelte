@@ -12,6 +12,7 @@
   } from '#lib/api/client.ts';
   import BasicsForm from '#lib/profile/BasicsForm.svelte';
   import DefinitionForm from '#lib/profile/DefinitionForm.svelte';
+  import { withSavedEntry, withoutEntry } from '#lib/profile/profile-merge.ts';
   import type { PageData } from './$types';
 
   type EntryEditor =
@@ -25,11 +26,11 @@
 
   // A failed refresh keeps the last loaded profile on screen, so open forms and their unsaved input
   // survive it; only a failed first load shows the error screen.
-  let lastProfile: ProfileData | null = null;
-  const profile = $derived.by(() => {
+  let lastProfile = $state<ProfileData | null>(null);
+  $effect.pre(() => {
     if (data.profile) lastProfile = data.profile;
-    return data.profile ?? lastProfile;
   });
+  const profile = $derived(data.profile ?? lastProfile);
   const refreshError = $derived(data.profile ? null : data.error);
   let retrying = $state(false);
   let activeAnchor = $state('basics');
@@ -130,6 +131,7 @@
 
   async function handleEntrySaved(section: ProfileSection, saved: ProfileEntry, isNew: boolean) {
     await invalidateAll();
+    if (!data.profile && lastProfile) lastProfile = withSavedEntry(lastProfile, section.id, saved);
     await closeEntryEditor(section, isNew ? 'Entry added.' : 'Entry saved.', `edit-${saved.id}`);
   }
 
@@ -190,6 +192,7 @@
         return;
       }
       await invalidateAll();
+      if (!data.profile && lastProfile) lastProfile = withoutEntry(lastProfile, entry.id);
       deleting = false;
       deleteDialog?.close();
       closeEntryEditorIfOpen(entry.id);
