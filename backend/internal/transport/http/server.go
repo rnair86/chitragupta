@@ -130,7 +130,8 @@ func spaHandler(distFS fs.FS, index []byte, csp string) http.Handler {
 				http.ServeFileFS(w, r, distFS, cleaned)
 				return
 			}
-			if underPrefix(r.URL.Path, "/_app") {
+			// Only extensionless paths are client routes; a missing file must fail visibly.
+			if underPrefix(r.URL.Path, "/_app") || path.Ext(cleaned) != "" {
 				notFound(w, r)
 				return
 			}
