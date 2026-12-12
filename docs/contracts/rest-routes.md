@@ -154,8 +154,9 @@ Request:
 | Method and path | Auth | Role | Gate exempt | Success | Failures |
 | --- | --- | --- | --- | --- | --- |
 | `GET /profile` | `session` | user | no | 200 | 401, 403 |
+| `PUT /profile/basics` | `session` | user | no | 200 | 400, 401, 403, 409 |
 
-Every route can also return 413, 421 and 500.
+Every route can also return 413, 421, 500 and, for state-changing routes, a cross-origin 403.
 
 ### 4.1 `GET /profile`
 
@@ -205,6 +206,52 @@ Every route can also return 413, 421 and 500.
   ]
 }
 ```
+
+### 4.2 `PUT /profile/basics`
+
+Replaces the signed-in member's basics as one explicit save (design §6.3). Request:
+
+```json
+{
+  "expected_version": 3,
+  "name": "Jordan Example",
+  "title": "Data Engineer",
+  "email": "jordan@example.com",
+  "phone": "",
+  "location": { "city": "Springfield", "region": "IL", "countryCode": "US" },
+  "links": [{ "label": "Portfolio", "url": "https://example.com/jordan" }],
+  "summary_variants": [
+    {
+      "id": "01960a3e-b000-7d00-8000-000000000401",
+      "name": "Default",
+      "headline": "Builds reliable data pipelines for small teams",
+      "summary": "First paragraph.\n\nSecond paragraph."
+    }
+  ],
+  "custom": { "seeking": "Senior data engineering roles", "monogram": "JE" }
+}
+```
+
+**Shapes.** This section fixes the shapes the snapshot contract leaves to the Phase 4 form (`profile-snapshot.v1.md` §1.1).
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `expected_version` | integer, required | `0` when `GET /profile` reported `version: 0`, otherwise the `version` last read. |
+| `name`, `title`, `email`, `phone` | string, required | Single line. Leading and trailing whitespace is trimmed. Maximum length after trimming: `name` and `title` 200 characters, `email` 254, `phone` 50. A non-empty `email` must contain exactly one `@` with text on both sides; it is not otherwise checked. |
+| `location` | object, required | Optional string keys `address`, `postalCode`, `city`, `region`, `countryCode` (JSON Resume names). Each value is trimmed, at most 200 characters. A non-empty `countryCode` is two letters and is stored in uppercase (ISO 3166-1 alpha-2 form; not checked against the list). An importer with one free-text location such as "Springfield, IL" splits it at the last comma into `city` and `region`, or keeps the whole string in `city` when there is no comma. |
+| `links` | array, required, at most 20 items | Each item is `{ "label", "url" }`, both required, trimmed. `label` 1 to 100 characters; `url` 1 to 2048 characters and an absolute `http` or `https` URL. Stored in the given order. |
+| `summary_variants` | array, required, at most 20 items | Each item is `{ "id"?, "name", "headline"?, "summary" }`. `id` is a UUID; when absent, the server assigns a UUIDv7, and two items may not share an `id`. `name` 1 to 100 characters and `headline` at most 200, both trimmed single lines. `summary` 1 to 10,000 characters: CRLF becomes LF and outer whitespace is trimmed, but blank lines between paragraphs are kept. Stored in the given order. |
+| `custom` | object, required | Free-form JSON object, stored and returned as given. Two keys are reserved for the basics form: `seeking` (string, what role the member is looking for) and `monogram` (string, at most 4 characters, a display initial). |
+
+* **Where the extra fields live.** A one-line tagline is the `headline` of a summary variant; `title` stays the default headline (design §5.2). The "seeking" statement and the display monogram live in `custom.seeking` and `custom.monogram`. Importers use the same places.
+* **Phase 4 form.** The form edits `name`, `title`, `email`, `phone`, `location.city`, `location.region`, `location.countryCode`, `links`, the first summary variant's `headline` (Tagline) and `summary`, and `custom.seeking` and `custom.monogram`. It creates that first variant as `name: "Default"` when none exists, and sends every other variant and `custom` key back unchanged. Choosing between variants is Phase 9 (Introductions).
+* **Validation.** A failed rule is 400 `invalid_input` with `field` set to the dotted path and `index` for a list item, for example `{ "field": "links.url", "index": 1, "message": ... }`. Unknown fields are rejected (section 2).
+* **Version check.** `expected_version` must equal the stored version (`0` when no basics row exists). A mismatch is 409 `conflict` with `details: [{ "field": "expected_version", "message": "basics changed since you loaded them" }]` and writes nothing. The client recovers by reading `GET /profile` again.
+* **One transaction.** The basics write, the snapshot and the revision append run in one transaction (design §3.4). If any step fails, nothing is committed.
+* **Save, no-op and revisions.**
+  * If a basics row exists and the validated input equals it field by field, the save is a no-op: nothing is written, no revision is appended, and the response reports the unchanged `version`.
+  * Otherwise the basics row is written with `version` incremented by one (the first save writes `version: 1`). The server then builds the canonical snapshot (`profile-snapshot.v1.md`) and appends a `profile_revisions` row (`created_by: user`, `api_token_id` null, `snapshot_schema_version: 1`, next per-user revision version) unless the member already has a revision with the same `content_hash`. A cleared field and a never-set field hash the same, so such a save writes basics but appends no revision.
+* **Response.** 200 with the saved basics, in the same shape as `basics` in `GET /profile` (section 4.1), including the new or unchanged `version`.
 
 ## 5. Test-only route
 
