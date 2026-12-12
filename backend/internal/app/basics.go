@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -18,7 +19,8 @@ type BasicsInput struct {
 	Location        domain.Location
 	Links           []domain.Link
 	SummaryVariants []domain.SummaryVariant
-	Custom          map[string]any
+	// Custom is the raw JSON object; the app decodes it so the number rules see the original tokens.
+	Custom json.RawMessage
 }
 
 // SaveProfileBasics writes the member's basics and, in the same transaction, appends a revision

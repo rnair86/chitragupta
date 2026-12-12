@@ -45,7 +45,7 @@ func basicsInput(expected int, name string) BasicsInput {
 		Email:           "jordan@example.com",
 		Location:        domain.Location{City: "Springfield", CountryCode: "US"},
 		Links:           []domain.Link{{Label: "Portfolio", URL: "https://example.com/jordan"}},
-		Custom:          map[string]any{},
+		Custom:          json.RawMessage(`{}`),
 	}
 }
 
@@ -199,7 +199,7 @@ func TestSaveBasicsNormalizesInput(t *testing.T) {
 		SummaryVariants: []domain.SummaryVariant{
 			{Name: " Default ", Headline: " Builds pipelines ", Summary: "\r\n  First paragraph.\r\n\r\nSecond paragraph.  \r\n"},
 		},
-		Custom: map[string]any{"seeking": "Senior roles", "monogram": "JE"},
+		Custom: json.RawMessage(`{"seeking": "Senior roles", "monogram": "JE"}`),
 	}
 	saved, err := svc.SaveProfileBasics(ctx, userID, in)
 	if err != nil {
@@ -270,13 +270,18 @@ func TestSaveBasicsRejectsInvalidInput(t *testing.T) {
 			id := "01960a3e-b000-7d00-8000-000000000401"
 			in.SummaryVariants = []domain.SummaryVariant{{ID: id, Name: "A", Summary: "Text."}, {ID: id, Name: "B", Summary: "Text."}}
 		}, "summary_variants.id", 1},
-		{"monogram too long", func(in *BasicsInput) { in.Custom["monogram"] = "ABCDE" }, "custom.monogram", -1},
-		{"monogram not text", func(in *BasicsInput) { in.Custom["monogram"] = json.Number("7") }, "custom.monogram", -1},
-		{"seeking not text", func(in *BasicsInput) { in.Custom["seeking"] = true }, "custom.seeking", -1},
-		{"custom number out of range", func(in *BasicsInput) { in.Custom["n"] = json.Number("1e309") }, "custom.n", -1},
+		{"monogram too long", func(in *BasicsInput) { in.Custom = json.RawMessage(`{"monogram":"ABCDE"}`) }, "custom.monogram", -1},
+		{"monogram not text", func(in *BasicsInput) { in.Custom = json.RawMessage(`{"monogram":7}`) }, "custom.monogram", -1},
+		{"seeking not text", func(in *BasicsInput) { in.Custom = json.RawMessage(`{"seeking":true}`) }, "custom.seeking", -1},
+		{"custom number out of range", func(in *BasicsInput) { in.Custom = json.RawMessage(`{"n":1e309}`) }, "custom.n", -1},
 		{"custom integer too big", func(in *BasicsInput) {
-			in.Custom["deep"] = map[string]any{"list": []any{json.Number("9007199254740992")}}
+			in.Custom = json.RawMessage(`{"deep":{"list":[1,9007199254740993]}}`)
 		}, "custom.deep.list", -1},
+		{"custom negative integer too big", func(in *BasicsInput) { in.Custom = json.RawMessage(`{"n":-9007199254740992}`) }, "custom.n", -1},
+		{"custom not an object", func(in *BasicsInput) { in.Custom = json.RawMessage(`["seeking"]`) }, "custom", -1},
+		{"custom null", func(in *BasicsInput) { in.Custom = json.RawMessage(`null`) }, "custom", -1},
+		{"custom malformed", func(in *BasicsInput) { in.Custom = json.RawMessage(`{"a":`) }, "custom", -1},
+		{"custom trailing data", func(in *BasicsInput) { in.Custom = json.RawMessage(`{"a":1} {"b":2}`) }, "custom", -1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -314,7 +319,7 @@ func TestSaveBasicsAcceptsBoundaryValues(t *testing.T) {
 	in := basicsInput(0, strings.Repeat("a", 200))
 	in.Email = ""
 	in.Links = slices.Repeat([]domain.Link{{Label: "L", URL: "http://example.com"}}, 20)
-	in.Custom = map[string]any{"monogram": "JQEX", "n": json.Number("9007199254740991"), "tiny": json.Number("1e-400")}
+	in.Custom = json.RawMessage(`{"monogram":"JQEX","n":9007199254740991,"m":-9007199254740991,"tiny":1e-400,"f":1.5e300}`)
 	in.SummaryVariants = []domain.SummaryVariant{{Name: "Default", Summary: strings.Repeat("a", 10_000)}}
 	if _, err := svc.SaveProfileBasics(ctx, userID, in); err != nil {
 		t.Fatalf("boundary values rejected: %v", err)

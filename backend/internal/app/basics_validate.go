@@ -1,9 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/url"
 	"regexp"
@@ -161,9 +163,8 @@ func normalizeBasics(userID string, in BasicsInput) (domain.ProfileBasics, error
 		out.SummaryVariants = append(out.SummaryVariants, domain.SummaryVariant{ID: id, Name: name, Headline: headline, Summary: summary})
 	}
 
-	out.Custom = in.Custom
-	if out.Custom == nil {
-		out.Custom = map[string]any{}
+	if out.Custom, err = decodeCustom(in.Custom); err != nil {
+		return out, err
 	}
 	for _, key := range []string{"seeking", "monogram"} {
 		if v, ok := out.Custom[key]; ok {
@@ -182,17 +183,36 @@ func normalizeBasics(userID string, in BasicsInput) (domain.ProfileBasics, error
 	return out, nil
 }
 
+// decodeCustom decodes the custom object keeping number tokens as written. Missing input means {}.
+func decodeCustom(raw json.RawMessage) (map[string]any, error) {
+	if len(raw) == 0 {
+		return map[string]any{}, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, invalidBasics("custom", nil, "must be a JSON object")
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, invalidBasics("custom", nil, "must be a single JSON object")
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, invalidBasics("custom", nil, "must be a JSON object")
+	}
+	return m, nil
+}
+
 // checkCustomNumbers applies profile-snapshot.v1 section 2.4 to raw number tokens.
 func checkCustomNumbers(path string, v any) error {
 	switch t := v.(type) {
 	case json.Number:
 		s := string(t)
-		if _, err := strconv.ParseFloat(s, 64); errors.Is(err, strconv.ErrRange) {
-			f, _ := strconv.ParseFloat(s, 64)
-			if f != 0 {
-				return invalidBasics(path, nil, "number is out of range")
-			}
-		} else if err != nil {
+		// ParseFloat reports ErrRange both for overflow (±Inf, rejected) and for underflow (0, accepted).
+		if f, err := strconv.ParseFloat(s, 64); errors.Is(err, strconv.ErrRange) && f != 0 {
+			return invalidBasics(path, nil, "number is out of range")
+		} else if err != nil && !errors.Is(err, strconv.ErrRange) {
 			return invalidBasics(path, nil, "is not a number")
 		}
 		if !strings.ContainsAny(s, ".eE") {
