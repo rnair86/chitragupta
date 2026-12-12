@@ -96,7 +96,7 @@ func ValidateEntryData(entryType EntryType, raw map[string]any) (map[string]any,
 
 // normalizeFieldValue returns nil when the value counts as absent.
 func normalizeFieldValue(path string, f FieldDef, v any) (any, error) {
-	if v == nil {
+	if isEmptyValue(v) {
 		return nil, nil
 	}
 	switch f.Kind {
@@ -269,6 +269,20 @@ func validPartialDate(s string) bool {
 	// time.Parse rejects month 13 and day 30 of February, so it also checks the calendar.
 	_, err := time.Parse(layout, s)
 	return err == nil
+}
+
+// isEmptyValue reports the contract's absent values (rest-routes 4.3): null, a blank string or
+// an empty array, whatever kind the field is.
+func isEmptyValue(v any) bool {
+	switch t := v.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(t) == ""
+	case []any:
+		return len(t) == 0
+	}
+	return false
 }
 
 // CheckCustomNumbers applies profile-snapshot.v1 section 2.4 to raw number tokens under path.

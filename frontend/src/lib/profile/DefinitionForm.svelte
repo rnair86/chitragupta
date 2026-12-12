@@ -16,6 +16,8 @@
     entryFieldMessage,
     enumLabel,
     fieldHint,
+    pruneBlankHighlights,
+    serializeEntryBody,
     toEntryData,
     validateEntryDraft,
     type EntryDraft
@@ -40,8 +42,9 @@
     idPrefix: string;
     onSaved: (saved: ProfileEntry) => Promise<void> | void;
     onCancel: () => void;
-    // Refreshes the page data; the parent then passes the latest `entry` (or closes the form).
-    onReloadLatest: () => Promise<void>;
+    // Refreshes the page data. On 'reloaded' the parent passes the latest `entry`; on 'closed' it
+    // has removed this form; on 'failed' nothing changed and the draft must stay.
+    onReloadLatest: () => Promise<'reloaded' | 'failed' | 'closed'>;
   } = $props();
 
   // The copy the edit started from; it supplies expected_version and the custom map.
@@ -101,6 +104,13 @@
     }
   }
 
+  // Highlight errors are keyed by row position, so they go stale once rows move.
+  function clearHighlightErrors() {
+    errors = Object.fromEntries(
+      Object.entries(errors).filter(([k]) => !k.startsWith('data.highlights.'))
+    );
+  }
+
   function browserIssues(): FieldIssue[] {
     const issues: FieldIssue[] = [];
     for (const el of formEl?.querySelectorAll<HTMLInputElement>('input[type="url"]') ?? []) {
@@ -125,12 +135,14 @@
     if (base === undefined) {
       return apiClient.POST('/api/v1/profile/sections/{section_id}/entries', {
         params: { path: { section_id: sectionId } },
-        body: { data }
+        body: { data },
+        bodySerializer: serializeEntryBody
       });
     }
     return apiClient.PUT('/api/v1/profile/entries/{entry_id}', {
       params: { path: { entry_id: base.id } },
-      body: { expected_version: base.version, data }
+      body: { expected_version: base.version, data },
+      bodySerializer: serializeEntryBody
     });
   }
 
@@ -143,6 +155,9 @@
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
+    // Blank rows are never sent, so drop them first and the server's highlight indexes match.
+    pruneBlankHighlights(draft);
+    await tick();
     const issues = [...validateEntryDraft(definition, draft), ...browserIssues()];
     if (issues.length > 0) {
       await showIssues(issues);
@@ -204,8 +219,16 @@
     if (reloading) return;
     reloading = true;
     try {
-      await onReloadLatest();
-      // The parent closes the form when the entry is gone; otherwise `entry` is the latest copy.
+      const result = await onReloadLatest();
+      if (result === 'closed') return;
+      if (result === 'failed') {
+        formError =
+          'Could not load the latest entry. Your edits are still here; try Reload Latest again.';
+        reloading = false;
+        await tick();
+        formErrorBox?.focus();
+        return;
+      }
       base = entry;
       draft = draftFromEntry(definition, entry);
       errors = {};
@@ -353,7 +376,13 @@
     </div>
     {#each definition.fields as field (field.key)}
       {#if field.kind === 'highlights'}
-        <HighlightsEditor {draft} {idPrefix} label={field.label} {errors} />
+        <HighlightsEditor
+          {draft}
+          {idPrefix}
+          label={field.label}
+          {errors}
+          onRowsChanged={clearHighlightErrors}
+        />
       {/if}
     {/each}
   </fieldset>

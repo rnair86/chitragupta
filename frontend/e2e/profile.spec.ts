@@ -609,3 +609,184 @@ test('meets 44x44 CSS px touch targets in the mobile entry editor and conflict s
 
   guards.assertClean();
 });
+
+test('an open edit keeps its draft when the entry is deleted elsewhere and the page refreshes', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/, /status of 404/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'entry-member-4');
+  const work = await addWorkEntry(page);
+  // A second entry gives the member something else to delete while editing the first.
+  await page.evaluate(async () => {
+    const profile = await (await fetch('/api/v1/profile')).json();
+    const section = profile.sections.find((s: { slug: string }) => s.slug === 'work');
+    await fetch(`/api/v1/profile/sections/${section.id}/entries`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        data: { name: 'Fictional Freight', position: 'Analyst', startDate: '2019' }
+      })
+    });
+  });
+  await page.reload();
+  await expect(work.getByTestId('entry-row')).toHaveCount(2);
+
+  await work.getByRole('button', { name: 'Edit Data Engineer' }).click();
+  const form = work.getByTestId('entry-form');
+  await form.getByLabel('Position').fill('Draft Title');
+  // Another tab deletes the entry being edited.
+  await page.evaluate(async () => {
+    const profile = await (await fetch('/api/v1/profile')).json();
+    const entry = profile.sections
+      .find((s: { slug: string }) => s.slug === 'work')
+      .entries.find((e: { data: { position: string } }) => e.data.position === 'Data Engineer');
+    await fetch(`/api/v1/profile/entries/${entry.id}?expected_version=${entry.version}`, {
+      method: 'DELETE'
+    });
+  });
+
+  // Deleting the other entry refreshes the page data; the open draft must survive it.
+  await work.getByRole('button', { name: 'Delete Analyst' }).click();
+  await page.getByTestId('delete-dialog').getByRole('button', { name: 'Delete Entry' }).click();
+  await expect(work.getByTestId('section-status')).toHaveText('Entry deleted.');
+  await expect(form.getByLabel('Position')).toHaveValue('Draft Title');
+
+  await form.getByRole('button', { name: 'Save Entry' }).click();
+  const conflict = form.getByTestId('entry-conflict');
+  await expect(conflict).toContainText('This entry was deleted elsewhere.');
+  await expect(form.getByLabel('Position')).toHaveValue('Draft Title');
+  await conflict.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(work.getByTestId('entry-form')).toHaveCount(0);
+  await expect(work.getByTestId('section-status')).toHaveText('That entry was deleted elsewhere.');
+  await expect(work.getByTestId('entry-row')).toHaveCount(0);
+
+  guards.assertClean();
+});
+
+test('a failed Reload Latest keeps the unsaved draft and says so', async ({ page }, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/, /status of 409/, /status of 500/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'entry-member-5');
+  const work = await addWorkEntry(page);
+
+  await work.getByRole('button', { name: 'Edit Data Engineer' }).click();
+  await page.evaluate(async () => {
+    const profile = await (await fetch('/api/v1/profile')).json();
+    const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
+    await fetch(`/api/v1/profile/entries/${entry.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        expected_version: entry.version,
+        data: { ...entry.data, position: 'Saved Elsewhere' }
+      })
+    });
+  });
+  const form = work.getByTestId('entry-form');
+  await form.getByLabel('Position').fill('Keep This Draft');
+  await form.getByRole('button', { name: 'Save Entry' }).click();
+  await expect(form.getByTestId('entry-conflict')).toBeVisible();
+
+  const failProfile = (url: URL) => url.pathname === '/api/v1/profile';
+  await page.route(failProfile, (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: '{"code":"internal","message":"Internal error"}'
+    })
+  );
+  await form.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(form.getByTestId('entry-form-error')).toContainText(
+    'Could not load the latest entry'
+  );
+  await expect(form.getByTestId('entry-form-error')).toBeFocused();
+  await expect(form.getByLabel('Position')).toHaveValue('Keep This Draft');
+  await expect(page.getByTestId('profile-refresh-error')).toBeVisible();
+
+  await page.unroute(failProfile);
+  await form.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(form.getByLabel('Position')).toHaveValue('Saved Elsewhere');
+  await expect(page.getByTestId('profile-refresh-error')).toHaveCount(0);
+
+  guards.assertClean();
+});
+
+test('a stale delete moves focus to Reload Latest inside the dialog', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/, /status of 409/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'entry-member-6');
+  const work = await addWorkEntry(page);
+  await page.evaluate(async () => {
+    const profile = await (await fetch('/api/v1/profile')).json();
+    const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
+    await fetch(`/api/v1/profile/entries/${entry.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        expected_version: entry.version,
+        data: { ...entry.data, location: 'Elsewhere' }
+      })
+    });
+  });
+
+  await work.getByRole('button', { name: 'Delete Data Engineer' }).click();
+  const dialog = page.getByTestId('delete-dialog');
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Delete this entry?');
+  await dialog.getByRole('button', { name: 'Delete Entry' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('This entry changed elsewhere.');
+  await expect(dialog.getByRole('button', { name: 'Reload Latest' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(work.getByTestId('entry-version')).toHaveText('v2');
+
+  guards.assertClean();
+});
+
+test('editing an entry keeps a large custom number it was created with', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'entry-member-7');
+  const created = await page.evaluate(async () => {
+    const profile = await (await fetch('/api/v1/profile')).json();
+    const section = profile.sections.find((s: { slug: string }) => s.slug === 'work');
+    const res = await fetch(`/api/v1/profile/sections/${section.id}/entries`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      // Sent as raw text so the 1e20 token reaches the server exactly as an API client wrote it.
+      body: '{"data":{"name":"Acme","position":"Engineer","startDate":"2020","custom":{"big":1e20}}}'
+    });
+    return res.status;
+  });
+  expect(created).toBe(201);
+  await page.reload();
+
+  const work = await workSection(page);
+  await work.getByRole('button', { name: 'Edit Engineer' }).click();
+  const form = work.getByTestId('entry-form');
+  await form.getByLabel('Position').fill('Staff Engineer');
+  await form.getByRole('button', { name: 'Save Entry' }).click();
+  await expect(work.getByTestId('section-status')).toHaveText('Entry saved.');
+  await expect(work.getByTestId('entry-version')).toHaveText('v2');
+
+  const big = await page.evaluate(async () => {
+    const profile = await (await fetch('/api/v1/profile')).json();
+    return profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0].data.custom
+      .big;
+  });
+  expect(big).toBe(1e20);
+
+  guards.assertClean();
+});

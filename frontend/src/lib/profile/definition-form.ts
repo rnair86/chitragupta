@@ -85,6 +85,28 @@ export function moveHighlight(draft: EntryDraft, index: number, delta: -1 | 1): 
   return true;
 }
 
+// Removes rows left blank so the rows on screen line up with the indexes the server reports.
+export function pruneBlankHighlights(draft: EntryDraft): void {
+  draft.highlights = draft.highlights.filter((h) => h.text.trim() !== '');
+}
+
+// JSON.stringify writes an integer-valued number such as 1e20 as 100000000000000000000, which
+// the server rejects as an inexact integer (rest-routes 4.3). Exponent form keeps the same value
+// and passes, so saving an entry never changes or blocks the custom numbers it was loaded with.
+export function serializeEntryBody(value: unknown): string {
+  if (typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value)) {
+    return value.toExponential();
+  }
+  if (Array.isArray(value)) return `[${value.map(serializeEntryBody).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const parts = Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => `${JSON.stringify(k)}:${serializeEntryBody(v)}`);
+    return `{${parts.join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
 // Builds the request `data`. Keys the form does not show (custom) come from the saved entry.
 export function toEntryData(
   def: EntryTypeDefinition,
@@ -117,17 +139,6 @@ export function toEntryData(
     data.custom = custom;
   }
   return data;
-}
-
-export function isDirty(
-  def: EntryTypeDefinition,
-  draft: EntryDraft,
-  saved?: ProfileEntry
-): boolean {
-  const start = draftFromEntry(def, saved);
-  const strip = (d: EntryDraft) =>
-    JSON.stringify({ values: d.values, highlights: d.highlights.map((h) => [h.id, h.text]) });
-  return strip(draft) !== strip(start);
 }
 
 const datePattern = /^\d{4}(-\d{2}(-\d{2})?)?$/;

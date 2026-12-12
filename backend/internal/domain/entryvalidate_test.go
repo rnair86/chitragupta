@@ -109,6 +109,36 @@ func TestValidateEntryDataDropsEmptyList(t *testing.T) {
 	}
 }
 
+// Contract 4.3: null, "" and [] all count as absent, whatever the field's kind.
+func TestValidateEntryDataTreatsAnyEmptyValueAsAbsent(t *testing.T) {
+	got, err := ValidateEntryData(EntryTypeWork, decodeData(t, `{
+		"name":"Acme","position":"Engineer","startDate":"2020",
+		"summary":[],"url":"  ","endDate":[],"employment_type":"",
+		"highlights":" ","location":null}`))
+	if err != nil {
+		t.Fatalf("ValidateEntryData: %v", err)
+	}
+	want := map[string]any{"name": "Acme", "position": "Engineer", "startDate": "2020"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %#v, want %#v", got, want)
+	}
+}
+
+func TestValidateEntryDataTreatsBlankListAsAbsent(t *testing.T) {
+	got, err := ValidateEntryData(EntryTypeSkill, decodeData(t, `{"name":"Data","keywords":"  "}`))
+	if err != nil {
+		t.Fatalf("ValidateEntryData: %v", err)
+	}
+	if want := map[string]any{"name": "Data"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %#v, want %#v", got, want)
+	}
+}
+
+func TestValidateEntryDataRequiresFieldSentEmptyInAnyShape(t *testing.T) {
+	_, err := ValidateEntryData(EntryTypeWork, decodeData(t, `{"name":[],"position":"Engineer","startDate":"2020"}`))
+	wantFieldError(t, err, "invalid_input", "data.name", nil)
+}
+
 func TestValidateEntryDataAcceptsPartialDates(t *testing.T) {
 	for _, d := range []string{"2024", "2024-02", "2024-02-29", "1999-12-31"} {
 		if _, err := ValidateEntryData(EntryTypeCertificate, map[string]any{"name": "Cert", "date": d}); err != nil {

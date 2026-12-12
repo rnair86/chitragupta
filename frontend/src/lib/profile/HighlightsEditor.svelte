@@ -12,12 +12,14 @@
     draft,
     idPrefix,
     label,
-    errors
+    errors,
+    onRowsChanged
   }: {
     draft: EntryDraft;
     idPrefix: string;
     label: string;
     errors: Record<string, string>;
+    onRowsChanged: () => void;
   } = $props();
 
   let status = $state('');
@@ -28,6 +30,7 @@
 
   async function move(index: number, delta: -1 | 1) {
     if (!moveHighlight(draft, index, delta)) return;
+    onRowsChanged();
     const to = index + delta;
     status = `Highlight moved to position ${to + 1} of ${draft.highlights.length}.`;
     await tick();
@@ -49,6 +52,7 @@
 
   async function remove(index: number) {
     removeHighlight(draft, index);
+    onRowsChanged();
     status = `Highlight removed. ${draft.highlights.length} left.`;
     await tick();
     const next = Math.min(index, draft.highlights.length - 1);
@@ -56,7 +60,7 @@
   }
 </script>
 
-<fieldset class="highlights">
+<fieldset class="highlights" aria-describedby={`${idPrefix}-highlights-hint`}>
   <legend class="highlights-legend">{label}</legend>
   <p class="field-hint" id={`${idPrefix}-highlights-hint`}>
     One achievement per row. Use the arrows to change the order.

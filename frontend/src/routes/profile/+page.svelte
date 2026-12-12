@@ -6,6 +6,7 @@
     apiClient,
     isPasswordChangeGate,
     type ProfileBasics,
+    type ProfileData,
     type ProfileEntry,
     type ProfileSection
   } from '#lib/api/client.ts';
@@ -13,9 +14,23 @@
   import DefinitionForm from '#lib/profile/DefinitionForm.svelte';
   import type { PageData } from './$types';
 
-  type EntryEditor = { mode: 'new'; sectionId: string } | { mode: 'edit'; entryId: string };
+  type EntryEditor =
+    | { mode: 'new'; sectionId: string }
+    // snapshot and index keep the form (and its unsaved input) on screen if a refresh no longer
+    // lists the entry because it was deleted elsewhere.
+    | { mode: 'edit'; entryId: string; sectionId: string; snapshot: ProfileEntry; index: number };
+  type ReloadResult = 'reloaded' | 'failed' | 'closed';
 
   let { data }: { data: PageData } = $props();
+
+  // A failed refresh keeps the last loaded profile on screen, so open forms and their unsaved input
+  // survive it; only a failed first load shows the error screen.
+  let lastProfile: ProfileData | null = null;
+  const profile = $derived.by(() => {
+    if (data.profile) lastProfile = data.profile;
+    return data.profile ?? lastProfile;
+  });
+  const refreshError = $derived(data.profile ? null : data.error);
   let retrying = $state(false);
   let activeAnchor = $state('basics');
   let editingBasics = $state(false);
@@ -44,11 +59,11 @@
   let entryEditor = $state<EntryEditor | null>(null);
   let sectionStatus = $state<Record<string, string>>({});
 
-  const definitions = $derived(data.profile?.field_definitions ?? []);
+  const definitions = $derived(profile?.field_definitions ?? []);
   const definitionFor = (entryType: string) => definitions.find((d) => d.entry_type === entryType);
 
   function findEntry(entryId: string): ProfileEntry | undefined {
-    for (const section of data.profile?.sections ?? []) {
+    for (const section of profile?.sections ?? []) {
       const found = section.entries.find((e) => e.id === entryId);
       if (found) return found;
     }
@@ -56,8 +71,24 @@
   }
 
   const editedEntry = $derived(
-    entryEditor?.mode === 'edit' ? findEntry(entryEditor.entryId) : undefined
+    entryEditor?.mode === 'edit'
+      ? (findEntry(entryEditor.entryId) ?? entryEditor.snapshot)
+      : undefined
   );
+
+  function sectionRows(section: ProfileSection): ProfileEntry[] {
+    const editor = entryEditor;
+    if (
+      editor?.mode !== 'edit' ||
+      editor.sectionId !== section.id ||
+      section.entries.some((e) => e.id === editor.entryId)
+    ) {
+      return section.entries;
+    }
+    const rows = [...section.entries];
+    rows.splice(Math.min(editor.index, rows.length), 0, editor.snapshot);
+    return rows;
+  }
 
   function setStatus(sectionId: string, message: string) {
     sectionStatus = { ...sectionStatus, [sectionId]: message };
@@ -80,7 +111,13 @@
 
   async function openEditEntry(section: ProfileSection, entry: ProfileEntry) {
     setStatus(section.id, '');
-    entryEditor = { mode: 'edit', entryId: entry.id };
+    entryEditor = {
+      mode: 'edit',
+      entryId: entry.id,
+      sectionId: section.id,
+      snapshot: entry,
+      index: section.entries.indexOf(entry)
+    };
     await focusFirstField(`entry-${entry.id}`);
   }
 
@@ -96,13 +133,19 @@
     await closeEntryEditor(section, isNew ? 'Entry added.' : 'Entry saved.', `edit-${saved.id}`);
   }
 
-  // An entry deleted elsewhere disappears on reload; close its form instead of editing nothing.
-  $effect(() => {
-    if (entryEditor?.mode === 'edit' && data.profile && !editedEntry) entryEditor = null;
-  });
+  async function reloadForEditor(section: ProfileSection): Promise<ReloadResult> {
+    await invalidateAll();
+    if (!data.profile) return 'failed';
+    if (entryEditor?.mode === 'edit' && !findEntry(entryEditor.entryId)) {
+      await closeEntryEditor(section, 'That entry was deleted elsewhere.', `add-${section.slug}`);
+      return 'closed';
+    }
+    return 'reloaded';
+  }
 
   let deleteDialog = $state<HTMLDialogElement | null>(null);
   let keepButton = $state<HTMLButtonElement | null>(null);
+  let deleteReloadButton = $state<HTMLButtonElement | null>(null);
   let pendingDelete = $state<{ section: ProfileSection; entry: ProfileEntry } | null>(null);
   let deleting = $state(false);
   let deleteProblem = $state<'conflict' | 'error' | null>(null);
@@ -137,6 +180,9 @@
       }
       if (response.status === 409) {
         deleteProblem = 'conflict';
+        // Delete Entry is about to disable; move focus to the way forward.
+        await tick();
+        deleteReloadButton?.focus();
         return;
       }
       if (response.status !== 204 && response.status !== 404) {
@@ -171,10 +217,10 @@
   }
 
   $effect(() => {
-    const profile = data.profile;
-    if (!profile || typeof IntersectionObserver === 'undefined') return;
+    const current = profile;
+    if (!current || typeof IntersectionObserver === 'undefined') return;
 
-    const ids = ['basics', ...profile.sections.map((s) => `section-${s.slug}`)];
+    const ids = ['basics', ...current.sections.map((s) => `section-${s.slug}`)];
     const elements = ids
       .map((id) => document.getElementById(id))
       .filter((el): el is HTMLElement => el !== null);
@@ -318,7 +364,7 @@
   <h1 id="profile-heading">Master Profile</h1>
 </header>
 
-{#if data.error}
+{#if !profile}
   <section class="panel" aria-labelledby="profile-error-heading">
     <div class="error-box" role="alert" data-testid="profile-error">
       <h2 id="profile-error-heading" class="visually-hidden">Profile load error</h2>
@@ -328,9 +374,21 @@
       </button>
     </div>
   </section>
-{:else if data.profile}
-  {@const basics = data.profile.basics}
-  {@const sections = data.profile.sections}
+{:else}
+  {@const basics = profile.basics}
+  {@const sections = profile.sections}
+
+  {#if refreshError}
+    <div class="refresh-error" role="alert" data-testid="profile-refresh-error">
+      <p>
+        Could not refresh your profile, so this page may be out of date. Anything you were typing is
+        still here.
+      </p>
+      <button type="button" class="button" onclick={retryLoad} disabled={retrying}>
+        {retrying ? 'Loading' : 'Try Again'}
+      </button>
+    </div>
+  {/if}
 
   <nav class="mobile-section-nav" aria-label="Profile sections (mobile)">
     <a
@@ -529,12 +587,12 @@
                 idPrefix={`new-${section.slug}`}
                 onSaved={(saved) => handleEntrySaved(section, saved, true)}
                 onCancel={() => closeEntryEditor(section, '', `add-${section.slug}`)}
-                onReloadLatest={() => invalidateAll()}
+                onReloadLatest={() => reloadForEditor(section)}
               />
             </div>
           {/if}
 
-          {#if section.entries.length === 0}
+          {#if sectionRows(section).length === 0}
             {#if !addingHere}
               <p class="empty-copy">
                 No entries in {section.title} yet. Use Add Entry to record one.
@@ -542,7 +600,7 @@
             {/if}
           {:else}
             <ul class="entry-list">
-              {#each section.entries as entry (entry.id)}
+              {#each sectionRows(section) as entry (entry.id)}
                 {@const summary = entrySummary(entry)}
                 {@const tags = entryTags(entry)}
                 {@const highlights = entryHighlights(entry)}
@@ -559,7 +617,7 @@
                         idPrefix={`entry-${entry.id}`}
                         onSaved={(saved) => handleEntrySaved(section, saved, false)}
                         onCancel={() => closeEntryEditor(section, '', `edit-${entry.id}`)}
-                        onReloadLatest={() => invalidateAll()}
+                        onReloadLatest={() => reloadForEditor(section)}
                       />
                     </div>
                   {:else}
@@ -633,7 +691,7 @@
     data-testid="delete-dialog"
   >
     {#if pendingDelete}
-      <h1 id="delete-entry-title" class="confirm-title">Delete this entry?</h1>
+      <h2 id="delete-entry-title" class="confirm-title">Delete this entry?</h2>
       <p id="delete-entry-body" class="confirm-body">
         {entryHeading(pendingDelete.entry)} will be removed from {pendingDelete.section.title}.
         Earlier profile revisions keep their copy.
@@ -641,7 +699,12 @@
       {#if deleteProblem === 'conflict'}
         <div class="confirm-notice confirm-notice--warning" role="alert">
           <p>This entry changed elsewhere. Reload to continue.</p>
-          <button type="button" class="button" onclick={reloadAfterDeleteConflict}>
+          <button
+            type="button"
+            class="button"
+            onclick={reloadAfterDeleteConflict}
+            bind:this={deleteReloadButton}
+          >
             Reload Latest
           </button>
         </div>
@@ -954,6 +1017,26 @@
     background-color: var(--status-error);
     border-color: var(--status-error);
     filter: brightness(0.92);
+  }
+
+  .refresh-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--status-degraded-border);
+    border-radius: var(--radius-md);
+    background-color: var(--status-degraded-bg);
+    color: var(--status-degraded);
+    font-size: 0.875rem;
+  }
+
+  .refresh-error p {
+    margin: 0;
+    max-width: 68ch;
   }
 
   .confirm-dialog {

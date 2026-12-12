@@ -6,9 +6,10 @@ import {
   enumLabel,
   entryFieldMessage,
   fieldHint,
-  isDirty,
   moveHighlight,
+  pruneBlankHighlights,
   removeHighlight,
+  serializeEntryBody,
   toEntryData,
   validateEntryDraft
 } from './definition-form.ts';
@@ -75,7 +76,6 @@ describe('definition form state', () => {
     const draft = draftFromEntry(work, saved);
     expect(draft.values.keywords).toBe('Go\nSQLite');
     expect(draft.highlights.map((h) => h.id)).toEqual(['h1', 'h2']);
-    expect(isDirty(work, draft, saved)).toBe(false);
     expect(toEntryData(work, draft, saved)).toEqual(saved.data);
   });
 
@@ -127,12 +127,6 @@ describe('definition form state', () => {
     expect(draft.highlights.map((h) => h.id)).toEqual(['h2', 'h1']);
   });
 
-  it('marks a reorder as a change', () => {
-    const draft = draftFromEntry(work, saved);
-    moveHighlight(draft, 0, 1);
-    expect(isDirty(work, draft, saved)).toBe(true);
-  });
-
   it('flags missing required fields and malformed dates before sending', () => {
     const draft = draftFromEntry(work);
     draft.values.name = 'Acme';
@@ -182,5 +176,29 @@ describe('definition form state', () => {
     expect(fieldHint('work', work.fields[4])).toBe('YYYY, YYYY-MM or YYYY-MM-DD.');
     expect(fieldHint('work', work.fields[7])).toBe('One per line.');
     expect(fieldHint('work', work.fields[0])).toBeUndefined();
+  });
+
+  it('drops blank highlight rows so server indexes match the rows on screen', () => {
+    const draft = draftFromEntry(work, saved);
+    addHighlight(draft);
+    draft.highlights[0].text = '  \n ';
+    pruneBlankHighlights(draft);
+    expect(draft.highlights.map((h) => h.id)).toEqual(['h2']);
+  });
+
+  it('serializes integers beyond the safe range so the server reads them as the same number', () => {
+    const body = serializeEntryBody({
+      expected_version: 2,
+      data: { name: 'A', custom: { big: 1e20, small: 42, ratio: 0.1, neg: -1e18, list: [2 ** 60] } }
+    });
+    expect(body).toBe(
+      '{"expected_version":2,"data":{"name":"A","custom":{"big":1e+20,"small":42,"ratio":0.1,"neg":-1e+18,"list":[1.152921504606847e+18]}}}'
+    );
+    expect(JSON.parse(body).data.custom.big).toBe(1e20);
+  });
+
+  it('serializes strings, nulls and nesting like JSON.stringify', () => {
+    const value = { a: 'quote " and \\ and \u2028', b: null, c: [true, false, { d: [] }] };
+    expect(serializeEntryBody(value)).toBe(JSON.stringify(value));
   });
 });
