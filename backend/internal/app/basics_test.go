@@ -351,3 +351,34 @@ func TestSaveBasicsNoOpStillAppendsARevisionWhenTheLatestSnapshotDiffers(t *test
 		t.Fatalf("revisions = %+v, want a second revision at schema 1", revs)
 	}
 }
+
+// Basics are written (version 0 to 1) but the profile snapshot already matches the latest revision,
+// for example when an earlier revision recorded the empty profile. No duplicate revision is appended.
+func TestSaveBasicsWrittenButUnchangedSnapshotAppendsNoRevision(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+	profile, err := svc.GetProfile(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := domain.NewProfileSnapshot(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	existing := domain.ProfileRevision{
+		ID: domain.NewID(), UserID: userID, Version: 1, SnapshotJSON: string(snap.JSON),
+		SnapshotSchemaVersion: snap.SchemaVersion, ContentHash: snap.ContentHash, CreatedBy: "system",
+	}
+	store.profileRevisions[existing.ID] = existing
+
+	saved, err := svc.SaveProfileBasics(ctx, userID, BasicsInput{ExpectedVersion: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Version != 1 || store.profileBasics[userID].Version != 1 {
+		t.Errorf("first save did not write version 1: reported %d", saved.Version)
+	}
+	if revs := store.revisionsFor(userID); len(revs) != 1 || revs[0].ID != existing.ID {
+		t.Errorf("revisions = %+v, want only the existing one", revs)
+	}
+}
