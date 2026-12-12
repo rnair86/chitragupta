@@ -18,6 +18,7 @@ Chitragupta is a self-hosted, multi-user career profile store and tailored docum
 * **Done means green:** a task is complete only when the CI gate passes (section 6).
 * **Data:** never commit real personal data. Coding agents never load it; development uses the fictional seed profile (`chitragupta seed`). The only exception is the maintainer's one throwaway import at the end of Daily use (design §14.2).
 * **Local overrides:** if `AGENTS.local.md` exists (gitignored), read it for machine-specific URLs and workstation setup. Never put local hostnames, IPs or secrets in tracked files.
+* **Worktrees:** when creating a git worktree, always copy local environment files (e.g., `.env`, `.env.local`) and `AGENTS.local.md` from the primary checkout into the new worktree. Because those files are gitignored, `git worktree add` does not carry them over and agents in the worktree will miss vital local setup and instructions.
 
 ## 2. Backend Rules (Go)
 * **Dependency rule:** `transport` / `adapters` → `app` → `domain`. `internal/domain` uses the standard library only. `internal/app` imports only `domain` and the standard library, and never HTTP/MCP types. Only `cmd/chitragupta/main.go` wires layers. Transports never call adapters directly. (design §3.2–3.3)
