@@ -9,5 +9,5 @@ Collected against a local build of commit `290b6e5` (branch `feat/CHIT-18-profil
 | `backend-entry-tests.log` | Verbose results of the entry-related Go tests (domain, sqlite, app, http). |
 | `backend-full-suite.log` | `go test ./...` and `go vet ./...` |
 | `frontend-gate.log` | `pnpm check`, `pnpm lint`, `pnpm test` |
-| `frontend-e2e.log` | `pnpm test:e2e --workers=2`: 58 passed (Chromium and WebKit) |
-| `screenshots/` | Entry list (desktop, mobile), editor, validation, 409 conflict (light, dark, mobile), and delete dialog, recaptured at `e83e609` after the UI polish. |
+| `frontend-e2e.log` | `pnpm test:e2e --workers=2`: 62 passed (Chromium and WebKit) at `e2395de` |
+| `screenshots/` | Entry list (desktop, mobile), editor, validation, 409 conflict (light, dark, mobile), and delete dialog, recaptured at `e2395de` after the UI polish and its review fixes. |
