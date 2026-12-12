@@ -152,68 +152,104 @@ Each item is `{ "entry_type", "fields" }`, where each field is:
 
 ## 4. Output schema
 
-Follows `mcp-tools.md` section 5.2 (`type: "object"` with a two-branch `oneOf` of the success object and the `errors.v1` error envelope). If the Phase 5 compatibility probe requires the fallback in `mcp-tools.md` section 5.3, this section is updated and reapproved before adoption.
+Follows `mcp-tools.md` section 5.2 (`type: "object"` with a `oneOf` of the mutually exclusive `full` result, `summary` result and `errors.v1` error envelope). Each branch enforces its own required and forbidden fields: `full` requires `field_definitions` and forbids `highlight_count`; `summary` requires `highlight_count`, forbids `field_definitions`, and restricts `data` to the permitted string header keys from section 3.4 so highlight text and omitted fields cannot validate. Shared subschemas live under `$defs`. If the Phase 5 compatibility probe requires the fallback in `mcp-tools.md` section 5.3, this section is updated and reapproved before adoption.
 
 ```json
 {
   "type": "object",
+  "$defs": {
+    "basics": {
+      "type": "object",
+      "required": ["name", "title", "email", "phone", "location", "links", "summary_variants", "custom", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "title": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "location": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "address": { "type": "string" },
+            "postalCode": { "type": "string" },
+            "city": { "type": "string" },
+            "region": { "type": "string" },
+            "countryCode": { "type": "string" }
+          }
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "url"],
+            "additionalProperties": false,
+            "properties": {
+              "label": { "type": "string" },
+              "url": { "type": "string" }
+            }
+          }
+        },
+        "summary_variants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "summary"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "headline": { "type": "string" },
+              "summary": { "type": "string" }
+            }
+          }
+        },
+        "custom": { "type": "object", "additionalProperties": true },
+        "version": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "entry_type": {
+      "type": "string",
+      "enum": ["work", "education", "project", "skill", "certificate", "award", "publication", "volunteer", "language", "interest", "generic"]
+    },
+    "summary_entry_data": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "position": { "type": "string" },
+        "employment_type": { "type": "string" },
+        "location": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "institution": { "type": "string" },
+        "area": { "type": "string" },
+        "studyType": { "type": "string" },
+        "score": { "type": "string" },
+        "status": { "type": "string" },
+        "category": { "type": "string" },
+        "level": { "type": "string" },
+        "issuer": { "type": "string" },
+        "date": { "type": "string" },
+        "title": { "type": "string" },
+        "awarder": { "type": "string" },
+        "publisher": { "type": "string" },
+        "releaseDate": { "type": "string" },
+        "organization": { "type": "string" },
+        "language": { "type": "string" },
+        "fluency": { "type": "string" },
+        "subtitle": { "type": "string" }
+      }
+    }
+  },
   "oneOf": [
     {
       "type": "object",
-      "required": ["view", "basics", "sections"],
+      "required": ["view", "basics", "sections", "field_definitions"],
       "additionalProperties": false,
       "properties": {
-        "view": { "type": "string", "enum": ["full", "summary"] },
-        "basics": {
-          "type": "object",
-          "required": ["name", "title", "email", "phone", "location", "links", "summary_variants", "custom", "version"],
-          "additionalProperties": false,
-          "properties": {
-            "name": { "type": "string" },
-            "title": { "type": "string" },
-            "email": { "type": "string" },
-            "phone": { "type": "string" },
-            "location": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "address": { "type": "string" },
-                "postalCode": { "type": "string" },
-                "city": { "type": "string" },
-                "region": { "type": "string" },
-                "countryCode": { "type": "string" }
-              }
-            },
-            "links": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": ["label", "url"],
-                "additionalProperties": false,
-                "properties": {
-                  "label": { "type": "string" },
-                  "url": { "type": "string" }
-                }
-              }
-            },
-            "summary_variants": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": ["id", "name", "summary"],
-                "additionalProperties": false,
-                "properties": {
-                  "id": { "type": "string" },
-                  "name": { "type": "string" },
-                  "headline": { "type": "string" },
-                  "summary": { "type": "string" }
-                }
-              }
-            },
-            "custom": { "type": "object", "additionalProperties": true },
-            "version": { "type": "integer", "minimum": 0 }
-          }
-        },
+        "view": { "type": "string", "enum": ["full"] },
+        "basics": { "$ref": "#/$defs/basics" },
         "sections": {
           "type": "array",
           "items": {
@@ -224,10 +260,7 @@ Follows `mcp-tools.md` section 5.2 (`type: "object"` with a two-branch `oneOf` o
               "id": { "type": "string" },
               "slug": { "type": "string" },
               "title": { "type": "string" },
-              "entry_type": {
-                "type": "string",
-                "enum": ["work", "education", "project", "skill", "certificate", "award", "publication", "volunteer", "language", "interest", "generic"]
-              },
+              "entry_type": { "$ref": "#/$defs/entry_type" },
               "sort_order": { "type": "integer" },
               "is_hidden": { "type": "boolean" },
               "is_custom": { "type": "boolean" },
@@ -244,8 +277,7 @@ Follows `mcp-tools.md` section 5.2 (`type: "object"` with a two-branch `oneOf` o
                     "is_featured": { "type": "boolean" },
                     "sort_order": { "type": "integer" },
                     "version": { "type": "integer", "minimum": 1 },
-                    "updated_at": { "type": "string", "format": "date-time" },
-                    "highlight_count": { "type": "integer", "minimum": 0 }
+                    "updated_at": { "type": "string", "format": "date-time" }
                   }
                 }
               }
@@ -259,10 +291,7 @@ Follows `mcp-tools.md` section 5.2 (`type: "object"` with a two-branch `oneOf` o
             "required": ["entry_type", "fields"],
             "additionalProperties": false,
             "properties": {
-              "entry_type": {
-                "type": "string",
-                "enum": ["work", "education", "project", "skill", "certificate", "award", "publication", "volunteer", "language", "interest", "generic"]
-              },
+              "entry_type": { "$ref": "#/$defs/entry_type" },
               "fields": {
                 "type": "array",
                 "items": {
@@ -281,6 +310,50 @@ Follows `mcp-tools.md` section 5.2 (`type: "object"` with a two-branch `oneOf` o
                       "type": "array",
                       "items": { "type": "string" }
                     }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["view", "basics", "sections"],
+      "additionalProperties": false,
+      "properties": {
+        "view": { "type": "string", "enum": ["summary"] },
+        "basics": { "$ref": "#/$defs/basics" },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "slug", "title", "entry_type", "sort_order", "is_hidden", "is_custom", "entries"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "slug": { "type": "string" },
+              "title": { "type": "string" },
+              "entry_type": { "$ref": "#/$defs/entry_type" },
+              "sort_order": { "type": "integer" },
+              "is_hidden": { "type": "boolean" },
+              "is_custom": { "type": "boolean" },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "data", "display_style", "is_featured", "sort_order", "version", "updated_at", "highlight_count"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "type": "string" },
+                    "data": { "$ref": "#/$defs/summary_entry_data" },
+                    "display_style": { "type": "string" },
+                    "is_featured": { "type": "boolean" },
+                    "sort_order": { "type": "integer" },
+                    "version": { "type": "integer", "minimum": 1 },
+                    "updated_at": { "type": "string", "format": "date-time" },
+                    "highlight_count": { "type": "integer", "minimum": 0 }
                   }
                 }
               }

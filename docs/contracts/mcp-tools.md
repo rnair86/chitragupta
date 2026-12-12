@@ -11,7 +11,7 @@
 `/mcp` serves the Model Context Protocol over Streamable HTTP in stateless JSON mode using `github.com/modelcontextprotocol/go-sdk` (`Stateless: true`, `JSONResponse: true`, `DisableLocalhostProtection: true`).
 
 * **Path:** exact `/mcp` only (outside `/api/v1`). Any subpath under `/mcp/` returns `404 not_found`.
-* **Method:** `POST` only. Every other method (`GET`, `HEAD`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`) returns `405 method_not_allowed` with header `Allow: POST` and the JSON error body from `errors.v1.md`. Stateless mode offers no SSE stream and no MCP session ID.
+* **Method:** `POST` only. Every other method (`GET`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`) returns `405 method_not_allowed` with header `Allow: POST` and the JSON error body from `errors.v1.md`; `HEAD` returns `405 Method Not Allowed` with `Allow: POST` and no response body. Stateless mode offers no SSE stream and no MCP session ID.
 * **Headers and caching:** responses carry `Content-Type: application/json`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `X-Request-ID`.
 * **Body limit:** shared 1 MB request body cap across `/api/v1` and `/mcp`; larger requests fail with `413 invalid_input`.
 * **Cross-origin protection:** wrapped by the shared `net/http.CrossOriginProtection` trusting `APP_BASE_URL`. Non-browser clients sending neither `Origin` nor `Sec-Fetch-Site` are allowed; a disallowed browser `Origin` or cross-site request fails with `403 forbidden`.
@@ -121,7 +121,7 @@ The HTTP status for an MCP `tools/call` error is `200 OK` (carrying a JSON-RPC r
 
 ### 5.2 Primary `outputSchema` (`type: object` + `oneOf`)
 
-Every tool declares an `outputSchema` whose root is `"type": "object"` with a two-branch `"oneOf"` separating the success object from the common error envelope (design §9.2 rule 6):
+Every tool declares an `outputSchema` whose root is `"type": "object"` with a `"oneOf"` separating its mutually exclusive success shape(s) from the common error envelope (design §9.2 rule 6):
 
 ```json
 {
@@ -167,7 +167,7 @@ Every tool declares an `outputSchema` whose root is `"type": "object"` with a tw
 }
 ```
 
-The two branches are mutually exclusive: the success branch never defines `error` and sets `additionalProperties: false`, while the error branch requires `error` and sets `additionalProperties: false`.
+The success branch(es) and the error branch are mutually exclusive: no success branch defines `error` and every branch sets `additionalProperties: false`, while the error branch requires `error`.
 
 ### 5.3 Documented compatibility fallback (probe-gated)
 
@@ -181,7 +181,7 @@ If the Phase 5 probe (CHIT-22) shows that the SDK or target clients reject eithe
 * **Fallback A (`oneOf` output schema rejected):** replace the tool's `outputSchema` with a permissive object schema (`{ "type": "object", "additionalProperties": true }`). Runtime responses still return the exact same `structuredContent` object and matching JSON text content block defined by the tool contract.
 * **Fallback B (`structuredContent` on `isError: true` rejected):** omit `structuredContent` when `isError` is `true`, and return the exact `{ "error": { "code", "message", "details"? } }` JSON object in the single `content[0]` text block with `isError: true`.
 
-**Approval gate for fallback adoption:** neither fallback may be adopted silently. If the probe requires Fallback A, Fallback B, or both, the probe evidence must be recorded, the affected contracts (`mcp-tools.md`, `get_profile.v1.md`, `errors.v1.md`) and `docs/system_design.md` §§9.2 and 16 must be updated, and the maintainer must reapprove the contract before adopting the fallback and before Phase 6 begins.
+**Approval gate for fallback adoption:** run the probe in CHIT-22 before finalizing the `outputSchema` and error-result implementation (design §16). Neither fallback may be adopted silently. If the probe requires Fallback A, Fallback B, or both, record the probe evidence, update the affected contracts (`mcp-tools.md`, `get_profile.v1.md`, `errors.v1.md`) and `docs/system_design.md` §§9.2 and 16, and obtain maintainer reapproval before adopting the fallback.
 
 ## 6. Examples
 
@@ -255,7 +255,7 @@ Compare with section 6.1: an invalid or missing token never reaches MCP and fail
 * Enforce scopes in one central MCP interceptor covering `tools/list` and `tools/call` (and `prompts/list` / `prompts/get` in Phase 12) so no tool handler repeats scope checks.
 * Map sentinel errors and coded `domain.Error` values through one shared MCP error helper that matches `errors.v1.md`.
 * Never log raw Bearer tokens, cookies, request bodies or profile text.
-* Run the Phase 5 compatibility probe (CHIT-22) before Phase 6 and obtain maintainer reapproval if either fallback in section 5.3 is needed.
+* Run the Phase 5 compatibility probe (CHIT-22) before choosing or implementing the affected `outputSchema` and error-result behavior (design §16), and obtain maintainer reapproval before adopting either fallback in section 5.3.
 
 ## Approval
 
