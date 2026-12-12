@@ -10,4 +10,4 @@ Collected against a local build of commit `290b6e5` (branch `feat/CHIT-18-profil
 | `backend-full-suite.log` | `go test ./...` and `go vet ./...` |
 | `frontend-gate.log` | `pnpm check`, `pnpm lint`, `pnpm test` |
 | `frontend-e2e.log` | `pnpm test:e2e --workers=2`: 58 passed (Chromium and WebKit) |
-| `screenshots/` | Entry list, editor, validation, 409 conflict (light, dark, mobile), and delete dialog. |
+| `screenshots/` | Entry list (desktop, mobile), editor, validation, 409 conflict (light, dark, mobile), and delete dialog, recaptured at `e83e609` after the UI polish. |
