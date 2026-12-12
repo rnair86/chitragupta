@@ -1,0 +1,9 @@
+GET http://chitragupta.test:8090/android-chrome-192x192.png -> 200 image/png
+desktop-login-light: theme=light logo=28x28 natural=192x192 src=/android-chrome-192x192.png brand-link=137x44
+desktop-login-dark: theme=dark logo=28x28 natural=192x192 src=/android-chrome-192x192.png brand-link=137x44
+desktop-admin-dark: theme=dark logo=28x28 natural=192x192 src=/android-chrome-192x192.png brand-link=137x44
+desktop-admin-light: theme=light logo=28x28 natural=192x192 src=/android-chrome-192x192.png brand-link=137x44
+desktop-profile-light: theme=light logo=28x28 natural=192x192 src=/android-chrome-192x192.png brand-link=137x44
+mobile-profile-light: theme=light logo=28x28 natural=192x192 src=/android-chrome-192x192.png brand-link=137x52
+mobile-profile-dark: theme=dark logo=28x28 natural=192x192 src=/android-chrome-192x192.png brand-link=137x52
+browser guards: no CSP violations, cross-origin requests or runtime errors
