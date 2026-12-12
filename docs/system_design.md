@@ -364,7 +364,7 @@ Tokens hold a set of scopes. Write scopes imply `read`.
 
 * Token page presets: Read only; Tailoring (`read` + `documents:write`, default); Profile import (`read` + `profile:write`, expiry `PROFILE_TOKEN_TTL`). Every token holding `profile:write` expires within `PROFILE_TOKEN_TTL`, however it was created. An "advanced" option allows any combination.
 * `tools/list` shows only tools the token's scopes allow. Calls to other tools are intercepted on `tools/call` and return `isError` with `forbidden`.
-* `get_profile` has a full view and a summary view (`view: summary`: basics, sections and entry headers with IDs, dates and versions, without highlight text).
+* `get_profile` (`docs/contracts/get_profile.v1.md`) has a full view and a summary view (`view: summary`: basics, sections and entry headers with IDs, dates and versions, without highlight text).
 * `render_document` may store an artifact under a `read` token; the per-user render rate applies.
 * `batch_upsert_profile_entries` accepts optional `basics` and `sections` (create or rename) in the same revision.
 * Agent writes record `api_token_id`; the history shows the token name.
@@ -376,7 +376,7 @@ Tokens hold a set of scopes. Write scopes imply `read`.
 3. Write tools accept an optional `idempotency_key` (per token, `IDEMPOTENCY_TTL`). A retry returns the original result; a different payload with the same key returns `idempotency_key_reused`. The request hash covers the tool name and the canonical JSON of the parsed input, without the key, so reordered keys still match. The key is checked before the version check.
 4. Errors use `structuredContent.error { code, message, details[] }` with `isError: true`. Validation details are `{ index, field, message }` (`index` is the item's position in a list input such as a batch, omitted for single-item input). Codes: `conflict`, `forbidden`, `not_found`, `invalid_input`, `unsupported_schema_version`, `unsupported_field`, `idempotency_key_reused`, `rate_limited` and `busy` (details `[{ retry_after_s }]`), `render_failed` (details `[{ category }]`), `internal_error`. `details` is always a list of objects whose unused fields are omitted, and is itself omitted when empty (never `null` or `[]`); a real `index` of `0` is sent.
 5. `save_resume` accepts `schema_version` N and N-1. Fields for phases not yet built are rejected with `unsupported_field`.
-6. Output schemas are `type: object` with a `oneOf` of the result and error shapes. Every result also carries its JSON as a text content block.
+6. Output schemas are `type: object` with a `oneOf` of the result and error shapes. Every result also carries its JSON as a text content block. The documented compatibility fallback in `docs/contracts/mcp-tools.md` (section 5.3) may be adopted only if the Phase 5 probe (§16) requires it and the maintainer reapproves the updated contract.
 7. Updates require `expected_version`.
 
 Sentinel error mapping:
@@ -412,8 +412,8 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 | `rest-routes.md` (path, method, auth, phase) | 3 |
 | `errors.v1.md` (error body, codes, HTTP statuses) | 3 |
 | `profile-snapshot.v1.md` (snapshot content, canonical bytes, `content_hash`) | 4 |
-| `mcp-tools.md` (inputs, outputs, scope, error codes) | 5 |
-| `get_profile.v1` | 5 |
+| `mcp-tools.md` (transport, scopes, tools matrix, output schema, errors) | 5 |
+| `get_profile.v1.md` (inputs, full and summary layouts, versions, field definitions) | 5 |
 | `save_resume.v1` | 6 |
 | `resume-content.v1` | 6 |
 | `template-data.v1` | 6 |

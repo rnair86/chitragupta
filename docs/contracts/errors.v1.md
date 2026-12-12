@@ -1,12 +1,12 @@
 # errors.v1
 
-* **Status:** Approved (see Approval).
+* **Status:** Approved (Phase 3 baseline); Phase 5 MCP extension draft pending maintainer approval (see Approval).
 * **Binding source:** `docs/system_design.md` §9.2 (contract rules), §10 (security) and §11.5 (limits). If this file and the design disagree, the design wins and this file is corrected.
-* **Used by:** every `/api/v1` route and `/mcp`. Phase 3 is the first phase that returns these errors over REST.
+* **Used by:** every `/api/v1` route (from Phase 3) and `/mcp` (from Phase 5).
 
 ## 1. Body
 
-Every error carries one object. REST returns it as the response body; MCP returns it as `structuredContent.error` with `isError: true`.
+Every error carries one object. REST routes and pre-MCP HTTP rejections return it as the response body; MCP `tools/call` errors return it as `structuredContent.error` with `isError: true` and the same `{"error": ...}` object serialized as compact JSON in `content[0].text` (see `mcp-tools.md` section 5 for the `outputSchema` `oneOf` rule and the probe-gated compatibility fallback).
 
 ```json
 {
@@ -42,8 +42,8 @@ The body has no other fields. A response never sets `details` to an object, a st
 | `invalid_input` | 413 | Request body over the 1 MB cap. | | none |
 | `unsupported_schema_version` | 400 | Phase 6 and later. | | `field`, `message` |
 | `unsupported_field` | 400 | Phase 4 and later. A key outside an entry's field definition and outside `custom` (rest-routes section 4.3); from Phase 6 also a field for a phase not yet built. | | `field`, `message` |
-| `unauthorized` | 401 | No valid credentials: missing, expired or revoked session, bad login. | | none |
-| `forbidden` | 403 | Not allowed: a failed cross-origin check (made before credentials are checked), the `must_change_password` gate, or the wrong role. | | see section 4 for the gate |
+| `unauthorized` | 401 | No valid credentials: missing, expired or revoked session, bad login; or on `/mcp`, missing, malformed, unknown, revoked or expired API token, cookie-only auth, disabled user or admin account. | | none |
+| `forbidden` | 403 | Not allowed: a failed cross-origin check (made before credentials are checked), the `must_change_password` gate, or the wrong role; or on `/mcp` `tools/call`, a registered tool outside the token's scopes (returned as an MCP tool error with `isError: true`, not HTTP 403). | | see section 4 for the gate |
 | `not_found` | 404 | Unknown ID, another user's ID, or an unmatched `/api/*` path. Unknown and foreign IDs are indistinguishable. | | none for REST. An MCP call that rejects bad IDs (design §9.2 rule 1) lists each one as `{ "field": "<input name>", "message": "<id> not found" }`, with `index` for list input, worded the same for unknown and foreign IDs |
 | `method_not_allowed` | 405 | Known path, wrong method. | `Allow` | none |
 | `conflict` | 409 | Version mismatch (`expected_version`) or a uniqueness clash such as a duplicate username. | | `field` and `message` when one field is at fault |
@@ -59,7 +59,7 @@ Notes:
 * `Retry-After` is whole seconds and equals `retry_after_s`.
 * Sentinel mapping is fixed by design §9.2: `ErrNotFound` 404, `ErrConflict` 409, `ErrInvalidInput` 400, `ErrForbidden` 403, `ErrUnauthorized` 401. Every other code is a coded `domain.Error`.
 * Every response carries `X-Request-ID`. For `internal_error` the client can quote it; the server logs the cause against it.
-* Error responses are `application/json`. MCP has no `unauthorized` code: a bad token is rejected with HTTP 401 before MCP handling.
+* Error responses are `application/json`. On `/mcp`, transport rejections (Host 421, cross-origin 403, non-`POST` 405 with `Allow: POST`, body cap 413, and bad/missing/revoked/expired/disabled/admin Bearer token 401) happen before MCP handling and return the plain HTTP error body. MCP has no tool-level `unauthorized` code. Scope denials and application failures inside `tools/call` return HTTP 200 with `isError: true`, `structuredContent.error` and a matching JSON text block (`mcp-tools.md` section 5).
 
 ## 3. Rejection order
 
@@ -74,6 +74,8 @@ The first check that fails decides the response.
 7. Business rules: 404, 409, 429 and the rest.
 
 Rejections in steps 1 to 5 are written by one shared helper. Huma's generated OpenAPI error schema and its own validation errors use the same body (`huma.NewError` is overridden once at setup).
+
+On `/mcp`, the pre-MCP HTTP order is: Host (421), cross-origin on unsafe methods (403), declared `Content-Length` over 1 MB (413), method other than `POST` (405 with `Allow: POST`), Bearer token authentication (401), and streaming body overflow over 1 MB (413). The `must_change_password` gate does not apply to `/mcp`. Once inside `tools/call`, the scope interceptor runs before the tool handler and returns `isError: true` with `code: "forbidden"` for disallowed tools (`mcp-tools.md` sections 2 and 3).
 
 Login throttling is the one business rule that runs before the password check: the IP bucket is checked first, then the username bucket, so a throttled request never reveals whether the password was right.
 
@@ -233,7 +235,36 @@ Allow: GET
 { "code": "invalid_input", "message": "The request body is larger than 1 MB" }
 ```
 
-### 5.13 MCP form (same object)
+### 5.13 MCP HTTP 401 rejection (before MCP handling)
+
+Missing, invalid, cookie-only, revoked, expired, disabled-user or admin credentials on `POST /mcp` fail at the HTTP layer before MCP runs:
+
+```http
+401 Unauthorized
+Content-Type: application/json
+Cache-Control: no-store
+
+{ "code": "unauthorized", "message": "Valid API token required" }
+```
+
+### 5.14 MCP tool-level `forbidden` (disallowed scope on `tools/call`)
+
+An authenticated token invoking a registered tool outside its scopes is intercepted before tool execution and gets an MCP tool error (HTTP `200 OK`):
+
+```json
+{
+  "isError": true,
+  "structuredContent": {
+    "error": {
+      "code": "forbidden",
+      "message": "This token does not have the required scope for this tool"
+    }
+  },
+  "content": [{ "type": "text", "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"This token does not have the required scope for this tool\"}}" }]
+}
+```
+
+### 5.15 MCP tool-level `conflict` (same object with details)
 
 ```json
 {
@@ -258,8 +289,9 @@ Allow: GET
 
 ## Approval
 
-Approved together with `rest-routes.md`. Phase 3 implementation may begin. Any later change to this file needs the maintainer's approval in its own pull request.
+Phase 3 baseline approved together with `rest-routes.md`. Phase 5 MCP extension is pending maintainer approval together with `mcp-tools.md` and `get_profile.v1.md`; Phase 5 implementation (CHIT-21 onward) stays blocked until approved. Any later change to this file needs the maintainer's approval in its own pull request.
 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
-| rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/26 | 2026-12-10 |
+| rnair86 (maintainer) | approved (Phase 3 baseline), by merging https://github.com/rnair86/chitragupta/pull/26 | 2026-12-10 |
+| maintainer | pending (Phase 5 MCP extension) | |
