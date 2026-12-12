@@ -126,6 +126,9 @@ func deleteUser(ctx context.Context, tx domain.Tx, userID string) error {
 	if err := tx.DeleteUserProfileBasics(ctx, userID); err != nil {
 		return fmt.Errorf("deleting user profile basics: %w", err)
 	}
+	if err := tx.DeleteUserAPITokens(ctx, userID); err != nil {
+		return fmt.Errorf("deleting user api tokens: %w", err)
+	}
 	if err := tx.DeleteUserSessions(ctx, userID); err != nil {
 		return fmt.Errorf("deleting user sessions: %w", err)
 	}

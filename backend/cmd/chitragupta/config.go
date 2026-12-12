@@ -17,14 +17,15 @@ import (
 const defaultMemoryLimit = 100 << 20
 
 type serveConfig struct {
-	baseURL        *url.URL
-	trustedProxies []netip.Prefix
-	dataDir        string
-	database       sqlite.Options
-	keepPreUpgrade int
-	cookieSecure   bool
-	sessionTTL     time.Duration
-	loginRate      int
+	baseURL         *url.URL
+	trustedProxies  []netip.Prefix
+	dataDir         string
+	database        sqlite.Options
+	keepPreUpgrade  int
+	cookieSecure    bool
+	sessionTTL      time.Duration
+	profileTokenTTL time.Duration
+	loginRate       int
 }
 
 // listenAddr is separate from serveConfig because healthcheck needs it and must run without APP_BASE_URL.
@@ -64,19 +65,24 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	if err != nil {
 		return serveConfig{}, err
 	}
+	profileTokenTTL, err := durationSetting(getenv, "PROFILE_TOKEN_TTL", app.DefaultProfileTokenTTL)
+	if err != nil {
+		return serveConfig{}, err
+	}
 	loginRate, err := intSetting(getenv, "LOGIN_RATE", app.DefaultLoginRate, 1)
 	if err != nil {
 		return serveConfig{}, err
 	}
 	return serveConfig{
-		keepPreUpgrade: keepPreUpgrade,
-		baseURL:        baseURL,
-		trustedProxies: proxies,
-		dataDir:        dataDirectory(getenv),
-		database:       sqlite.Options{BusyTimeoutMS: busyTimeout, Readers: readers},
-		cookieSecure:   cookieSecure,
-		sessionTTL:     sessionTTL,
-		loginRate:      loginRate,
+		keepPreUpgrade:  keepPreUpgrade,
+		baseURL:         baseURL,
+		trustedProxies:  proxies,
+		dataDir:         dataDirectory(getenv),
+		database:        sqlite.Options{BusyTimeoutMS: busyTimeout, Readers: readers},
+		cookieSecure:    cookieSecure,
+		sessionTTL:      sessionTTL,
+		profileTokenTTL: profileTokenTTL,
+		loginRate:       loginRate,
 	}, nil
 }
 

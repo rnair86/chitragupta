@@ -30,6 +30,7 @@ type fakeStore struct {
 	settings         map[string]string
 	users            map[string]domain.User
 	sessions         map[string]domain.Session
+	apiTokens        map[string]domain.APIToken
 	profileBasics    map[string]domain.ProfileBasics
 	profileSections  map[string]domain.ProfileSection
 	profileEntries   map[string]domain.ProfileEntry
@@ -41,6 +42,7 @@ func newFakeStore() *fakeStore {
 		settings:         make(map[string]string),
 		users:            make(map[string]domain.User),
 		sessions:         make(map[string]domain.Session),
+		apiTokens:        make(map[string]domain.APIToken),
 		profileBasics:    make(map[string]domain.ProfileBasics),
 		profileSections:  make(map[string]domain.ProfileSection),
 		profileEntries:   make(map[string]domain.ProfileEntry),
@@ -191,6 +193,74 @@ func (s *fakeStore) DeleteExpiredSessions(_ context.Context, now time.Time, limi
 		}
 	}
 	return deleted, nil
+}
+
+func (s *fakeStore) APITokenByHash(_ context.Context, tokenHash string) (domain.APIToken, error) {
+	for _, tok := range s.apiTokens {
+		if tok.TokenHash == tokenHash {
+			return tok, nil
+		}
+	}
+	return domain.APIToken{}, domain.ErrNotFound
+}
+
+func (s *fakeStore) ListAPITokens(_ context.Context, userID string) ([]domain.APIToken, error) {
+	out := []domain.APIToken{}
+	for _, tok := range s.apiTokens {
+		if tok.UserID == userID && tok.RevokedAt == nil {
+			out = append(out, tok)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.APIToken) int {
+		if c := b.CreatedAt.Compare(a.CreatedAt); c != 0 {
+			return c
+		}
+		return cmp.Compare(b.ID, a.ID)
+	})
+	return out, nil
+}
+
+func (s *fakeStore) CreateAPIToken(_ context.Context, token domain.APIToken) error {
+	for _, existing := range s.apiTokens {
+		if existing.TokenHash == token.TokenHash {
+			return domain.ErrConflict
+		}
+	}
+	s.apiTokens[token.ID] = token
+	return nil
+}
+
+func (s *fakeStore) RevokeAPIToken(_ context.Context, userID, tokenID string, revokedAt time.Time) error {
+	tok, ok := s.apiTokens[tokenID]
+	if !ok || tok.UserID != userID || tok.RevokedAt != nil {
+		return domain.ErrNotFound
+	}
+	rev := revokedAt.UTC()
+	tok.RevokedAt = &rev
+	s.apiTokens[tokenID] = tok
+	return nil
+}
+
+func (s *fakeStore) TouchAPITokenLastUsed(_ context.Context, tokenID string, usedAt time.Time) error {
+	tok, ok := s.apiTokens[tokenID]
+	if !ok {
+		return nil
+	}
+	t := usedAt.UTC()
+	if tok.LastUsedAt == nil || t.Sub(*tok.LastUsedAt) >= domain.LastUsedThrottle {
+		tok.LastUsedAt = &t
+		s.apiTokens[tokenID] = tok
+	}
+	return nil
+}
+
+func (s *fakeStore) DeleteUserAPITokens(_ context.Context, userID string) error {
+	for id, tok := range s.apiTokens {
+		if tok.UserID == userID {
+			delete(s.apiTokens, id)
+		}
+	}
+	return nil
 }
 
 func (s *fakeStore) ProfileBasicsByUser(_ context.Context, userID string) (domain.ProfileBasics, error) {
@@ -357,6 +427,7 @@ func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 		settings:         maps.Clone(s.settings),
 		users:            maps.Clone(s.users),
 		sessions:         maps.Clone(s.sessions),
+		apiTokens:        maps.Clone(s.apiTokens),
 		profileBasics:    maps.Clone(s.profileBasics),
 		profileSections:  maps.Clone(s.profileSections),
 		profileEntries:   maps.Clone(s.profileEntries),
@@ -368,6 +439,7 @@ func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 	s.settings = tx.settings
 	s.users = tx.users
 	s.sessions = tx.sessions
+	s.apiTokens = tx.apiTokens
 	s.profileBasics = tx.profileBasics
 	s.profileSections = tx.profileSections
 	s.profileEntries = tx.profileEntries

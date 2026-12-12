@@ -437,3 +437,140 @@ func TestAdminCreateUserRefusesSchemaMismatch(t *testing.T) {
 		t.Errorf("exit = %d, stdout = %q, want 1 with empty stdout", code, &stdout)
 	}
 }
+
+func TestAdminCreateTokenCLI(t *testing.T) {
+	dir := t.TempDir()
+	serveOnce(t, "v0.1.0", map[string]string{
+		"APP_BASE_URL":   "http://localhost",
+		"LISTEN_ADDR":    "127.0.0.1:0",
+		"DATA_DIR":       dir,
+		"GOMEMLIMIT":     "off",
+		"ADMIN_USERNAME": "admin",
+		"ADMIN_PASSWORD": "initial-bootstrap-secret",
+	})
+	baseEnv := map[string]string{
+		"DATA_DIR":          dir,
+		"PROFILE_TOKEN_TTL": "12h",
+	}
+	runCLI := func(extraEnv map[string]string, stdin string, args ...string) (int, string, string) {
+		merged := map[string]string{}
+		for k, v := range baseEnv {
+			merged[k] = v
+		}
+		for k, v := range extraEnv {
+			merged[k] = v
+		}
+		var stdout, stderr bytes.Buffer
+		code := runWithInput(t.Context(), args, env(merged), strings.NewReader(stdin), &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+
+	if code, _, stderr := runCLI(nil, "temporary-member-pass\n", "admin", "create-user", "demo"); code != 0 {
+		t.Fatalf("create-user failed: exit=%d stderr=%q", code, stderr)
+	}
+
+	// Usage errors: missing username, flags before username, missing --scopes, extra positional arg.
+	for _, badArgs := range [][]string{
+		{"admin", "create-token"},
+		{"admin", "create-token", "--scopes", "read", "demo"},
+		{"admin", "create-token", "demo"},
+		{"admin", "create-token", "demo", "--scopes", "read", "extra"},
+	} {
+		if code, stdout, _ := runCLI(nil, "", badArgs...); code != 2 || stdout != "" {
+			t.Errorf("%v: exit=%d stdout=%q, want 2 with empty stdout", badArgs, code, stdout)
+		}
+	}
+
+	// Valid --print creates token with default label "cli" and prints only plaintext to stdout.
+	code, stdout, stderr := runCLI(nil, "", "admin", "create-token", "demo", "--scopes", "documents:write", "--print")
+	if code != 0 || stderr != "" {
+		t.Fatalf("create-token --print failed: exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], "cgt_") {
+		t.Fatalf("expected single cgt_ token line on stdout, got %q", stdout)
+	}
+	printedToken := lines[0]
+
+	path := filepath.Join(dir, databaseFile)
+	rawDB, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(rawDB, []byte(printedToken)) {
+		t.Fatal("database file contains plaintext API token")
+	}
+
+	store, err := sqlite.OpenCurrent(t.Context(), path, sqlite.Options{BusyTimeoutMS: 5000, Readers: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := store.APITokenByHash(t.Context(), domain.HashAPIToken(printedToken))
+	store.Close()
+	if err != nil {
+		t.Fatalf("APITokenByHash: %v", err)
+	}
+	if stored.Name != "cli" {
+		t.Errorf("default label = %q, want cli", stored.Name)
+	}
+	if len(stored.Scopes) != 2 || stored.Scopes[0] != domain.ScopeRead || stored.Scopes[1] != domain.ScopeDocumentsWrite {
+		t.Errorf("scopes = %v, want [read documents:write]", stored.Scopes)
+	}
+	if stored.ExpiresAt != nil {
+		t.Errorf("expected nil expiry for tailoring token, got %v", stored.ExpiresAt)
+	}
+
+	// Admin account, excessive profile:write expiry, and invalid expiry are refused without minting.
+	for name, args := range map[string][]string{
+		"admin account":          {"admin", "create-token", "admin", "--scopes", "read", "--print"},
+		"excessive profile ttl":  {"admin", "create-token", "demo", "--scopes", "profile:write", "--expires", "13h", "--print"},
+		"bad duration":           {"admin", "create-token", "demo", "--scopes", "read", "--expires", "notaduration", "--print"},
+		"unknown scope":          {"admin", "create-token", "demo", "--scopes", "bogus", "--print"},
+	} {
+		if code, out, _ := runCLI(nil, "", args...); code != 1 || out != "" {
+			t.Errorf("%s: exit=%d stdout=%q, want 1 with empty stdout", name, code, out)
+		}
+	}
+
+	// profile:write defaults expiry to PROFILE_TOKEN_TTL (12h) and supports custom --name.
+	code, stdout, stderr = runCLI(nil, "", "admin", "create-token", "demo", "--scopes", "profile:write", "--name", "import-job", "--print")
+	if code != 0 || stderr != "" {
+		t.Fatalf("profile:write create-token failed: exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	impPlaintext := strings.TrimSpace(stdout)
+	store, err = sqlite.OpenCurrent(t.Context(), path, sqlite.Options{BusyTimeoutMS: 5000, Readers: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	impStored, err := store.APITokenByHash(t.Context(), domain.HashAPIToken(impPlaintext))
+	store.Close()
+	if err != nil {
+		t.Fatalf("APITokenByHash(import): %v", err)
+	}
+	if impStored.Name != "import-job" || impStored.ExpiresAt == nil {
+		t.Fatalf("unexpected import token: %+v", impStored)
+	}
+	delta := impStored.ExpiresAt.Sub(impStored.CreatedAt)
+	if delta != 12*time.Hour {
+		t.Errorf("profile:write default expiry delta = %v, want 12h", delta)
+	}
+}
+
+func TestAdminCreateTokenRefusesSchemaMismatch(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, databaseFile)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec("PRAGMA application_id = 0x43484750; CREATE TABLE system_settings (key TEXT PRIMARY KEY, value TEXT) STRICT; PRAGMA user_version = 1")
+	if err := errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := runWithInput(t.Context(), []string{"admin", "create-token", "demo", "--scopes", "read", "--print"},
+		env(map[string]string{"DATA_DIR": dir}), strings.NewReader(""), &stdout, &stderr)
+	if code != 1 || stdout.Len() != 0 {
+		t.Errorf("exit = %d, stdout = %q, stderr = %q, want 1 with empty stdout", code, &stdout, &stderr)
+	}
+}

@@ -29,6 +29,13 @@ type SessionReader interface {
 	SessionByTokenHash(ctx context.Context, tokenHash string) (Session, error)
 }
 
+// APITokenReader reads scoped API token metadata and digests.
+// APITokenByHash returns ErrNotFound when no matching row exists.
+type APITokenReader interface {
+	APITokenByHash(ctx context.Context, tokenHash string) (APIToken, error)
+	ListAPITokens(ctx context.Context, userID string) ([]APIToken, error)
+}
+
 // ProfileReader reads a member's Master Profile rows.
 // ProfileBasicsByUser and LatestProfileRevision return ErrNotFound when there is no row yet.
 type ProfileReader interface {
@@ -48,6 +55,7 @@ type Reader interface {
 	SettingsReader
 	UserReader
 	SessionReader
+	APITokenReader
 	ProfileReader
 }
 
@@ -67,6 +75,13 @@ type Tx interface {
 	DeleteUserSessions(ctx context.Context, userID string) error
 	DeleteOtherUserSessions(ctx context.Context, userID, keepSessionID string) error
 	DeleteExpiredSessions(ctx context.Context, now time.Time, limit int) (int64, error)
+
+	CreateAPIToken(ctx context.Context, token APIToken) error
+	// RevokeAPIToken sets revoked_at on a live token owned by userID; returns ErrNotFound otherwise.
+	RevokeAPIToken(ctx context.Context, userID, tokenID string, revokedAt time.Time) error
+	// TouchAPITokenLastUsed updates last_used_at only when it is unset or at least LastUsedThrottle old.
+	TouchAPITokenLastUsed(ctx context.Context, tokenID string, usedAt time.Time) error
+	DeleteUserAPITokens(ctx context.Context, userID string) error
 
 	UpsertProfileBasics(ctx context.Context, basics ProfileBasics) error
 	CreateProfileSection(ctx context.Context, section ProfileSection) error

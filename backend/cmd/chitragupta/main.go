@@ -49,19 +49,40 @@ func runWithInput(ctx context.Context, args []string, getenv func(string) string
 		}
 		return 0
 	case "admin":
-		if len(args) != 3 || (args[1] != "set-password" && args[1] != "create-user") {
-			logger.Error("usage: admin set-password|create-user <username>")
+		if len(args) < 2 {
+			logger.Error("usage: admin set-password|create-user|create-token <username> ...")
 			return 2
 		}
-		command := adminSetPassword
-		if args[1] == "create-user" {
-			command = adminCreateUser
+		switch args[1] {
+		case "set-password", "create-user":
+			if len(args) != 3 {
+				logger.Error("usage: admin set-password|create-user <username>")
+				return 2
+			}
+			command := adminSetPassword
+			if args[1] == "create-user" {
+				command = adminCreateUser
+			}
+			if err := command(ctx, getenv, args[2], stdin, stdout); err != nil {
+				logger.Error("admin "+args[1]+" failed", "error", err)
+				return 1
+			}
+			return 0
+		case "create-token":
+			opts, err := parseCreateTokenArgs(args[2:])
+			if err != nil {
+				logger.Error("usage: admin create-token <username> --scopes <csv> [--name <label>] [--expires <duration>] [--print]", "error", err)
+				return 2
+			}
+			if err := adminCreateToken(ctx, getenv, opts, stdout); err != nil {
+				logger.Error("admin create-token failed", "error", err)
+				return 1
+			}
+			return 0
+		default:
+			logger.Error("usage: admin set-password|create-user|create-token <username> ...")
+			return 2
 		}
-		if err := command(ctx, getenv, args[2], stdin, stdout); err != nil {
-			logger.Error("admin "+args[1]+" failed", "error", err)
-			return 1
-		}
-		return 0
 	case "backup":
 		if len(args) != 1 {
 			logger.Error("backup takes no arguments")
