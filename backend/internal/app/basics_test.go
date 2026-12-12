@@ -382,3 +382,18 @@ func TestSaveBasicsWrittenButUnchangedSnapshotAppendsNoRevision(t *testing.T) {
 		t.Errorf("revisions = %+v, want only the existing one", revs)
 	}
 }
+
+func TestSaveBasicsEmptyVariantIDMeansNew(t *testing.T) {
+	ctx := t.Context()
+	svc, _, userID := newMember(t)
+	in := basicsInput(0, "Jordan Example")
+	in.SummaryVariants = []domain.SummaryVariant{{ID: "", Name: "A", Summary: "One."}, {ID: "   ", Name: "B", Summary: "Two."}}
+	saved, err := svc.SaveProfileBasics(ctx, userID, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := saved.SummaryVariants[0].ID, saved.SummaryVariants[1].ID
+	if len(a) != 36 || len(b) != 36 || a == b {
+		t.Errorf("ids = %q, %q, want two distinct new UUIDs", a, b)
+	}
+}
