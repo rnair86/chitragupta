@@ -47,18 +47,15 @@ func (a *App) SaveProfileBasics(ctx context.Context, userID string, in BasicsInp
 
 		next := valid
 		next.Version = current.Version + 1
+		saved = next
+		// Equal content keeps the stored row and version, but the revision check still runs:
+		// after a snapshot schema bump the same content hashes differently (profile-snapshot.v1 section 3).
 		if current.Version > 0 && current.SameContent(next) {
 			saved = current
-			return nil
-		}
-		if err := tx.UpsertProfileBasics(ctx, next); err != nil {
+		} else if err := tx.UpsertProfileBasics(ctx, next); err != nil {
 			return fmt.Errorf("writing profile basics: %w", err)
 		}
-		if err := a.appendRevisionIfChanged(ctx, tx, userID); err != nil {
-			return err
-		}
-		saved = next
-		return nil
+		return a.appendRevisionIfChanged(ctx, tx, userID)
 	})
 	if err != nil {
 		return domain.ProfileBasics{}, err

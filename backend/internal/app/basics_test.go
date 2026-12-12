@@ -320,3 +320,29 @@ func TestSaveBasicsAcceptsBoundaryValues(t *testing.T) {
 		t.Fatalf("boundary values rejected: %v", err)
 	}
 }
+
+// After a snapshot schema bump the latest revision hashes differently even though the content is the same.
+// profile-snapshot.v1 section 3: the next save appends a revision; the basics themselves are not rewritten.
+func TestSaveBasicsNoOpStillAppendsARevisionWhenTheLatestSnapshotDiffers(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example")); err != nil {
+		t.Fatal(err)
+	}
+	old := store.revisionsFor(userID)[0]
+	old.SnapshotSchemaVersion = 0
+	old.ContentHash = strings.Repeat("0", 64)
+	store.profileRevisions[old.ID] = old
+
+	again, err := svc.SaveProfileBasics(ctx, userID, basicsInput(1, "Jordan Example"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Version != 1 || store.profileBasics[userID].Version != 1 {
+		t.Errorf("identical save bumped basics: reported %d, stored %d", again.Version, store.profileBasics[userID].Version)
+	}
+	revs := store.revisionsFor(userID)
+	if len(revs) != 2 || revs[1].Version != 2 || revs[1].SnapshotSchemaVersion != 1 {
+		t.Fatalf("revisions = %+v, want a second revision at schema 1", revs)
+	}
+}
