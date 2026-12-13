@@ -53,7 +53,7 @@ type createAPITokenInput struct {
 	Body struct {
 		Name             string   `json:"name"`
 		Scopes           []string `json:"scopes" nullable:"false"`
-		ExpiresInSeconds *int     `json:"expires_in_seconds,omitempty"`
+		ExpiresInSeconds *int64   `json:"expires_in_seconds,omitempty" minimum:"1" maximum:"31536000"`
 	}
 }
 
@@ -120,7 +120,20 @@ func registerTokenRoutes(api huma.API, deps apiDeps) {
 		}
 		var expiresIn *time.Duration
 		if in.Body.ExpiresInSeconds != nil {
-			d := time.Duration(*in.Body.ExpiresInSeconds) * time.Second
+			const maxTokenLifetimeSeconds = int64(domain.MaxTokenLifetime / time.Second)
+			secs := *in.Body.ExpiresInSeconds
+			if secs <= 0 || secs > maxTokenLifetimeSeconds {
+				msg := "Must be at least 1 second"
+				if secs > maxTokenLifetimeSeconds {
+					msg = "Cannot exceed 365 days"
+				}
+				return nil, mapDomainError(ctx, deps.cfg.Logger, &domain.Error{
+					Code:    "invalid_input",
+					Message: "Some fields are not valid",
+					Details: []domain.Detail{{Field: "expires_in_seconds", Message: msg}},
+				}, "Sign in to continue")
+			}
+			d := time.Duration(secs) * time.Second
 			expiresIn = &d
 		}
 		tok, plaintext, err := deps.cfg.App.CreateAPIToken(ctx, userID, app.CreateTokenInput{

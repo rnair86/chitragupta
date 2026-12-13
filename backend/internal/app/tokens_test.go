@@ -134,3 +134,146 @@ func TestAppAPITokenLifecycleAndPolicy(t *testing.T) {
 		}
 	})
 }
+
+func TestAppAuthenticateAPIToken(t *testing.T) {
+	ctx := t.Context()
+	store := newFakeStore()
+	now := time.Date(2026, 12, 12, 18, 0, 0, 0, time.UTC)
+	application := NewWithOptions(store, &fakeHasher{}, Options{
+		ProfileTokenTTL: 12 * time.Hour,
+	})
+	application.now = func() time.Time { return now }
+
+	alice := domain.User{ID: domain.NewID(), Username: "alice", PasswordHash: "phc:pw", Role: domain.RoleUser, CreatedAt: now}
+	mustChange := domain.User{ID: domain.NewID(), Username: "newbie", PasswordHash: "phc:pw", Role: domain.RoleUser, MustChangePassword: true, CreatedAt: now}
+	admin := domain.User{ID: domain.NewID(), Username: "admin", PasswordHash: "phc:pw", Role: domain.RoleAdmin, CreatedAt: now}
+	for _, u := range []domain.User{alice, mustChange, admin} {
+		store.users[u.ID] = u
+	}
+
+	shortTTL := 2 * time.Hour
+	tailorTok, tailorPlain, err := application.CreateAPIToken(ctx, alice.ID, CreateTokenInput{
+		Name:   "Tailor",
+		Scopes: []string{"documents:write"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiringTok, expiringPlain, err := application.CreateAPIToken(ctx, alice.ID, CreateTokenInput{
+		Name:      "Short",
+		Scopes:    []string{"read"},
+		ExpiresIn: &shortTTL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, profilePlain, err := application.CreateAPIToken(ctx, alice.ID, CreateTokenInput{
+		Name:   "Importer",
+		Scopes: []string{"profile:write"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, mustChangePlain, err := application.CreateAPIToken(ctx, mustChange.ID, CreateTokenInput{
+		Name:   "MCP allowed despite password gate",
+		Scopes: []string{"read"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Valid token authenticates and records throttled last_used_at.
+	now = now.Add(5 * time.Minute)
+	auth, err := application.AuthenticateAPIToken(ctx, tailorPlain)
+	if err != nil {
+		t.Fatalf("AuthenticateAPIToken(valid) = %v", err)
+	}
+	if auth.Token.ID != tailorTok.ID || auth.User.ID != alice.ID {
+		t.Fatalf("unexpected auth identity: %+v", auth)
+	}
+	firstUsed := now
+	if stored := store.apiTokens[tailorTok.ID]; stored.LastUsedAt == nil || !stored.LastUsedAt.Equal(firstUsed) {
+		t.Fatalf("expected last_used_at=%v, got %v", firstUsed, stored.LastUsedAt)
+	}
+
+	// Second call within 1 minute keeps previous last_used_at; after 1 minute updates it.
+	now = now.Add(30 * time.Second)
+	if _, err := application.AuthenticateAPIToken(ctx, tailorPlain); err != nil {
+		t.Fatalf("AuthenticateAPIToken(throttled) = %v", err)
+	}
+	if stored := store.apiTokens[tailorTok.ID]; stored.LastUsedAt == nil || !stored.LastUsedAt.Equal(firstUsed) {
+		t.Fatalf("expected throttled last_used_at=%v, got %v", firstUsed, stored.LastUsedAt)
+	}
+	now = firstUsed.Add(time.Minute)
+	if _, err := application.AuthenticateAPIToken(ctx, tailorPlain); err != nil {
+		t.Fatalf("AuthenticateAPIToken(after throttle) = %v", err)
+	}
+	if stored := store.apiTokens[tailorTok.ID]; stored.LastUsedAt == nil || !stored.LastUsedAt.Equal(now) {
+		t.Fatalf("expected updated last_used_at=%v, got %v", now, stored.LastUsedAt)
+	}
+
+	// must_change_password does not block MCP API tokens (design §10).
+	if _, err := application.AuthenticateAPIToken(ctx, mustChangePlain); err != nil {
+		t.Fatalf("AuthenticateAPIToken(must_change_password) = %v, want nil", err)
+	}
+
+	// Unknown / malformed credentials fail with ErrUnauthorized.
+	for _, bad := range []string{"", "not-a-cgt-token", "cgt_unknown"} {
+		if _, err := application.AuthenticateAPIToken(ctx, bad); !errors.Is(err, domain.ErrUnauthorized) {
+			t.Errorf("AuthenticateAPIToken(%q) = %v, want ErrUnauthorized", bad, err)
+		}
+	}
+
+	// Revoked credential is rejected and does not update last_used_at.
+	if err := application.RevokeAPIToken(ctx, alice.ID, tailorTok.ID); err != nil {
+		t.Fatal(err)
+	}
+	usedBeforeRevoke := *store.apiTokens[tailorTok.ID].LastUsedAt
+	now = now.Add(5 * time.Minute)
+	if _, err := application.AuthenticateAPIToken(ctx, tailorPlain); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("AuthenticateAPIToken(revoked) = %v, want ErrUnauthorized", err)
+	}
+	if got := store.apiTokens[tailorTok.ID].LastUsedAt; got == nil || !got.Equal(usedBeforeRevoke) {
+		t.Fatalf("revoked token last_used_at changed to %v, want %v", got, usedBeforeRevoke)
+	}
+
+	// Lowering PROFILE_TOKEN_TTL retroactively rejects existing profile:write tokens past created_at + TTL.
+	application.profileTokenTTL = 5 * time.Minute
+	if _, err := application.AuthenticateAPIToken(ctx, profilePlain); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("AuthenticateAPIToken(profile:write past lowered TTL) = %v, want ErrUnauthorized", err)
+	}
+	application.profileTokenTTL = 12 * time.Hour
+
+	// Expired token (expires_at <= now) is rejected.
+	now = expiringTok.ExpiresAt.UTC()
+	if _, err := application.AuthenticateAPIToken(ctx, expiringPlain); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("AuthenticateAPIToken(expired) = %v, want ErrUnauthorized", err)
+	}
+
+	// Disabled owner rejects active token.
+	now = time.Date(2026, 12, 12, 18, 10, 0, 0, time.UTC)
+	aliceDisabled := store.users[alice.ID]
+	disabledAt := now
+	aliceDisabled.DisabledAt = &disabledAt
+	store.users[alice.ID] = aliceDisabled
+	if _, err := application.AuthenticateAPIToken(ctx, expiringPlain); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("AuthenticateAPIToken(disabled owner) = %v, want ErrUnauthorized", err)
+	}
+
+	// Admin-owned row (defensive check if ever present in DB) is rejected.
+	adminPlain, adminHash, err := domain.GenerateAPIToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.apiTokens["admin-tok"] = domain.APIToken{
+		ID:        "admin-tok",
+		UserID:    admin.ID,
+		Name:      "rogue",
+		TokenHash: adminHash,
+		Scopes:    []domain.TokenScope{domain.ScopeRead},
+		CreatedAt: now,
+	}
+	if _, err := application.AuthenticateAPIToken(ctx, adminPlain); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("AuthenticateAPIToken(admin owner) = %v, want ErrUnauthorized", err)
+	}
+}

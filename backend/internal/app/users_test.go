@@ -243,7 +243,7 @@ func (s *fakeStore) RevokeAPIToken(_ context.Context, userID, tokenID string, re
 
 func (s *fakeStore) TouchAPITokenLastUsed(_ context.Context, tokenID string, usedAt time.Time) error {
 	tok, ok := s.apiTokens[tokenID]
-	if !ok {
+	if !ok || tok.RevokedAt != nil {
 		return nil
 	}
 	t := usedAt.UTC()

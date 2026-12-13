@@ -158,6 +158,8 @@
         "properties": {
           "expires_in_seconds": {
             "format": "int64",
+            "maximum": 31536000,
+            "minimum": 1,
             "type": "integer"
           },
           "name": {

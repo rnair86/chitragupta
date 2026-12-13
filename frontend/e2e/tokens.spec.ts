@@ -158,8 +158,38 @@ test('member creates a Tailoring token over plain HTTP, selects it without clipb
   await expect(dialog).toHaveCount(0);
   await expect(tailoringRow).toBeVisible();
 
+  // Hold the DELETE request momentarily to verify all Revoke buttons lock while revoking.
+  let releaseDelete!: () => void;
+  const deleteHeld = new Promise<void>((resolve) => {
+    releaseDelete = resolve;
+  });
+  let deleteIntercepted!: () => void;
+  const deleteStarted = new Promise<void>((resolve) => {
+    deleteIntercepted = resolve;
+  });
+  await page.route(
+    '**/api/v1/tokens/*',
+    async (route) => {
+      if (route.request().method() === 'DELETE') {
+        deleteIntercepted();
+        await deleteHeld;
+      }
+      await route.continue();
+    },
+    { times: 1 }
+  );
+
   await tailoringRow.getByRole('button', { name: 'Revoke' }).click();
   await page.locator('dialog[open]').getByRole('button', { name: 'Revoke Token' }).click();
+  await deleteStarted;
+  await expect(
+    page
+      .getByTestId('tokens-table')
+      .getByRole('row', { name: /One-off Importer/ })
+      .getByRole('button', { name: 'Revoke' })
+  ).toBeDisabled();
+  releaseDelete();
+
   await expect(page.getByTestId('tokens-status')).toContainText('Claude Code - Workstation');
   await expect(
     page.getByTestId('tokens-table').getByRole('row', { name: /Claude Code - Workstation/ })

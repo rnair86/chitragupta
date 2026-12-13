@@ -65,7 +65,11 @@ func TestLoadServeConfigRejects(t *testing.T) {
 		"empty query":       {"APP_BASE_URL": "http://host?"},
 		"fragment":          {"APP_BASE_URL": "http://host#top"},
 		"user info":         {"APP_BASE_URL": "http://me@host"},
-		"proxy not a CIDR":  {"APP_BASE_URL": "http://host", "TRUSTED_PROXIES": "10.0.0.1"},
+		"proxy not a CIDR":        {"APP_BASE_URL": "http://host", "TRUSTED_PROXIES": "10.0.0.1"},
+		"profile TTL over 365d":   {"APP_BASE_URL": "http://host", "PROFILE_TOKEN_TTL": "8761h"},
+		"profile TTL huge":        {"APP_BASE_URL": "http://host", "PROFILE_TOKEN_TTL": "100000h"},
+		"profile TTL zero":        {"APP_BASE_URL": "http://host", "PROFILE_TOKEN_TTL": "0s"},
+		"profile TTL negative":    {"APP_BASE_URL": "http://host", "PROFILE_TOKEN_TTL": "-1h"},
 	}
 	for name, values := range cases {
 		t.Run(name, func(t *testing.T) {

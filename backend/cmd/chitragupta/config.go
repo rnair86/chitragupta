@@ -12,6 +12,7 @@ import (
 
 	"github.com/rnair86/chitragupta/backend/internal/adapters/sqlite"
 	"github.com/rnair86/chitragupta/backend/internal/app"
+	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
 const defaultMemoryLimit = 100 << 20
@@ -65,7 +66,7 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	if err != nil {
 		return serveConfig{}, err
 	}
-	profileTokenTTL, err := durationSetting(getenv, "PROFILE_TOKEN_TTL", app.DefaultProfileTokenTTL)
+	profileTokenTTL, err := profileTokenTTLSetting(getenv)
 	if err != nil {
 		return serveConfig{}, err
 	}
@@ -135,6 +136,17 @@ func durationSetting(getenv func(string) string, key string, fallback time.Durat
 	}
 	if value <= 0 {
 		return 0, fmt.Errorf("reading %s: must be positive", key)
+	}
+	return value, nil
+}
+
+func profileTokenTTLSetting(getenv func(string) string) (time.Duration, error) {
+	value, err := durationSetting(getenv, "PROFILE_TOKEN_TTL", app.DefaultProfileTokenTTL)
+	if err != nil {
+		return 0, err
+	}
+	if value > domain.MaxTokenLifetime {
+		return 0, fmt.Errorf("reading PROFILE_TOKEN_TTL: cannot exceed %s", domain.MaxTokenLifetime)
 	}
 	return value, nil
 }

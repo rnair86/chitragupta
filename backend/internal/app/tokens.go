@@ -2,11 +2,19 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
+
+// AuthToken is the verified caller identity returned by AuthenticateAPIToken.
+type AuthToken struct {
+	Token domain.APIToken
+	User  domain.User
+}
 
 // CreateTokenInput holds caller-supplied parameters for minting an API token.
 type CreateTokenInput struct {
@@ -113,4 +121,54 @@ func (a *App) RevokeAPIToken(ctx context.Context, userID, tokenID string) error 
 	return a.store.InTx(ctx, func(tx domain.Tx) error {
 		return tx.RevokeAPIToken(ctx, userID, tokenID, now)
 	})
+}
+
+// AuthenticateAPIToken verifies a raw cgt_ Bearer credential against its stored SHA-256 digest,
+// rejects revoked, expired, admin-owned or disabled-owner tokens (including profile:write tokens
+// past the current PROFILE_TOKEN_TTL), and updates last_used_at at most once per minute.
+func (a *App) AuthenticateAPIToken(ctx context.Context, rawToken string) (AuthToken, error) {
+	if !strings.HasPrefix(rawToken, domain.APITokenPrefix) {
+		return AuthToken{}, domain.ErrUnauthorized
+	}
+
+	tok, err := a.store.APITokenByHash(ctx, domain.HashAPIToken(rawToken))
+	if errors.Is(err, domain.ErrNotFound) {
+		return AuthToken{}, domain.ErrUnauthorized
+	}
+	if err != nil {
+		return AuthToken{}, fmt.Errorf("reading api token: %w", err)
+	}
+
+	now := a.now().UTC()
+	if tok.RevokedAt != nil {
+		return AuthToken{}, domain.ErrUnauthorized
+	}
+	if tok.ExpiresAt != nil && !tok.ExpiresAt.After(now) {
+		return AuthToken{}, domain.ErrUnauthorized
+	}
+	if domain.HasScope(tok.Scopes, domain.ScopeProfileWrite) && !tok.CreatedAt.Add(a.profileTokenTTL).After(now) {
+		return AuthToken{}, domain.ErrUnauthorized
+	}
+
+	user, err := a.store.UserByID(ctx, tok.UserID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return AuthToken{}, domain.ErrUnauthorized
+	}
+	if err != nil {
+		return AuthToken{}, fmt.Errorf("reading api token owner: %w", err)
+	}
+	if user.Role != domain.RoleUser || user.DisabledAt != nil {
+		return AuthToken{}, domain.ErrUnauthorized
+	}
+
+	if tok.LastUsedAt == nil || now.Sub(*tok.LastUsedAt) >= domain.LastUsedThrottle {
+		if err := a.store.InTx(ctx, func(tx domain.Tx) error {
+			return tx.TouchAPITokenLastUsed(ctx, tok.ID, now)
+		}); err != nil {
+			return AuthToken{}, fmt.Errorf("updating api token last_used_at: %w", err)
+		}
+		tok.LastUsedAt = &now
+	}
+
+	return AuthToken{Token: tok, User: user}, nil
 }

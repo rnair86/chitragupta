@@ -158,13 +158,18 @@ func TestTokenRoutesLifecycleValidationAndIsolation(t *testing.T) {
 		t.Fatalf("profile:write expiry delta = %v, want 24h", expiresAt.Sub(createdAt))
 	}
 
-	// Validation errors -> 400 invalid_input.
+	// Validation errors -> 400 invalid_input (including int64 duration overflow inputs).
 	for label, body := range map[string]string{
-		"excessive profile ttl": `{"name":"Too Long","scopes":["profile:write"],"expires_in_seconds":86401}`,
-		"unknown scope":         `{"name":"Bad Scope","scopes":["read","admin"]}`,
-		"empty scopes":          `{"name":"No Scope","scopes":[]}`,
-		"empty name":            `{"name":"   ","scopes":["read"]}`,
-		"non-positive expiry":   `{"name":"Zero","scopes":["read"],"expires_in_seconds":0}`,
+		"excessive profile ttl":   `{"name":"Too Long","scopes":["profile:write"],"expires_in_seconds":86401}`,
+		"unknown scope":           `{"name":"Bad Scope","scopes":["read","admin"]}`,
+		"empty scopes":            `{"name":"No Scope","scopes":[]}`,
+		"empty name":              `{"name":"   ","scopes":["read"]}`,
+		"non-positive expiry":     `{"name":"Zero","scopes":["read"],"expires_in_seconds":0}`,
+		"negative expiry":         `{"name":"Negative","scopes":["read"],"expires_in_seconds":-1}`,
+		"over 365 days":           `{"name":"Too Many Days","scopes":["read"],"expires_in_seconds":31536001}`,
+		"overflow positive 18e9":  `{"name":"Overflow1","scopes":["read"],"expires_in_seconds":18446744074}`,
+		"overflow positive 2^55":  `{"name":"Overflow2","scopes":["read"],"expires_in_seconds":36028797018967568}`,
+		"overflow negative -2^55": `{"name":"Overflow3","scopes":["read"],"expires_in_seconds":-36028797018960368}`,
 	} {
 		w = doJSON(env.handler, http.MethodPost, testBase+"/api/v1/tokens", body, sameOrigin, alice)
 		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"invalid_input"`) {
@@ -198,7 +203,12 @@ func TestTokenRoutesLifecycleValidationAndIsolation(t *testing.T) {
 		t.Fatalf("bob revoke = %d %s, want 404", w.Code, w.Body)
 	}
 
-	// Alice revokes her token -> 204; second revoke -> 404; list drops it; digest has RevokedAt.
+	// Active token authenticates before revocation.
+	if _, err := env.app.AuthenticateAPIToken(ctx, created.Plaintext); err != nil {
+		t.Fatalf("AuthenticateAPIToken before revoke = %v, want nil", err)
+	}
+
+	// Alice revokes her token -> 204; second revoke -> 404; list drops it; credential is rejected.
 	w = doJSON(env.handler, http.MethodDelete, testBase+"/api/v1/tokens/"+created.Token.ID, "", sameOrigin, alice)
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("alice revoke = %d %s, want 204", w.Code, w.Body)
@@ -213,6 +223,9 @@ func TestTokenRoutesLifecycleValidationAndIsolation(t *testing.T) {
 	}
 	if len(listResp.Tokens) != 1 || listResp.Tokens[0].ID != createdImp.Token.ID {
 		t.Fatalf("alice list after revoke = %+v, want only importer token", listResp.Tokens)
+	}
+	if _, err := env.app.AuthenticateAPIToken(ctx, created.Plaintext); err == nil {
+		t.Fatal("AuthenticateAPIToken after revoke succeeded, want unauthorized error")
 	}
 	stored, err := env.store.APITokenByHash(ctx, domain.HashAPIToken(created.Plaintext))
 	if err != nil || stored.RevokedAt == nil {

@@ -207,6 +207,7 @@
   }
 
   function openRevokeDialog(token: ApiToken) {
+    if (revoking) return;
     revokeError = null;
     statusMessage = null;
     pendingRevoke = token;
@@ -245,7 +246,9 @@
       revokeError = 'Could not reach the server to revoke the token. Try again.';
     } finally {
       revoking = false;
-      pendingRevoke = null;
+      if (pendingRevoke?.id === target.id) {
+        pendingRevoke = null;
+      }
     }
   }
 </script>
@@ -263,12 +266,11 @@
 {#if issued}
   <section
     class="token-callout"
-    role="status"
     aria-labelledby="created-token-heading"
     data-testid="created-token-box"
   >
     <div class="token-callout-header">
-      <div class="token-callout-title">
+      <div class="token-callout-title" role="status">
         <svg
           width="20"
           height="20"
@@ -554,6 +556,7 @@
                 <button
                   type="button"
                   class="button button--ghost-danger"
+                  disabled={revoking}
                   onclick={() => openRevokeDialog(token)}
                 >
                   Revoke
@@ -573,6 +576,7 @@
             <button
               type="button"
               class="button button--ghost-danger"
+              disabled={revoking}
               onclick={() => openRevokeDialog(token)}
             >
               Revoke

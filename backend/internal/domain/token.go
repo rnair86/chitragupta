@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -106,19 +107,19 @@ func ValidateTokenName(name string) (string, error) {
 			Details: []Detail{{Field: "name", Message: "Must be valid UTF-8"}},
 		}
 	}
+	if strings.IndexFunc(name, isDisallowedTokenNameRune) >= 0 {
+		return "", &Error{
+			Code:    "invalid_input",
+			Message: "Some fields are not valid",
+			Details: []Detail{{Field: "name", Message: "Must be a single line without control characters"}},
+		}
+	}
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
 		return "", &Error{
 			Code:    "invalid_input",
 			Message: "Some fields are not valid",
 			Details: []Detail{{Field: "name", Message: "Enter a token name"}},
-		}
-	}
-	if strings.ContainsAny(trimmed, "\r\n") {
-		return "", &Error{
-			Code:    "invalid_input",
-			Message: "Some fields are not valid",
-			Details: []Detail{{Field: "name", Message: "Must be a single line"}},
 		}
 	}
 	if utf8.RuneCountInString(trimmed) > MaxTokenNameLength {
@@ -129,6 +130,17 @@ func ValidateTokenName(name string) (string, error) {
 		}
 	}
 	return trimmed, nil
+}
+
+func isDisallowedTokenNameRune(r rune) bool {
+	if unicode.IsControl(r) {
+		return true
+	}
+	switch r {
+	case '\u2028', '\u2029':
+		return true
+	}
+	return (r >= '\u202a' && r <= '\u202e') || (r >= '\u2066' && r <= '\u2069')
 }
 
 // ResolveTokenExpiry applies scope-dependent default and upper-bound expiry rules.

@@ -161,6 +161,17 @@ func TestAPITokenRepository(t *testing.T) {
 	if !errors.Is(secondRevokeErr, domain.ErrNotFound) {
 		t.Fatalf("second revoke = %v, want ErrNotFound", secondRevokeErr)
 	}
+	// TouchAPITokenLastUsed must not mutate last_used_at on a revoked token.
+	afterRevokeTouch := revokeAt.Add(5 * time.Minute)
+	if err := store.InTx(ctx, func(tx domain.Tx) error {
+		return tx.TouchAPITokenLastUsed(ctx, tokA1.ID, afterRevokeTouch)
+	}); err != nil {
+		t.Fatalf("touch on revoked token: %v", err)
+	}
+	revokedAfterTouch, err := store.APITokenByHash(ctx, tokA1.TokenHash)
+	if err != nil || revokedAfterTouch.LastUsedAt == nil || !revokedAfterTouch.LastUsedAt.Equal(t3) {
+		t.Fatalf("revoked token last_used_at mutated to %+v, want %v (%v)", revokedAfterTouch.LastUsedAt, t3, err)
+	}
 
 	// DeleteUserAPITokens removes only userA's rows.
 	if err := store.InTx(ctx, func(tx domain.Tx) error {

@@ -108,7 +108,7 @@ func (w writer) TouchAPITokenLastUsed(ctx context.Context, tokenID string, usedA
 	if _, err := w.q.ExecContext(ctx, `
 		UPDATE api_tokens
 		SET last_used_at = ?
-		WHERE id = ? AND (last_used_at IS NULL OR last_used_at <= ?)`,
+		WHERE id = ? AND revoked_at IS NULL AND (last_used_at IS NULL OR last_used_at <= ?)`,
 		usedAtMs,
 		tokenID,
 		cutoffMs,

@@ -134,7 +134,7 @@ func adminCreateToken(ctx context.Context, getenv func(string) string, opts crea
 	if err := domain.ValidateUsername(opts.username); err != nil {
 		return err
 	}
-	profileTokenTTL, err := durationSetting(getenv, "PROFILE_TOKEN_TTL", app.DefaultProfileTokenTTL)
+	profileTokenTTL, err := profileTokenTTLSetting(getenv)
 	if err != nil {
 		return err
 	}

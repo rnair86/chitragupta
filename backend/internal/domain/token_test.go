@@ -92,7 +92,22 @@ func TestValidateTokenName(t *testing.T) {
 		t.Fatalf("ValidateTokenName = (%q, %v), want trimmed string", got, err)
 	}
 
-	for _, bad := range []string{"", "   ", "line1\nline2", "line1\rline2", strings.Repeat("a", 101)} {
+	for _, bad := range []string{
+		"",
+		"   ",
+		"line1\nline2",
+		"line1\rline2",
+		"line1\vline2",
+		"line1\fline2",
+		"null\x00byte",
+		"\x1b[31mred\x1b[0m",
+		"next\u0085line",
+		"uni\u2028line",
+		"uni\u2029para",
+		"bidi\u202eoverride",
+		"bidi\u2066isolate",
+		strings.Repeat("a", 101),
+	} {
 		_, err := domain.ValidateTokenName(bad)
 		var domErr *domain.Error
 		if !errors.As(err, &domErr) || domErr.Code != "invalid_input" {

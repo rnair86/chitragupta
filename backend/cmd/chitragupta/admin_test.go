@@ -532,6 +532,11 @@ func TestAdminCreateTokenCLI(t *testing.T) {
 		}
 	}
 
+	// Excessive PROFILE_TOKEN_TTL (> 365d) is rejected without minting.
+	if code, out, _ := runCLI(map[string]string{"PROFILE_TOKEN_TTL": "100000h"}, "", "admin", "create-token", "demo", "--scopes", "profile:write", "--print"); code != 1 || out != "" {
+		t.Errorf("excessive PROFILE_TOKEN_TTL env: exit=%d stdout=%q, want 1 with empty stdout", code, out)
+	}
+
 	// profile:write defaults expiry to PROFILE_TOKEN_TTL (12h) and supports custom --name.
 	code, stdout, stderr = runCLI(nil, "", "admin", "create-token", "demo", "--scopes", "profile:write", "--name", "import-job", "--print")
 	if code != 0 || stderr != "" {
