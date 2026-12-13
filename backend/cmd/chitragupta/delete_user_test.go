@@ -40,6 +40,16 @@ func TestDeleteUser(t *testing.T) {
 			if err := tx.CreateSession(ctx, domain.Session{ID: domain.NewID(), UserID: id, TokenHash: token, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 				return err
 			}
+			if err := tx.CreateAPIToken(ctx, domain.APIToken{
+				ID:        domain.NewID(),
+				UserID:    id,
+				Name:      name + " api token",
+				TokenHash: domain.HashAPIToken("cgt_" + name),
+				Scopes:    []domain.TokenScope{domain.ScopeRead},
+				CreatedAt: now,
+			}); err != nil {
+				return err
+			}
 			if err := tx.UpsertProfileBasics(ctx, domain.ProfileBasics{
 				UserID:  id,
 				Name:    name,
@@ -174,6 +184,12 @@ func TestDeleteUser(t *testing.T) {
 	}
 	if _, err := store.SessionByTokenHash(ctx, tokenA); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("deleted session: %v", err)
+	}
+	if _, err := store.APITokenByHash(ctx, domain.HashAPIToken("cgt_member_a")); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("deleted api token: %v", err)
+	}
+	if _, err := store.APITokenByHash(ctx, domain.HashAPIToken("cgt_member_b")); err != nil {
+		t.Errorf("other api token: %v", err)
 	}
 	if _, err := store.SessionByTokenHash(ctx, tokenB); err != nil {
 		t.Errorf("other session: %v", err)

@@ -8,14 +8,16 @@ import (
 )
 
 const (
-	DefaultSessionTTL = 720 * time.Hour
-	DefaultLoginRate  = 5
+	DefaultSessionTTL      = 720 * time.Hour
+	DefaultProfileTokenTTL = 24 * time.Hour
+	DefaultLoginRate       = 5
 )
 
 // Options configures optional runtime parameters for App.
 type Options struct {
-	SessionTTL time.Duration
-	LoginRate  int
+	SessionTTL      time.Duration
+	ProfileTokenTTL time.Duration
+	LoginRate       int
 }
 
 // App coordinates use cases over the domain ports.
@@ -24,6 +26,7 @@ type App struct {
 	hasher            domain.PasswordHasher
 	now               func() time.Time
 	sessionTTL        time.Duration
+	profileTokenTTL   time.Duration
 	loginIPThrottle   *Throttle
 	loginUserThrottle *Throttle
 }
@@ -39,15 +42,20 @@ func NewWithOptions(store domain.Store, hasher domain.PasswordHasher, opts Optio
 	if sessionTTL <= 0 {
 		sessionTTL = DefaultSessionTTL
 	}
+	profileTokenTTL := opts.ProfileTokenTTL
+	if profileTokenTTL <= 0 {
+		profileTokenTTL = DefaultProfileTokenTTL
+	}
 	loginRate := opts.LoginRate
 	if loginRate <= 0 {
 		loginRate = DefaultLoginRate
 	}
 	a := &App{
-		store:      store,
-		hasher:     hasher,
-		now:        time.Now,
-		sessionTTL: sessionTTL,
+		store:           store,
+		hasher:          hasher,
+		now:             time.Now,
+		sessionTTL:      sessionTTL,
+		profileTokenTTL: profileTokenTTL,
 	}
 	clock := func() time.Time { return a.now() }
 	a.loginIPThrottle = NewThrottle(loginRate, defaultThrottleCapacity, clock)
@@ -58,4 +66,9 @@ func NewWithOptions(store domain.Store, hasher domain.PasswordHasher, opts Optio
 // SessionTTL returns the configured session lifetime.
 func (a *App) SessionTTL() time.Duration {
 	return a.sessionTTL
+}
+
+// ProfileTokenTTL returns the configured default and maximum lifetime for tokens with profile:write.
+func (a *App) ProfileTokenTTL() time.Duration {
+	return a.profileTokenTTL
 }

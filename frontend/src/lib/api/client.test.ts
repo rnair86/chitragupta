@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeRouteRedirect,
   formatChangePasswordError,
+  formatCreateTokenError,
   formatCreateUserError,
   formatLoginError,
   isPasswordChangeGate,
@@ -36,6 +37,8 @@ describe('computeRouteRedirect', () => {
     expect(computeRouteRedirect(adminUser, '/')).toBe('/admin');
     expect(computeRouteRedirect(adminUser, '/profile')).toBe('/admin');
     expect(computeRouteRedirect(adminUser, '/profile/extra')).toBe('/admin');
+    expect(computeRouteRedirect(adminUser, '/tokens')).toBe('/admin');
+    expect(computeRouteRedirect(adminUser, '/tokens/extra')).toBe('/admin');
     expect(computeRouteRedirect(adminUser, '/admin')).toBeNull();
 
     expect(computeRouteRedirect(memberUser, '/login')).toBe('/profile');
@@ -43,6 +46,7 @@ describe('computeRouteRedirect', () => {
     expect(computeRouteRedirect(memberUser, '/admin')).toBe('/profile');
     expect(computeRouteRedirect(memberUser, '/admin/users')).toBe('/profile');
     expect(computeRouteRedirect(memberUser, '/profile')).toBeNull();
+    expect(computeRouteRedirect(memberUser, '/tokens')).toBeNull();
   });
 });
 
@@ -140,6 +144,27 @@ describe('formatCreateUserError', () => {
   it('falls back for other failures', () => {
     expect(formatCreateUserError(403, undefined)).toBe('You do not have access to create users.');
     expect(formatCreateUserError(500, undefined)).toBe('Could not create the user. Try again.');
+  });
+});
+
+describe('formatCreateTokenError', () => {
+  it('surfaces validation detail messages and handles auth errors', () => {
+    expect(
+      formatCreateTokenError(400, {
+        code: 'invalid_input',
+        message: 'Some fields are not valid',
+        details: [
+          {
+            field: 'expires_in_seconds',
+            message: 'Tokens with profile:write cannot exceed 24h0m0s'
+          }
+        ]
+      })
+    ).toBe('Tokens with profile:write cannot exceed 24h0m0s');
+    expect(formatCreateTokenError(401, undefined)).toBe('Your session has ended. Sign in again.');
+    expect(formatCreateTokenError(403, undefined)).toBe(
+      'You do not have access to create API tokens.'
+    );
   });
 });
 

@@ -11,6 +11,10 @@ export type ProfileEntry = components['schemas']['ProfileEntryResponse'];
 export type EntryTypeDefinition = components['schemas']['EntryTypeDefinitionResponse'];
 export type FieldDefinition = components['schemas']['FieldDefinitionResponse'];
 export type EntryData = components['schemas']['CreateEntryInputBody']['data'];
+export type ApiToken = components['schemas']['ApiTokenResponse'];
+export type ListTokensData = components['schemas']['ListAPITokensOutputBody'];
+export type CreateTokenBody = components['schemas']['CreateAPITokenInputBody'];
+export type CreateTokenResult = components['schemas']['CreateAPITokenOutputBody'];
 export type ApiError = components['schemas']['APIError'];
 export type ApiErrorDetail = components['schemas']['Detail'];
 
@@ -72,7 +76,11 @@ export function computeRouteRedirect(user: AuthUser | null, pathname: string): s
   }
   if (
     user.role === 'admin' &&
-    (pathname === '/' || pathname === '/profile' || pathname.startsWith('/profile/'))
+    (pathname === '/' ||
+      pathname === '/profile' ||
+      pathname.startsWith('/profile/') ||
+      pathname === '/tokens' ||
+      pathname.startsWith('/tokens/'))
   ) {
     return '/admin';
   }
@@ -121,4 +129,15 @@ export function formatCreateUserError(status: number, error: ApiError | undefine
   if (status === 401) return 'Your session has ended. Sign in again.';
   if (status === 403) return 'You do not have access to create users.';
   return 'Could not create the user. Try again.';
+}
+
+export function formatCreateTokenError(status: number, error: ApiError | undefined): string {
+  if (status === 400) {
+    const detail = error?.details?.[0];
+    if (detail?.message) return detail.message;
+    return error?.message || 'Check the token fields and try again.';
+  }
+  if (status === 401) return 'Your session has ended. Sign in again.';
+  if (status === 403) return 'You do not have access to create API tokens.';
+  return 'Could not create the API token. Try again.';
 }

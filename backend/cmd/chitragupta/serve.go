@@ -47,8 +47,9 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 	}
 
 	application := app.NewWithOptions(store, argon2.New(), app.Options{
-		SessionTTL: cfg.sessionTTL,
-		LoginRate:  cfg.loginRate,
+		SessionTTL:      cfg.sessionTTL,
+		ProfileTokenTTL: cfg.profileTokenTTL,
+		LoginRate:       cfg.loginRate,
 	})
 	bootstrappedUser, created, err := application.BootstrapAdmin(ctx, func() (string, string) {
 		return getenv("ADMIN_USERNAME"), getenv("ADMIN_PASSWORD")

@@ -235,6 +235,13 @@
           >
             Profile
           </a>
+          <a
+            class="nav-link"
+            href={resolve('/tokens')}
+            aria-current={page.url.pathname === '/tokens' ? 'page' : undefined}
+          >
+            API Tokens
+          </a>
         </nav>
       {/if}
 
