@@ -35,6 +35,9 @@ type fakeStore struct {
 	profileSections  map[string]domain.ProfileSection
 	profileEntries   map[string]domain.ProfileEntry
 	profileRevisions map[string]domain.ProfileRevision
+	templates        map[string]domain.Template
+	templateSources  map[string]string
+	templateVersions map[templateVersionKey]domain.TemplateVersion
 }
 
 func newFakeStore() *fakeStore {
@@ -47,6 +50,9 @@ func newFakeStore() *fakeStore {
 		profileSections:  make(map[string]domain.ProfileSection),
 		profileEntries:   make(map[string]domain.ProfileEntry),
 		profileRevisions: make(map[string]domain.ProfileRevision),
+		templates:        make(map[string]domain.Template),
+		templateSources:  make(map[string]string),
+		templateVersions: make(map[templateVersionKey]domain.TemplateVersion),
 	}
 }
 
@@ -432,6 +438,9 @@ func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 		profileSections:  maps.Clone(s.profileSections),
 		profileEntries:   maps.Clone(s.profileEntries),
 		profileRevisions: maps.Clone(s.profileRevisions),
+		templates:        maps.Clone(s.templates),
+		templateSources:  maps.Clone(s.templateSources),
+		templateVersions: maps.Clone(s.templateVersions),
 	}
 	if err := fn(tx); err != nil {
 		return err
@@ -444,6 +453,9 @@ func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 	s.profileSections = tx.profileSections
 	s.profileEntries = tx.profileEntries
 	s.profileRevisions = tx.profileRevisions
+	s.templates = tx.templates
+	s.templateSources = tx.templateSources
+	s.templateVersions = tx.templateVersions
 	return nil
 }
 

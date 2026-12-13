@@ -15,6 +15,7 @@ import (
 	"github.com/rnair86/chitragupta/backend/internal/adapters/sqlite"
 	"github.com/rnair86/chitragupta/backend/internal/app"
 	httptransport "github.com/rnair86/chitragupta/backend/internal/transport/http"
+	"github.com/rnair86/chitragupta/backend/templates"
 )
 
 const databaseFile = "chitragupta.db"
@@ -59,6 +60,14 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 	}
 	if created {
 		logger.Info("bootstrapped admin account", "username", bootstrappedUser)
+	}
+
+	installed, err := application.SyncBuiltinTemplates(ctx, templates.Builtins())
+	if err != nil {
+		return fmt.Errorf("syncing built-in templates: %w", err)
+	}
+	for _, t := range installed {
+		logger.Info("installed built-in template version", "builtin_key", t.Key, "version", t.Version)
 	}
 
 	listener, err := net.Listen("tcp", listenAddr(getenv))

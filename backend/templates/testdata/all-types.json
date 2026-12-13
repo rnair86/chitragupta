@@ -1,0 +1,354 @@
+{
+  "template_data_version": 1,
+  "kind": "resume",
+  "document": {
+    "title": "All types #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+    "company": null,
+    "role": null
+  },
+  "basics": {
+    "name": "Casey Sample #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+    "headline": "Engineer #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+    "email": "casey@example.com",
+    "phone": null,
+    "location": {
+      "address": null,
+      "postalCode": null,
+      "city": null,
+      "region": null,
+      "countryCode": null
+    },
+    "links": [
+      {
+        "label": "Site #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+        "url": "https://example.com/casey?q=%23panic&x=$y"
+      }
+    ],
+    "summary": "First paragraph. #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~\n\nSecond paragraph.\nSecond line.",
+    "custom": {}
+  },
+  "sections": [
+    {
+      "slug": "work",
+      "title": "Work #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+      "entry_type": "work",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Northwind #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "position": "Lead #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "employment_type": "contract",
+            "location": "Remote",
+            "url": "https://example.com/n",
+            "startDate": "2024-01",
+            "endDate": null,
+            "summary": "Summary #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~"
+          },
+          "highlights": [
+            "Highlight one #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "Highlight two"
+          ],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Northwind #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "position": "Engineer II",
+            "employment_type": null,
+            "location": null,
+            "url": null,
+            "startDate": "2022-05-09",
+            "endDate": "2023-12",
+            "summary": null
+          },
+          "highlights": [
+            "Grouped highlight"
+          ],
+          "custom": {}
+        },
+        {
+          "display_style": "compact",
+          "is_featured": false,
+          "fields": {
+            "name": "Contoso",
+            "position": "Compact Role",
+            "employment_type": null,
+            "location": null,
+            "url": null,
+            "startDate": "2020",
+            "endDate": "2022",
+            "summary": "Hidden summary"
+          },
+          "highlights": [
+            "Hidden highlight"
+          ],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Contoso",
+            "position": "Intern",
+            "employment_type": "internship",
+            "location": null,
+            "url": null,
+            "startDate": "2019",
+            "endDate": "2019",
+            "summary": null
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "education",
+      "title": "Education",
+      "entry_type": "education",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "institution": "Example University #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "area": "Computing",
+            "studyType": "MSc",
+            "startDate": "2016",
+            "endDate": "2018",
+            "score": "4.0 #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "courses": [
+              "Systems #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+              "Compilers"
+            ]
+          },
+          "highlights": [
+            "Thesis highlight"
+          ],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "projects",
+      "title": "Projects",
+      "entry_type": "project",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Atlas #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "description": "A catalog. #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "url": "https://example.com/atlas",
+            "startDate": "2025-02",
+            "endDate": null,
+            "status": "coming_soon",
+            "category": "Data",
+            "keywords": [
+              "Go",
+              "SQL #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~"
+            ]
+          },
+          "highlights": [
+            "Project highlight"
+          ],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "skills",
+      "title": "Skills",
+      "entry_type": "skill",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Plain group",
+            "level": null,
+            "keywords": []
+          },
+          "highlights": [],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": true,
+          "fields": {
+            "name": "Featured group #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "level": "Expert",
+            "keywords": [
+              "Rust",
+              "Zig #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~"
+            ]
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "certificates",
+      "title": "Certificates",
+      "entry_type": "certificate",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Cloud #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "issuer": "Institute",
+            "date": "2024-03-05",
+            "url": "https://example.com/c"
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "awards",
+      "title": "Awards",
+      "entry_type": "award",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "title": "Prize #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "awarder": "Guild",
+            "date": "2023",
+            "summary": "For work. #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~"
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "publications",
+      "title": "Publications",
+      "entry_type": "publication",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Paper #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "publisher": "Press",
+            "releaseDate": "2021-07",
+            "url": null,
+            "summary": "About pipelines."
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "volunteer",
+      "title": "Volunteer",
+      "entry_type": "volunteer",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "organization": "Workshop #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "position": "Mentor",
+            "url": null,
+            "startDate": "2018",
+            "endDate": null,
+            "summary": "Weekly."
+          },
+          "highlights": [
+            "Volunteer highlight"
+          ],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "languages",
+      "title": "Languages",
+      "entry_type": "language",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "language": "English #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "fluency": "Native"
+          },
+          "highlights": [],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "language": "French",
+            "fluency": null
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "interests",
+      "title": "Interests",
+      "entry_type": "interest",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Hiking #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "keywords": [
+              "Alpine"
+            ]
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "custom",
+      "title": "Speaking",
+      "entry_type": "generic",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "title": "Keynote #panic(\"x\") $y$ *b* _i_ @ref <label> \\ ] [ `raw` = -- ~",
+            "subtitle": "Opening",
+            "organization": "Conf",
+            "startDate": "2025",
+            "endDate": "2025",
+            "url": "https://example.com/k",
+            "summary": "A talk."
+          },
+          "highlights": [
+            "Talk highlight"
+          ],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "empty",
+      "title": "Empty Section",
+      "entry_type": "generic",
+      "entries": []
+    }
+  ]
+}

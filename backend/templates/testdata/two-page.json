@@ -1,0 +1,413 @@
+{
+  "template_data_version": 1,
+  "kind": "resume",
+  "document": {
+    "title": "Jordan Example, Staff Platform Engineer",
+    "company": "Example Corp",
+    "role": "Principal Engineer"
+  },
+  "basics": {
+    "name": "Jordan Example",
+    "headline": "Staff Platform Engineer",
+    "email": "jordan@example.com",
+    "phone": "+1 555 0100",
+    "location": {
+      "address": null,
+      "postalCode": null,
+      "city": "Austin",
+      "region": "TX",
+      "countryCode": "US"
+    },
+    "links": [
+      {
+        "label": "Portfolio",
+        "url": "https://example.com"
+      },
+      {
+        "label": "Code",
+        "url": "https://example.com/code"
+      }
+    ],
+    "summary": "Platform engineer with ten years of building data systems that product teams can trust. I like turning fragile pipelines into boring, well-run services, and teaching others to keep them that way.",
+    "custom": {}
+  },
+  "sections": [
+    {
+      "slug": "work",
+      "title": "Experience",
+      "entry_type": "work",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Northwind Robotics",
+            "position": "Staff Platform Engineer",
+            "employment_type": "full_time",
+            "location": "Austin, TX",
+            "url": null,
+            "startDate": "2023-04",
+            "endDate": null,
+            "summary": "Own the data platform that 14 product teams build on, with a group of six engineers."
+          },
+          "highlights": [
+            "Moved 120 telemetry feeds from nightly batch to streaming with exactly-once delivery, cutting data delay from 9 hours to under 2 minutes.",
+            "Designed the schema registry and compatibility rules that stopped breaking changes from reaching production.",
+            "Cut platform compute spend by 38% by replacing always-on clusters with autoscaled workers.",
+            "Led the on-call redesign that halved pages per week and removed every repeat alert.",
+            "Mentored four engineers, two of whom were promoted to senior."
+          ],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Northwind Robotics",
+            "position": "Senior Data Engineer",
+            "employment_type": "full_time",
+            "location": "Austin, TX",
+            "url": null,
+            "startDate": "2021-01",
+            "endDate": "2023-03",
+            "summary": "Built the first shared ingestion and transformation services."
+          },
+          "highlights": [
+            "Replaced 60 hand-written jobs with one declarative pipeline framework used by nine teams.",
+            "Introduced data quality checks that caught 200 bad loads before they reached reports.",
+            "Cut the nightly batch from 4 hours to 50 minutes."
+          ],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Contoso Analytics",
+            "position": "Data Engineer",
+            "employment_type": "full_time",
+            "location": "Chicago, IL",
+            "url": null,
+            "startDate": "2018-06",
+            "endDate": "2020-12",
+            "summary": "Delivered reporting pipelines for retail customers."
+          },
+          "highlights": [
+            "Built the customer 360 model that now feeds every marketing dashboard.",
+            "Automated monthly close reporting, saving the finance team 30 hours a month.",
+            "Wrote the migration from an on-premise warehouse to a cloud warehouse with no downtime."
+          ],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Fabrikam Systems",
+            "position": "Software Engineer",
+            "employment_type": "full_time",
+            "location": "Remote",
+            "url": null,
+            "startDate": "2016-02",
+            "endDate": "2018-05",
+            "summary": "Worked on the billing and invoicing services."
+          },
+          "highlights": [
+            "Added idempotent payment retries that removed duplicate charges.",
+            "Raised test coverage of the billing core from 35% to 80%."
+          ],
+          "custom": {}
+        },
+        {
+          "display_style": "compact",
+          "is_featured": false,
+          "fields": {
+            "name": "Fabrikam Systems",
+            "position": "Software Engineering Intern",
+            "employment_type": "internship",
+            "location": "Remote",
+            "url": null,
+            "startDate": "2015-05",
+            "endDate": "2015-08",
+            "summary": null
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "skills",
+      "title": "Skills",
+      "entry_type": "skill",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": true,
+          "fields": {
+            "name": "Data platforms",
+            "level": null,
+            "keywords": [
+              "Kafka",
+              "Flink",
+              "Spark",
+              "Airflow",
+              "dbt",
+              "Iceberg"
+            ]
+          },
+          "highlights": [],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": true,
+          "fields": {
+            "name": "Languages",
+            "level": null,
+            "keywords": [
+              "Go",
+              "Python",
+              "SQL",
+              "Java",
+              "TypeScript"
+            ]
+          },
+          "highlights": [],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Cloud",
+            "level": null,
+            "keywords": [
+              "AWS",
+              "Google Cloud",
+              "Kubernetes",
+              "Terraform"
+            ]
+          },
+          "highlights": [],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Practices",
+            "level": null,
+            "keywords": [
+              "Incident response",
+              "Capacity planning",
+              "Design review",
+              "Mentoring"
+            ]
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "projects",
+      "title": "Projects",
+      "entry_type": "project",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Pipeline Inspector",
+            "status": "active",
+            "category": "Open source",
+            "description": "A command-line tool that traces one record through a streaming pipeline and shows where it was delayed or dropped.",
+            "keywords": [
+              "Go",
+              "Kafka",
+              "OpenTelemetry"
+            ],
+            "url": "https://example.com/inspector",
+            "startDate": "2024-02",
+            "endDate": null
+          },
+          "highlights": [
+            "Used by three teams outside the company.",
+            "Handles replay of up to a million records on a laptop."
+          ],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Home Energy Dashboard",
+            "status": "archived",
+            "category": null,
+            "description": "Collected meter readings and showed daily use against the weather.",
+            "keywords": [
+              "Python",
+              "TimescaleDB"
+            ],
+            "url": null,
+            "startDate": "2020-03",
+            "endDate": "2021-07"
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "education",
+      "title": "Education",
+      "entry_type": "education",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "institution": "State University",
+            "area": "Computer Science",
+            "studyType": "BSc",
+            "score": "3.8 / 4.0",
+            "startDate": "2012-09",
+            "endDate": "2016-05",
+            "courses": [
+              "Distributed Systems",
+              "Databases",
+              "Operating Systems"
+            ]
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "certificates",
+      "title": "Certificates",
+      "entry_type": "certificate",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Professional Data Engineer",
+            "issuer": "Cloud Provider",
+            "date": "2024-03-05",
+            "url": null
+          },
+          "highlights": [],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Certified Kubernetes Administrator",
+            "issuer": "Cloud Native Foundation",
+            "date": "2022-11-18",
+            "url": null
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "talks",
+      "title": "Speaking",
+      "entry_type": "generic",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "title": "Boring Pipelines",
+            "subtitle": "Conference talk",
+            "organization": "DataConf",
+            "url": null,
+            "startDate": "2025",
+            "endDate": "2025",
+            "summary": "How we made failures visible before customers did."
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "volunteer",
+      "title": "Volunteer",
+      "entry_type": "volunteer",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "organization": "Code Workshop",
+            "position": "Mentor",
+            "url": null,
+            "startDate": "2019-01",
+            "endDate": null,
+            "summary": "Teach a monthly introduction to programming."
+          },
+          "highlights": [
+            "Ran 40 sessions for more than 200 learners."
+          ],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "languages",
+      "title": "Languages",
+      "entry_type": "language",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "language": "English",
+            "fluency": "Native"
+          },
+          "highlights": [],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "language": "Spanish",
+            "fluency": "Professional"
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "interests",
+      "title": "Interests",
+      "entry_type": "interest",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Outdoors",
+            "keywords": [
+              "Hiking",
+              "Cycling",
+              "Trail maintenance"
+            ]
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    }
+  ]
+}

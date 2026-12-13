@@ -114,6 +114,16 @@ func (a *App) DeleteUser(ctx context.Context, userID string) error {
 }
 
 func deleteUser(ctx context.Context, tx domain.Tx, userID string) error {
+	// Children go first: keys before their tokens, documents before the templates they point at.
+	if err := tx.DeleteUserIdempotencyKeys(ctx, userID); err != nil {
+		return fmt.Errorf("deleting user idempotency keys: %w", err)
+	}
+	if err := tx.DeleteUserDocuments(ctx, userID); err != nil {
+		return fmt.Errorf("deleting user documents: %w", err)
+	}
+	if err := tx.DeleteUserTemplates(ctx, userID); err != nil {
+		return fmt.Errorf("deleting user templates: %w", err)
+	}
 	if err := tx.DeleteUserProfileRevisions(ctx, userID); err != nil {
 		return fmt.Errorf("deleting user profile revisions: %w", err)
 	}
