@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -552,6 +553,8 @@ func TestClassicDurations(t *testing.T) {
 		"year precision":                    {"2019", "2021", "2019 – 2021"},
 		"start after the revision":          {"2027-01", "", "Jan 2027 – Present"},
 		"start later in the revision month": {"2026-08-31", "", "Aug 2026 – Present"},
+		"ends before it starts":             {"2024-01-31", "2024-01-01", "Jan 2024"},
+		"coarser end of the same month":     {"2024-01-31", "2024-01", "Jan 2024 · 1 mo"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			data := edited(t, func(data map[string]any) {
@@ -662,23 +665,101 @@ func TestClassicKeepsUnbrokenTextInsideThePage(t *testing.T) {
 	assertRightMarginClear(t, newRoot(t, data, classic(t).DefaultTheme), 43)
 }
 
+// narrowTheme is the tightest layout the theme schema allows with 40 mm side margins: A4 and 14 pt text.
+func narrowTheme(t *testing.T, headingFont string) []byte {
+	t.Helper()
+	var theme map[string]any
+	if err := json.Unmarshal(classic(t).DefaultTheme, &theme); err != nil {
+		t.Fatal(err)
+	}
+	object(theme, "page")["paper"] = "a4"
+	margins := object(theme, "page", "margins_mm")
+	margins["left"], margins["right"] = 40, 40
+	fonts := object(theme, "fonts")
+	fonts["size_pt"], fonts["heading"] = 14, headingFont
+	encoded, err := json.Marshal(theme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	validate(t, "template-data.v1.theme.schema.json", encoded)
+	return encoded
+}
+
 // A name too short to look suspicious can still be wider than a narrow page with large text.
 func TestClassicKeepsAShortWideNameInsideThePage(t *testing.T) {
 	data := edited(t, func(data map[string]any) {
 		object(data, "basics")["name"] = strings.Repeat("W", 15)
 	})
-	theme := string(classic(t).DefaultTheme)
-	for old, new := range map[string]string{
-		`"us-letter"`: `"a4"`, `"right": 16`: `"right": 40`, `"left": 16`: `"left": 40`,
-		`"size_pt": 10.5`: `"size_pt": 14`, `"heading": "Source Sans 3"`: `"heading": "Inter"`,
-	} {
-		if !strings.Contains(theme, old) {
-			t.Fatalf("default theme has no %s", old)
-		}
-		theme = strings.Replace(theme, old, new, 1)
-	}
 	// 40 mm is about 113 points.
-	assertRightMarginClear(t, newRoot(t, data, []byte(theme)), 111)
+	assertRightMarginClear(t, newRoot(t, data, narrowTheme(t, "Inter")), 111)
+}
+
+// A wide skill name leaves its values only half the row, so their tokens must wrap to that width.
+func TestClassicKeepsSkillValuesInsideTheirColumn(t *testing.T) {
+	data := edited(t, func(data map[string]any) {
+		section := object(data, "sections", 1)
+		entry, err := json.Marshal(object(section, "entries", 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var entries []any
+		for n := 8; n <= 24; n++ {
+			var copied map[string]any
+			if err := json.Unmarshal(entry, &copied); err != nil {
+				t.Fatal(err)
+			}
+			object(copied, "fields")["name"] = strings.Repeat("W", 40)
+			object(copied, "fields")["keywords"] = []any{strings.Repeat("W", n) + "a"}
+			entries = append(entries, copied)
+		}
+		section["entries"] = entries
+	})
+	assertRightMarginClear(t, newRoot(t, data, narrowTheme(t, "Source Sans 3")), 111)
+}
+
+// The dates take their own column, so a long title must wrap before it reaches them.
+func TestClassicKeepsTitlesOutOfTheDateColumn(t *testing.T) {
+	// datesArea renders the first role and crops the right end of its first line.
+	datesArea := func(t *testing.T, position string) []uint32 {
+		data := edited(t, func(data map[string]any) {
+			section := object(data, "sections", 0)
+			entry := object(section, "entries", 0)
+			entry["display_style"] = "compact"
+			fields := object(entry, "fields")
+			fields["position"], fields["name"] = position, "A"
+			section["entries"] = []any{entry}
+		})
+		r := newRoot(t, data, narrowTheme(t, "Inter"))
+		var y string
+		out := r.run(t, "eval", "query(heading.where(level: 2)).first().location().position().y", "--in", "main.typ")
+		if err := json.Unmarshal(out, &y); err != nil {
+			t.Fatalf("decoding the heading position %s: %v", out, err)
+		}
+		top, err := strconv.ParseFloat(strings.TrimSuffix(y, "pt"), 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.run(t, "compile", "main.typ", "page-{p}.png", "--ppi", "72")
+		img, err := png.Decode(bytes.NewReader(readFile(t, filepath.Join(r.dir, "page-1.png"))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The text ends at the 40 mm right margin, about 482 points; these dates start near 263.
+		var pixels []uint32
+		for x := 265; x < 482; x++ {
+			for row := int(top); row < int(top)+14; row++ {
+				red, _, _, _ := img.At(x, row).RGBA()
+				pixels = append(pixels, red)
+			}
+		}
+		return pixels
+	}
+	want := datesArea(t, "A")
+	for n := 9; n <= 16; n++ {
+		if !slices.Equal(datesArea(t, strings.Repeat("W", n)), want) {
+			t.Errorf("a title of %d Ws runs into the dates", n)
+		}
+	}
 }
 
 // assertRightMarginClear renders at 72 ppi, where a pixel is a point, and expects no ink in the margin.

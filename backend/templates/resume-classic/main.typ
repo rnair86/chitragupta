@@ -41,13 +41,14 @@
 #show heading.where(level: 2): set block(above: 1em, below: 0.6em)
 #show heading.where(level: 3): set block(above: 0.8em, below: 0.6em)
 
-// A token with no break opportunity would run off the page. Only one wider than half the text
-// width gets break points, so ordinary words, emails and URLs stay whole for text extraction.
+// A token with no break opportunity would overflow its space. Only one wider than that space gets
+// break points, so ordinary words, emails and URLs stay whole for text extraction.
 #let paper-width = if theme.page.paper == "a4" { 210mm } else { 215.9mm }
-#let longest-token = (paper-width - (margins.left + margins.right) * 1mm) / 2
-#show regex("\S{8,}"): it => context {
-  if measure(it).width <= longest-token { it } else { it.text.clusters().join("\u{200B}") }
-}
+#let text-width = paper-width - (margins.left + margins.right) * 1mm
+#let fit(token, room) = if measure(token).width <= room { token } else { token.text.clusters().join("\u{200B}") }
+// Half a skill row, less its gutter, is the narrowest column outside the title row.
+#let longest-token = (text-width - 0.8 * body-size) / 2
+#show regex("\S{8,}"): it => context fit(it, longest-token)
 
 // ---- Values ----
 
@@ -92,12 +93,13 @@
 // How long a role lasted, counting both end months; year-only dates are too coarse. An ongoing
 // role runs to the revision date, which datetime.today() reads from the creation timestamp.
 #let duration(start, end) = {
-  let today = datetime.today()
-  // Dates sort as text, so a start later than the revision date has no tenure yet.
-  if end == none and start != none and start > today.display("[year]-[month]-[day]") { return none }
+  let until = if end == none { datetime.today().display("[year]-[month]-[day]") } else { end }
   let from = month-index(start)
-  let to = if end == none { today.year() * 12 + today.month() - 1 } else { month-index(end) }
-  if from == none or to == none or to < from { return none }
+  let to = month-index(until)
+  if from == none or to == none { return none }
+  // ISO dates sort as text. An end before the start, at the precision both have, is no tenure.
+  let shared = calc.min(start.len(), until.len())
+  if until.slice(0, shared) < start.slice(0, shared) { return none }
   let total = to - from + 1
   joined((count(calc.quo(total, 12), "yr"), count(calc.rem(total, 12), "mo")), " ")
 }
@@ -202,11 +204,16 @@
     if subtitle != none { text(weight: "regular")[, #subtitle] }
   }
   if dates == none { return name }
+  // The dates can leave the title less room than other text has.
+  let titled = {
+    show regex("\S{8,}"): it => context fit(it, text-width - measure(text(weight: "regular", dates)).width - body-size)
+    name
+  }
   grid(
     columns: (1fr, auto),
     column-gutter: 1em,
     align: (left, right),
-    name,
+    titled,
     text(weight: "regular", dates),
   )
 }
