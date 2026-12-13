@@ -1,0 +1,105 @@
+package domain
+
+import (
+	"context"
+	"time"
+)
+
+// PasswordHasher encodes passwords into PHC verifiers and verifies passwords against them.
+type PasswordHasher interface {
+	Hash(ctx context.Context, password string) (string, error)
+	Verify(ctx context.Context, password, encodedHash string) (bool, error)
+}
+
+// SettingsReader returns ErrNotFound for a key that was never set.
+type SettingsReader interface {
+	Setting(ctx context.Context, key string) (string, error)
+}
+
+// UserReader reads user accounts. Lookup methods return ErrNotFound when no matching row exists.
+type UserReader interface {
+	UserByID(ctx context.Context, id string) (User, error)
+	UserByUsername(ctx context.Context, username string) (User, error)
+	HasAdmin(ctx context.Context) (bool, error)
+	ListUsers(ctx context.Context) ([]User, error)
+}
+
+// SessionReader reads browser sessions. Lookup methods return ErrNotFound when no matching row exists.
+type SessionReader interface {
+	SessionByTokenHash(ctx context.Context, tokenHash string) (Session, error)
+}
+
+// APITokenReader reads scoped API token metadata and digests.
+// APITokenByHash returns ErrNotFound when no matching row exists.
+type APITokenReader interface {
+	APITokenByHash(ctx context.Context, tokenHash string) (APIToken, error)
+	ListAPITokens(ctx context.Context, userID string) ([]APIToken, error)
+}
+
+// ProfileReader reads a member's Master Profile rows.
+// ProfileBasicsByUser and LatestProfileRevision return ErrNotFound when there is no row yet.
+type ProfileReader interface {
+	ProfileBasicsByUser(ctx context.Context, userID string) (ProfileBasics, error)
+	LatestProfileRevision(ctx context.Context, userID string) (ProfileRevision, error)
+	ListProfileSections(ctx context.Context, userID string) ([]ProfileSection, error)
+	ListProfileEntries(ctx context.Context, userID string) ([]ProfileEntry, error)
+	// ProfileSectionByID and ProfileEntryByID return ErrNotFound unless the row is live and owned by userID.
+	ProfileSectionByID(ctx context.Context, userID, sectionID string) (ProfileSection, error)
+	ProfileEntryByID(ctx context.Context, userID, entryID string) (ProfileEntry, error)
+	// NextEntrySortOrder is one above the highest live entry's sort_order in the section, or 0.
+	NextEntrySortOrder(ctx context.Context, userID, sectionID string) (int, error)
+}
+
+// Reader groups the read methods of every repository.
+type Reader interface {
+	SettingsReader
+	UserReader
+	SessionReader
+	APITokenReader
+	ProfileReader
+}
+
+// Tx is a unit of work. Its reads see its own writes.
+type Tx interface {
+	Reader
+	SetSetting(ctx context.Context, key, value string) error
+	DeleteSetting(ctx context.Context, key string) error
+
+	CreateUser(ctx context.Context, user User) error
+	DeleteUser(ctx context.Context, userID string) error
+	UpdateUserPassword(ctx context.Context, userID, passwordHash string, mustChangePassword bool) error
+
+	CreateSession(ctx context.Context, session Session) error
+	UpdateSessionExpiry(ctx context.Context, sessionID string, expiresAt time.Time) error
+	DeleteSession(ctx context.Context, sessionID string) error
+	DeleteUserSessions(ctx context.Context, userID string) error
+	DeleteOtherUserSessions(ctx context.Context, userID, keepSessionID string) error
+	DeleteExpiredSessions(ctx context.Context, now time.Time, limit int) (int64, error)
+
+	CreateAPIToken(ctx context.Context, token APIToken) error
+	// RevokeAPIToken sets revoked_at on a live token owned by userID; returns ErrNotFound otherwise.
+	RevokeAPIToken(ctx context.Context, userID, tokenID string, revokedAt time.Time) error
+	// TouchAPITokenLastUsed updates last_used_at only when it is unset or at least LastUsedThrottle old.
+	TouchAPITokenLastUsed(ctx context.Context, tokenID string, usedAt time.Time) error
+	DeleteUserAPITokens(ctx context.Context, userID string) error
+
+	UpsertProfileBasics(ctx context.Context, basics ProfileBasics) error
+	CreateProfileSection(ctx context.Context, section ProfileSection) error
+	CreateProfileEntry(ctx context.Context, entry ProfileEntry) error
+	// UpdateProfileEntry writes data, version and updated_at of a live entry owned by entry.UserID,
+	// and SoftDeleteProfileEntry sets deleted_at and version; both return ErrNotFound otherwise.
+	UpdateProfileEntry(ctx context.Context, entry ProfileEntry) error
+	SoftDeleteProfileEntry(ctx context.Context, userID, entryID string, version int, deletedAt time.Time) error
+	CreateProfileRevision(ctx context.Context, rev ProfileRevision) error
+	DeleteUserProfileRevisions(ctx context.Context, userID string) error
+	DeleteUserProfileEntries(ctx context.Context, userID string) error
+	DeleteUserProfileSections(ctx context.Context, userID string) error
+	DeleteUserProfileBasics(ctx context.Context, userID string) error
+}
+
+// Store runs Reader calls outside any transaction. InTx commits when fn returns nil
+// and rolls back on an error or a panic.
+type Store interface {
+	Reader
+	InTx(ctx context.Context, fn func(Tx) error) error
+}

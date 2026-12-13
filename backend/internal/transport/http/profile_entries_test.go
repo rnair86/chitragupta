@@ -1,0 +1,312 @@
+package httptransport
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const profilePath = testBase + "/api/v1/profile"
+
+type entryDTO struct {
+	ID           string         `json:"id"`
+	Data         map[string]any `json:"data"`
+	DisplayStyle string         `json:"display_style"`
+	IsFeatured   bool           `json:"is_featured"`
+	SortOrder    int            `json:"sort_order"`
+	Version      int            `json:"version"`
+	UpdatedAt    string         `json:"updated_at"`
+}
+
+func entriesPath(sectionID string) string {
+	return profilePath + "/sections/" + sectionID + "/entries"
+}
+
+func entryPath(entryID string) string { return profilePath + "/entries/" + entryID }
+
+func deletePath(entryID string, version int) string {
+	return entryPath(entryID) + "?expected_version=" + strconv.Itoa(version)
+}
+
+func getProfileDTO(t *testing.T, env *authTestEnv, cookie *http.Cookie) (profileDTO, string) {
+	t.Helper()
+	w := doJSON(env.handler, http.MethodGet, profilePath, "", nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /profile = %d %s", w.Code, w.Body)
+	}
+	var p profileDTO
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+		t.Fatal(err)
+	}
+	return p, w.Body.String()
+}
+
+func sectionBySlug(t *testing.T, p profileDTO, slug string) string {
+	t.Helper()
+	for _, s := range p.Sections {
+		if s.Slug == slug {
+			return s.ID
+		}
+	}
+	t.Fatalf("no section %s", slug)
+	return ""
+}
+
+func decodeEntry(t *testing.T, body []byte) entryDTO {
+	t.Helper()
+	var e entryDTO
+	if err := json.Unmarshal(body, &e); err != nil {
+		t.Fatalf("decoding entry: %v: %s", err, body)
+	}
+	return e
+}
+
+func decodeError(t *testing.T, body []byte) errorEnvelope {
+	t.Helper()
+	var e errorEnvelope
+	if err := json.Unmarshal(body, &e); err != nil {
+		t.Fatalf("decoding error: %v: %s", err, body)
+	}
+	return e
+}
+
+func highlightIDList(t *testing.T, e entryDTO) []string {
+	t.Helper()
+	raw, _ := e.Data["highlights"].([]any)
+	ids := make([]string, 0, len(raw))
+	for _, h := range raw {
+		id, _ := h.(map[string]any)["id"].(string)
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+func TestGetProfileIncludesFieldDefinitions(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	_, cookie := activeMember(t, env, "fielddefs")
+	w := doJSON(env.handler, http.MethodGet, profilePath, "", nil, cookie)
+	var body struct {
+		FieldDefinitions []struct {
+			EntryType string `json:"entry_type"`
+			Fields    []struct {
+				Key        string   `json:"key"`
+				Label      string   `json:"label"`
+				Kind       string   `json:"kind"`
+				Required   bool     `json:"required"`
+				EnumValues []string `json:"enum_values"`
+			} `json:"fields"`
+		} `json:"field_definitions"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.FieldDefinitions) != 11 || body.FieldDefinitions[0].EntryType != "work" || body.FieldDefinitions[10].EntryType != "generic" {
+		t.Fatalf("field_definitions = %+v", body.FieldDefinitions)
+	}
+	work := body.FieldDefinitions[0].Fields
+	if work[0].Key != "name" || !work[0].Required || work[0].Kind != "text" || work[0].Label != "Company" {
+		t.Errorf("work name field = %+v", work[0])
+	}
+	if work[2].Key != "employment_type" || work[2].Kind != "enum" || len(work[2].EnumValues) != 7 || work[2].EnumValues[0] != "full_time" {
+		t.Errorf("work employment_type field = %+v", work[2])
+	}
+	if strings.Contains(w.Body.String(), `"enum_values":null`) || strings.Contains(w.Body.String(), `"enum_values":[]`) {
+		t.Errorf("enum_values present on a non-enum field: %s", w.Body)
+	}
+}
+
+func TestEntryRoutesCreateEditDelete(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	user, cookie := activeMember(t, env, "entrymember")
+	p, _ := getProfileDTO(t, env, cookie)
+	work := sectionBySlug(t, p, "work")
+
+	w := doJSON(env.handler, http.MethodPost, entriesPath(work),
+		`{"data":{"name":" Example Robotics ","position":"Data Engineer","employment_type":"full_time","startDate":"2022-03",`+
+			`"custom":{"ratio":1.50},"highlights":[{"text":"Cut batch time."},{"text":"Mentored two engineers."}]}}`, sameOrigin, cookie)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("POST = %d %s", w.Code, w.Body)
+	}
+	if !strings.Contains(w.Body.String(), `"ratio":1.50`) {
+		t.Errorf("custom number not returned as written: %s", w.Body)
+	}
+	created := decodeEntry(t, w.Body.Bytes())
+	ids := highlightIDList(t, created)
+	if created.Version != 1 || created.Data["name"] != "Example Robotics" || len(ids) != 2 || len(ids[0]) != 36 || created.DisplayStyle != "full" {
+		t.Fatalf("created = %+v", created)
+	}
+	firstRev, err := env.store.LatestProfileRevision(t.Context(), user.ID)
+	if err != nil || !strings.Contains(firstRev.SnapshotJSON, created.ID) {
+		t.Fatalf("revision after create = %+v, %v", firstRev, err)
+	}
+
+	p, _ = getProfileDTO(t, env, cookie)
+	if got := p.Sections[0].Entries; len(got) != 1 || got[0].ID != created.ID {
+		t.Fatalf("reloaded work entries = %+v", got)
+	}
+
+	// Edit: keep the second highlight, drop the first, add a new one.
+	edit := `{"expected_version":1,"data":{"name":"Example Robotics","position":"Lead Data Engineer","startDate":"2022-03",` +
+		`"highlights":[{"id":"` + ids[1] + `","text":"Mentored three engineers."},{"text":"Moved jobs to Go."}]}}`
+	w = doJSON(env.handler, http.MethodPut, entryPath(created.ID), edit, sameOrigin, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PUT = %d %s", w.Code, w.Body)
+	}
+	updated := decodeEntry(t, w.Body.Bytes())
+	newIDs := highlightIDList(t, updated)
+	if updated.Version != 2 || len(newIDs) != 2 || newIDs[0] != ids[1] || newIDs[1] == ids[0] {
+		t.Fatalf("updated = %+v", updated)
+	}
+
+	// The same edit again is now stale.
+	w = doJSON(env.handler, http.MethodPut, entryPath(created.ID), edit, sameOrigin, cookie)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("stale PUT = %d %s", w.Code, w.Body)
+	}
+	if e := decodeError(t, w.Body.Bytes()); e.Code != "conflict" || len(e.Details) != 1 || e.Details[0].Field != "expected_version" {
+		t.Errorf("409 body = %s", w.Body)
+	}
+
+	if w = doJSON(env.handler, http.MethodDelete, deletePath(created.ID, 1), "", sameOrigin, cookie); w.Code != http.StatusConflict {
+		t.Fatalf("stale DELETE = %d %s", w.Code, w.Body)
+	}
+	beforeDelete, _ := env.store.LatestProfileRevision(t.Context(), user.ID)
+	w = doJSON(env.handler, http.MethodDelete, deletePath(created.ID, 2), "", sameOrigin, cookie)
+	if w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+		t.Fatalf("DELETE = %d %q", w.Code, w.Body)
+	}
+	p, _ = getProfileDTO(t, env, cookie)
+	if got := p.Sections[0].Entries; len(got) != 0 {
+		t.Errorf("entries after delete = %+v", got)
+	}
+	afterDelete, _ := env.store.LatestProfileRevision(t.Context(), user.ID)
+	if afterDelete.Version != beforeDelete.Version+1 || strings.Contains(afterDelete.SnapshotJSON, created.ID) ||
+		!strings.Contains(beforeDelete.SnapshotJSON, created.ID) {
+		t.Errorf("revisions around delete: before v%d, after v%d", beforeDelete.Version, afterDelete.Version)
+	}
+	if w = doJSON(env.handler, http.MethodDelete, deletePath(created.ID, 3), "", sameOrigin, cookie); w.Code != http.StatusNotFound {
+		t.Errorf("second DELETE = %d %s", w.Code, w.Body)
+	}
+	if w = doJSON(env.handler, http.MethodPut, entryPath(created.ID), edit, sameOrigin, cookie); w.Code != http.StatusNotFound {
+		t.Errorf("PUT on a deleted entry = %d %s", w.Code, w.Body)
+	}
+}
+
+func TestEntryRoutesValidationEnvelope(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	_, cookie := activeMember(t, env, "entrybad")
+	p, _ := getProfileDTO(t, env, cookie)
+	work := sectionBySlug(t, p, "work")
+	cases := []struct {
+		name  string
+		body  string
+		code  string
+		field string
+		index int // -1 for no index
+	}{
+		{"unknown data key", `{"data":{"name":"A","position":"B","startDate":"2020","salary":"1"}}`, "unsupported_field", "data.salary", -1},
+		{"invalid calendar date", `{"data":{"name":"A","position":"B","startDate":"2023-02-29"}}`, "invalid_input", "data.startDate", -1},
+		{"invalid enum", `{"data":{"name":"A","position":"B","startDate":"2020","employment_type":"Full-time"}}`, "invalid_input", "data.employment_type", -1},
+		{"missing required", `{"data":{"name":"A","startDate":"2020"}}`, "invalid_input", "data.position", -1},
+		{"blank highlight", `{"data":{"name":"A","position":"B","startDate":"2020","highlights":[{"text":"x"},{"text":" "}]}}`, "invalid_input", "data.highlights.text", 1},
+		{"data not an object", `{"data":"nope"}`, "invalid_input", "data", -1},
+		{"missing data", `{}`, "invalid_input", "data", -1},
+		{"unknown body field", `{"data":{"name":"A","position":"B","startDate":"2020"},"entry_type":"work"}`, "invalid_input", "entry_type", -1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := doJSON(env.handler, http.MethodPost, entriesPath(work), tc.body, sameOrigin, cookie)
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d %s", w.Code, w.Body)
+			}
+			e := decodeError(t, w.Body.Bytes())
+			if e.Code != tc.code || len(e.Details) == 0 {
+				t.Fatalf("body = %s", w.Body)
+			}
+			d := e.Details[0]
+			gotIndex := -1
+			if d.Index != nil {
+				gotIndex = *d.Index
+			}
+			if d.Field != tc.field || gotIndex != tc.index {
+				t.Errorf("detail = %+v (index %d), want field %q index %d; body %s", d, gotIndex, tc.field, tc.index, w.Body)
+			}
+		})
+	}
+	p, _ = getProfileDTO(t, env, cookie)
+	for _, s := range p.Sections {
+		if len(s.Entries) != 0 {
+			t.Errorf("an invalid create was stored in %s", s.Slug)
+		}
+	}
+
+	w := doJSON(env.handler, http.MethodPost, entriesPath(work), `{"data":{"name":"A","position":"B","startDate":"2020"}}`, sameOrigin, cookie)
+	created := decodeEntry(t, w.Body.Bytes())
+	if w = doJSON(env.handler, http.MethodPut, entryPath(created.ID), `{"data":{"name":"A","position":"B","startDate":"2020"}}`, sameOrigin, cookie); w.Code != http.StatusBadRequest {
+		t.Errorf("PUT without expected_version = %d %s", w.Code, w.Body)
+	}
+	if w = doJSON(env.handler, http.MethodDelete, entryPath(created.ID), "", sameOrigin, cookie); w.Code != http.StatusBadRequest {
+		t.Errorf("DELETE without expected_version = %d %s", w.Code, w.Body)
+	}
+	if w = doJSON(env.handler, http.MethodDelete, deletePath(created.ID, 0), "", sameOrigin, cookie); w.Code != http.StatusBadRequest {
+		t.Errorf("DELETE with expected_version 0 = %d %s", w.Code, w.Body)
+	}
+}
+
+func TestEntryRoutesIsolationAndGuards(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	_, owner := activeMember(t, env, "entryowner")
+	_, other := activeMember(t, env, "entryother")
+	p, _ := getProfileDTO(t, env, owner)
+	work := sectionBySlug(t, p, "work")
+	body := `{"data":{"name":"A","position":"B","startDate":"2020"}}`
+	w := doJSON(env.handler, http.MethodPost, entriesPath(work), body, sameOrigin, owner)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("POST = %d %s", w.Code, w.Body)
+	}
+	created := decodeEntry(t, w.Body.Bytes())
+	edit := `{"expected_version":1,"data":{"name":"Taken","position":"B","startDate":"2020"}}`
+
+	checks := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+		cookie *http.Cookie
+		want   int
+	}{
+		{"other member creates in my section", http.MethodPost, entriesPath(work), body, other, http.StatusNotFound},
+		{"other member edits my entry", http.MethodPut, entryPath(created.ID), edit, other, http.StatusNotFound},
+		{"other member deletes my entry", http.MethodDelete, deletePath(created.ID, 1), "", other, http.StatusNotFound},
+		{"unknown section", http.MethodPost, entriesPath("01960a3e-8000-7a00-8000-000000000999"), body, owner, http.StatusNotFound},
+		{"no session", http.MethodPut, entryPath(created.ID), edit, nil, http.StatusUnauthorized},
+	}
+	for _, c := range checks {
+		t.Run(c.name, func(t *testing.T) {
+			var cookies []*http.Cookie
+			if c.cookie != nil {
+				cookies = append(cookies, c.cookie)
+			}
+			w := doJSON(env.handler, c.method, c.path, c.body, sameOrigin, cookies...)
+			if w.Code != c.want {
+				t.Errorf("status = %d %s, want %d", w.Code, w.Body, c.want)
+			}
+		})
+	}
+
+	admin := env.login(t, "admin", "admin-secret-password")
+	if w := doJSON(env.handler, http.MethodDelete, deletePath(created.ID, 1), "", sameOrigin, admin); w.Code != http.StatusForbidden {
+		t.Errorf("admin DELETE = %d %s", w.Code, w.Body)
+	}
+	cross := map[string]string{"Origin": "http://evil.test", "Sec-Fetch-Site": "cross-site"}
+	if w := doJSON(env.handler, http.MethodPost, entriesPath(work), body, cross, owner); w.Code != http.StatusForbidden {
+		t.Errorf("cross-site POST = %d %s", w.Code, w.Body)
+	}
+
+	p, _ = getProfileDTO(t, env, owner)
+	if got := p.Sections[0].Entries; len(got) != 1 || got[0].Version != 1 || got[0].Data["name"] != "A" {
+		t.Errorf("owner's entry changed: %+v", got)
+	}
+}

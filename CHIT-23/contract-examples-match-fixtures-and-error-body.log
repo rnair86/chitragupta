@@ -1,0 +1,13 @@
+# commit a40de1a; node mdcheck.mjs docs/contracts
+PASS save_resume.v1.md block 1 equals fixtures/save_resume/create.json
+PASS save_resume.v1.md block 2 equals fixtures/save_resume/create.result.json
+PASS save_resume.v1.md block 3 is a valid error body (invalid_input)
+PASS save_resume.v1.md block 4 is a valid error body (not_found)
+PASS save_resume.v1.md block 5 is a valid error body (unsupported_schema_version)
+PASS save_resume.v1.md block 6 is a valid error body (unsupported_field)
+PASS save_resume.v1.md block 7 is a valid error body (conflict)
+PASS save_resume.v1.md block 8 is a valid error body (idempotency_key_reused)
+save_resume.v1.md: 8 JSON blocks
+resume-content.v1.md: 0 JSON blocks
+template-data.v1.md: 0 JSON blocks
+exit=0

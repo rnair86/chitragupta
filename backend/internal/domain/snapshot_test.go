@@ -1,0 +1,229 @@
+package domain
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Vectors are copied verbatim from docs/contracts/profile-snapshot.v1.md section 5.
+const (
+	vector51Bytes = `{"basics":{"email":"jordan@example.com","links":[{"label":"Portfolio","url":"https://example.com/jordan"}],"location":{"city":"Springfield","countryCode":"US"},"name":"Jordan Example","summary_variants":[{"id":"01960a3e-b000-7d00-8000-000000000401","name":"Default","summary":"Builds reliable data pipelines for small teams."}],"title":"Data Engineer"},"sections":[{"entries":[{"data":{"employment_type":"full_time","highlights":[{"id":"01960a3e-a000-7c00-8000-000000000301","text":"Cut nightly batch time from 4 hours to 50 minutes."},{"id":"01960a3e-a000-7c00-8000-000000000302","text":"Mentored two junior engineers."}],"name":"Example Robotics","position":"Data Engineer","startDate":"2022-03"},"display_style":"full","id":"01960a3e-9000-7b00-8000-000000000201","is_featured":false,"sort_order":0}],"entry_type":"work","id":"01960a3e-8000-7a00-8000-000000000101","is_custom":false,"is_hidden":false,"slug":"work","sort_order":0,"title":"Work"},{"entries":[],"entry_type":"education","id":"01960a3e-8000-7a00-8000-000000000102","is_custom":false,"is_hidden":true,"slug":"education","sort_order":1,"title":"Education"}],"snapshot_schema_version":1}`
+	vector51Hash  = "5e48db9b83c6dbba4fbf3b38177c560db083030a91ced33dc0edbd01d1b6c9ab"
+	vector53Hash  = "fcc453adeba1ccecdf3883e5f49d72c99ff6c85af54a925607f0d1d36502a16a"
+)
+
+func vector51Profile() Profile {
+	deleted := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	return Profile{
+		Basics: ProfileBasics{
+			UserID:   "01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e60",
+			Name:     "Jordan Example",
+			Title:    "Data Engineer",
+			Email:    "jordan@example.com",
+			Phone:    "",
+			Location: Location{City: "Springfield", CountryCode: "US"},
+			Links:    []Link{{Label: "Portfolio", URL: "https://example.com/jordan"}},
+			SummaryVariants: []SummaryVariant{{
+				ID:      "01960a3e-b000-7d00-8000-000000000401",
+				Name:    "Default",
+				Summary: "Builds reliable data pipelines for small teams.",
+			}},
+			Custom:  map[string]any{},
+			Version: 4,
+		},
+		Sections: []ProfileSection{
+			{
+				ID: "01960a3e-8000-7a00-8000-000000000102", Slug: "education", Title: "Education",
+				EntryType: EntryTypeEducation, SortOrder: 1, IsHidden: true, Entries: []ProfileEntry{},
+			},
+			{
+				ID: "01960a3e-8000-7a00-8000-000000000101", Slug: "work", Title: "Work",
+				EntryType: EntryTypeWork, SortOrder: 0,
+				Entries: []ProfileEntry{
+					{
+						ID: "01960a3e-9000-7b00-8000-000000000202", EntryType: EntryTypeWork,
+						Data: map[string]any{
+							"name": "Sample Logistics", "position": "Analyst",
+							"startDate": "2019-06", "endDate": "2022-02",
+						},
+						DisplayStyle: "full", SortOrder: 1, Version: 2, DeletedAt: &deleted,
+					},
+					{
+						ID: "01960a3e-9000-7b00-8000-000000000201", EntryType: EntryTypeWork,
+						Data: map[string]any{
+							"position":        "Data Engineer",
+							"name":            "Example Robotics",
+							"startDate":       "2022-03",
+							"endDate":         "",
+							"employment_type": "full_time",
+							"custom":          map[string]any{},
+							"highlights": []any{
+								map[string]any{"text": "Cut nightly batch time from 4 hours to 50 minutes.", "id": "01960a3e-a000-7c00-8000-000000000301"},
+								map[string]any{"text": "Mentored two junior engineers.", "id": "01960a3e-a000-7c00-8000-000000000302"},
+							},
+						},
+						DisplayStyle: "full", SortOrder: 0, Version: 7,
+						UpdatedAt: time.Date(2026, 12, 10, 22, 0, 0, 0, time.UTC),
+					},
+				},
+			},
+		},
+	}
+}
+
+func TestSnapshotMatchesContractVector51(t *testing.T) {
+	got, err := NewProfileSnapshot(vector51Profile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got.JSON) != vector51Bytes {
+		t.Errorf("bytes differ\n got: %s\nwant: %s", got.JSON, vector51Bytes)
+	}
+	if len(got.JSON) != 1150 {
+		t.Errorf("len = %d, want 1150", len(got.JSON))
+	}
+	if got.ContentHash != vector51Hash {
+		t.Errorf("hash = %s, want %s", got.ContentHash, vector51Hash)
+	}
+	if got.SchemaVersion != 1 {
+		t.Errorf("schema version = %d, want 1", got.SchemaVersion)
+	}
+}
+
+func TestSnapshotReorderedHighlightsChangeTheHash(t *testing.T) {
+	p := vector51Profile()
+	data := p.Sections[1].Entries[1].Data
+	hl := data["highlights"].([]any)
+	data["highlights"] = []any{hl[1], hl[0]}
+
+	got, err := NewProfileSnapshot(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ContentHash != vector53Hash {
+		t.Errorf("hash = %s, want %s", got.ContentHash, vector53Hash)
+	}
+}
+
+// Contract 5.2: the same entry decoded from inputs with different key order and whitespace.
+func TestSnapshotIgnoresInputKeyOrder(t *testing.T) {
+	const inputA = `{
+  "id": "01960a3e-9000-7b00-8000-000000000201", "sort_order": 0, "is_featured": false, "display_style": "full",
+  "data": { "position": "Data Engineer", "name": "Example Robotics", "startDate": "2022-03", "employment_type": "full_time",
+    "highlights": [
+      { "text": "Cut nightly batch time from 4 hours to 50 minutes.", "id": "01960a3e-a000-7c00-8000-000000000301" },
+      { "text": "Mentored two junior engineers.", "id": "01960a3e-a000-7c00-8000-000000000302" }
+    ] } }`
+	const inputB = `{"data":{"highlights":[{"id":"01960a3e-a000-7c00-8000-000000000301","text":"Cut nightly batch time from 4 hours to 50 minutes."},{"id":"01960a3e-a000-7c00-8000-000000000302","text":"Mentored two junior engineers."}],"employment_type":"full_time","startDate":"2022-03","name":"Example Robotics","position":"Data Engineer"},
+ "display_style":"full", "is_featured":false, "sort_order":0,
+ "id":"01960a3e-9000-7b00-8000-000000000201"}`
+	const wantEntry = `{"data":{"employment_type":"full_time","highlights":[{"id":"01960a3e-a000-7c00-8000-000000000301","text":"Cut nightly batch time from 4 hours to 50 minutes."},{"id":"01960a3e-a000-7c00-8000-000000000302","text":"Mentored two junior engineers."}],"name":"Example Robotics","position":"Data Engineer","startDate":"2022-03"},"display_style":"full","id":"01960a3e-9000-7b00-8000-000000000201","is_featured":false,"sort_order":0}`
+
+	snap := func(raw string) string {
+		t.Helper()
+		dec := json.NewDecoder(strings.NewReader(raw))
+		dec.UseNumber()
+		var in struct {
+			ID           string         `json:"id"`
+			SortOrder    int            `json:"sort_order"`
+			IsFeatured   bool           `json:"is_featured"`
+			DisplayStyle string         `json:"display_style"`
+			Data         map[string]any `json:"data"`
+		}
+		if err := dec.Decode(&in); err != nil {
+			t.Fatal(err)
+		}
+		got, err := NewProfileSnapshot(Profile{Sections: []ProfileSection{{
+			ID: "01960a3e-8000-7a00-8000-000000000101", Slug: "work", Title: "Work", EntryType: EntryTypeWork,
+			Entries: []ProfileEntry{{ID: in.ID, SortOrder: in.SortOrder, IsFeatured: in.IsFeatured, DisplayStyle: in.DisplayStyle, Data: in.Data}},
+		}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(got.JSON)
+	}
+	a, b := snap(inputA), snap(inputB)
+	if a != b {
+		t.Fatalf("key order changed the bytes\nA: %s\nB: %s", a, b)
+	}
+	if !strings.Contains(a, `"entries":[`+wantEntry+`]`) {
+		t.Errorf("entry bytes differ from contract 5.2\n got: %s\nwant entry: %s", a, wantEntry)
+	}
+	sum := sha256.Sum256([]byte(wantEntry))
+	if hex.EncodeToString(sum[:]) != "f348a761ba0ffa30520a1ba13ccbee437029c110de67f95b216e7e834a973995" {
+		t.Error("contract 5.2 entry bytes were copied wrong into this test")
+	}
+}
+
+func basicsOnlySnapshot(t *testing.T, b ProfileBasics) string {
+	t.Helper()
+	got, err := NewProfileSnapshot(Profile{Basics: b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(got.JSON)
+}
+
+func TestSnapshotExcludesMetadataAndTreatsClearedAsNeverSet(t *testing.T) {
+	a := vector51Profile()
+	b := vector51Profile()
+	b.Basics.UserID = "someone-else"
+	b.Basics.Version = 99
+	b.Basics.Custom = nil
+	b.Basics.Location.Region = ""
+	b.Sections[1].Entries[1].Version = 50
+	b.Sections[1].Entries[1].UpdatedAt = time.Now()
+	b.Sections[1].Entries[1].Data["summary"] = nil
+	b.Sections[1].Entries[1].Data["keywords"] = []any{}
+	b.Sections[1].Entries[1].Data["location"] = map[string]any{"city": ""}
+	// Read order of sections and entries never matters.
+	b.Sections[0], b.Sections[1] = b.Sections[1], b.Sections[0]
+
+	sa, _ := NewProfileSnapshot(a)
+	sb, err := NewProfileSnapshot(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sa.ContentHash != sb.ContentHash {
+		t.Errorf("metadata, cleared values or read order changed the snapshot\nA: %s\nB: %s", sa.JSON, sb.JSON)
+	}
+}
+
+func TestSnapshotEmptyProfile(t *testing.T) {
+	got := basicsOnlySnapshot(t, EmptyProfileBasics("u1"))
+	if want := `{"basics":{},"sections":[],"snapshot_schema_version":1}`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+func TestSnapshotCanonicalStringsKeysAndNumbers(t *testing.T) {
+	const (
+		lineSep = "\u2028"
+		paraSep = "\u2029"
+		private = "\ue000"
+		emoji   = "\U0001F600"
+	)
+	got := basicsOnlySnapshot(t, ProfileBasics{
+		Name: "A \"q\" \\ <b>&" + lineSep + paraSep + "\t\n\x01\x1f \u00e9 " + emoji,
+		Custom: map[string]any{
+			// In UTF-8 bytes U+E000 (EE ..) sorts before U+1F600 (F0 ..);
+			// in UTF-16 code units the surrogate D83D sorts before E000.
+			private: 2, emoji: 1,
+			"n": []any{json.Number("1.0"), json.Number("1e0"), json.Number("-0"), json.Number("1e21"), json.Number("1e-7"),
+				json.Number("0.000001"), json.Number("123456789012345678901"), json.Number("1.5"), json.Number("1e-400"), -0.0},
+			"keep": map[string]any{"empty": "", "nil": nil, "list": []any{}},
+		},
+	})
+	want := `{"basics":{"custom":{"keep":{"empty":"","list":[],"nil":null},` +
+		`"n":[1,1,0,1e+21,1e-7,0.000001,123456789012345680000,1.5,0,0],` +
+		`"` + emoji + `":1,"` + private + `":2},` +
+		`"name":"A \"q\" \\ <b>&` + lineSep + paraSep + `\t\n\u0001\u001f ` + "\u00e9 " + emoji + `"},` +
+		`"sections":[],"snapshot_schema_version":1}`
+	if got != want {
+		t.Errorf("\n got: %q\nwant: %q", got, want)
+	}
+}

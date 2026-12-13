@@ -1,0 +1,5 @@
+# commit a40de1a; node derive.mjs docs/contracts/fixtures
+PASS freeze(create) matches resume-content.v1/create.json
+PASS freeze(append) matches resume-content.v1/append.json
+PASS templateData(append) matches template-data.v1/data.json
+exit=0

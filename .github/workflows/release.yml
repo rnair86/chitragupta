@@ -1,0 +1,207 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build-amd64:
+    name: build and verify (amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Select a container builder
+        run: docker buildx create --driver docker-container --use
+      - name: Resolve lowercase image name
+        run: echo "IMAGE_LOWER=$(printf '%s' "$REGISTRY/$IMAGE_NAME" | tr '[:upper:]' '[:lower:]')" >>"$GITHUB_ENV"
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
+      - name: Build and push by digest
+        id: build
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          image="$IMAGE_LOWER"
+          docker buildx build \
+            --platform linux/amd64 \
+            --build-arg VERSION="$VERSION" \
+            --output "type=image,name=$image,push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file /tmp/metadata.json \
+            .
+          digest=$(jq -r '.["containerimage.digest"]' /tmp/metadata.json)
+          [ -n "$digest" ] && [ "$digest" != null ] || { echo 'no digest in build metadata'; exit 1; }
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      - name: Pull the pushed digest
+        run: docker pull "$IMAGE_LOWER@${{ steps.build.outputs.digest }}"
+      - name: Smoke test
+        run: scripts/smoke.sh "$IMAGE_LOWER@${{ steps.build.outputs.digest }}"
+      - name: Linked modules are listed in THIRD_PARTY_NOTICES
+        run: |
+          container=$(docker create "$IMAGE_LOWER@${{ steps.build.outputs.digest }}")
+          docker cp "$container:/usr/local/bin/chitragupta" "$RUNNER_TEMP/chitragupta"
+          docker rm "$container"
+          sh scripts/check-notices.sh "$RUNNER_TEMP/chitragupta"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install Playwright browsers
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium webkit
+          echo '127.0.0.1 chitragupta.test' | sudo tee -a /etc/hosts
+        working-directory: frontend
+      - name: End-to-end tests against the digest
+        run: |
+          pnpm test:e2e
+          echo 'Playwright (Chromium, WebKit) with CSP checks against the release digest: passed' >>"$GITHUB_STEP_SUMMARY"
+        working-directory: frontend
+        env:
+          E2E_IMAGE: ${{ env.IMAGE_LOWER }}@${{ steps.build.outputs.digest }}
+          E2E_BASE_URL: http://chitragupta.test:8090
+      - name: Upload browser traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build-arm64:
+    name: build and verify (arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Select a container builder
+        run: docker buildx create --driver docker-container --use
+      - name: Resolve lowercase image name
+        run: echo "IMAGE_LOWER=$(printf '%s' "$REGISTRY/$IMAGE_NAME" | tr '[:upper:]' '[:lower:]')" >>"$GITHUB_ENV"
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
+      - name: Build and push by digest
+        id: build
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          image="$IMAGE_LOWER"
+          docker buildx build \
+            --platform linux/arm64 \
+            --build-arg VERSION="$VERSION" \
+            --output "type=image,name=$image,push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file /tmp/metadata.json \
+            .
+          digest=$(jq -r '.["containerimage.digest"]' /tmp/metadata.json)
+          [ -n "$digest" ] && [ "$digest" != null ] || { echo 'no digest in build metadata'; exit 1; }
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      - name: Pull the pushed digest
+        run: docker pull "$IMAGE_LOWER@${{ steps.build.outputs.digest }}"
+      - name: Smoke test
+        run: scripts/smoke.sh "$IMAGE_LOWER@${{ steps.build.outputs.digest }}"
+      - name: Linked modules are listed in THIRD_PARTY_NOTICES
+        run: |
+          container=$(docker create "$IMAGE_LOWER@${{ steps.build.outputs.digest }}")
+          docker cp "$container:/usr/local/bin/chitragupta" "$RUNNER_TEMP/chitragupta"
+          docker rm "$container"
+          sh scripts/check-notices.sh "$RUNNER_TEMP/chitragupta"
+
+  publish:
+    name: publish manifest
+    needs: [build-amd64, build-arm64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Resolve lowercase image name
+        run: echo "IMAGE_LOWER=$(printf '%s' "$REGISTRY/$IMAGE_NAME" | tr '[:upper:]' '[:lower:]')" >>"$GITHUB_ENV"
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
+      - name: Check the GHCR package is public
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          owner="${{ github.repository_owner }}"
+          pkg="$(echo "${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]')"
+          visibility="$(gh api "/orgs/$owner/packages/container/$pkg" --jq '.visibility' 2>/dev/null)" \
+            || visibility="$(gh api "/users/$owner/packages/container/$pkg" --jq '.visibility' 2>/dev/null)" \
+            || visibility=unknown
+          if [ "$visibility" != public ]; then
+            echo "::error::GHCR package $owner/$pkg visibility is '$visibility'. Make the package public (package Settings > Change visibility) so the release image can be pulled, then re-run this job."
+            exit 1
+          fi
+          echo "GHCR package $owner/$pkg is public."
+      - name: Tag the multi-arch manifest
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          image="$IMAGE_LOWER"
+          amd="$image@${{ needs.build-amd64.outputs.digest }}"
+          arm="$image@${{ needs.build-arm64.outputs.digest }}"
+          version="$VERSION"
+          tags=("$image:$version" "$image:sha-${{ github.sha }}" "$image:edge")
+          case "$(printf '%s' "$version" | tr '[:upper:]' '[:lower:]')" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          if [ "$prerelease" = false ] \
+            && printf '%s' "$version" | grep -Eq '^v[1-9][0-9]*\.[0-9]+\.[0-9]+$'; then
+            tags+=("$image:stable")
+          fi
+          args=()
+          for tag in "${tags[@]}"; do
+            args+=(-t "$tag")
+          done
+          docker buildx imagetools create "${args[@]}" "$amd" "$arm"
+          for tag in "${tags[@]}"; do
+            inspect="$(docker buildx imagetools inspect "$tag")"
+            echo "$inspect" | grep -q 'linux/amd64' || { echo "missing amd64 in $tag"; exit 1; }
+            echo "$inspect" | grep -q 'linux/arm64' || { echo "missing arm64 in $tag"; exit 1; }
+            echo "$tag points at a two-platform manifest."
+          done
+          {
+            echo '### Release manifest'
+            echo ''
+            for tag in "${tags[@]}"; do
+              echo "- \`$tag\`"
+            done
+          } >>"$GITHUB_STEP_SUMMARY"

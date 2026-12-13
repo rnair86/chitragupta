@@ -1,0 +1,31 @@
+# commit a40de1a; go run ./gocheck (github.com/google/jsonschema-go v0.4.3, draft 2020-12)
+PASS save_resume/create.json is valid
+PASS save_resume/create.result.json is valid
+PASS save_resume/append.json is valid
+PASS save_resume/append.result.json is valid
+PASS save_resume/copy.json is valid
+PASS save_resume/copy.result.json is valid
+PASS resume-content.v1/create.json is valid
+PASS resume-content.v1/append.json is valid
+PASS template-data.v1/data.json is valid
+PASS template-data.v1/theme.json is valid
+PASS documents/list_documents.result.json is valid
+PASS documents/get_document.result.json is valid
+PASS both target IDs is rejected
+PASS document_id without expected_version is rejected
+PASS expected_version without document_id is rejected
+PASS create without title is rejected
+PASS schema_version 2 is rejected
+PASS unknown top-level key is rejected
+PASS bad idempotency_key is rejected
+PASS title with outer spaces (length checked after trimming, by the app) is valid
+PASS content without frozen document metadata is rejected
+PASS data.json with a null required field is rejected
+PASS data.json with a null optional field is valid
+PASS data.json with highlights on a skill entry is rejected
+PASS data.json entry missing a definition key is rejected
+PASS data.json with an empty string is rejected
+PASS theme with uppercase hex is rejected
+PASS theme missing layout is rejected
+PASS get_document with an extra revision key is rejected
+exit=0

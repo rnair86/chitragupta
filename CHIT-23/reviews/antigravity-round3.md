@@ -1,0 +1,7 @@
+All three findings are fixed, and no new blocker or major problems were introduced across [save_resume.v1.md](file:///D:/Projects/Chitragupta/.worktrees/CHIT-23-resume-contracts/docs/contracts/save_resume.v1.md#L63-L155), [save_resume.v1.input.schema.json](file:///D:/Projects/Chitragupta/.worktrees/CHIT-23-resume-contracts/docs/contracts/schemas/save_resume.v1.input.schema.json#L5), [save_resume.v1.outputs.schema.json](file:///D:/Projects/Chitragupta/.worktrees/CHIT-23-resume-contracts/docs/contracts/schemas/save_resume.v1.outputs.schema.json#L5), and [system_design.md](file:///D:/Projects/Chitragupta/.worktrees/CHIT-23-resume-contracts/docs/system_design.md#L375).
+
+- Finding 1 is resolved in `save_resume.v1.md` section 2.8 (lines 150-152), section 10 (line 434), and `save_resume.v1.input.schema.json:5`: low-level `Server.AddTool` registration is mandated, `tools/list` advertises strict self-contained input schemas, and `tools/call` tests guard against SDK pre-validation regressions.
+- Finding 2 is resolved in `save_resume.v1.md` section 2.4 (line 97) with the UTF-8 byte-order tie-breaker for unknown keys within the same object.
+- Finding 3 is resolved in `save_resume.v1.outputs.schema.json:5`, which now points to `save_resume.v1.md` section 2.8 for the open `revision.content` rule in `get_document`.
+- The Phase 10 string rules in `save_resume.v1.md` section 2.3 and the updates to `system_design.md` §9.2 rule 1 and §16 row 1 are consistent with the rest of the contracts.
+
