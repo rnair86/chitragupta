@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "idempotency_key": "acme-senior-de-2026-12-13-r2",
+  "idempotency_key": "acme-2",
   "document_id": "01960a40-2000-7000-8000-000000000801",
   "expected_version": 1,
   "content": {

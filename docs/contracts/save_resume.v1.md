@@ -255,7 +255,7 @@ Input (`fixtures/save_resume/create.json`):
 ```json
 {
   "schema_version": 1,
-  "idempotency_key": "acme-senior-de-2026-12-13",
+  "idempotency_key": "acme-1",
   "title": "Acme Corp - Senior Data Engineer",
   "company": "Acme Corp",
   "role": "Senior Data Engineer",
