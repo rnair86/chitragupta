@@ -3,8 +3,8 @@
 * **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §9.1 (scopes), §9.2 (contract rules), §9.3 (contract files), §10 (security), §11.3 (observability), §11.5 (limits) and §16 (open items). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** HTTP transport rejections and MCP tool errors both use the object shape in `errors.v1.md`.
-* **Scope:** Transport, authentication, scopes, output-schema rules, error handling and Phase 5 tool registration (`get_profile.v1.md`) are binding detail. Later tools and prompts are listed by phase for planning only; each phase's own contract fixes their schemas and rules.
-* **Out of scope:** API token REST routes and CLI (`rest-routes.md`, CHIT-21), MCP server implementation (CHIT-22), and Phase 6+ tools and prompts.
+* **Scope:** Transport, authentication, scopes, output-schema rules, error handling and tool registration for Phase 5 (`get_profile.v1.md`) and Phase 6 (`save_resume.v1.md`) are binding detail. Later tools and prompts are listed by phase for planning only; each phase's own contract fixes their schemas and rules.
+* **Out of scope:** API token REST routes and CLI (`rest-routes.md`, CHIT-21), MCP server implementation (CHIT-22), and Phase 7+ tools and prompts.
 
 ## 1. Endpoint and transport
 
@@ -72,14 +72,14 @@ API tokens carry a non-empty set of scopes drawn from three names. Write scopes 
 
 ## 4. Tools and prompts matrix by phase
 
-Only Phase 5 rows are registered in Phase 5. Later rows are listed for planning and scope alignment; each tool's input and output schemas are fixed by its own contract before its phase.
+Each row is registered from its phase on; Phase 5 and Phase 6 rows are binding. Later rows are listed for planning and scope alignment; each tool's input and output schemas are fixed by its own contract before its phase.
 
 | Name | Kind | Required scope | Phase | Contract | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `get_profile` | tool | `read` | 5 | `get_profile.v1.md` | Full and `view: "summary"` layouts; versions and field definitions |
-| `save_resume` | tool | `documents:write` | 6 | `save_resume.v1` | Creates or appends a tailored resume revision; idempotent |
-| `list_documents` | tool | `read` | 6 | `save_resume.v1` | Lists the member's saved documents |
-| `get_document` | tool | `read` | 6 | `save_resume.v1` | Reads one saved document and its revision metadata |
+| `save_resume` | tool | `documents:write` | 6 | `save_resume.v1.md` | Creates, appends to or copies a tailored resume; freezes the selection; idempotent; subject to `WRITE_RATE` |
+| `list_documents` | tool | `read` | 6 | `save_resume.v1.md` | Lists the member's saved documents |
+| `get_document` | tool | `read` | 6 | `save_resume.v1.md` | Reads one saved document, one revision's frozen content and theme, and its revision list |
 | `render_document` | tool | `read` | 7 | `render_document.v1` | Renders or reuses stored PDF; returns signed link (and optional `include_file`); subject to `RENDER_RATE` |
 | `add_or_update_profile_entry` | tool | `profile:write` | 9 | `profile-write.v1` | Adds or updates one profile entry; requires `expected_version` on update; idempotent |
 | `batch_upsert_profile_entries` | tool | `profile:write` | 9 | `profile-write.v1` | Upserts entries (plus optional `basics` and `sections`) in one transaction and one revision; idempotent |

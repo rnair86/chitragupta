@@ -1,0 +1,164 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "save_resume.v1.outputs.schema.json",
+  "title": "Phase 6 document tool results",
+  "description": "Success shapes for save_resume, list_documents and get_document. Each tool's outputSchema is { \"type\": \"object\", \"oneOf\": [ <its result>, <error> ] } with these definitions inlined (mcp-tools.md section 5.2). REST GET /documents and GET /documents/{document_id} return the same success shapes.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "template_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "builtin_key", "name", "version"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "builtin_key": { "type": ["string", "null"] },
+        "name": { "type": "string" },
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "title", "company", "role", "template", "version", "updated_at"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "kind": { "type": "string", "enum": ["resume", "cover_letter"] },
+        "title": { "type": "string", "minLength": 1 },
+        "company": { "type": "string" },
+        "role": { "type": "string" },
+        "template": { "$ref": "#/$defs/template_ref" },
+        "version": { "type": "integer", "minimum": 1 },
+        "updated_at": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "document_detail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "title", "company", "role", "jd_text", "template", "version", "updated_at"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "kind": { "type": "string", "enum": ["resume", "cover_letter"] },
+        "title": { "type": "string", "minLength": 1 },
+        "company": { "type": "string" },
+        "role": { "type": "string" },
+        "jd_text": { "type": "string" },
+        "template": { "$ref": "#/$defs/template_ref" },
+        "version": { "type": "integer", "minimum": 1 },
+        "updated_at": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "content_schema_version", "template", "source_profile_revision_id", "created_by", "api_token_id", "api_token_name", "created_at"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "version": { "type": "integer", "minimum": 1 },
+        "content_schema_version": { "type": "integer", "minimum": 1 },
+        "template": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "version"],
+          "properties": {
+            "id": { "$ref": "#/$defs/uuid" },
+            "version": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "source_profile_revision_id": { "anyOf": [{ "$ref": "#/$defs/uuid" }, { "type": "null" }] },
+        "created_by": { "type": "string", "enum": ["agent", "user"] },
+        "api_token_id": { "anyOf": [{ "$ref": "#/$defs/uuid" }, { "type": "null" }] },
+        "api_token_name": { "type": ["string", "null"] },
+        "created_at": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "revision_detail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "content_schema_version", "template", "source_profile_revision_id", "created_by", "api_token_id", "api_token_name", "created_at", "content", "theme"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "version": { "type": "integer", "minimum": 1 },
+        "content_schema_version": { "type": "integer", "minimum": 1 },
+        "template": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "version"],
+          "properties": {
+            "id": { "$ref": "#/$defs/uuid" },
+            "version": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "source_profile_revision_id": { "anyOf": [{ "$ref": "#/$defs/uuid" }, { "type": "null" }] },
+        "created_by": { "type": "string", "enum": ["agent", "user"] },
+        "api_token_id": { "anyOf": [{ "$ref": "#/$defs/uuid" }, { "type": "null" }] },
+        "api_token_name": { "type": ["string", "null"] },
+        "created_at": { "$ref": "#/$defs/timestamp" },
+        "content": { "$ref": "resume-content.v1.schema.json" },
+        "theme": { "$ref": "template-data.v1.theme.schema.json" }
+      }
+    },
+    "save_resume_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "document", "revision"],
+      "properties": {
+        "outcome": { "type": "string", "enum": ["created", "appended", "copied"] },
+        "document": { "$ref": "#/$defs/document" },
+        "revision": { "$ref": "#/$defs/revision" }
+      }
+    },
+    "list_documents_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["documents"],
+      "properties": {
+        "documents": { "type": "array", "items": { "$ref": "#/$defs/document" } }
+      }
+    },
+    "get_document_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document", "revision", "revisions"],
+      "properties": {
+        "document": { "$ref": "#/$defs/document_detail" },
+        "revision": { "$ref": "#/$defs/revision_detail" },
+        "revisions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/revision" } }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["error"],
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "additionalProperties": false,
+          "properties": {
+            "code": { "type": "string" },
+            "message": { "type": "string" },
+            "details": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "index": { "type": "integer", "minimum": 0 },
+                  "field": { "type": "string" },
+                  "message": { "type": "string" },
+                  "retry_after_s": { "type": "integer", "minimum": 0 },
+                  "category": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

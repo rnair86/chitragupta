@@ -27,7 +27,7 @@ Each `details` object may hold only these fields, and **a field with no value is
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `index` | integer, 0-based | Position of the failing item in a list input such as a batch. Omitted for single-item input. **A real `0` is sent**: omission means "not a list input", never "first item". |
-| `field` | string | Name of the input field at fault. |
+| `field` | string | Name of the input field at fault. A dotted path for nested fields (`links.url`). For a single-item input with nested lists (`save_resume`, Phase 6), the path carries zero-based bracketed positions, for example `content.sections[0].entries[1].highlight_ids[2]`, and `index` is omitted. |
 | `message` | string | What is wrong with that field or item. |
 | `retry_after_s` | integer, seconds | Used by `rate_limited` and `busy`. |
 | `category` | string | Used by `render_failed`. Values are defined by `render_document.v1`. |

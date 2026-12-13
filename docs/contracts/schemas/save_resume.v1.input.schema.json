@@ -1,0 +1,120 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "save_resume.v1.input.schema.json",
+  "title": "save_resume input (schema_version 1)",
+  "description": "Shape only. Phase gating, ID resolution, trimming and length rules after trimming are in save_resume.v1.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "content"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "idempotency_key": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
+    "document_id": { "$ref": "#/$defs/uuid" },
+    "expected_version": { "type": "integer", "minimum": 1 },
+    "base_document_id": { "$ref": "#/$defs/uuid" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "company": { "type": "string", "maxLength": 200 },
+    "role": { "type": "string", "maxLength": 200 },
+    "jd_text": { "type": "string", "maxLength": 65536 },
+    "theme_overrides": {
+      "description": "Phase 11. Rejected with unsupported_field before then.",
+      "$ref": "template-data.v1.theme.schema.json#/$defs/partial_theme"
+    },
+    "content": { "$ref": "#/$defs/content" }
+  },
+  "allOf": [
+    { "not": { "required": ["document_id", "base_document_id"] } },
+    { "if": { "required": ["document_id"] }, "then": { "required": ["expected_version"] } },
+    { "if": { "required": ["expected_version"] }, "then": { "required": ["document_id"] } },
+    { "if": { "not": { "required": ["document_id"] } }, "then": { "required": ["title"] } }
+  ],
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "content": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sections"],
+      "properties": {
+        "summary_variant_id": { "$ref": "#/$defs/uuid" },
+        "headline_override": {
+          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "summary_override": {
+          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "type": "string",
+          "maxLength": 10000
+        },
+        "sections": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/section" }
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["section_id", "entries"],
+      "properties": {
+        "section_id": { "$ref": "#/$defs/uuid" },
+        "title_override": {
+          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/entry" }
+        }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entry_id"],
+      "properties": {
+        "entry_id": { "$ref": "#/$defs/uuid" },
+        "highlight_ids": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/uuid" }
+        },
+        "display_style": {
+          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "type": "string",
+          "enum": ["full", "compact"]
+        },
+        "is_featured": {
+          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "type": "boolean"
+        },
+        "field_overrides": {
+          "description": "Phase 10. Rejected with unsupported_field before then. Keys are the entry type's text, longtext, date, url and enum fields.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "highlight_overrides": {
+          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "text"],
+            "properties": {
+              "id": { "$ref": "#/$defs/uuid" },
+              "text": { "type": "string", "minLength": 1, "maxLength": 2000 }
+            }
+          }
+        }
+      }
+    }
+  }
+}
