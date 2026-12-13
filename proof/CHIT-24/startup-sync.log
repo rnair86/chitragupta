@@ -1,56 +1,56 @@
 $ first start
-  {"time":"2026-12-13T16:04:39.7141338-05:00","level":"INFO","msg":"bootstrapped admin account","username":"proofadmin"}
-  {"time":"2026-12-13T16:04:39.7178887-05:00","level":"INFO","msg":"installed built-in template version","builtin_key":"resume-classic","version":1}
-  {"time":"2026-12-13T16:04:39.7248697-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:59793","version":"dev"}
+  {"time":"2026-12-13T16:59:29.9260252-05:00","level":"INFO","msg":"bootstrapped admin account","username":"proofadmin"}
+  {"time":"2026-12-13T16:59:29.9354928-05:00","level":"INFO","msg":"installed built-in template version","builtin_key":"resume-classic","version":1}
+  {"time":"2026-12-13T16:59:29.9507741-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:64622","version":"dev"}
   templates: [('resume-classic', 'Classic', 'resume', 'shared')]
-  version 1  source 4dab88fa75dc  theme 262 bytes, paper us-letter
+  version 1  source 93f828bdbf2c  theme 262 bytes, paper us-letter
   source rows: 1
   user_version: 6
 
 $ restart, same bundle
-  {"time":"2026-12-13T16:04:39.8344585-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:59794","version":"dev"}
+  {"time":"2026-12-13T16:59:30.3893436-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:64623","version":"dev"}
   templates: [('resume-classic', 'Classic', 'resume', 'shared')]
-  version 1  source 4dab88fa75dc  theme 262 bytes, paper us-letter
+  version 1  source 93f828bdbf2c  theme 262 bytes, paper us-letter
   source rows: 1
   user_version: 6
 
 $ start with a changed default theme (a4)
-  {"time":"2026-12-13T16:04:39.9986985-05:00","level":"INFO","msg":"installed built-in template version","builtin_key":"resume-classic","version":2}
-  {"time":"2026-12-13T16:04:40.0095657-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:59795","version":"dev"}
+  {"time":"2026-12-13T16:59:30.7406474-05:00","level":"INFO","msg":"installed built-in template version","builtin_key":"resume-classic","version":2}
+  {"time":"2026-12-13T16:59:30.7544782-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:64624","version":"dev"}
   templates: [('resume-classic', 'Classic', 'resume', 'shared')]
-  version 1  source 4dab88fa75dc  theme 262 bytes, paper us-letter
-  version 2  source 4dab88fa75dc  theme 255 bytes, paper a4
+  version 1  source 93f828bdbf2c  theme 262 bytes, paper us-letter
+  version 2  source 93f828bdbf2c  theme 255 bytes, paper a4
   source rows: 1
   user_version: 6
 
 $ start with changed source (theme back to us-letter)
-  {"time":"2026-12-13T16:04:40.1988442-05:00","level":"INFO","msg":"installed built-in template version","builtin_key":"resume-classic","version":3}
-  {"time":"2026-12-13T16:04:40.2082825-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:59798","version":"dev"}
+  {"time":"2026-12-13T16:59:31.1196008-05:00","level":"INFO","msg":"installed built-in template version","builtin_key":"resume-classic","version":3}
+  {"time":"2026-12-13T16:59:31.1319029-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:64625","version":"dev"}
   templates: [('resume-classic', 'Classic', 'resume', 'shared')]
-  version 1  source 4dab88fa75dc  theme 262 bytes, paper us-letter
-  version 2  source 4dab88fa75dc  theme 255 bytes, paper a4
-  version 3  source 2af3f8dbb187  theme 262 bytes, paper us-letter
+  version 1  source 93f828bdbf2c  theme 262 bytes, paper us-letter
+  version 2  source 93f828bdbf2c  theme 255 bytes, paper a4
+  version 3  source 16aa732d0dbc  theme 262 bytes, paper us-letter
   source rows: 2
   user_version: 6
 
 $ back to the original bundle (A -> B -> A)
-  {"time":"2026-12-13T16:04:40.3117804-05:00","level":"INFO","msg":"installed built-in template version","builtin_key":"resume-classic","version":4}
-  {"time":"2026-12-13T16:04:40.3194165-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:59799","version":"dev"}
+  {"time":"2026-12-13T16:59:31.2825457-05:00","level":"INFO","msg":"installed built-in template version","builtin_key":"resume-classic","version":4}
+  {"time":"2026-12-13T16:59:31.29504-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:64626","version":"dev"}
   templates: [('resume-classic', 'Classic', 'resume', 'shared')]
-  version 1  source 4dab88fa75dc  theme 262 bytes, paper us-letter
-  version 2  source 4dab88fa75dc  theme 255 bytes, paper a4
-  version 3  source 2af3f8dbb187  theme 262 bytes, paper us-letter
-  version 4  source 4dab88fa75dc  theme 262 bytes, paper us-letter
+  version 1  source 93f828bdbf2c  theme 262 bytes, paper us-letter
+  version 2  source 93f828bdbf2c  theme 255 bytes, paper a4
+  version 3  source 16aa732d0dbc  theme 262 bytes, paper us-letter
+  version 4  source 93f828bdbf2c  theme 262 bytes, paper us-letter
   source rows: 2
   user_version: 6
 
 $ start with a theme naming an unbundled font
-  {"time":"2026-12-13T16:04:40.5041953-05:00","level":"ERROR","msg":"serving failed","error":"syncing built-in templates: built-in template \"resume-classic\": theme: invalid input: font family \"Comic Sans MS\" is not bundled"}
+  {"time":"2026-12-13T16:59:31.6338591-05:00","level":"ERROR","msg":"serving failed","error":"syncing built-in templates: built-in template \"resume-classic\": theme: invalid input: font family \"Comic Sans MS\" is not bundled"}
   templates: [('resume-classic', 'Classic', 'resume', 'shared')]
-  version 1  source 4dab88fa75dc  theme 262 bytes, paper us-letter
-  version 2  source 4dab88fa75dc  theme 255 bytes, paper a4
-  version 3  source 2af3f8dbb187  theme 262 bytes, paper us-letter
-  version 4  source 4dab88fa75dc  theme 262 bytes, paper us-letter
+  version 1  source 93f828bdbf2c  theme 262 bytes, paper us-letter
+  version 2  source 93f828bdbf2c  theme 255 bytes, paper a4
+  version 3  source 16aa732d0dbc  theme 262 bytes, paper us-letter
+  version 4  source 93f828bdbf2c  theme 262 bytes, paper us-letter
   source rows: 2
   user_version: 6
 

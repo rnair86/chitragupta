@@ -1,15 +1,15 @@
 $ CHITRAGUPTA_REQUIRE_TYPST=1, typst not on PATH
---- FAIL: TestBundledFontsAreTheFiveFamilies (0.08s)
+--- FAIL: TestBundledFontsAreTheFiveFamilies (0.14s)
     builtin_test.go:340: CHITRAGUPTA_REQUIRE_TYPST=1 but the built-in template cannot be compiled: typst is not on PATH: exec: "typst": executable file not found in %PATH%
---- FAIL: TestClassicCompilesTheContractFixture (0.10s)
+--- FAIL: TestClassicCompilesTheContractFixture (0.14s)
     builtin_test.go:353: CHITRAGUPTA_REQUIRE_TYPST=1 but the built-in template cannot be compiled: typst is not on PATH: exec: "typst": executable file not found in %PATH%
---- FAIL: TestClassicPrintsEveryEntryTypeAsData (0.10s)
+--- FAIL: TestClassicPrintsEveryEntryTypeAsData (0.14s)
     builtin_test.go:396: CHITRAGUPTA_REQUIRE_TYPST=1 but the built-in template cannot be compiled: typst is not on PATH: exec: "typst": executable file not found in %PATH%
 
 $ CHITRAGUPTA_REQUIRE_TYPST=1, empty BUNDLED_FONTS_DIR
---- FAIL: TestBundledFontsAreTheFiveFamilies (0.06s)
+--- FAIL: TestBundledFontsAreTheFiveFamilies (0.04s)
     builtin_test.go:340: CHITRAGUPTA_REQUIRE_TYPST=1 but the built-in template cannot be compiled: bundled font inter/Inter-Bold.ttf is missing from C:\Users\<user>\AppData\Local\Temp\claude\s\743407151709\scratchpad\chit24\no-fonts (run build/fetch.sh fonts): open C:\Users\<user>\AppData\Local\Temp\claude\s\743407151709\scratchpad\chit24\no-fonts\inter\Inter-Bold.ttf: The system cannot find the path specified.
---- FAIL: TestClassicCompilesTheContractFixture (0.04s)
+--- FAIL: TestClassicCompilesTheContractFixture (0.03s)
     builtin_test.go:353: CHITRAGUPTA_REQUIRE_TYPST=1 but the built-in template cannot be compiled: bundled font inter/Inter-Bold.ttf is missing from C:\Users\<user>\AppData\Local\Temp\claude\s\743407151709\scratchpad\chit24\no-fonts (run build/fetch.sh fonts): open C:\Users\<user>\AppData\Local\Temp\claude\s\743407151709\scratchpad\chit24\no-fonts\inter\Inter-Bold.ttf: The system cannot find the path specified.
 --- FAIL: TestClassicPrintsEveryEntryTypeAsData (0.03s)
     builtin_test.go:396: CHITRAGUPTA_REQUIRE_TYPST=1 but the built-in template cannot be compiled: bundled font inter/Inter-Bold.ttf is missing from C:\Users\<user>\AppData\Local\Temp\claude\s\743407151709\scratchpad\chit24\no-fonts (run build/fetch.sh fonts): open C:\Users\<user>\AppData\Local\Temp\claude\s\743407151709\scratchpad\chit24\no-fonts\inter\Inter-Bold.ttf: The system cannot find the path specified.
@@ -17,7 +17,7 @@ $ CHITRAGUPTA_REQUIRE_TYPST=1, empty BUNDLED_FONTS_DIR
 $ not required, typst not on PATH
 === RUN   TestClassicCompilesTheContractFixture
     builtin_test.go:353: skipping the template compile: typst is not on PATH: exec: "typst": executable file not found in %PATH%
---- SKIP: TestClassicCompilesTheContractFixture (0.11s)
+--- SKIP: TestClassicCompilesTheContractFixture (0.10s)
 === RUN   TestClassicCompilesEveryBundledFontAndPaper
 === RUN   TestClassicCompilesEveryBundledFontAndPaper/IBM_Plex_Serif
     builtin_test.go:493: skipping the template compile: typst is not on PATH: exec: "typst": executable file not found in %PATH%
@@ -30,35 +30,38 @@ $ not required, typst not on PATH
 
 $ required, pinned Typst and bundled fonts
 --- PASS: TestFindToolchainSaysWhatIsMissing (0.01s)
---- PASS: TestClassicBuiltinMatchesTheContract (0.05s)
---- PASS: TestBundledFontsAreTheFiveFamilies (0.11s)
---- PASS: TestClassicCompilesTheContractFixture (0.38s)
---- PASS: TestClassicPrintsEveryEntryTypeAsData (0.57s)
---- PASS: TestClassicGroupsRolesByCompanyWhenTheThemeAsks (0.35s)
---- PASS: TestClassicPrintsFeaturedSkillsFirst (0.25s)
---- PASS: TestClassicCompilesEveryBundledFontAndPaper (1.28s)
-    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/IBM_Plex_Serif (0.27s)
-    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/Inter (0.27s)
-    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/Lato (0.27s)
+--- PASS: TestClassicBuiltinMatchesTheContract (0.04s)
+--- PASS: TestBundledFontsAreTheFiveFamilies (0.09s)
+--- PASS: TestClassicCompilesTheContractFixture (0.29s)
+--- PASS: TestClassicPrintsEveryEntryTypeAsData (0.56s)
+--- PASS: TestClassicGroupsRolesByCompanyWhenTheThemeAsks (0.34s)
+--- PASS: TestClassicPrintsFeaturedSkillsFirst (0.20s)
+--- PASS: TestClassicCompilesEveryBundledFontAndPaper (1.14s)
+    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/IBM_Plex_Serif (0.24s)
+    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/Inter (0.23s)
+    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/Lato (0.23s)
     --- PASS: TestClassicCompilesEveryBundledFontAndPaper/Source_Sans_3 (0.23s)
-    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/Source_Serif_4 (0.25s)
---- PASS: TestClassicOmitsSummariesOfCompactEntries (0.26s)
---- PASS: TestClassicDurations (1.28s)
-    --- PASS: TestClassicDurations/days_within_one_month (0.18s)
-    --- PASS: TestClassicDurations/one_year (0.17s)
-    --- PASS: TestClassicDurations/year_precision (0.18s)
-    --- PASS: TestClassicDurations/start_after_the_revision (0.18s)
-    --- PASS: TestClassicDurations/start_later_in_the_revision_month (0.20s)
-    --- PASS: TestClassicDurations/ends_before_it_starts (0.18s)
-    --- PASS: TestClassicDurations/coarser_end_of_the_same_month (0.20s)
---- PASS: TestClassicLabelsFullTimeRoles (0.19s)
---- PASS: TestClassicPrintsAnUnknownTypeGenerically (0.25s)
---- PASS: TestClassicIgnoresUnknownKeys (0.36s)
---- PASS: TestClassicGroupsOnlyConsecutiveRoles (0.16s)
---- PASS: TestClassicKeepsUnbrokenTextInsideThePage (0.27s)
---- PASS: TestClassicKeepsAShortWideNameInsideThePage (0.24s)
---- PASS: TestClassicKeepsGluedWordsInsideThePage (0.23s)
---- PASS: TestClassicKeepsSkillValuesInsideTheirColumn (0.31s)
---- PASS: TestClassicKeepsTitlesOutOfTheDateColumn (3.13s)
+    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/Source_Serif_4 (0.22s)
+--- PASS: TestClassicOmitsSummariesOfCompactEntries (0.21s)
+--- PASS: TestClassicDurations (1.09s)
+    --- PASS: TestClassicDurations/days_within_one_month (0.16s)
+    --- PASS: TestClassicDurations/one_year (0.15s)
+    --- PASS: TestClassicDurations/year_precision (0.14s)
+    --- PASS: TestClassicDurations/start_after_the_revision (0.16s)
+    --- PASS: TestClassicDurations/start_later_in_the_revision_month (0.16s)
+    --- PASS: TestClassicDurations/ends_before_it_starts (0.15s)
+    --- PASS: TestClassicDurations/coarser_end_of_the_same_month (0.17s)
+--- PASS: TestClassicLabelsFullTimeRoles (0.16s)
+--- PASS: TestClassicPrintsAnUnknownTypeGenerically (0.21s)
+--- PASS: TestClassicIgnoresUnknownKeys (0.34s)
+--- PASS: TestClassicGroupsOnlyConsecutiveRoles (0.14s)
+--- PASS: TestClassicKeepsUnbrokenTextInsideThePage (0.22s)
+--- PASS: TestClassicKeepsAShortWideNameInsideThePage (0.19s)
+--- PASS: TestClassicKeepsGluedWordsInsideThePage (0.17s)
+--- PASS: TestClassicKeepsSkillValuesInsideTheirColumn (0.24s)
+--- PASS: TestClassicKeepsTitlesOutOfTheDateColumn (2.80s)
+--- PASS: TestClassicKeepsAShortEntryOnOnePage (0.74s)
+--- PASS: TestClassicBreaksATallEntry (0.27s)
+--- PASS: TestClassicLaysOutATwoPageResume (0.33s)
 PASS
-ok  	github.com/rnair86/chitragupta/backend/templates	10.772s
+ok  	github.com/rnair86/chitragupta/backend/templates	10.815s

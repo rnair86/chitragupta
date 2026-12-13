@@ -1,4 +1,4 @@
-sha256:0dc54b30ef96e794db2ad4de71db7eb2274dcf144f827945a20e6d962db0c361
+sha256:6239a3ff6cba9a23173b8a0abcd232ba6a0e65dcfafac21220ca9eaeedb40a96
 ### Smoke test: linux/amd64
 
 | Check | Result |
@@ -12,4 +12,4 @@ sha256:0dc54b30ef96e794db2ad4de71db7eb2274dcf144f827945a20e6d962db0c361
 | `SOURCE_DATE_EPOCH` | supported (same bytes as the flag) |
 | MCP HTTP gates | 401 unauth, 403 bad Origin, 405 GET, 421 bad Host |
 | MCP `initialize`, `tools/list`, `get_profile` | 200 with `get_profile` full view (CLI token, no Origin) |
-| Idle RAM (`docker stats`) | 27.53MiB |
+| Idle RAM (`docker stats`) | 26.97MiB |
