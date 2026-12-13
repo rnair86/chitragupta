@@ -41,6 +41,14 @@
 #show heading.where(level: 2): set block(above: 1em, below: 0.6em)
 #show heading.where(level: 3): set block(above: 0.8em, below: 0.6em)
 
+// A token with no break opportunity would run off the page. Only one wider than half the text
+// width gets break points, so ordinary words, emails and URLs stay whole for text extraction.
+#let paper-width = if theme.page.paper == "a4" { 210mm } else { 215.9mm }
+#let longest-token = (paper-width - (margins.left + margins.right) * 1mm) / 2
+#show regex("\S{16,}"): it => context {
+  if measure(it).width <= longest-token { it } else { it.text.clusters().join("\u{200B}") }
+}
+
 // ---- Values ----
 
 #let months = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -74,7 +82,28 @@
   if kept.len() == 0 { none } else { kept.join(sep) }
 }
 
+#let count(n, unit) = if n > 0 { str(n) + " " + unit + if n > 1 { "s" } }
+
+#let month-index(value) = {
+  let m = if value != none { value.match(regex("^(\d{4})-(\d{2})")) }
+  if m != none { int(m.captures.at(0)) * 12 + int(m.captures.at(1)) - 1 }
+}
+
+// How long a role lasted, counting both end months; year-only dates are too coarse. An ongoing
+// role runs to the revision date, which datetime.today() reads from the creation timestamp.
+#let duration(start, end) = {
+  let today = datetime.today()
+  let from = month-index(start)
+  let to = if end == none { today.year() * 12 + today.month() - 1 } else { month-index(end) }
+  if from == none or to == none or to < from { return none }
+  let total = to - from + 1
+  joined((count(calc.quo(total, 12), "yr"), count(calc.rem(total, 12), "mo")), " ")
+}
+
+#let tenure(f) = joined((span(f.startDate, f.endDate, ongoing: true), duration(f.startDate, f.endDate)), " · ")
+
 #let employment = (
+  full_time: "Full-time",
   part_time: "Part-time",
   contract: "Contract",
   internship: "Internship",
@@ -84,8 +113,8 @@
 #let statuses = (active: "Active", coming_soon: "Coming soon", archived: "Archived")
 #let label-of(labels, value) = if value == none { none } else { labels.at(value, default: value) }
 
-// Full-time and "other" add nothing to a resume line.
-#let employment-label(value) = if value in (none, "full_time", "other") { none } else { label-of(employment, value) }
+// "other" says nothing on a resume line.
+#let employment-label(value) = if value == "other" { none } else { label-of(employment, value) }
 
 #let linked(value, body) = if value == none { body } else { link(value, body) }
 
@@ -100,53 +129,53 @@
 // ---- Entries ----
 
 // Reduces an entry of any type to the parts the two layouts print.
-#let describe(type, f) = {
+#let describe(kind, f) = {
   let entry = (title: none, subtitle: none, dates: none, url: none, meta: (), summary: none, lines: ())
-  if type == "work" {
+  if kind == "work" {
     entry.title = f.position
     entry.subtitle = f.name
-    entry.dates = span(f.startDate, f.endDate, ongoing: true)
+    entry.dates = tenure(f)
     entry.url = f.url
     entry.meta = (f.location, employment-label(f.employment_type))
     entry.summary = f.summary
-  } else if type == "education" {
+  } else if kind == "education" {
     let degree = joined((f.studyType, f.area), ", ")
     entry.title = if degree == none { f.institution } else { degree }
     entry.subtitle = if degree == none { none } else { f.institution }
     entry.dates = span(f.startDate, f.endDate)
     entry.meta = (if f.score == none { none } else { "Score: " + f.score },)
     entry.lines = (if f.courses.len() == 0 { none } else { "Courses: " + f.courses.join(", ") },)
-  } else if type == "project" {
+  } else if kind == "project" {
     entry.title = f.name
     entry.dates = span(f.startDate, f.endDate)
     entry.url = f.url
     entry.meta = (label-of(statuses, f.status), f.category)
     entry.summary = f.description
     entry.lines = (joined(f.keywords, ", "),)
-  } else if type == "certificate" {
+  } else if kind == "certificate" {
     entry.title = f.name
     entry.subtitle = f.issuer
     entry.dates = date(f.date)
     entry.url = f.url
-  } else if type == "award" {
+  } else if kind == "award" {
     entry.title = f.title
     entry.subtitle = f.awarder
     entry.dates = date(f.date)
     entry.summary = f.summary
-  } else if type == "publication" {
+  } else if kind == "publication" {
     entry.title = f.name
     entry.subtitle = f.publisher
     entry.dates = date(f.releaseDate)
     entry.url = f.url
     entry.summary = f.summary
-  } else if type == "volunteer" {
+  } else if kind == "volunteer" {
     entry.title = f.at("position", default: none)
     entry.subtitle = f.organization
     if entry.title == none { (entry.title, entry.subtitle) = (f.organization, none) }
-    entry.dates = span(f.startDate, f.endDate, ongoing: true)
+    entry.dates = tenure(f)
     entry.url = f.url
     entry.summary = f.summary
-  } else if type == "generic" {
+  } else if kind == "generic" {
     entry.title = f.title
     entry.subtitle = joined((f.subtitle, f.organization), ", ")
     entry.dates = span(f.startDate, f.endDate)
@@ -154,10 +183,12 @@
     entry.summary = f.summary
   } else {
     // A type added later still prints: its naming field, then the rest.
-    for key in ("name", "title", "institution", "organization", "language") {
-      if entry.title == none and f.at(key, default: none) != none { entry.title = f.at(key) }
-    }
-    entry.lines = f.keys().sorted().map(k => f.at(k)).filter(v => type_of(v) == str and v != entry.title)
+    let naming = ("name", "title", "institution", "organization", "language").find(k => f.at(k, default: none) != none)
+    if naming != none { entry.title = f.at(naming) }
+    entry.lines = f.keys().sorted().filter(k => k != naming).map(k => {
+      let value = f.at(k)
+      if type(value) == array { joined(value, ", ") } else { value }
+    })
   }
   entry
 }
@@ -201,15 +232,20 @@
   } else {
     (f.name, none, f.keywords)
   }
-  block(above: 0.55em, below: 0.55em, breakable: false, grid(
-    columns: (auto, 1fr),
-    column-gutter: 0.8em,
-    heading(level: 2, {
-      name
-      if detail != none [ #text(weight: "regular")[(#detail)]]
-    }),
-    values.join(", "),
-  ))
+  let label = {
+    name
+    if detail != none [ #text(weight: "regular")[(#detail)]]
+  }
+  // A wide name takes half the row, so it wraps and leaves room for its values.
+  block(above: 0.55em, below: 0.55em, breakable: false, context {
+    let wide = measure(text(font: heading-font, weight: "bold", label)).width > longest-token
+    grid(
+      columns: (if wide { 1fr } else { auto }, 1fr),
+      column-gutter: 0.8em,
+      heading(level: 2, label),
+      if values.len() > 0 { par(values.join(", ")) },
+    )
+  })
 }
 
 // ---- Sections ----

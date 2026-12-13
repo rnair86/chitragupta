@@ -109,11 +109,13 @@ func (w writer) DeleteUserTemplates(ctx context.Context, userID string) error {
 	for _, query := range []string{
 		`DELETE FROM template_versions WHERE template_id IN (SELECT id FROM templates WHERE owner_user_id = ?1)`,
 		`DELETE FROM templates WHERE owner_user_id = ?1`,
-		`DELETE FROM template_sources WHERE NOT EXISTS (SELECT 1 FROM template_versions v WHERE v.source_hash = template_sources.hash)`,
 	} {
 		if _, err := w.q.ExecContext(ctx, query, userID); err != nil {
 			return fmt.Errorf("deleting user templates: %w", err)
 		}
+	}
+	if _, err := w.q.ExecContext(ctx, `DELETE FROM template_sources WHERE NOT EXISTS (SELECT 1 FROM template_versions v WHERE v.source_hash = template_sources.hash)`); err != nil {
+		return fmt.Errorf("deleting unused template sources: %w", err)
 	}
 	return nil
 }

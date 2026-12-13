@@ -3,9 +3,12 @@ package templates_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,8 +55,12 @@ func findToolchain(lookPath func(string) (string, error), version func(string) (
 		if len(fields) < 2 || strings.HasPrefix(fields[0], "#") {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(fontDir, filepath.FromSlash(fields[1]))); err != nil {
+		content, err := os.ReadFile(filepath.Join(fontDir, filepath.FromSlash(fields[1])))
+		if err != nil {
 			return toolchain{}, fmt.Errorf("bundled font %s is missing from %s (run build/fetch.sh fonts): %w", fields[1], fontDir, err)
+		}
+		if sum := sha256.Sum256(content); hex.EncodeToString(sum[:]) != fields[0] {
+			return toolchain{}, fmt.Errorf("bundled font %s in %s does not match the lock (run build/fetch.sh fonts)", fields[1], fontDir)
 		}
 	}
 	return toolchain{typst: typst, fonts: fontDir}, nil
@@ -88,7 +95,7 @@ func TestFindToolchainSaysWhatIsMissing(t *testing.T) {
 	pinned := func(string) (string, error) { return typstVersion + "(abc)\n", nil }
 	dir := t.TempDir()
 	lock := filepath.Join(dir, "fonts.lock")
-	if err := os.WriteFile(lock, []byte("# comment\nabc  lato/Lato-Regular.ttf  https://example.com/x\n"), 0o600); err != nil {
+	if err := os.WriteFile(lock, []byte("# comment\n"+fmt.Sprintf("%x", sha256.Sum256([]byte("font")))+"  lato/Lato-Regular.ttf  https://example.com/x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	check := func(name string, lookPath, version func(string) (string, error), want string) {
@@ -107,6 +114,10 @@ func TestFindToolchainSaysWhatIsMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "lato", "Lato-Regular.ttf"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("damaged font", found, pinned, "bundled font lato/Lato-Regular.ttf in "+dir+" does not match the lock")
+	if err := os.WriteFile(filepath.Join(dir, "lato", "Lato-Regular.ttf"), []byte("font"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := findToolchain(found, pinned, dir, lock); err != nil {
@@ -347,8 +358,8 @@ func TestClassicCompilesTheContractFixture(t *testing.T) {
 	}
 	entries := headings(blocks, 2)
 	for prefix, date := range map[string]string{
-		"Data Engineer": "Mar 2022 – Present",
-		"Data Analyst":  "Jun 2019 – Feb 2022",
+		"Data Engineer": "Mar 2022 – Present · 4 yrs 6 mos",
+		"Data Analyst":  "Jun 2019 – Feb 2022 · 2 yrs 9 mos",
 		"BSc":           "Sep 2015 – May 2019",
 	} {
 		if got := find(t, entries, prefix); !strings.HasSuffix(got, date) {
@@ -403,10 +414,10 @@ func TestClassicPrintsEveryEntryTypeAsData(t *testing.T) {
 	} {
 		find(t, entries, prefix)
 	}
-	if got := find(t, entries, "Lead"); !strings.HasSuffix(got, "Jan 2024 – Present") {
+	if got := find(t, entries, "Lead"); !strings.HasSuffix(got, "Jan 2024 – Present · 2 yrs 8 mos") {
 		t.Errorf("current role = %q", got)
 	}
-	if got := find(t, entries, "Engineer II"); !strings.HasSuffix(got, "May 2022 – Dec 2023") {
+	if got := find(t, entries, "Engineer II"); !strings.HasSuffix(got, "May 2022 – Dec 2023 · 1 yr 8 mos") {
 		t.Errorf("day-precision start = %q", got)
 	}
 	if got := find(t, entries, "Cloud"); !strings.HasSuffix(got, "Mar 5, 2024") {
@@ -422,6 +433,14 @@ func TestClassicPrintsEveryEntryTypeAsData(t *testing.T) {
 			t.Errorf("highlight %q is missing from %q", want, highlights)
 		}
 	}
+	for _, prefix := range []string{"English" + hostile + " (Native)", "French", "Hiking" + hostile} {
+		find(t, entries, prefix)
+	}
+	values := newRoot(t, readFile(t, "testdata/all-types.json"), classic(t).DefaultTheme).texts(t, "par")
+	if !slices.Contains(values, "Alpine") {
+		t.Errorf("interest keywords are missing from %q", values)
+	}
+
 	// A compact entry keeps position, company and dates and drops the rest.
 	find(t, entries, "Compact Role, Contoso")
 	if slices.Contains(highlights, "Hidden highlight") {
@@ -472,5 +491,184 @@ func TestClassicCompilesEveryBundledFontAndPaper(t *testing.T) {
 			changed = strings.Replace(changed, "us-letter", "a4", 1)
 			newRoot(t, data, []byte(changed)).compile(t)
 		})
+	}
+}
+
+// texts returns the plain text of every element of one kind, e.g. "par".
+func (r compileRoot) texts(t *testing.T, selector string) []string {
+	t.Helper()
+	var elements []any
+	if err := json.Unmarshal(r.run(t, "eval", "query("+selector+")", "--in", "main.typ"), &elements); err != nil {
+		t.Fatalf("decoding the query result: %v", err)
+	}
+	var texts []string
+	for _, el := range elements {
+		texts = append(texts, plainText(el))
+	}
+	return texts
+}
+
+// edited returns the contract fixture with one change applied to its data.
+func edited(t *testing.T, change func(data map[string]any)) []byte {
+	t.Helper()
+	var data map[string]any
+	if err := json.Unmarshal(readFile(t, contracts+"fixtures/template-data.v1/data.json"), &data); err != nil {
+		t.Fatal(err)
+	}
+	change(data)
+	encoded, err := json.Marshal(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return encoded
+}
+
+func object(v any, path ...any) map[string]any {
+	for _, step := range path {
+		switch key := step.(type) {
+		case string:
+			v = v.(map[string]any)[key]
+		case int:
+			v = v.([]any)[key]
+		}
+	}
+	return v.(map[string]any)
+}
+
+func TestClassicOmitsSummariesOfCompactEntries(t *testing.T) {
+	r := newRoot(t, readFile(t, "testdata/all-types.json"), classic(t).DefaultTheme)
+	if all := strings.Join(r.texts(t, "par"), "\n"); strings.Contains(all, "Hidden summary") {
+		t.Error("a compact entry printed its summary")
+	}
+}
+
+func TestClassicDurations(t *testing.T) {
+	theme := classic(t).DefaultTheme
+	for name, c := range map[string]struct {
+		start, end, want string
+	}{
+		"days within one month":    {"2024-01-01", "2024-01-28", "Jan 2024 · 1 mo"},
+		"one year":                 {"2023-01", "2023-12", "Jan 2023 – Dec 2023 · 1 yr"},
+		"year precision":           {"2019", "2021", "2019 – 2021"},
+		"start after the revision": {"2027-01", "", "Jan 2027 – Present"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := edited(t, func(data map[string]any) {
+				fields := object(data, "sections", 0, "entries", 0, "fields")
+				fields["startDate"] = c.start
+				if c.end != "" {
+					fields["endDate"] = c.end
+				}
+			})
+			got := find(t, headings(newRoot(t, data, theme).blocks(t), 2), "Data Engineer")
+			if !strings.HasSuffix(got, c.want) || strings.Count(got, "·") != strings.Count(c.want, "·") {
+				t.Errorf("heading %q, want it to end with %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestClassicLabelsFullTimeRoles(t *testing.T) {
+	data := edited(t, func(data map[string]any) {
+		object(data, "sections", 0, "entries", 0, "fields")["employment_type"] = "full_time"
+	})
+	r := newRoot(t, data, classic(t).DefaultTheme)
+	if all := strings.Join(r.texts(t, "par"), "\n"); !strings.Contains(all, "Full-time") {
+		t.Errorf("no Full-time label in %q", all)
+	}
+}
+
+func TestClassicPrintsAnUnknownTypeGenerically(t *testing.T) {
+	data := edited(t, func(data map[string]any) {
+		section := object(data, "sections", 0)
+		section["entry_type"] = "patent"
+		entry := object(section, "entries", 0)
+		entry["display_style"] = "full"
+		entry["fields"] = map[string]any{"title": "Widget", "number": "US123", "kind": "Widget",
+			"tags": []any{"alpha", "beta"}, "empty": []any{}, "nothing": nil}
+		entry["highlights"] = []any{"Granted."}
+		section["entries"] = []any{entry}
+	})
+	r := newRoot(t, data, classic(t).DefaultTheme)
+	blocks := r.blocks(t)
+	find(t, headings(blocks, 2), "Widget")
+	if !slices.Contains(items(blocks), "Granted.") {
+		t.Errorf("highlights = %q", items(blocks))
+	}
+	all := r.texts(t, "par")
+	for _, want := range []string{"US123", "Widget", "alpha, beta"} {
+		if !slices.Contains(all, want) {
+			t.Errorf("field value %q is missing from %q", want, all)
+		}
+	}
+}
+
+func TestClassicIgnoresUnknownKeys(t *testing.T) {
+	data := edited(t, func(data map[string]any) {
+		data["added_later"] = true
+		object(data, "sections", 0, "entries", 0, "fields")["added_later"] = "x"
+	})
+	theme := bytes.Replace(classic(t).DefaultTheme, []byte("{"), []byte(`{"added_later": 1,`), 1)
+	newRoot(t, data, theme).compile(t)
+}
+
+func TestClassicGroupsOnlyConsecutiveRoles(t *testing.T) {
+	data := edited(t, func(data map[string]any) {
+		section := object(data, "sections", 0)
+		var entries []any
+		for _, role := range [][2]string{{"First", "Acme"}, {"Second", "Other Co"}, {"Third", "Acme"}} {
+			var copied map[string]any
+			raw, _ := json.Marshal(object(section, "entries", 0))
+			if err := json.Unmarshal(raw, &copied); err != nil {
+				t.Fatal(err)
+			}
+			object(copied, "fields")["position"], object(copied, "fields")["name"] = role[0], role[1]
+			entries = append(entries, copied)
+		}
+		section["entries"] = entries
+	})
+	theme := bytes.Replace(classic(t).DefaultTheme, []byte(`"company_grouping": false`), []byte(`"company_grouping": true`), 1)
+	blocks := newRoot(t, data, theme).blocks(t)
+	for _, prefix := range []string{"First, Acme", "Second, Other Co", "Third, Acme"} {
+		find(t, headings(blocks, 2), prefix)
+	}
+}
+
+// A token with no break opportunity must wrap inside the margins, wherever user text can appear.
+func TestClassicKeepsUnbrokenTextInsideThePage(t *testing.T) {
+	long := strings.Repeat("W", 150)
+	data := edited(t, func(data map[string]any) {
+		basics := object(data, "basics")
+		basics["name"], basics["headline"], basics["summary"] = long, long, long
+		basics["links"] = []any{map[string]any{"label": long, "url": "https://example.com"}}
+		work := object(data, "sections", 0)
+		work["title"] = long
+		entry := object(work, "entries", 0)
+		object(entry, "fields")["position"], object(entry, "fields")["location"] = long, long
+		entry["highlights"] = []any{long}
+		skill := object(data, "sections", 1, "entries", 0, "fields")
+		skill["name"], skill["keywords"] = long, []any{long}
+	})
+	theme := classic(t).DefaultTheme
+	r := newRoot(t, data, theme)
+	r.run(t, "compile", "main.typ", "page-{p}.png", "--ppi", "72")
+	pages, err := filepath.Glob(filepath.Join(r.dir, "page-*.png"))
+	if err != nil || len(pages) == 0 {
+		t.Fatalf("no rendered pages: %v", err)
+	}
+	for _, page := range pages {
+		img, err := png.Decode(bytes.NewReader(readFile(t, page)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// At 72 ppi a pixel is a point; the default side margins are 16 mm, about 45 points.
+		bounds := img.Bounds()
+		for x := bounds.Max.X - 43; x < bounds.Max.X; x++ {
+			for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+				if r, g, b, _ := img.At(x, y).RGBA(); r != 0xffff || g != 0xffff || b != 0xffff {
+					t.Fatalf("%s has ink in the right margin at %d,%d", filepath.Base(page), x, y)
+				}
+			}
+		}
 	}
 }
