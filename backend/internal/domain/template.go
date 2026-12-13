@@ -90,6 +90,35 @@ func CanonicalTheme(data []byte) (string, error) {
 	return string(out), nil
 }
 
+// MergeTheme applies a partial theme to a template's default theme, objects key by key, and
+// returns the canonical result (template-data.v1 section 3.3).
+func MergeTheme(defaultJSON, overridesJSON string) (string, error) {
+	var base, overrides map[string]any
+	if err := json.Unmarshal([]byte(defaultJSON), &base); err != nil {
+		return "", fmt.Errorf("decoding default theme: %w", err)
+	}
+	if err := json.Unmarshal([]byte(overridesJSON), &overrides); err != nil {
+		return "", fmt.Errorf("decoding theme overrides: %w", err)
+	}
+	mergeObjects(base, overrides)
+	merged, err := json.Marshal(base)
+	if err != nil {
+		return "", fmt.Errorf("encoding merged theme: %w", err)
+	}
+	return CanonicalTheme(merged)
+}
+
+func mergeObjects(base, overrides map[string]any) {
+	for key, value := range overrides {
+		next, isObject := value.(map[string]any)
+		if current, ok := base[key].(map[string]any); ok && isObject {
+			mergeObjects(current, next)
+			continue
+		}
+		base[key] = value
+	}
+}
+
 func (t themeDoc) validate() error {
 	switch {
 	case t.Version == nil || *t.Version != 1:

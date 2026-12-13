@@ -109,7 +109,7 @@ func TestDeleteUser(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// No use case writes documents or idempotency keys before CHIT-25.
+		// Rows are inserted directly so the delete is checked against every column a save can fill.
 		documentID := domain.NewID()
 		for _, row := range []struct {
 			query string

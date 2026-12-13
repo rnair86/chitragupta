@@ -34,8 +34,7 @@ type options struct {
 }
 
 // WithExtraTool registers an additional scoped tool on the MCP server.
-// Production binaries never pass this option; Phase 5 tests use it to verify scope enforcement
-// before Phase 6 write tools exist.
+// Production binaries never pass this option.
 func WithExtraTool(tool *mcp.Tool, requiredScope domain.TokenScope, handler mcp.ToolHandler) Option {
 	return func(o *options) {
 		o.extraTools = append(o.extraTools, extraToolReg{
@@ -78,6 +77,7 @@ func NewHandler(cfg Config, opts ...Option) http.Handler {
 	}
 
 	registerProfileTools(addScopedTool, cfg)
+	registerDocumentTools(addScopedTool, cfg)
 	for _, extra := range o.extraTools {
 		addScopedTool(extra.tool, extra.requiredScope, extra.handler)
 	}

@@ -11,12 +11,18 @@ import (
 )
 
 func (r reader) TemplateByBuiltinKey(ctx context.Context, builtinKey string) (domain.Template, error) {
+	return scanTemplate(r.q.QueryRowContext(ctx, templateColumns+`WHERE builtin_key = ?`, builtinKey))
+}
+
+func (r reader) TemplateByID(ctx context.Context, templateID string) (domain.Template, error) {
+	return scanTemplate(r.q.QueryRowContext(ctx, templateColumns+`WHERE id = ?`, templateID))
+}
+
+const templateColumns = `SELECT id, COALESCE(builtin_key, ''), COALESCE(owner_user_id, ''), kind, name, visibility FROM templates `
+
+func scanTemplate(row *sql.Row) (domain.Template, error) {
 	var t domain.Template
-	err := r.q.QueryRowContext(ctx, `
-		SELECT id, builtin_key, COALESCE(owner_user_id, ''), kind, name, visibility
-		FROM templates
-		WHERE builtin_key = ?`, builtinKey,
-	).Scan(&t.ID, &t.BuiltinKey, &t.OwnerUserID, &t.Kind, &t.Name, &t.Visibility)
+	err := row.Scan(&t.ID, &t.BuiltinKey, &t.OwnerUserID, &t.Kind, &t.Name, &t.Visibility)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Template{}, fmt.Errorf("reading template: %w", domain.ErrNotFound)
 	}

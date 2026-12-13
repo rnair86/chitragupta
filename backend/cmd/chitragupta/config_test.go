@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/adapters/sqlite"
 )
@@ -53,23 +54,23 @@ func TestLoadServeConfigTrustsNoProxyByDefault(t *testing.T) {
 
 func TestLoadServeConfigRejects(t *testing.T) {
 	cases := map[string]map[string]string{
-		"missing base URL":  {},
-		"other scheme":      {"APP_BASE_URL": "ftp://host"},
-		"no scheme":         {"APP_BASE_URL": "host:8080"},
-		"no host":           {"APP_BASE_URL": "http://"},
-		"port only":         {"APP_BASE_URL": "http://:8080"},
-		"port out of range": {"APP_BASE_URL": "http://host:70000"},
-		"trailing slash":    {"APP_BASE_URL": "http://host/"},
-		"path":              {"APP_BASE_URL": "http://host/app"},
-		"query":             {"APP_BASE_URL": "http://host?a=1"},
-		"empty query":       {"APP_BASE_URL": "http://host?"},
-		"fragment":          {"APP_BASE_URL": "http://host#top"},
-		"user info":         {"APP_BASE_URL": "http://me@host"},
-		"proxy not a CIDR":        {"APP_BASE_URL": "http://host", "TRUSTED_PROXIES": "10.0.0.1"},
-		"profile TTL over 365d":   {"APP_BASE_URL": "http://host", "PROFILE_TOKEN_TTL": "8761h"},
-		"profile TTL huge":        {"APP_BASE_URL": "http://host", "PROFILE_TOKEN_TTL": "100000h"},
-		"profile TTL zero":        {"APP_BASE_URL": "http://host", "PROFILE_TOKEN_TTL": "0s"},
-		"profile TTL negative":    {"APP_BASE_URL": "http://host", "PROFILE_TOKEN_TTL": "-1h"},
+		"missing base URL":      {},
+		"other scheme":          {"APP_BASE_URL": "ftp://host"},
+		"no scheme":             {"APP_BASE_URL": "host:8080"},
+		"no host":               {"APP_BASE_URL": "http://"},
+		"port only":             {"APP_BASE_URL": "http://:8080"},
+		"port out of range":     {"APP_BASE_URL": "http://host:70000"},
+		"trailing slash":        {"APP_BASE_URL": "http://host/"},
+		"path":                  {"APP_BASE_URL": "http://host/app"},
+		"query":                 {"APP_BASE_URL": "http://host?a=1"},
+		"empty query":           {"APP_BASE_URL": "http://host?"},
+		"fragment":              {"APP_BASE_URL": "http://host#top"},
+		"user info":             {"APP_BASE_URL": "http://me@host"},
+		"proxy not a CIDR":      {"APP_BASE_URL": "http://host", "TRUSTED_PROXIES": "10.0.0.1"},
+		"profile TTL over 365d": {"APP_BASE_URL": "http://host", "PROFILE_TOKEN_TTL": "8761h"},
+		"profile TTL huge":      {"APP_BASE_URL": "http://host", "PROFILE_TOKEN_TTL": "100000h"},
+		"profile TTL zero":      {"APP_BASE_URL": "http://host", "PROFILE_TOKEN_TTL": "0s"},
+		"profile TTL negative":  {"APP_BASE_URL": "http://host", "PROFILE_TOKEN_TTL": "-1h"},
 	}
 	for name, values := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -120,7 +121,7 @@ func TestStorageSettings(t *testing.T) {
 
 	for key, value := range map[string]string{
 		"DB_BUSY_TIMEOUT_MS": "-1", "DB_READERS": "0", "BACKUP_KEEP_PRE_UPGRADE": "0",
-		"LOGIN_RATE": "0", "SESSION_TTL": "0s", "COOKIE_SECURE": "maybe",
+		"LOGIN_RATE": "0", "SESSION_TTL": "0s", "COOKIE_SECURE": "maybe", "WRITE_RATE": "0", "IDEMPOTENCY_TTL": "0s",
 	} {
 		for _, bad := range []string{value, "many"} {
 			_, err := loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost", key: bad}))
@@ -128,5 +129,22 @@ func TestStorageSettings(t *testing.T) {
 				t.Errorf("%s=%q: err = %v", key, bad, err)
 			}
 		}
+	}
+}
+
+func TestWriteSettings(t *testing.T) {
+	cfg, err := loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.writeRate != 60 || cfg.idempotencyTTL != 24*time.Hour {
+		t.Errorf("defaults = %d, %s", cfg.writeRate, cfg.idempotencyTTL)
+	}
+	cfg, err = loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost", "WRITE_RATE": "5", "IDEMPOTENCY_TTL": "90m"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.writeRate != 5 || cfg.idempotencyTTL != 90*time.Minute {
+		t.Errorf("overrides = %d, %s", cfg.writeRate, cfg.idempotencyTTL)
 	}
 }

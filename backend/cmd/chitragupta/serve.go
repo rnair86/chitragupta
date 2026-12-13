@@ -51,6 +51,8 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 		SessionTTL:      cfg.sessionTTL,
 		ProfileTokenTTL: cfg.profileTokenTTL,
 		LoginRate:       cfg.loginRate,
+		WriteRate:       cfg.writeRate,
+		IdempotencyTTL:  cfg.idempotencyTTL,
 	})
 	bootstrappedUser, created, err := application.BootstrapAdmin(ctx, func() (string, string) {
 		return getenv("ADMIN_USERNAME"), getenv("ADMIN_PASSWORD")

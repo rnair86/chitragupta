@@ -50,9 +50,22 @@ type ProfileReader interface {
 	NextEntrySortOrder(ctx context.Context, userID, sectionID string) (int, error)
 }
 
+// DocumentReader reads saved documents. Its methods return ErrNotFound when no matching row
+// exists, or when the document is not userID's.
+type DocumentReader interface {
+	DocumentByID(ctx context.Context, userID, documentID string) (Document, error)
+	DocumentRevision(ctx context.Context, userID, documentID string, version int) (DocumentRevision, error)
+}
+
+// IdempotencyReader returns ErrNotFound when the token never used the key. Expiry is the caller's rule.
+type IdempotencyReader interface {
+	IdempotencyRecord(ctx context.Context, apiTokenID, key string) (IdempotencyRecord, error)
+}
+
 // TemplateReader reads templates and their immutable versions.
 // Its methods return ErrNotFound when no matching row exists.
 type TemplateReader interface {
+	TemplateByID(ctx context.Context, templateID string) (Template, error)
 	TemplateByBuiltinKey(ctx context.Context, builtinKey string) (Template, error)
 	LatestTemplateVersion(ctx context.Context, templateID string) (TemplateVersion, error)
 	TemplateVersion(ctx context.Context, templateID string, version int) (TemplateVersion, error)
@@ -67,6 +80,8 @@ type Reader interface {
 	APITokenReader
 	ProfileReader
 	TemplateReader
+	DocumentReader
+	IdempotencyReader
 }
 
 // Tx is a unit of work. Its reads see its own writes.
@@ -111,7 +126,17 @@ type Tx interface {
 	SaveTemplateSource(ctx context.Context, hash, source string) error
 	CreateTemplateVersion(ctx context.Context, version TemplateVersion) error
 	DeleteUserTemplates(ctx context.Context, userID string) error
+	CreateDocument(ctx context.Context, document Document) error
+	// UpdateDocument writes the head of a document owned by document.UserID; ErrNotFound otherwise.
+	UpdateDocument(ctx context.Context, document Document) error
+	// CreateDocumentRevision returns ErrConflict when the document already has that version.
+	CreateDocumentRevision(ctx context.Context, revision DocumentRevision) error
 	DeleteUserDocuments(ctx context.Context, userID string) error
+
+	// SaveIdempotencyRecord replaces any record the token holds under the same key.
+	SaveIdempotencyRecord(ctx context.Context, record IdempotencyRecord) error
+	// DeleteExpiredIdempotencyKeys deletes at most limit records created at or before cutoff.
+	DeleteExpiredIdempotencyKeys(ctx context.Context, cutoff time.Time, limit int) (int64, error)
 	DeleteUserIdempotencyKeys(ctx context.Context, userID string) error
 }
 
