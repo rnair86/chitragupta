@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "idempotency_key": "acme-1",
+  "title": "Acme Corp - Senior Data Engineer",
+  "company": "Acme Corp",
+  "role": "Senior Data Engineer",
+  "jd_text": "Acme Corp is hiring a Senior Data Engineer to own streaming ingestion.\n\nYou will build Kafka pipelines and mentor engineers.",
+  "content": {
+    "summary_variant_id": "01960a3e-b000-7d00-8000-000000000402",
+    "sections": [
+      {
+        "section_id": "01960a3e-8000-7a00-8000-000000000101",
+        "entries": [
+          {
+            "entry_id": "01960a3e-9000-7b00-8000-000000000201",
+            "highlight_ids": ["01960a3e-a000-7c00-8000-000000000303", "01960a3e-a000-7c00-8000-000000000301"]
+          },
+          {
+            "entry_id": "01960a3e-9000-7b00-8000-000000000203",
+            "highlight_ids": []
+          }
+        ]
+      },
+      {
+        "section_id": "01960a3e-8000-7a00-8000-000000000104",
+        "entries": [{ "entry_id": "01960a3e-9000-7b00-8000-000000000205" }]
+      }
+    ]
+  }
+}

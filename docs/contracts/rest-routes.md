@@ -3,7 +3,7 @@
 * **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (core rules), §9.2 and §9.3 (contract rules and files), §10 (security), §11.5 (limits) and §11.6 (user lifecycle). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** every failure uses the body in `errors.v1.md`. This file says which status and code a route returns; that file defines the shape.
-* **Scope:** Phase 3, Phase 4 and implemented Phase 5 routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
+* **Scope:** Phase 3, Phase 4, implemented Phase 5 and Phase 6 routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
 
 ## 1. Conventions
 
@@ -418,18 +418,40 @@ Revokes one active API token owned by the signed-in member by setting `revoked_a
 * The row remains in `api_tokens` with `revoked_at` set so revision history can still display the token's name, while `GET /tokens` no longer lists it and digest verification rejects it.
 * **Response.** 204 with no body.
 
-## 6. Test-only route
+## 6. Phase 6 routes
+
+Read-only routes for the Documents list and the read-only document page. Documents are saved over MCP (`save_resume`) in Phase 6; browser save and export routes arrive in Phases 7 and 10.
+
+| Method and path | Auth | Role | Gate exempt | Success | Failures |
+| --- | --- | --- | --- | --- | --- |
+| `GET /documents` | `session` | user | no | 200 | 401, 403 |
+| `GET /documents/{document_id}` | `session` | user | no | 200 | 400, 401, 403, 404 |
+
+Every route can also return 413, 421 and 500.
+
+### 6.1 `GET /documents`
+
+* Returns 200 with the same object as the `list_documents` result (`save_resume.v1.md` section 5): `{ "documents": [ <document head> ] }`, newest `updated_at` first, then `id` descending. No pagination in 1.0.
+* Only the signed-in member's documents are returned. A signed-in `admin` gets 403 `forbidden`.
+
+### 6.2 `GET /documents/{document_id}?version=N`
+
+* Returns 200 with the same object as the `get_document` result (`save_resume.v1.md` section 6): the head with `jd_text`, the requested revision with its frozen `content` and `theme`, and every revision's metadata newest first.
+* `version` is optional, an integer of at least 1; omitted means the latest revision. A non-integer or a value below 1 is 400 `invalid_input` on `field: version`.
+* An unknown, another member's document, or a `version` the document does not have, is 404 `not_found`. A signed-in `admin` gets 403 `forbidden`.
+* The SPA prints `content` and `jd_text` as text only, never as HTML (`AGENTS.md`, Never).
+
+## 7. Test-only route
 
 Phase 3's exit requires "admin gets 403 on a user-only test route". That route is registered only in test builds, is not part of this contract, and never appears in `openapi.json`.
 
-## 7. Later routes by phase (planned, not binding)
+## 8. Later routes by phase (planned, not binding)
 
 Paths are fixed by each phase's own contract, except the two the design already names. Every route here follows the conventions in section 1.
 
 | Phase | Area | Auth |
 | --- | --- | --- |
 | 4 | Profile basics, sections, entries and revisions (remaining write routes) | `session`, role `user` |
-| 6 | Documents list and read-only document detail | `session`, role `user` |
 | 7 | `POST /api/v1/documents/{id}/export` returns `{ "download_url", "expires_at" }`, the same signed link `render_document` returns (design §7.4) | `session`, role `user` |
 | 7 | `GET /dl/<payload>.<signature>`, **outside `/api/v1`**; serves stored PDF bytes; an expired, tampered, wrong-user or disabled-user link is the same 404 `not_found`. Representation, headers and signature format are deferred to `render_document.v1`. The Host check applies; the `must_change_password` gate does not. | `signed` |
 | 13 | Admin: temporary password, disable, hard delete, export, backup, status | `session`, role `admin` |
@@ -437,7 +459,7 @@ Paths are fixed by each phase's own contract, except the two the design already 
 
 `/mcp` is not a REST route: `POST` only, `bearer` only, every other method is 405 with `Allow: POST` (design §10). Its tools are defined in `mcp-tools.md` (Phase 5).
 
-## 8. Rules for implementers
+## 9. Rules for implementers
 
 * Handlers are registered with Huma; the OpenAPI document and the TypeScript client are generated from these types and a CI diff check fails when they drift.
 * Role checks and the gate run in middleware before handlers; no handler repeats them.

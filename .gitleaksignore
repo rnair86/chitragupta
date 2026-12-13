@@ -1,0 +1,6 @@
+# False positives: the fictional idempotency key "acme-senior-de-2026-12-13" in the
+# CHIT-23 contract fixtures matched generic-api-key. Later commits replaced it with
+# short keys; these entries cover only the commit that first added it.
+28c00eba1f771a8a0417183028ebe26d2e5d1a73:docs/contracts/fixtures/save_resume/append.json:generic-api-key:3
+28c00eba1f771a8a0417183028ebe26d2e5d1a73:docs/contracts/fixtures/save_resume/create.json:generic-api-key:3
+28c00eba1f771a8a0417183028ebe26d2e5d1a73:docs/contracts/save_resume.v1.md:generic-api-key:237

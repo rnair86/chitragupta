@@ -1,0 +1,127 @@
+{
+  "view": "full",
+  "basics": {
+    "name": "Jordan Example",
+    "title": "Data Engineer",
+    "email": "jordan@example.com",
+    "phone": "+1 555 0100",
+    "location": { "city": "Springfield", "region": "IL", "countryCode": "US" },
+    "links": [{ "label": "Portfolio", "url": "https://example.com/jordan" }],
+    "summary_variants": [
+      {
+        "id": "01960a3e-b000-7d00-8000-000000000401",
+        "name": "Default",
+        "summary": "Builds reliable data pipelines for small teams."
+      },
+      {
+        "id": "01960a3e-b000-7d00-8000-000000000402",
+        "name": "Platform",
+        "headline": "Platform Data Engineer",
+        "summary": "Designs streaming data platforms that product teams can trust."
+      }
+    ],
+    "custom": { "monogram": "JE" },
+    "version": 3
+  },
+  "sections": [
+    {
+      "id": "01960a3e-8000-7a00-8000-000000000101",
+      "slug": "work",
+      "title": "Work",
+      "entry_type": "work",
+      "sort_order": 0,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": [
+        {
+          "id": "01960a3e-9000-7b00-8000-000000000201",
+          "data": {
+            "name": "Example Robotics",
+            "position": "Data Engineer",
+            "employment_type": "full_time",
+            "location": "Springfield, IL",
+            "startDate": "2022-03",
+            "summary": "Led data platform reliability for telemetry pipelines.",
+            "highlights": [
+              { "id": "01960a3e-a000-7c00-8000-000000000301", "text": "Cut nightly batch time from 4 hours to 50 minutes." },
+              { "id": "01960a3e-a000-7c00-8000-000000000302", "text": "Mentored two junior engineers." },
+              { "id": "01960a3e-a000-7c00-8000-000000000303", "text": "Moved 40 telemetry feeds to a streaming pipeline with exactly-once delivery." }
+            ]
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 7,
+          "updated_at": "2026-12-10T22:00:00Z"
+        },
+        {
+          "id": "01960a3e-9000-7b00-8000-000000000203",
+          "data": {
+            "name": "Sample Analytics",
+            "position": "Data Analyst",
+            "employment_type": "full_time",
+            "startDate": "2019-06",
+            "endDate": "2022-02",
+            "highlights": [
+              { "id": "01960a3e-a000-7c00-8000-000000000304", "text": "Built the weekly revenue dashboard used by 12 teams." }
+            ]
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 1,
+          "version": 2,
+          "updated_at": "2026-12-10T22:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "01960a3e-8000-7a00-8000-000000000102",
+      "slug": "education",
+      "title": "Education",
+      "entry_type": "education",
+      "sort_order": 1,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": [
+        {
+          "id": "01960a3e-9000-7b00-8000-000000000204",
+          "data": {
+            "institution": "State University",
+            "area": "Computer Science",
+            "studyType": "BSc",
+            "startDate": "2015-09",
+            "endDate": "2019-05"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-10T22:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "01960a3e-8000-7a00-8000-000000000104",
+      "slug": "skills",
+      "title": "Skills",
+      "entry_type": "skill",
+      "sort_order": 3,
+      "is_hidden": false,
+      "is_custom": false,
+      "entries": [
+        {
+          "id": "01960a3e-9000-7b00-8000-000000000205",
+          "data": {
+            "name": "Data",
+            "keywords": ["Python", "SQL", "Airflow", "Kafka"]
+          },
+          "display_style": "full",
+          "is_featured": true,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-10T22:00:00Z"
+        }
+      ]
+    }
+  ]
+}

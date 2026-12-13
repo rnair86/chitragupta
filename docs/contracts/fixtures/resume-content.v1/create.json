@@ -1,0 +1,100 @@
+{
+  "content_schema_version": 1,
+  "document": {
+    "title": "Acme Corp - Senior Data Engineer",
+    "company": "Acme Corp",
+    "role": "Senior Data Engineer"
+  },
+  "basics": {
+    "name": "Jordan Example",
+    "headline": "Platform Data Engineer",
+    "email": "jordan@example.com",
+    "phone": "+1 555 0100",
+    "location": {
+      "city": "Springfield",
+      "region": "IL",
+      "countryCode": "US"
+    },
+    "links": [
+      {
+        "label": "Portfolio",
+        "url": "https://example.com/jordan"
+      }
+    ],
+    "custom": {
+      "monogram": "JE"
+    },
+    "summary_variant_id": "01960a3e-b000-7d00-8000-000000000402",
+    "summary": "Designs streaming data platforms that product teams can trust."
+  },
+  "sections": [
+    {
+      "section_id": "01960a3e-8000-7a00-8000-000000000101",
+      "slug": "work",
+      "title": "Work",
+      "entry_type": "work",
+      "entries": [
+        {
+          "entry_id": "01960a3e-9000-7b00-8000-000000000201",
+          "entry_version": 7,
+          "display_style": "full",
+          "is_featured": false,
+          "data": {
+            "name": "Example Robotics",
+            "position": "Data Engineer",
+            "employment_type": "full_time",
+            "location": "Springfield, IL",
+            "startDate": "2022-03",
+            "summary": "Led data platform reliability for telemetry pipelines.",
+            "highlights": [
+              {
+                "id": "01960a3e-a000-7c00-8000-000000000303",
+                "text": "Moved 40 telemetry feeds to a streaming pipeline with exactly-once delivery."
+              },
+              {
+                "id": "01960a3e-a000-7c00-8000-000000000301",
+                "text": "Cut nightly batch time from 4 hours to 50 minutes."
+              }
+            ]
+          }
+        },
+        {
+          "entry_id": "01960a3e-9000-7b00-8000-000000000203",
+          "entry_version": 2,
+          "display_style": "full",
+          "is_featured": false,
+          "data": {
+            "name": "Sample Analytics",
+            "position": "Data Analyst",
+            "employment_type": "full_time",
+            "startDate": "2019-06",
+            "endDate": "2022-02"
+          }
+        }
+      ]
+    },
+    {
+      "section_id": "01960a3e-8000-7a00-8000-000000000104",
+      "slug": "skills",
+      "title": "Skills",
+      "entry_type": "skill",
+      "entries": [
+        {
+          "entry_id": "01960a3e-9000-7b00-8000-000000000205",
+          "entry_version": 1,
+          "display_style": "full",
+          "is_featured": true,
+          "data": {
+            "name": "Data",
+            "keywords": [
+              "Python",
+              "SQL",
+              "Airflow",
+              "Kafka"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,122 @@
+{
+  "template_data_version": 1,
+  "kind": "resume",
+  "document": {
+    "title": "Acme Corp - Senior Data Engineer",
+    "company": "Acme Corp",
+    "role": "Senior Data Engineer"
+  },
+  "basics": {
+    "name": "Jordan Example",
+    "headline": "Platform Data Engineer",
+    "email": "jordan@example.com",
+    "phone": "+1 555 0100",
+    "location": {
+      "address": null,
+      "postalCode": null,
+      "city": "Springfield",
+      "region": "IL",
+      "countryCode": "US"
+    },
+    "links": [
+      {
+        "label": "Portfolio",
+        "url": "https://example.com/jordan"
+      }
+    ],
+    "summary": "Designs streaming data platforms that product teams can trust.",
+    "custom": {
+      "monogram": "JE"
+    }
+  },
+  "sections": [
+    {
+      "slug": "work",
+      "title": "Work",
+      "entry_type": "work",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Example Robotics",
+            "position": "Data Engineer",
+            "employment_type": "full_time",
+            "location": "Springfield, IL",
+            "url": null,
+            "startDate": "2022-03",
+            "endDate": null,
+            "summary": "Led data platform reliability for telemetry pipelines."
+          },
+          "highlights": [
+            "Moved 40 telemetry feeds to a streaming pipeline with exactly-once delivery.",
+            "Cut nightly batch time from 4 hours to 50 minutes.",
+            "Mentored two junior engineers."
+          ],
+          "custom": {}
+        },
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "name": "Sample Analytics",
+            "position": "Data Analyst",
+            "employment_type": "full_time",
+            "location": null,
+            "url": null,
+            "startDate": "2019-06",
+            "endDate": "2022-02",
+            "summary": null
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "skills",
+      "title": "Skills",
+      "entry_type": "skill",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": true,
+          "fields": {
+            "name": "Data",
+            "level": null,
+            "keywords": [
+              "Python",
+              "SQL",
+              "Airflow",
+              "Kafka"
+            ]
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    },
+    {
+      "slug": "education",
+      "title": "Education",
+      "entry_type": "education",
+      "entries": [
+        {
+          "display_style": "full",
+          "is_featured": false,
+          "fields": {
+            "institution": "State University",
+            "area": "Computer Science",
+            "studyType": "BSc",
+            "startDate": "2015-09",
+            "endDate": "2019-05",
+            "score": null,
+            "courses": []
+          },
+          "highlights": [],
+          "custom": {}
+        }
+      ]
+    }
+  ]
+}

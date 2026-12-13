@@ -248,7 +248,8 @@ Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (
 
 ### 7.1 Documents, drafts and saving
 
-* **Resumes** store structured JSON (`content_json`, contract `resume-content.v1`): selected entry and highlight IDs, `summary_variant_id`, optional `headline_override` and `summary_override`, and per-document overrides (text, section order and titles, `display_style`, `is_featured`). Saving resolves references and freezes the content.
+* **Resumes** store structured JSON (`content_json`, contract `resume-content.v1`): selected entry and highlight IDs, `summary_variant_id`, optional `headline_override` and `summary_override`, and per-document overrides (text, section order and titles, `display_style`, `is_featured`). Saving resolves references and freezes the content: each revision stores the resolved basics, section titles, entry data and highlight text alongside the source IDs and entry versions, plus the document's title, company and role as of that save, so later profile edits and appends never change it. Phase 6 accepts selection and print order (sections, entries, highlights, summary variant); the override fields are fixed in `save_resume.v1` now and accepted from Phase 10 (theme overrides from Phase 11).
+* **Every save appends** a document revision, even when its content equals the latest one. Retries are made safe by `idempotency_key`, not by content comparison (`save_resume.v1`).
 * **Cover letters** store `{ markdown, front_matter, blocks }` in `content_json`. The Markdown is limited to a subset (paragraphs, bold, italic, bullet and numbered lists, links); unsupported syntax is rejected at save. Go code in `internal/app` parses it into JSON blocks, which the template prints as text. Front matter uses a format the Go standard library can parse (§16).
 * **Drafts:** unsaved edits live only in the browser (the Phase 10 editor state module), with browser-local autosave. Preview requests carry them; nothing is stored on the server. The `documents` row changes only in the transaction that appends a revision, so `version` always equals the latest revision number.
 * **Save targeting:** `save_resume` / `save_cover_letter` with `document_id` + `expected_version` append a revision to that document. With `base_document_id` they create a new document copying the base's template version and theme. With neither, they create a new document on the built-in template of its kind. Supplying both is `invalid_input`.
@@ -259,7 +260,7 @@ Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (
 
 * Built-in templates ship in the binary under a stable `builtin_key`. At startup, a built-in whose embedded source hash or default `theme.json` differs from its latest version gets a new version under the same key.
 * Each document points at a specific template version. When a newer version exists, the document shows "Update available" with a before/after preview; the user decides.
-* Templates receive data through the template-data contract (`template-data.v1`): `data.json` (basics, ordered sections with title, type and entries, cover-letter blocks) and `theme.json`.
+* Templates receive data through the template-data contract (`template-data.v1`): `data.json` (the revision's frozen title, company and role, basics, ordered sections with title, type and entries, cover-letter blocks; built from the revision only) and `theme.json` (the template version's default theme merged with the document's theme overrides, frozen on each revision as `theme_snapshot_json`). Every key is always present, with `null` for an empty value, so templates print text as data without testing for keys.
 * 1.x: custom templates (gated by `can_edit_templates`, new version on each explicit save), sharing (compile check with sample data on every shared version), unshare hides from pickers while referenced versions remain usable, and admin moderation (§16).
 
 ### 7.3 Rendering sandbox
@@ -371,11 +372,11 @@ Tokens hold a set of scopes. Write scopes imply `read`.
 
 ### 9.2 Contract rules
 
-1. Unknown or foreign IDs reject the whole call and list the bad IDs.
+1. Unknown or foreign IDs reject the whole call and list the bad IDs. A tool that resolves IDs in more than one step lists every bad ID of the first failing step, in the step order its contract fixes (`save_resume`: target, then profile references).
 2. Highlights are matched by ID (with ID = update, without = new); deletion only via `remove_highlight_ids`.
 3. Write tools accept an optional `idempotency_key` (per token, `IDEMPOTENCY_TTL`). A retry returns the original result; a different payload with the same key returns `idempotency_key_reused`. The request hash covers the tool name and the canonical JSON of the parsed input, without the key, so reordered keys still match. The key is checked before the version check.
 4. Errors use `structuredContent.error { code, message, details[] }` with `isError: true`. Validation details are `{ index, field, message }` (`index` is the item's position in a list input such as a batch, omitted for single-item input). Codes: `conflict`, `forbidden`, `not_found`, `invalid_input`, `unsupported_schema_version`, `unsupported_field`, `idempotency_key_reused`, `rate_limited` and `busy` (details `[{ retry_after_s }]`), `render_failed` (details `[{ category }]`), `internal_error`. `details` is always a list of objects whose unused fields are omitted, and is itself omitted when empty (never `null` or `[]`); a real `index` of `0` is sent.
-5. `save_resume` accepts `schema_version` N and N-1. Fields for phases not yet built are rejected with `unsupported_field`.
+5. `save_resume` accepts `schema_version` N and N-1. Fields for phases not yet built are rejected with `unsupported_field`; keys the contract does not define are `invalid_input`. For nested single-item input, `field` is a path with bracketed positions (`content.sections[0].entries[1].highlight_ids[2]`) and `index` is omitted.
 6. Output schemas are `type: object` with a `oneOf` of the result and error shapes. Every result also carries its JSON as a text content block. The Phase 5 Go SDK probe (`backend/internal/transport/mcp/probe_test.go`) verified that `github.com/modelcontextprotocol/go-sdk` v1.9.1 and `github.com/google/jsonschema-go` v0.4.3 accept root `type: object` + `oneOf` output schemas in `tools/list` and preserve `structuredContent` alongside `isError: true`; external non-Go client verification remains tracked in §16 so the documented compatibility fallback in `docs/contracts/mcp-tools.md` (section 5.3) can still be proposed and approved if a target client rejects either construct.
 7. Updates require `expected_version`.
 
@@ -414,9 +415,9 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 | `profile-snapshot.v1.md` (snapshot content, canonical bytes, `content_hash`) | 4 |
 | `mcp-tools.md` (transport, scopes, tools matrix, output schema, errors) | 5 |
 | `get_profile.v1.md` (inputs, full and summary layouts, versions, field definitions) | 5 |
-| `save_resume.v1` | 6 |
-| `resume-content.v1` | 6 |
-| `template-data.v1` | 6 |
+| `save_resume.v1.md` (`save_resume`, `list_documents`, `get_document`; targeting, idempotency, phase-gated fields) | 6 |
+| `resume-content.v1.md` (frozen `content_json`) | 6 |
+| `template-data.v1.md` (`data.json`, `theme.json`, template rules, compile fixture) | 6 |
 | `render_document.v1` (with signed-link format) | 7 |
 | `profile-write.v1` | 9 |
 | `save_cover_letter.v1` and prompts | 12 |
@@ -697,7 +698,7 @@ Resolve each item by the listed phase. Run probes before the decisions they info
 
 | Item | Phase |
 | --- | --- |
-| Non-Go MCP clients (Claude Code, Codex CLI, Gemini CLI, Cursor) accept root `type: object` + `oneOf` output schemas and `structuredContent` on `isError` results (`go-sdk` v1.9.1 verified in Phase 5) | Phase 5 exit (before Phase 6) |
+| Non-Go MCP clients (Claude Code, Codex CLI, Gemini CLI, Cursor) accept root `type: object` + `oneOf` output schemas and `structuredContent` on `isError` results (`go-sdk` v1.9.1 verified in Phase 5) | Phase 6, before the Phase 6 tools are registered (CHIT-25); the contracts and the built-in template (CHIT-23, CHIT-24) do not depend on it |
 | Typst 0.15.1 honors proxy environment variables (a one-off probe with a writable package cache checks whether it connects to the test listener) | Phase 7 |
 | Built-in PDF viewers display an inline PDF under the download CSP `default-src 'none'` (manual check; fallback: send only `frame-ancestors 'none'`) | Phase 7 |
 | Calibrated `RENDER_MEM_MB`, `GOMEMLIMIT` and `cache_size` on both architectures | Phase 7 |
