@@ -1,4 +1,4 @@
-# commit a40de1a; go run ./gocheck (github.com/google/jsonschema-go v0.4.3, draft 2020-12)
+# commit 5bdf477; go run ./gocheck (github.com/google/jsonschema-go v0.4.3, draft 2020-12)
 PASS save_resume/create.json is valid
 PASS save_resume/create.result.json is valid
 PASS save_resume/append.json is valid

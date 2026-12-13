@@ -1,4 +1,4 @@
-# commit a40de1a; node mdcheck.mjs docs/contracts
+# commit 5bdf477; node mdcheck.mjs docs/contracts
 PASS save_resume.v1.md block 1 equals fixtures/save_resume/create.json
 PASS save_resume.v1.md block 2 equals fixtures/save_resume/create.result.json
 PASS save_resume.v1.md block 3 is a valid error body (invalid_input)
