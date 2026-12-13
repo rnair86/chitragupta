@@ -2,6 +2,7 @@ package mcptransport_test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"reflect"
 	"strings"
@@ -243,6 +244,29 @@ func TestSaveResumeToolContractErrors(t *testing.T) {
 		}
 	}
 
+	// Only documents:write reaches the tool.
+	_, profileToken, err := env.app.CreateAPIToken(t.Context(), env.alice.ID, app.CreateTokenInput{Name: "Profile", Scopes: []string{"profile:write"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := postMCP(env.handler, profileToken, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_resume","arguments":{}}}`, nil).Body.String(); !strings.Contains(body, "forbidden") {
+		t.Errorf("profile:write token = %s", body)
+	}
+	if _, err := env.store.DocumentRevision(t.Context(), env.alice.ID, doc, 3); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("a refused call wrote revision 3: %v", err)
+	}
+
+	entry, err := env.app.CreateProfileEntry(t.Context(), env.alice.ID, env.sectionID, json.RawMessage(`{"name":"Gone","position":"Engineer","startDate":"2020"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.app.DeleteProfileEntry(t.Context(), env.alice.ID, entry.ID, entry.Version); err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := env.call(t, withEntry(map[string]any{"entry_id": entry.ID})); !strings.Contains(text, entry.ID+" not found") {
+		t.Errorf("deleted entry = %s", text)
+	}
+
 	// Another member's document and IDs read the same as unknown ones.
 	_, bobToken, err := env.app.CreateAPIToken(t.Context(), env.bob.ID, app.CreateTokenInput{Name: "Bob", Scopes: []string{"documents:write"}})
 	if err != nil {
@@ -252,6 +276,10 @@ func TestSaveResumeToolContractErrors(t *testing.T) {
 	text, _ := env.call(t, env.args(map[string]any{"title": "T", "base_document_id": doc}))
 	if !strings.Contains(text, `"not_found"`) || !strings.Contains(text, "base_document_id") {
 		t.Errorf("foreign base = %s", text)
+	}
+	text, _ = env.call(t, env.args(map[string]any{"document_id": doc, "expected_version": 2}))
+	if !strings.Contains(text, `"not_found"`) || !strings.Contains(text, `"document_id"`) {
+		t.Errorf("foreign append = %s", text)
 	}
 	text, _ = env.call(t, env.args(map[string]any{"title": "T"}))
 	if !strings.Contains(text, `"not_found"`) || !strings.Contains(text, env.sectionID+" not found") || !strings.Contains(text, env.entryID+" not found") {
@@ -266,16 +294,48 @@ func TestSaveResumeToolConcurrentRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_resume","arguments":` + string(args) + `}}`
-	responses := make([]string, 8)
+	// The same request with its keys in another order is equivalent; another title is not.
+	reordered := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_resume","arguments":{"title":"Acme","idempotency_key":"same","schema_version":1,"content":{"sections":[{"entries":[{"entry_id":"` +
+		env.entryID + `"}],"section_id":"` + env.sectionID + `"}]}}}}`
+	different := strings.Replace(body, `"Acme"`, `"Globex"`, 1)
+	bodies := []string{body, reordered, body, reordered, body, reordered, different, different}
+	responses := make([]string, len(bodies))
 	var wg sync.WaitGroup
 	for i := range responses {
-		wg.Go(func() { responses[i] = postMCP(env.handler, env.token, body, nil).Body.String() })
+		wg.Go(func() { responses[i] = postMCP(env.handler, env.token, bodies[i], nil).Body.String() })
 	}
 	wg.Wait()
-	for _, r := range responses {
-		if r != responses[0] || strings.Contains(r, `"isError":true`) || !strings.Contains(r, `"outcome":"created"`) {
-			t.Fatalf("concurrent response = %s\nfirst = %s", r, responses[0])
+
+	// Whichever payload wins the key, its callers share one result and the others are refused.
+	var saved []string
+	for i, r := range responses {
+		if strings.Contains(r, `"isError":true`) {
+			if !strings.Contains(r, "idempotency_key_reused") {
+				t.Fatalf("response %d = %s", i, r)
+			}
+			continue
 		}
+		saved = append(saved, r)
+	}
+	if len(saved) != 2 && len(saved) != 6 {
+		t.Fatalf("saved %d of %d responses: %v", len(saved), len(responses), responses)
+	}
+	for _, r := range saved {
+		if r != saved[0] || !strings.Contains(r, `"outcome":"created"`) {
+			t.Fatalf("concurrent response = %s\nfirst = %s", r, saved[0])
+		}
+	}
+	var answer struct {
+		Result struct {
+			StructuredContent domain.SaveResumeResult `json:"structuredContent"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(saved[0]), &answer); err != nil {
+		t.Fatal(err)
+	}
+	doc := answer.Result.StructuredContent.Document.ID
+	if _, err := env.store.DocumentRevision(t.Context(), env.alice.ID, doc, 2); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("revision 2 of the replayed document: %v, want not found", err)
 	}
 }
 
@@ -309,23 +369,46 @@ func TestSaveResumeToolScopeAndRateLimit(t *testing.T) {
 	}
 }
 
+func TestSaveResumeOutputSchemaMatchesTheContract(t *testing.T) {
+	env := newSaveToolEnv(t)
+	defs := readContractSchema(t, "save_resume.v1.outputs.schema.json")["$defs"].(map[string]any)
+	wantDefs := map[string]any{}
+	for _, name := range []string{"uuid", "timestamp", "template_ref", "document", "revision"} {
+		wantDefs[name] = defs[name]
+	}
+	want := map[string]any{"type": "object", "$defs": wantDefs, "oneOf": []any{defs["save_resume_result"], defs["error"]}}
+
+	raw, err := json.Marshal(env.tool(t, env.session, "save_resume").OutputSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("outputSchema differs from the contract:\n%s", raw)
+	}
+}
+
+func readContractSchema(t *testing.T, name string) map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../docs/contracts/schemas/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema map[string]any
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	return schema
+}
+
 // The advertised input schema must stay the contract file made self-contained (section 2.8).
 func TestSaveResumeInputSchemaMatchesTheContract(t *testing.T) {
 	env := newSaveToolEnv(t)
-	read := func(name string) map[string]any {
-		t.Helper()
-		raw, err := os.ReadFile("../../../../docs/contracts/schemas/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var schema map[string]any
-		if err := json.Unmarshal(raw, &schema); err != nil {
-			t.Fatal(err)
-		}
-		return schema
-	}
-	want := read("save_resume.v1.input.schema.json")
-	themeDefs := read("template-data.v1.theme.schema.json")["$defs"].(map[string]any)
+	want := readContractSchema(t, "save_resume.v1.input.schema.json")
+	themeDefs := readContractSchema(t, "template-data.v1.theme.schema.json")["$defs"].(map[string]any)
 	for _, name := range []string{"color", "margin", "family", "partial_theme"} {
 		want["$defs"].(map[string]any)[name] = themeDefs[name]
 	}

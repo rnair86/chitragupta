@@ -70,6 +70,7 @@ func (s *fakeStore) SaveIdempotencyRecord(_ context.Context, rec domain.Idempote
 	if s.failIdempotencySave != nil {
 		return s.failIdempotencySave
 	}
+	rec.CreatedAt = rec.CreatedAt.Truncate(time.Millisecond) // as SQLite stores it
 	s.idempotency[idempotencyKey{rec.APITokenID, rec.Key}] = rec
 	return nil
 }

@@ -244,8 +244,8 @@ func TestSaveResumeIdempotency(t *testing.T) {
 	}
 	env.auth = mine
 
-	// A record of exactly the TTL counts as absent and is replaced.
-	env.now = recordedAt(env, "k1").Add(time.Hour)
+	// A record past the TTL counts as absent and is replaced.
+	env.now = recordedAt(env, "k1").Add(time.Hour + time.Millisecond)
 	expired, expiredRaw := env.mustSave(input)
 	if expired.Document.ID == first.Document.ID {
 		t.Error("an expired key replayed")
@@ -348,7 +348,7 @@ func TestCleanupExpiredIdempotencyKeys(t *testing.T) {
 	env := newSaveEnv(t, Options{IdempotencyTTL: time.Hour})
 	for i := range 1201 {
 		key := fmt.Sprint(i)
-		env.store.idempotency[idempotencyKey{"t", key}] = domain.IdempotencyRecord{APITokenID: "t", Key: key, CreatedAt: env.now.Add(-time.Hour)}
+		env.store.idempotency[idempotencyKey{"t", key}] = domain.IdempotencyRecord{APITokenID: "t", Key: key, CreatedAt: env.now.Add(-time.Hour - time.Millisecond)}
 	}
 	env.store.idempotency[idempotencyKey{"t", "fresh"}] = domain.IdempotencyRecord{APITokenID: "t", Key: "fresh", CreatedAt: env.now}
 
@@ -358,5 +358,21 @@ func TestCleanupExpiredIdempotencyKeys(t *testing.T) {
 	}
 	if fmt.Sprint(env.store.pruneBatches) != "[500 500 201]" || len(env.store.idempotency) != 1 {
 		t.Errorf("batches = %v, left %d", env.store.pruneBatches, len(env.store.idempotency))
+	}
+}
+
+// Storage keeps timestamps in milliseconds, so a record can look up to 1 ms older than it is.
+func TestIdempotencyKeyLivesForItsWholeTTL(t *testing.T) {
+	env := newSaveEnv(t, Options{IdempotencyTTL: time.Hour})
+	env.now = env.now.Add(900 * time.Microsecond)
+	input := createInput(`"idempotency_key":"k1",`)
+	_, first := env.mustSave(input)
+
+	env.now = env.now.Add(time.Hour - 500*time.Microsecond)
+	if n, err := env.app.CleanupExpiredIdempotencyKeys(t.Context()); err != nil || n != 0 {
+		t.Errorf("cleanup removed %d, %v", n, err)
+	}
+	if _, replay := env.mustSave(input); string(replay) != string(first) {
+		t.Errorf("replay = %s\nwant %s", replay, first)
 	}
 }

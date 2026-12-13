@@ -119,6 +119,9 @@ func TestParseSaveResumeFailures(t *testing.T) {
 		{"no schema version", `{"title":"T"}`, "invalid_input", "schema_version", "is required"},
 		{"future schema version wins over everything", `{"schema_version":2,"nope":1}`, "unsupported_schema_version", "schema_version", "Supported versions: 1"},
 		{"fractional schema version", `{"schema_version":1.5}`, "invalid_input", "schema_version", ""},
+		{"fraction that float64 rounds away", `{"schema_version":1.0000000000000001}`, "invalid_input", "schema_version", "must be an integer"},
+		{"fractional expected version", `{"schema_version":1,"document_id":"` + sectionA + `","expected_version":1.0000000000000001,` + tail + `}`, "invalid_input", "expected_version", ""},
+		{"both targets with a bad version", `{"schema_version":1,"document_id":"` + sectionA + `","base_document_id":"` + sectionA + `","expected_version":0,` + tail + `}`, "invalid_input", "base_document_id", "Use document_id or base_document_id, not both"},
 		{"string schema version", `{"schema_version":"1"}`, "invalid_input", "schema_version", ""},
 		{"unknown keys in byte order", `{"schema_version":1,"zeta":1,"alpha":1}`, "invalid_input", "alpha", "Unknown field"},
 		{"unknown before later phase", `{"schema_version":1,"theme_overrides":{},"content":{"sections":[],"zzz":1}}`, "invalid_input", "content.zzz", "Unknown field"},
@@ -167,5 +170,17 @@ func TestParseSaveResumeFailures(t *testing.T) {
 				t.Errorf("message = %q, want %q", de.Details[0].Message, tt.message)
 			}
 		})
+	}
+}
+
+func TestParseSaveResumeRejectsAnEmptyKey(t *testing.T) {
+	for _, input := range []string{
+		`{"schema_version":1,"title":"T","content":{"sections":[]},"":true}`,
+		`{"schema_version":1,"":true,"theme_overrides":{}}`,
+	} {
+		_, err := domain.ParseSaveResume([]byte(input))
+		if de := domainError(t, err); de.Code != "invalid_input" || len(de.Details) != 1 || de.Details[0].Message != "Unknown field" {
+			t.Errorf("%s = %+v", input, de)
+		}
 	}
 }

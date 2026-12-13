@@ -8,7 +8,7 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"maps"
-	"math"
+	"math/big"
 	"regexp"
 	"slices"
 	"strings"
@@ -124,12 +124,8 @@ func checkSchemaVersion(args map[string]any) error {
 	if !present {
 		return InvalidField("schema_version", nil, "is required")
 	}
-	n, ok := v.(json.Number)
+	f, ok := wholeNumber(v)
 	if !ok {
-		return InvalidField("schema_version", nil, "must be an integer")
-	}
-	f, err := n.Float64()
-	if err != nil || f != math.Trunc(f) {
 		return InvalidField("schema_version", nil, "must be an integer")
 	}
 	if f != SaveResumeSchemaVersion {
@@ -142,14 +138,30 @@ func checkSchemaVersion(args map[string]any) error {
 	return nil
 }
 
+// wholeNumber reads a JSON integer. It tests the literal itself, because float64 rounds a fraction
+// such as 1.0000000000000001 to a whole number.
+func wholeNumber(v any) (float64, bool) {
+	n, ok := v.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	f, err := n.Float64()
+	if err != nil {
+		return 0, false
+	}
+	exact, ok := new(big.Rat).SetString(n.String())
+	return f, ok && exact.IsInt()
+}
+
 // checkResumeKeys reports the first unknown key, else the first later-phase key, walking the input
 // in the contract's order so the answer never depends on map iteration.
 func checkResumeKeys(args map[string]any) error {
 	var unknown, later string
+	foundUnknown := false // "" is itself a possible key
 	visit := func(obj map[string]any, prefix string, keys []contractKey) {
 		for _, name := range slices.Sorted(maps.Keys(obj)) {
-			if unknown == "" && !slices.ContainsFunc(keys, func(k contractKey) bool { return k.name == name }) {
-				unknown = prefix + name
+			if !foundUnknown && !slices.ContainsFunc(keys, func(k contractKey) bool { return k.name == name }) {
+				unknown, foundUnknown = prefix+name, true
 			}
 		}
 		for _, k := range keys {
@@ -179,7 +191,7 @@ func checkResumeKeys(args map[string]any) error {
 		}
 	}
 
-	if unknown != "" {
+	if foundUnknown {
 		return InvalidField(unknown, nil, "Unknown field")
 	}
 	if later != "" {
@@ -207,6 +219,10 @@ func parseResumeValues(args map[string]any) (SaveResumeRequest, error) {
 			return req, err
 		}
 	}
+	// Two targets are wrong whatever expected_version holds (section 2.2).
+	if _, err := uuidValue("base_document_id", args["base_document_id"]); err == nil && req.DocumentID != "" {
+		return req, InvalidField("base_document_id", nil, "Use document_id or base_document_id, not both")
+	}
 	if v, present := args["expected_version"]; present {
 		if req.ExpectedVersion, err = positiveInt("expected_version", v); err != nil {
 			return req, err
@@ -218,8 +234,6 @@ func parseResumeValues(args map[string]any) (SaveResumeRequest, error) {
 		}
 	}
 	switch {
-	case req.DocumentID != "" && req.BaseDocumentID != "":
-		return req, InvalidField("base_document_id", nil, "Use document_id or base_document_id, not both")
 	case req.DocumentID != "" && req.ExpectedVersion == 0:
 		return req, InvalidField("expected_version", nil, "is required with document_id")
 	case req.DocumentID == "" && req.ExpectedVersion != 0:
@@ -284,11 +298,8 @@ func uuidValue(path string, v any) (string, error) {
 }
 
 func positiveInt(path string, v any) (int, error) {
-	n, ok := v.(json.Number)
-	if ok {
-		if f, err := n.Float64(); err == nil && f == math.Trunc(f) && f >= 1 && f <= maxSafeInteger {
-			return int(f), nil
-		}
+	if f, ok := wholeNumber(v); ok && f >= 1 && f <= maxSafeInteger {
+		return int(f), nil
 	}
 	return 0, InvalidField(path, nil, "must be a whole number of 1 or more")
 }

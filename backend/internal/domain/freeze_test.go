@@ -242,3 +242,14 @@ func TestMergeTheme(t *testing.T) {
 		t.Error("an override key the default lacks was accepted")
 	}
 }
+
+func TestFreezeResumeSelectsAHiddenSection(t *testing.T) {
+	profile := fixtureProfile(t)
+	profile.Sections[0].IsHidden = true
+	content, err := domain.FreezeResume(profile, domain.ResumeSelection{Sections: []domain.SectionSelection{
+		{SectionID: profile.Sections[0].ID},
+	}}, domain.ContentDocument{Title: "T"})
+	if err != nil || len(content.Sections) != 1 {
+		t.Errorf("hidden section = %+v, %v", content.Sections, err)
+	}
+}
