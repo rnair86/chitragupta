@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -29,9 +30,19 @@ func TestDeleteUser(t *testing.T) {
 	}
 	defer db.Close()
 
+	// A built-in belongs to nobody, so deleting a user must leave it.
+	builtinID := domain.NewID()
+	if err := store.InTx(ctx, func(tx domain.Tx) error {
+		return seedTemplate(ctx, tx, domain.Template{ID: builtinID, BuiltinKey: "resume-classic", Visibility: domain.TemplateShared}, "a")
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	hashDigit := map[string]string{"member_a": "b", "member_b": "c"}
 	seed := func(name string) (string, string) {
 		t.Helper()
 		id, token := domain.NewID(), name+"-token"
+		tokenID, templateID := domain.NewID(), domain.NewID()
 		now := time.Now().UTC()
 		err := store.InTx(ctx, func(tx domain.Tx) error {
 			if err := tx.CreateUser(ctx, domain.User{ID: id, Username: name, PasswordHash: "hash", Role: domain.RoleUser, CreatedAt: now}); err != nil {
@@ -40,8 +51,11 @@ func TestDeleteUser(t *testing.T) {
 			if err := tx.CreateSession(ctx, domain.Session{ID: domain.NewID(), UserID: id, TokenHash: token, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 				return err
 			}
+			if err := seedTemplate(ctx, tx, domain.Template{ID: templateID, OwnerUserID: id, Visibility: domain.TemplatePrivate}, hashDigit[name]); err != nil {
+				return err
+			}
 			if err := tx.CreateAPIToken(ctx, domain.APIToken{
-				ID:        domain.NewID(),
+				ID:        tokenID,
 				UserID:    id,
 				Name:      name + " api token",
 				TokenHash: domain.HashAPIToken("cgt_" + name),
@@ -94,6 +108,24 @@ func TestDeleteUser(t *testing.T) {
 		})
 		if err != nil {
 			t.Fatal(err)
+		}
+		// No use case writes documents or idempotency keys before CHIT-25.
+		documentID := domain.NewID()
+		for _, row := range []struct {
+			query string
+			args  []any
+		}{
+			{`INSERT INTO documents (id, user_id, kind, title, template_id, template_version, version, updated_at)
+				VALUES (?, ?, 'resume', 'Title', ?, 1, 1, 1)`, []any{documentID, id, templateID}},
+			{`INSERT INTO document_revisions (id, document_id, version, content_json, content_schema_version,
+				template_id, template_version, theme_snapshot_json, created_by, api_token_id, created_at)
+				VALUES (?, ?, 1, '{}', 1, ?, 1, '{}', 'agent', ?, 1)`, []any{domain.NewID(), documentID, templateID, tokenID}},
+			{`INSERT INTO idempotency_keys (api_token_id, key, tool, request_hash, response, created_at)
+				VALUES (?, 'key', 'save_resume', 'hash', '{}', 1)`, []any{tokenID}},
+		} {
+			if _, err := db.ExecContext(ctx, row.query, row.args...); err != nil {
+				t.Fatal(err)
+			}
 		}
 		return id, token
 	}
@@ -179,6 +211,12 @@ func TestDeleteUser(t *testing.T) {
 			t.Errorf("table %s has %d rows, want %d", name, count, baseline[name])
 		}
 	}
+	if _, err := store.TemplateVersion(ctx, builtinID, 1); err != nil {
+		t.Errorf("built-in template version after a user delete: %v", err)
+	}
+	if _, err := store.TemplateSource(ctx, strings.Repeat("a", 64)); err != nil {
+		t.Errorf("built-in template source after a user delete: %v", err)
+	}
 	if _, err := store.UserByID(ctx, idA); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("deleted user: %v", err)
 	}
@@ -197,6 +235,21 @@ func TestDeleteUser(t *testing.T) {
 	if user, err := store.UserByID(ctx, idB); err != nil || user.Username != "member_b" {
 		t.Errorf("other user: %+v, %v", user, err)
 	}
+}
+
+// seedTemplate stores a template with one version whose source hash repeats digit.
+func seedTemplate(ctx context.Context, tx domain.Tx, tmpl domain.Template, digit string) error {
+	tmpl.Kind, tmpl.Name = domain.DocumentResume, "Template"
+	hash := strings.Repeat(digit, 64)
+	if err := tx.CreateTemplate(ctx, tmpl); err != nil {
+		return err
+	}
+	if err := tx.SaveTemplateSource(ctx, hash, "source "+digit); err != nil {
+		return err
+	}
+	return tx.CreateTemplateVersion(ctx, domain.TemplateVersion{
+		TemplateID: tmpl.ID, Version: 1, SourceHash: hash, DefaultThemeJSON: "{}", CreatedAt: time.Now(),
+	})
 }
 
 func replaceIdentifier(name string) string {

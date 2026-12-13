@@ -50,6 +50,15 @@ type ProfileReader interface {
 	NextEntrySortOrder(ctx context.Context, userID, sectionID string) (int, error)
 }
 
+// TemplateReader reads templates and their immutable versions.
+// Its methods return ErrNotFound when no matching row exists.
+type TemplateReader interface {
+	TemplateByBuiltinKey(ctx context.Context, builtinKey string) (Template, error)
+	LatestTemplateVersion(ctx context.Context, templateID string) (TemplateVersion, error)
+	TemplateVersion(ctx context.Context, templateID string, version int) (TemplateVersion, error)
+	TemplateSource(ctx context.Context, hash string) (string, error)
+}
+
 // Reader groups the read methods of every repository.
 type Reader interface {
 	SettingsReader
@@ -57,6 +66,7 @@ type Reader interface {
 	SessionReader
 	APITokenReader
 	ProfileReader
+	TemplateReader
 }
 
 // Tx is a unit of work. Its reads see its own writes.
@@ -95,6 +105,14 @@ type Tx interface {
 	DeleteUserProfileEntries(ctx context.Context, userID string) error
 	DeleteUserProfileSections(ctx context.Context, userID string) error
 	DeleteUserProfileBasics(ctx context.Context, userID string) error
+
+	CreateTemplate(ctx context.Context, template Template) error
+	// SaveTemplateSource stores source once; saving a stored hash again changes nothing.
+	SaveTemplateSource(ctx context.Context, hash, source string) error
+	CreateTemplateVersion(ctx context.Context, version TemplateVersion) error
+	DeleteUserTemplates(ctx context.Context, userID string) error
+	DeleteUserDocuments(ctx context.Context, userID string) error
+	DeleteUserIdempotencyKeys(ctx context.Context, userID string) error
 }
 
 // Store runs Reader calls outside any transaction. InTx commits when fn returns nil

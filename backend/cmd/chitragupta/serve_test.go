@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rnair86/chitragupta/backend/internal/adapters/sqlite"
+	"github.com/rnair86/chitragupta/backend/templates"
 )
 
 // serveOnce starts the release, waits until it listens and stops it again.
@@ -89,5 +92,38 @@ func TestServeContinuesWhenPruningFails(t *testing.T) {
 	})
 	if !strings.Contains(logs, "pruning pre-upgrade backups failed") {
 		t.Errorf("logs = %s", logs)
+	}
+}
+
+func TestServeInstallsBuiltinTemplatesOnce(t *testing.T) {
+	dir := t.TempDir()
+	values := map[string]string{
+		"APP_BASE_URL": "http://localhost", "LISTEN_ADDR": "127.0.0.1:0", "DATA_DIR": dir, "GOMEMLIMIT": "off",
+		"ADMIN_USERNAME": "admin", "ADMIN_PASSWORD": "correct-horse-battery",
+	}
+	const installed = `"msg":"installed built-in template version","builtin_key":"resume-classic","version":1`
+	if logs := serveOnce(t, "v0.1.0", values); !strings.Contains(logs, installed) {
+		t.Errorf("first start did not install the template: %s", logs)
+	}
+	if logs := serveOnce(t, "v0.1.0", values); strings.Contains(logs, "installed built-in template version") {
+		t.Errorf("restart installed again: %s", logs)
+	}
+
+	store, err := sqlite.OpenCurrent(t.Context(), filepath.Join(dir, databaseFile), sqlite.Options{BusyTimeoutMS: 5000, Readers: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	tmpl, err := store.TemplateByBuiltinKey(t.Context(), "resume-classic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := store.LatestTemplateVersion(t.Context(), tmpl.ID)
+	if err != nil || latest.Version != 1 {
+		t.Fatalf("latest version after two starts = %+v, %v", latest, err)
+	}
+	source, err := store.TemplateSource(t.Context(), latest.SourceHash)
+	if err != nil || source != string(templates.Builtins()[0].Source) {
+		t.Errorf("stored source differs from the embedded one (%v)", err)
 	}
 }

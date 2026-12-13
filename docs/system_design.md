@@ -171,8 +171,8 @@ The [web UX guidelines](DESIGN.md) specify the palette, type scale, layout and i
 
 * `template_sources` (`hash`, `source`). Phase 6.
 * `templates` (`id`, `builtin_key` (unique, null for custom), `owner_user_id` (null for built-ins), `kind` (`resume` / `cover_letter`), `name`, `visibility` (`private` / `shared`), `hidden_at`). Phase 6.
-* `template_versions` (`template_id`, `version`, `source_hash`, `default_theme_json`, `compile_check`, `created_at`). Phase 6.
-* `documents` (`id`, `user_id`, `kind`, `title`, `company`, `role`, `jd_text`, `template_id`, `template_version`, `theme_overrides_json`, `version`, `updated_at`). Phase 6. A head cache updated only when a revision is appended.
+* `template_versions` (`template_id`, `version`, `source_hash`, `default_theme_json`, `compile_check`, `created_at`). Phase 6. `compile_check` stays null until the 1.x compile checks.
+* `documents` (`id`, `user_id`, `kind`, `title`, `company`, `role`, `jd_text`, `template_id`, `template_version`, `theme_overrides_json`, `version`, `updated_at`). Phase 6. A head cache updated only when a revision is appended. `company`, `role` and `jd_text` are `""` when omitted.
 * `document_revisions` (`id`, `document_id`, `version`, `content_json`, `content_schema_version`, `template_id`, `template_version`, `theme_snapshot_json`, `source_profile_revision_id`, `created_by` (`user` / `agent`), `api_token_id`, `created_at`). Phase 6.
 * `document_artifacts` (`document_revision_id`, `format`, `sha256`, `bytes`, `typst_version`, `font_fingerprint`, `created_at`). Phase 7.
 * `idempotency_keys` (`api_token_id`, `key`, `tool`, `request_hash`, `response`, `created_at`). Phase 6.
@@ -258,7 +258,7 @@ Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (
 
 ### 7.2 Templates
 
-* Built-in templates ship in the binary under a stable `builtin_key`. At startup, a built-in whose embedded source hash or default `theme.json` differs from its latest version gets a new version under the same key.
+* Built-in templates ship in the binary under a stable `builtin_key`. At startup, a built-in whose embedded source hash or default `theme.json` differs from its latest version gets a new version under the same key. Themes are compared after re-encoding, so reformatting `theme.json` adds no version. Every built-in is checked before any is written, and an invalid one stops the start.
 * Each document points at a specific template version. When a newer version exists, the document shows "Update available" with a before/after preview; the user decides.
 * Templates receive data through the template-data contract (`template-data.v1`): `data.json` (the revision's frozen title, company and role, basics, ordered sections with title, type and entries, cover-letter blocks; built from the revision only) and `theme.json` (the template version's default theme merged with the document's theme overrides, frozen on each revision as `theme_snapshot_json`). Every key is always present, with `null` for an empty value, so templates print text as data without testing for keys.
 * 1.x: custom templates (gated by `can_edit_templates`, new version on each explicit save), sharing (compile check with sample data on every shared version), unshare hides from pickers while referenced versions remain usable, and admin moderation (§16).
