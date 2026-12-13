@@ -1,0 +1,15 @@
+sha256:0dc54b30ef96e794db2ad4de71db7eb2274dcf144f827945a20e6d962db0c361
+### Smoke test: linux/amd64
+
+| Check | Result |
+| --- | --- |
+| HEALTHCHECK and `/health` | healthy, 200 |
+| Mismatched `Host` | 421 |
+| Server UID:GID | 65532:65532 |
+| Typst | typst 0.15.1 (9dfd3a08) |
+| PDF from bundled fonts | ok, 5 families in 4 styles |
+| `--creation-timestamp` | byte-identical for one value, differs between values |
+| `SOURCE_DATE_EPOCH` | supported (same bytes as the flag) |
+| MCP HTTP gates | 401 unauth, 403 bad Origin, 405 GET, 421 bad Host |
+| MCP `initialize`, `tools/list`, `get_profile` | 200 with `get_profile` full view (CLI token, no Origin) |
+| Idle RAM (`docker stats`) | 27.53MiB |
