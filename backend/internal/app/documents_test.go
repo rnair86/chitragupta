@@ -244,8 +244,8 @@ func TestSaveResumeIdempotency(t *testing.T) {
 	}
 	env.auth = mine
 
-	// A record past the TTL counts as absent and is replaced.
-	env.now = recordedAt(env, "k1").Add(time.Hour + time.Millisecond)
+	// A record of exactly the TTL counts as absent and is replaced.
+	env.now = recordedAt(env, "k1").Add(time.Hour)
 	expired, expiredRaw := env.mustSave(input)
 	if expired.Document.ID == first.Document.ID {
 		t.Error("an expired key replayed")
@@ -348,7 +348,7 @@ func TestCleanupExpiredIdempotencyKeys(t *testing.T) {
 	env := newSaveEnv(t, Options{IdempotencyTTL: time.Hour})
 	for i := range 1201 {
 		key := fmt.Sprint(i)
-		env.store.idempotency[idempotencyKey{"t", key}] = domain.IdempotencyRecord{APITokenID: "t", Key: key, CreatedAt: env.now.Add(-time.Hour - time.Millisecond)}
+		env.store.idempotency[idempotencyKey{"t", key}] = domain.IdempotencyRecord{APITokenID: "t", Key: key, CreatedAt: env.now.Add(-time.Hour)}
 	}
 	env.store.idempotency[idempotencyKey{"t", "fresh"}] = domain.IdempotencyRecord{APITokenID: "t", Key: "fresh", CreatedAt: env.now}
 
@@ -374,5 +374,14 @@ func TestIdempotencyKeyLivesForItsWholeTTL(t *testing.T) {
 	}
 	if _, replay := env.mustSave(input); string(replay) != string(first) {
 		t.Errorf("replay = %s\nwant %s", replay, first)
+	}
+
+	// Saved on a millisecond boundary, the key is gone just after its TTL.
+	env.now = env.now.Truncate(time.Second)
+	aligned := createInput(`"idempotency_key":"k2",`)
+	_, original := env.mustSave(aligned)
+	env.now = env.now.Add(time.Hour + 500*time.Microsecond)
+	if _, again := env.mustSave(aligned); string(again) == string(original) {
+		t.Error("the key replayed after its TTL")
 	}
 }

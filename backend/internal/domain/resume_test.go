@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
@@ -122,6 +123,9 @@ func TestParseSaveResumeFailures(t *testing.T) {
 		{"fraction that float64 rounds away", `{"schema_version":1.0000000000000001}`, "invalid_input", "schema_version", "must be an integer"},
 		{"fractional expected version", `{"schema_version":1,"document_id":"` + sectionA + `","expected_version":1.0000000000000001,` + tail + `}`, "invalid_input", "expected_version", ""},
 		{"both targets with a bad version", `{"schema_version":1,"document_id":"` + sectionA + `","base_document_id":"` + sectionA + `","expected_version":0,` + tail + `}`, "invalid_input", "base_document_id", "Use document_id or base_document_id, not both"},
+		{"schema version beyond float64", `{"schema_version":1e309}`, "unsupported_schema_version", "schema_version", "Supported versions: 1"},
+		{"schema version below float64", `{"schema_version":1e-99999999999999999999}`, "invalid_input", "schema_version", "must be an integer"},
+		{"both targets, one null", `{"schema_version":1,"document_id":"` + sectionA + `","base_document_id":null,"expected_version":0,` + tail + `}`, "invalid_input", "base_document_id", "Use document_id or base_document_id, not both"},
 		{"string schema version", `{"schema_version":"1"}`, "invalid_input", "schema_version", ""},
 		{"unknown keys in byte order", `{"schema_version":1,"zeta":1,"alpha":1}`, "invalid_input", "alpha", "Unknown field"},
 		{"unknown before later phase", `{"schema_version":1,"theme_overrides":{},"content":{"sections":[],"zzz":1}}`, "invalid_input", "content.zzz", "Unknown field"},
@@ -179,8 +183,29 @@ func TestParseSaveResumeRejectsAnEmptyKey(t *testing.T) {
 		`{"schema_version":1,"":true,"theme_overrides":{}}`,
 	} {
 		_, err := domain.ParseSaveResume([]byte(input))
-		if de := domainError(t, err); de.Code != "invalid_input" || len(de.Details) != 1 || de.Details[0].Message != "Unknown field" {
+		if de := domainError(t, err); de.Code != "invalid_input" || len(de.Details) != 1 || de.Details[0].Field != `""` || de.Details[0].Message != "Unknown field" {
 			t.Errorf("%s = %+v", input, de)
 		}
+	}
+}
+
+func TestParseSaveResumeReadsWholeNumbers(t *testing.T) {
+	for _, one := range []string{"1", "1.0", "1.000e0", "0.1e1", "10e-1", "100E-2"} {
+		if _, err := domain.ParseSaveResume([]byte(`{"schema_version":` + one + `,"title":"T","content":{"sections":[]}}`)); err != nil {
+			t.Errorf("schema_version %s: %v", one, err)
+		}
+	}
+}
+
+// Untrusted numbers can be as long as the request limit, so reading one must stay linear.
+func TestParseSaveResumeReadsALongNumberCheaply(t *testing.T) {
+	input := []byte(`{"schema_version":1.` + strings.Repeat("123456789", 60_000) + `}`)
+	start := time.Now()
+	_, err := domain.ParseSaveResume(input)
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Errorf("took %s", elapsed)
+	}
+	if de := domainError(t, err); de.Code != "invalid_input" {
+		t.Errorf("code = %s", de.Code)
 	}
 }

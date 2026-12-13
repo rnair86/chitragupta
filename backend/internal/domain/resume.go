@@ -2,15 +2,16 @@ package domain
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/json/jsontext"
 	"fmt"
 	"maps"
-	"math/big"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -138,19 +139,22 @@ func checkSchemaVersion(args map[string]any) error {
 	return nil
 }
 
-// wholeNumber reads a JSON integer. It tests the literal itself, because float64 rounds a fraction
-// such as 1.0000000000000001 to a whole number.
+// wholeNumber reads a JSON integer, returning ±Inf beyond float64. It judges the literal itself,
+// because float64 rounds a fraction such as 1.0000000000000001 to a whole number, and in linear time,
+// because the literal is untrusted and can be as long as the request.
 func wholeNumber(v any) (float64, bool) {
 	n, ok := v.(json.Number)
 	if !ok {
 		return 0, false
 	}
-	f, err := n.Float64()
-	if err != nil {
-		return 0, false
-	}
-	exact, ok := new(big.Rat).SetString(n.String())
-	return f, ok && exact.IsInt()
+	mantissa, exponent, _ := strings.Cut(strings.ToLower(n.String()), "e")
+	integer, fraction, _ := strings.Cut(strings.TrimPrefix(mantissa, "-"), ".")
+	digits := strings.TrimRight(integer+fraction, "0")
+	// The value is digits times ten to the power exp+shift. An exponent beyond int64 is clamped.
+	shift := len(integer) - len(digits)
+	exp, _ := strconv.ParseInt(exponent, 10, 64)
+	f, _ := n.Float64()
+	return f, digits == "" || exp >= int64(-shift)
 }
 
 // checkResumeKeys reports the first unknown key, else the first later-phase key, walking the input
@@ -161,7 +165,8 @@ func checkResumeKeys(args map[string]any) error {
 	visit := func(obj map[string]any, prefix string, keys []contractKey) {
 		for _, name := range slices.Sorted(maps.Keys(obj)) {
 			if !foundUnknown && !slices.ContainsFunc(keys, func(k contractKey) bool { return k.name == name }) {
-				unknown, foundUnknown = prefix+name, true
+				// An empty name would leave the error's field empty, so it is shown quoted.
+				unknown, foundUnknown = prefix+cmp.Or(name, `""`), true
 			}
 		}
 		for _, k := range keys {
@@ -213,15 +218,16 @@ func parseResumeValues(args map[string]any) (SaveResumeRequest, error) {
 		}
 		req.IdempotencyKey = s
 	}
+	// The targeting table (section 2.2) refuses two targets before looking at any of their values.
+	_, hasDocument := args["document_id"]
+	if _, hasBase := args["base_document_id"]; hasDocument && hasBase {
+		return req, InvalidField("base_document_id", nil, "Use document_id or base_document_id, not both")
+	}
 	var err error
 	if v, present := args["document_id"]; present {
 		if req.DocumentID, err = uuidValue("document_id", v); err != nil {
 			return req, err
 		}
-	}
-	// Two targets are wrong whatever expected_version holds (section 2.2).
-	if _, err := uuidValue("base_document_id", args["base_document_id"]); err == nil && req.DocumentID != "" {
-		return req, InvalidField("base_document_id", nil, "Use document_id or base_document_id, not both")
 	}
 	if v, present := args["expected_version"]; present {
 		if req.ExpectedVersion, err = positiveInt("expected_version", v); err != nil {

@@ -52,7 +52,7 @@ func (a *App) SaveResume(ctx context.Context, auth AuthToken, args []byte) ([]by
 		}
 		return tx.SaveIdempotencyRecord(ctx, domain.IdempotencyRecord{
 			APITokenID: token.ID, Key: req.IdempotencyKey, Tool: domain.SaveResumeTool,
-			RequestHash: req.RequestHash, Response: response, CreatedAt: now,
+			RequestHash: req.RequestHash, Response: response, CreatedAt: recordedTime(now),
 		})
 	})
 	if err != nil {
