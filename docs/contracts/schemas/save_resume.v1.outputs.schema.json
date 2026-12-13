@@ -1,5 +1,5 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "save_resume.v1.outputs.schema.json",
   "title": "Phase 6 document tool results",
   "description": "Success shapes for save_resume, list_documents and get_document. Each tool's outputSchema is { \"type\": \"object\", \"oneOf\": [ <its result>, <error> ] } with these definitions inlined (mcp-tools.md section 5.2). REST GET /documents and GET /documents/{document_id} return the same success shapes.",

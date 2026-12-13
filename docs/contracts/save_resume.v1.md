@@ -41,7 +41,7 @@
 | `content` | object, required | 6 | The resume selection (section 2.3). The whole selection is sent on every save; there is no partial update. |
 | `theme_overrides` | object, optional | 11 | Partial theme (`template-data.v1.md` section 3.3). |
 
-**Metadata on each target.** On create and copy, an omitted `company`, `role` or `jd_text` is stored as `""`; nothing is copied from the base document. On append, an omitted field keeps its current value and a supplied field replaces it (`""` clears it). The document head's metadata changes only in the transaction that appends a revision (design §7.1).
+**Metadata on each target.** On create and copy, an omitted `company`, `role` or `jd_text` is stored as `""`; nothing is copied from the base document. On append, an omitted field keeps its current value and a supplied field replaces it: `""` clears `company`, `role` or `jd_text`, while a supplied `title` must still have 1 to 200 characters. The document head's metadata changes only in the transaction that appends a revision (design §7.1), and each revision freezes its own `title`, `company` and `role` (`resume-content.v1.md` section 1), so an append never changes what an earlier revision prints.
 
 ### 2.2 Targeting
 
@@ -75,17 +75,17 @@ Each `sections` item:
 | --- | --- | --- | --- |
 | `section_id` | UUID, required | 6 | One of the member's live sections. A hidden section may be selected. A section may appear only once. |
 | `title_override` | string, optional | 10 | Replaces the section title on this resume. |
-| `entries` | array, required, at most 200 | 6 | The entries to print, **in print order**. Each must be a live entry of this section. An entry may appear only once in the whole input. `[]` is allowed and prints the heading with no entries. |
+| `entries` | array, required, at most 200 | 6 | The entries to print, **in print order**. Each must be a live entry of this section. An entry may appear only once in the whole input. `[]` is allowed: the template prints the section heading with no entries (`template-data.v1.md` section 4, rule 3). |
 
 Each `entries` item:
 
 | Field | Type | Phase | Rules |
 | --- | --- | --- | --- |
 | `entry_id` | UUID, required | 6 | A live entry of the enclosing section. |
-| `highlight_ids` | array of UUIDs, optional, at most 100 | 6 | The highlights to print, **in print order**. Each must be a current highlight of this entry, at most once. **Omitted:** every highlight, in profile order. **`[]`:** no highlights. Not allowed on an entry type without a `highlights` field (`skill`, `certificate`, `award`, `publication`, `language`, `interest`): `invalid_input`. |
+| `highlight_ids` | array of UUIDs, optional, at most 100 | 6 | The highlights to print, **in print order**. Each must be a current highlight of this entry, at most once. **Omitted:** every highlight, in profile order. **`[]`:** no highlights. Not allowed, even as `[]`, on an entry type without a `highlights` field (`skill`, `certificate`, `award`, `publication`, `language`, `interest`): `invalid_input`. The request does not carry the entry type, so this is checked during reference resolution (section 2.7, step 8). |
 | `display_style` | `"full"` or `"compact"`, optional | 10 | Overrides the entry's profile default for this resume. |
 | `is_featured` | boolean, optional | 10 | Overrides the entry's profile default for this resume. |
-| `field_overrides` | object, optional | 10 | Keys are the entry type's `text`, `longtext`, `date`, `url` and `enum` fields; each value follows that field's kind rule (`rest-routes.md` section 4.3). |
+| `field_overrides` | object, optional | 10 | Keys are the entry type's `text`, `longtext`, `date`, `url` and `enum` fields. A non-empty value (after trimming) follows that field's kind rule (`rest-routes.md` section 4.3). An empty value removes an optional field from this resume and skips the kind rule; on a required field it is `invalid_input`: "is required". |
 | `highlight_overrides` | array, optional, at most 100 | 10 | `[{ "id", "text" }]`. Each `id` must also be in this entry's `highlight_ids` (or, when `highlight_ids` is omitted, be a highlight of the entry). `text` follows the `highlights` kind rule. |
 
 ### 2.4 Fields for later phases
@@ -94,6 +94,7 @@ Every field marked Phase 10 or 11 above has a fixed shape now, so agents and the
 
 * Until its phase ships, a later-phase field that is **present** (any value, including `null`) is rejected with `unsupported_field`, `field` set to its path, message "This field is not supported yet".
 * A key that this contract does not define at all is `invalid_input` with `field` set to its path, message "Unknown field" (`rest-routes.md` section 2).
+* **One failure is reported.** Keys are checked in a fixed order: the top-level keys in the order of section 2.1, then `content`'s keys in the order of section 2.3, then each section and entry in array order, each in the order of its table. The first unknown key wins; if there is none, the first later-phase key. The check does not look inside the value of a later-phase key, so `"theme_overrides": { "bogus": 1 }` is `unsupported_field` on `theme_overrides`. The fixed order means the result never depends on how a decoder orders object keys.
 * When a phase ships, its fields start being accepted with no `schema_version` change, and this file's phase column is the record of when.
 
 ### 2.5 `schema_version`
@@ -107,8 +108,8 @@ Every field marked Phase 10 or 11 above has a fixed shape now, so agents and the
 Design §9.2 rule 3 and `mcp-tools.md` section 4, rule 3, applied to `save_resume`:
 
 * **Scope and lifetime.** A key belongs to one API token: the record is keyed by (`api_token_id`, `idempotency_key`) and kept for `IDEMPOTENCY_TTL` (default 24 hours) from the original save. An expired record counts as absent. The hourly maintenance tick deletes expired records.
-* **Request hash.** SHA-256 over the tool name `save_resume` and the RFC 8785 canonical JSON of the **parsed** input without `idempotency_key`. Reordered keys hash the same; any changed value, including whitespace inside a string, hashes differently.
-* **Replay.** A call whose key and hash match a live record returns the stored result unchanged: the same `structuredContent` and text block as the original call, even if the document has changed since. Nothing is written.
+* **Request hash.** Lowercase hex SHA-256 of the UTF-8 bytes `save_resume`, a line feed (`\n`), then the RFC 8785 canonical JSON of the decoded input object with `idempotency_key` removed. The hash is taken from the values as sent, before trimming or line-ending normalization. Reordered keys hash the same; any changed value, including whitespace inside a string, hashes differently.
+* **Replay.** A call whose key and hash match a live record returns the stored result unchanged: the same `structuredContent` and text block as the original call, even if the document has changed since. Nothing is written. The record stores the compact JSON bytes of `save_resume_result` (section 4); the MCP transport sends those bytes as `content[0].text` and their decoded object as `structuredContent`, so `internal/app` never stores an MCP envelope.
 * **Reuse.** A call whose key matches a live record with a different hash is `idempotency_key_reused` (REST 409) and writes nothing.
 * **What is recorded.** Only a successful save stores a record, in the same transaction as the revision. A call that failed stores nothing, so retrying it with the same key runs it again.
 * **Concurrency.** All writes go through the single writer (design §3.4). Of two concurrent calls with the same key and payload, the second sees the first's record and replays it.
@@ -123,20 +124,37 @@ The first failing step decides the response. Nothing is written unless every ste
 | 1. Scope interception | MCP transport | `forbidden` |
 | 2. `WRITE_RATE` per user (replays count too) | `internal/app`, before the transaction | `rate_limited` with `[{ "retry_after_s": N }]` |
 | 3. `schema_version` | before the transaction | `invalid_input` or `unsupported_schema_version` |
-| 4. Unknown keys, then later-phase keys, in input order | before the transaction | `invalid_input` ("Unknown field") or `unsupported_field` |
-| 5. Shape and value rules (types, lengths, targeting, duplicates, `highlight_ids` on a type without highlights) | before the transaction | `invalid_input`, **first failure only** |
+| 4. Unknown keys, then later-phase keys, in the order of section 2.4 | before the transaction | `invalid_input` ("Unknown field") or `unsupported_field`, first failure only |
+| 5. Shape and value rules (types, lengths after trimming, targeting combinations, duplicate IDs) | before the transaction | `invalid_input`, **first failure only** |
 | 6. Idempotency lookup | inside the transaction | replay, or `idempotency_key_reused` |
 | 7. Target: `document_id` or `base_document_id` exists, is the member's and is a resume; then `expected_version` | inside the transaction | `not_found`, `invalid_input`, `conflict` |
-| 8. Reference resolution against the live profile | inside the transaction | `not_found` listing **every** bad ID, or `invalid_input` |
+| 8. Reference resolution against the live profile, then the checks that need the entries' types and sections | inside the transaction | `not_found` listing **every** bad profile ID, or `invalid_input`, first failure only |
 | 9. Freeze (`resume-content.v1.md`), append the revision, update the head, store the idempotency record | inside the transaction | `internal_error` |
 
-**Reference resolution (step 8).** The server collects every unresolved ID in input order: `summary_variant_id`, then each `section_id`, `entry_id` and `highlight_ids` item. An ID is unresolved when it is unknown, another member's, soft-deleted, or (for a highlight) not a current highlight of that entry. If any are unresolved, the call fails with `not_found` and one `details` item per ID, `{ "field": "<path>", "message": "<id> not found" }`, worded the same for every reason so nothing about other members leaks. Only when all IDs resolve does the server check that each entry belongs to its enclosing section; a live entry of another section is `invalid_input`: "is not in this section".
+**Target first (step 7).** A failing target stops the call before step 8, so a call with an unknown `base_document_id` and an unknown highlight reports only `base_document_id`. Every bad ID is listed **within the step** that resolves it (`mcp-tools.md` section 4, rule 1).
+
+**Reference resolution (step 8)** runs in this order:
+
+1. Resolve `summary_variant_id`, then every `section_id` and `entry_id`, in input order. An ID is unresolved when it is unknown, another member's or soft-deleted.
+2. For each **resolved** entry whose type has a `highlights` field, resolve its `highlight_ids` in order; a highlight ID is unresolved when it is not a current highlight of that entry. The `highlight_ids` of an unresolved entry, and of an entry whose type has no `highlights` field, are not resolved.
+3. If any ID is unresolved, the call fails with `not_found` and one `details` item per ID in the order found, `{ "field": "<path>", "message": "<id> not found" }`, worded the same for every reason so nothing about other members leaks.
+4. Otherwise, in input order, the first of these is `invalid_input`: an entry that is a live entry of another section ("is not in this section"), or `highlight_ids` present on an entry whose type has no `highlights` field, even as `[]` ("is not allowed for this entry type").
 
 **Error paths.** `save_resume` is a single-item input, so `index` is omitted and `field` carries the full path with zero-based bracketed positions, for example `content.sections[0].entries[1].highlight_ids[2]` (`errors.v1.md` section 1).
 
+### 2.8 Schemas on the wire
+
+The files under `schemas/` are the reference for implementers, tests and fixtures. They are not sent to MCP clients as they are:
+
+* **Self-contained.** Every schema in `tools/list` is one JSON object: external `$ref`s are resolved and their `$defs` hoisted to the root. No client has to fetch another file.
+* **`save_resume` `inputSchema`.** It advertises the same properties, types and descriptions as `schemas/save_resume.v1.input.schema.json`, but with no `required`, `const`, `enum`, `pattern`, length or item limits, and `additionalProperties: true` at every level. The MCP SDK validates arguments against the advertised schema before the handler runs, and a strict schema would turn `schema_version: 2` or a later-phase field into a protocol error instead of `unsupported_schema_version` or `unsupported_field`. The server applies every rule itself, in the order of section 2.7, and the reference schema is checked at step 5.
+* **`list_documents` and `get_document` `inputSchema`.** The input tables in sections 5 and 6, advertised with the same relaxation.
+* **`outputSchema`.** `{ "type": "object", "oneOf": [<result>, <error>] }` from `schemas/save_resume.v1.outputs.schema.json` (`mcp-tools.md` section 5.2). In `get_document`'s, `revision.content` is `{ "type": "object", "additionalProperties": true }`, as `get_profile` keeps entry `data` open (`get_profile.v1.md` section 4); the per-type `schemas/resume-content.v1.schema.json` is for storage checks and tests, not for `tools/list`.
+* **Probe gate.** The `oneOf` output schema and `structuredContent` on `isError` results still await the non-Go client check in design §16. If that check adopts a fallback from `mcp-tools.md` section 5.3, these three tools follow it, and the result and error objects in this file do not change.
+
 ## 3. What a save does
 
-1. **Resolve and freeze.** The selection is resolved against the member's live profile inside the save transaction and frozen into `content_json` (`resume-content.v1.md`). The revision records `source_profile_revision_id`: the member's latest profile revision at that moment, or `null` if they have none.
+1. **Resolve and freeze.** The selection is resolved against the member's live profile inside the save transaction and frozen into `content_json` (`resume-content.v1.md`), together with the document's `title`, `company` and `role` after this save. The revision records `source_profile_revision_id`: the member's latest profile revision at that moment, or `null` if they have none.
 2. **Template and theme.** The revision records the document's `template_id` and `template_version`, and `theme_snapshot_json`: the template version's default theme merged with the document's theme overrides (`template-data.v1.md` section 3.3). In Phase 6 the overrides are always `{}`.
 3. **Append.** One `document_revisions` row (`created_by: "agent"`, `api_token_id`, `content_schema_version: 1`) and the document head (`version`, `title`, `company`, `role`, `jd_text`, `updated_at`) are written in one transaction (design §3.4). The head's `version` always equals its latest revision's.
 4. **Every save appends.** Unlike profile saves, a save whose content equals the latest revision's still appends a revision. Retries are made safe by `idempotency_key`, not by content comparison.
@@ -144,7 +162,7 @@ The first failing step decides the response. Nothing is written unless every ste
 
 ## 4. `save_resume` result
 
-`structuredContent` is `$defs.save_resume_result` in `schemas/save_resume.v1.outputs.schema.json`, and `content[0].text` is its compact JSON (`mcp-tools.md` section 5.1). The tool's `outputSchema` is `{ "type": "object", "oneOf": [save_resume_result, error] }` with the definitions inlined.
+`structuredContent` is `$defs.save_resume_result` in `schemas/save_resume.v1.outputs.schema.json`, and `content[0].text` is its compact JSON (`mcp-tools.md` section 5.1). The tool's `outputSchema` follows section 2.8.
 
 | Key | Type | Notes |
 | --- | --- | --- |
@@ -179,6 +197,8 @@ Unknown keys are `invalid_input` ("Unknown field").
 
 `get_document` returns the stored content as saved. It never re-resolves references, so a resume reads the same after any profile edit.
 
+**One snapshot.** The head, the requested revision and the revision list are read in one read transaction, and an omitted `version` means the latest revision in that same snapshot. A concurrent save therefore never produces a head at one version beside a list that already shows the next. `GET /api/v1/documents/{document_id}` follows the same rule.
+
 ## 7. Shared shapes
 
 ### 7.1 Document head
@@ -209,13 +229,13 @@ Unknown keys are `invalid_input` ("Unknown field").
 
 ## 8. Errors
 
-Every failure uses `errors.v1.md`. On MCP it is a tool result with `isError: true`; on REST it uses the status in `errors.v1.md` section 2.
+Every failure uses `errors.v1.md`. On MCP it is a tool result with `isError: true`; on REST it uses the status in `errors.v1.md` section 2. The `details` column describes MCP results. Phase 6 REST has only the two read routes, and their 404 `not_found` carries no `details` (`errors.v1.md` section 2).
 
 | Code | Tool | When | `details` |
 | --- | --- | --- | --- |
 | `forbidden` | `save_resume` | The token lacks `documents:write`. | none |
 | `rate_limited` | `save_resume` | `WRITE_RATE` refused the call. | `[{ "retry_after_s": N }]` |
-| `invalid_input` | all | Wrong type, failed rule, unknown key, invalid target combination, duplicate ID, `highlight_ids` on a type without highlights, entry not in its section, document of another kind. | `[{ "field", "message" }]`, first failure only |
+| `invalid_input` | all | Wrong type, failed rule, unknown key, invalid target combination, duplicate ID, `highlight_ids` on a type without highlights, entry not in its section, document of another kind, an empty `field_overrides` value on a required field. | `[{ "field", "message" }]`, first failure only |
 | `unsupported_schema_version` | `save_resume` | `schema_version` is an integer other than 1. | `[{ "field": "schema_version", "message": "Supported versions: 1" }]` |
 | `unsupported_field` | `save_resume` | A later-phase field is present. | `[{ "field", "message" }]` |
 | `idempotency_key_reused` | `save_resume` | Same key, different input. | none |
@@ -225,7 +245,7 @@ Every failure uses `errors.v1.md`. On MCP it is a tool result with `isError: tru
 
 ## 9. Examples
 
-All data is fictional and lives in `fixtures/`. The member's profile is `fixtures/profile.json` (a `get_profile` full result with `field_definitions` left out). The member saves with token `01960a3e-…0501` ("Claude Code - Workstation"), and their latest profile revision is `01960a3e-…0701`.
+All data is fictional and lives in `fixtures/`. The member's profile is `fixtures/profile.json`: a **projection** of a `get_profile` full result with `field_definitions` left out, so it does not validate as a `get_profile` result. It holds exactly the profile state the examples resolve against. The member saves with token `01960a3e-…0501` ("Claude Code - Workstation"), and their latest profile revision is `01960a3e-…0701`.
 
 ### 9.1 Create
 
@@ -407,7 +427,9 @@ Input: the create input with the same `idempotency_key` but `"title": "Acme Corp
 * Run steps 2 to 5 of section 2.7 before `InTx`, and steps 6 to 9 inside one `InTx` (design §3.4). Never call Ollama or Typst inside it.
 * Read the live profile on the writer connection inside the transaction, so the frozen content and `source_profile_revision_id` match.
 * Compute the request hash with the same RFC 8785 encoder as profile snapshots (`profile-snapshot.v1.md` section 2).
-* Store the success result in `idempotency_keys.response` byte for byte as returned, and replay those bytes.
+* Store the compact JSON bytes of `save_resume_result` in `idempotency_keys.response`, and replay those bytes (section 2.6).
+* Decode the input once into a structure that the step 4 key-order walk (section 2.4) can follow deterministically; never depend on Go map iteration order.
+* Settle the non-Go client check in design §16 before registering these tools' output schemas (CHIT-25), and follow section 2.8 if it adopts a fallback.
 * Never log `jd_text`, `content` or resume text; log `request_id`, `user_id`, `api_token_id`, the tool name, outcome and duration (`mcp-tools.md` section 1).
 * Keep every fixture under `fixtures/` valid against the schemas under `schemas/` when either changes.
 

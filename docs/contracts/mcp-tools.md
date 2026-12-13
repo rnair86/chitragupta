@@ -94,7 +94,7 @@ Each row is registered from its phase on; Phase 5 and Phase 6 rows are binding. 
 
 These rules apply across all tools as each phase introduces them:
 
-1. **User isolation:** every tool scopes reads and writes to the authenticated token's `user_id`. Unknown IDs and another user's IDs reject the whole call with `not_found` and list each bad ID identically as `{ "field": "<input name>", "message": "<id> not found" }` (with `index` for list inputs).
+1. **User isolation:** every tool scopes reads and writes to the authenticated token's `user_id`. Unknown IDs and another user's IDs reject the whole call with `not_found` and list each bad ID identically as `{ "field": "<input name>", "message": "<id> not found" }` (with `index` for list inputs). A tool that resolves IDs in more than one step lists every bad ID of the first failing step; its contract fixes the step order (for `save_resume`, the target before the profile references, `save_resume.v1.md` section 2.7).
 2. **Optimistic concurrency:** updates require `expected_version`; a stale version returns `conflict`.
 3. **Idempotency (Phase 6+ write tools):** optional `idempotency_key` scoped per `(api_token_id, key)` for `IDEMPOTENCY_TTL`, checked before `expected_version`. Reusing a key with a different canonical input returns `idempotency_key_reused`.
 4. **Rate limits (Phase 6+):** write tools share a per-user `WRITE_RATE` limiter (default 60/min); `render_document` shares the per-user `RENDER_RATE` limiter (default 30/min) with REST export. Throttled calls return `rate_limited` with `details: [{ "retry_after_s": N }]`.

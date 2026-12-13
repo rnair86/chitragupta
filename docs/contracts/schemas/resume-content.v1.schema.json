@@ -1,5 +1,5 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "resume-content.v1.schema.json",
   "title": "Stored resume content_json (content_schema_version 1)",
   "description": "Generated from the entry-type field definitions (design §6.2). Canonical bytes and freezing rules are in resume-content.v1.md.",
@@ -7,6 +7,7 @@
   "additionalProperties": false,
   "required": [
     "content_schema_version",
+    "document",
     "basics",
     "sections"
   ],
@@ -14,6 +15,28 @@
     "content_schema_version": {
       "type": "integer",
       "const": 1
+    },
+    "document": {
+      "description": "The document title, company and role as of this revision.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "company",
+        "role"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "company": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        }
+      }
     },
     "basics": {
       "type": "object",

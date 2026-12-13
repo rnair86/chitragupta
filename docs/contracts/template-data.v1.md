@@ -22,7 +22,7 @@ The template reads them with `json("data.json")` and `json("theme.json")`. Nothi
 
 ## 2. `data.json`
 
-Built from the revision's frozen content (`resume-content.v1.md`) and the document head. It is a projection with every key always present, so a template never has to test whether a key exists.
+Built from the revision's frozen content (`resume-content.v1.md`) only, never from the mutable document head, so the same revision always yields the same bytes. It is a projection with every key always present, so a template never has to test whether a key exists.
 
 ```text
 {
@@ -47,8 +47,8 @@ Built from the revision's frozen content (`resume-content.v1.md`) and the docume
 | --- | --- | --- |
 | `template_data_version` | `1` | Fixed. |
 | `kind` | `"resume"` | The document kind. |
-| `document.title` | string | The document title (always set). |
-| `document.company`, `document.role` | string or `null` | The document head. The job description is **never** included. |
+| `document.title` | string | The revision's frozen `document.title` (always set). |
+| `document.company`, `document.role` | string or `null` | The revision's frozen `document` values. The job description is **never** included. |
 | `basics.name`, `headline`, `email`, `phone` | string or `null` | Frozen `basics`. |
 | `basics.location` | object | All five keys, each a string or `null`. |
 | `basics.links` | array | `[{ "label", "url" }]`, `[]` when none. |
@@ -57,8 +57,8 @@ Built from the revision's frozen content (`resume-content.v1.md`) and the docume
 | `sections[].slug`, `title`, `entry_type` | string | The frozen section. `entry_type` is one of the eleven types (design §6.2). |
 | `entries[].display_style` | `"full"` or `"compact"` | The frozen entry. |
 | `entries[].is_featured` | boolean | The frozen entry. |
-| `entries[].fields` | object | **Every** key of the entry type's field definition except `highlights`, in definition order: a string or `null` for `text`, `longtext`, `date`, `url` and `enum` fields, an array for `list` fields. The schema lists the keys per type. |
-| `entries[].highlights` | array of strings | The frozen highlight texts in print order. `[]` for types without highlights. |
+| `entries[].fields` | object | **Every** key of the entry type's field definition except `highlights`: a string or `null` for `text`, `longtext`, `date`, `url` and `enum` fields, an array for `list` fields. A required field is never `null`. The schema lists the keys per type. Key order inside `fields` carries no meaning. |
+| `entries[].highlights` | array of strings | The frozen highlight texts in print order. Always `[]` for types without highlights. |
 | `entries[].custom` | object | The frozen entry `custom`, `{}` when empty. |
 
 * **Dates** stay as stored: `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. The template formats them and computes durations (design §6.2). A `work` entry whose `endDate` is `null` is a current role.
@@ -86,8 +86,10 @@ Every key is always present. These are the theme controls of Phase 11 (font, acc
 
 ### 3.2 Fonts
 
-* In Phase 6 the font path holds only the bundled fonts (`build/fonts.lock`): `Inter`, `IBM Plex Serif`, `Lato`, `Source Sans 3` and `Source Serif 4`. From Phase 11 it also holds `CUSTOM_FONTS_DIR`.
-* A family name must match a family on the font path exactly. The server checks this when it syncs a template's default theme at startup and, from Phase 11, when it saves theme overrides. A template must not name any other font in its source.
+* The bundled fonts (`build/fonts.lock`) provide five families: `Inter`, `IBM Plex Serif`, `Lato`, `Source Sans 3` and `Source Serif 4`.
+* **Phases 6 to 10:** a family name must be one of those five, exactly. The server checks the built-in default themes against this fixed list (a Go constant kept beside `build/fonts.lock`) at startup sync. It reads no font files and runs no Typst, so the check works even where the fonts have not been fetched.
+* **From Phase 11** the list comes from the fonts actually on the font path (`BUNDLED_FONTS_DIR` plus `CUSTOM_FONTS_DIR`), and theme overrides are checked against it when they are saved.
+* A template must not name any other font in its source.
 
 ### 3.3 Defaults and overrides
 
@@ -100,8 +102,8 @@ Every key is always present. These are the theme controls of Phase 11 (font, acc
 
 1. **Print text as data.** Insert strings as plain text (for example `#text(value)` or `#value` where `value` is a string). Never pass data to `eval`, never build markup or code from it, and never use it as a file path. A highlight containing `#import` or `$x$` prints those characters literally.
 2. **Read only the three root files** and only the fonts on the font path. No `read` or `image` of other paths and no `@preview` or other package imports (they fail in the sandbox).
-3. **Handle every value.** Any `fields` value may be `null` except the type's required fields, and any list may be empty. A section may have no entries; a template may skip such a section's heading.
-4. **Handle every entry type.** A template prints all eleven types (design §6.2). A type it has no special layout for is printed generically: the first required field as the heading, then the other non-null fields and the highlights.
+3. **Handle every value.** Any `fields` value may be `null` except the type's required fields, and any list may be empty. A section may have no entries: the template still prints its heading, because the save selected it (`save_resume.v1.md` section 2.3).
+4. **Handle every entry type.** A template prints all eleven types (design §6.2). A type it has no special layout for is printed generically: the type's first required field in the design §6.2 table (for `work`, `name`) as the heading, then the other non-null fields and the highlights. A template looks fields up by name and never relies on key order.
 5. **`display_style: "compact"`** prints the entry on one line (for work: position, company and dates) without summary or highlights (design §1, "Compact role").
 6. **`is_featured`.** In a `skill` section, a template may print featured entries first and keep print order within each group (design §1, "Featured skills"). It does not reorder anything else.
 7. **`layout.company_grouping`.** When `true`, consecutive `work` entries with the same `fields.name` share one company heading.

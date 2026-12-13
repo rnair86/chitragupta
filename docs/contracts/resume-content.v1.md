@@ -13,11 +13,14 @@ A resume revision is **frozen**: it holds the resolved text of every selected it
 ```text
 {
   content_schema_version: 1,
+  document: { title, company, role },
   basics:   { name, headline, email, phone, location, links, custom, summary_variant_id?, summary?, overrides? },
   sections: [ { section_id, slug, title, entry_type, overrides?, entries: [
                 { entry_id, entry_version, display_style, is_featured, overrides?, data } ] } ]
 }
 ```
+
+`document` holds the document head's `title`, `company` and `role` as they stand after this save (`company` and `role` are `""` when unset). The head can change on a later append, so a template reads these frozen values, never the head (`template-data.v1.md` section 2.2). The job description is not frozen; it stays on the head only.
 
 ### 1.1 `basics`
 
@@ -72,13 +75,14 @@ The server applies these inside the save transaction, against the member's live 
 
 * `data` is a copy of the profile entry's stored `data` (already pruned of empty values, `rest-routes.md` section 4.3), including `custom`.
 * **Highlights.** When the save sends `highlight_ids`, `data.highlights` holds exactly those highlights `{ "id", "text" }` in that order, with their current text. When it sends `[]`, the `highlights` key is absent. When it omits `highlight_ids`, `data.highlights` is the entry's highlights in profile order (absent if the entry has none).
-* **Phase 10 overrides.** A `field_overrides` value replaces that key in `data` (an empty value removes the key). A `highlight_overrides` item replaces the text of the highlight with that `id`, which keeps its `id`. The inputs are also kept in `overrides`.
-* Keys that are empty after freezing are left out, as in profile snapshots (`profile-snapshot.v1.md` section 2.3). A required field is never empty, because profile entries are validated on save.
+* **Phase 10 overrides.** A non-empty `field_overrides` value replaces that key in `data`; an empty one removes an optional key. `save_resume` rejects an empty override of a required field (`save_resume.v1.md` section 2.3), so a required field is never empty after freezing. A `highlight_overrides` item replaces the text of the highlight with that `id`, which keeps its `id`. The inputs are also kept in `overrides`.
+* Keys that are empty after freezing are left out, as in profile snapshots (`profile-snapshot.v1.md` section 2.3). Required fields are always present: profile entries are validated on save, and overrides cannot empty them.
 
 ### 2.3 What is not frozen
 
 * Unselected sections, entries and highlights, hidden-section flags, `sort_order`, entry `updated_at` and `version` fields other than `entry_version`, and every soft-deleted row.
 * `summary_variants` other than the selected one, and `basics.title` when a variant headline replaced it.
+* The job description (`jd_text`), which lives on the document head only.
 * The theme and template: the revision stores those in its own columns (`template_id`, `template_version`, `theme_snapshot_json`; `save_resume.v1.md` section 3).
 
 ## 3. Storage

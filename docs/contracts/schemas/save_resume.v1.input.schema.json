@@ -1,32 +1,100 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "save_resume.v1.input.schema.json",
   "title": "save_resume input (schema_version 1)",
-  "description": "Shape only. Phase gating, ID resolution, trimming and length rules after trimming are in save_resume.v1.md.",
+  "description": "Shape only: types, required keys, targeting combinations, ID and key formats, and list sizes. String lengths apply after trimming and normalization, and phase gating and ID resolution apply too; save_resume.v1.md sections 2 and 2.7 define them, and the server checks them in that order. This is not the inputSchema advertised in tools/list (save_resume.v1.md section 2.8).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "content"],
+  "required": [
+    "schema_version",
+    "content"
+  ],
   "properties": {
-    "schema_version": { "type": "integer", "const": 1 },
-    "idempotency_key": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
-    "document_id": { "$ref": "#/$defs/uuid" },
-    "expected_version": { "type": "integer", "minimum": 1 },
-    "base_document_id": { "$ref": "#/$defs/uuid" },
-    "title": { "type": "string", "minLength": 1, "maxLength": 200 },
-    "company": { "type": "string", "maxLength": 200 },
-    "role": { "type": "string", "maxLength": 200 },
-    "jd_text": { "type": "string", "maxLength": 65536 },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "idempotency_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "document_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "expected_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "base_document_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "title": {
+      "type": "string"
+    },
+    "company": {
+      "type": "string"
+    },
+    "role": {
+      "type": "string"
+    },
+    "jd_text": {
+      "type": "string"
+    },
     "theme_overrides": {
       "description": "Phase 11. Rejected with unsupported_field before then.",
       "$ref": "template-data.v1.theme.schema.json#/$defs/partial_theme"
     },
-    "content": { "$ref": "#/$defs/content" }
+    "content": {
+      "$ref": "#/$defs/content"
+    }
   },
   "allOf": [
-    { "not": { "required": ["document_id", "base_document_id"] } },
-    { "if": { "required": ["document_id"] }, "then": { "required": ["expected_version"] } },
-    { "if": { "required": ["expected_version"] }, "then": { "required": ["document_id"] } },
-    { "if": { "not": { "required": ["document_id"] } }, "then": { "required": ["title"] } }
+    {
+      "not": {
+        "required": [
+          "document_id",
+          "base_document_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "document_id"
+        ]
+      },
+      "then": {
+        "required": [
+          "expected_version"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "expected_version"
+        ]
+      },
+      "then": {
+        "required": [
+          "document_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "required": [
+            "document_id"
+          ]
+        }
+      },
+      "then": {
+        "required": [
+          "title"
+        ]
+      }
+    }
   ],
   "$defs": {
     "uuid": {
@@ -36,60 +104,78 @@
     "content": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["sections"],
+      "required": [
+        "sections"
+      ],
       "properties": {
-        "summary_variant_id": { "$ref": "#/$defs/uuid" },
+        "summary_variant_id": {
+          "$ref": "#/$defs/uuid"
+        },
         "headline_override": {
           "description": "Phase 10. Rejected with unsupported_field before then.",
-          "type": "string",
-          "maxLength": 200
+          "type": "string"
         },
         "summary_override": {
           "description": "Phase 10. Rejected with unsupported_field before then.",
-          "type": "string",
-          "maxLength": 10000
+          "type": "string"
         },
         "sections": {
           "type": "array",
           "maxItems": 50,
-          "items": { "$ref": "#/$defs/section" }
+          "items": {
+            "$ref": "#/$defs/section"
+          }
         }
       }
     },
     "section": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["section_id", "entries"],
+      "required": [
+        "section_id",
+        "entries"
+      ],
       "properties": {
-        "section_id": { "$ref": "#/$defs/uuid" },
+        "section_id": {
+          "$ref": "#/$defs/uuid"
+        },
         "title_override": {
           "description": "Phase 10. Rejected with unsupported_field before then.",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200
+          "type": "string"
         },
         "entries": {
           "type": "array",
           "maxItems": 200,
-          "items": { "$ref": "#/$defs/entry" }
+          "items": {
+            "$ref": "#/$defs/entry"
+          }
         }
       }
     },
     "entry": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["entry_id"],
+      "required": [
+        "entry_id"
+      ],
       "properties": {
-        "entry_id": { "$ref": "#/$defs/uuid" },
+        "entry_id": {
+          "$ref": "#/$defs/uuid"
+        },
         "highlight_ids": {
           "type": "array",
           "maxItems": 100,
-          "items": { "$ref": "#/$defs/uuid" }
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
         },
         "display_style": {
           "description": "Phase 10. Rejected with unsupported_field before then.",
           "type": "string",
-          "enum": ["full", "compact"]
+          "enum": [
+            "full",
+            "compact"
+          ]
         },
         "is_featured": {
           "description": "Phase 10. Rejected with unsupported_field before then.",
@@ -98,7 +184,9 @@
         "field_overrides": {
           "description": "Phase 10. Rejected with unsupported_field before then. Keys are the entry type's text, longtext, date, url and enum fields.",
           "type": "object",
-          "additionalProperties": { "type": "string" }
+          "additionalProperties": {
+            "type": "string"
+          }
         },
         "highlight_overrides": {
           "description": "Phase 10. Rejected with unsupported_field before then.",
@@ -107,10 +195,17 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["id", "text"],
+            "required": [
+              "id",
+              "text"
+            ],
             "properties": {
-              "id": { "$ref": "#/$defs/uuid" },
-              "text": { "type": "string", "minLength": 1, "maxLength": 2000 }
+              "id": {
+                "$ref": "#/$defs/uuid"
+              },
+              "text": {
+                "type": "string"
+              }
             }
           }
         }

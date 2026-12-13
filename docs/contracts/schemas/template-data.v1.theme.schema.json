@@ -1,5 +1,5 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "template-data.v1.theme.schema.json",
   "title": "theme.json (theme_version 1)",
   "description": "The complete theme a template receives. Font families are also checked against the fonts on the font path (template-data.v1.md section 3).",
