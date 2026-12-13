@@ -65,8 +65,8 @@ Exactly one of three targets applies. The table is the whole rule; any other com
 | Field | Type | Phase | Rules |
 | --- | --- | --- | --- |
 | `summary_variant_id` | UUID, optional | 6 | One of `basics.summary_variants[].id`. It sets the summary, and the headline when the variant has one (`resume-content.v1.md` section 2.1). Omitted: the resume has no summary and the headline is `basics.title`. |
-| `headline_override` | string, optional | 10 | Replaces the resolved headline. |
-| `summary_override` | string, optional | 10 | Replaces the resolved summary. |
+| `headline_override` | string, optional | 10 | Single line, trimmed, at most 200 characters. Replaces the resolved headline; `""` leaves the resume without a headline. |
+| `summary_override` | string, optional | 10 | `longtext` rule: CRLF becomes LF, outer whitespace trimmed, at most 10,000 characters. Replaces the resolved summary; `""` leaves the resume without a summary. |
 | `sections` | array, required, at most 50 | 6 | The sections to print, **in print order**. `[]` is allowed and gives a resume with basics only. |
 
 Each `sections` item:
@@ -74,7 +74,7 @@ Each `sections` item:
 | Field | Type | Phase | Rules |
 | --- | --- | --- | --- |
 | `section_id` | UUID, required | 6 | One of the member's live sections. A hidden section may be selected. A section may appear only once. |
-| `title_override` | string, optional | 10 | Replaces the section title on this resume. |
+| `title_override` | string, optional | 10 | Single line, trimmed, 1 to 200 characters. Replaces the section title on this resume; `""` is `invalid_input`. |
 | `entries` | array, required, at most 200 | 6 | The entries to print, **in print order**. Each must be a live entry of this section. An entry may appear only once in the whole input. `[]` is allowed: the template prints the section heading with no entries (`template-data.v1.md` section 4, rule 3). |
 
 Each `entries` item:
@@ -86,7 +86,7 @@ Each `entries` item:
 | `display_style` | `"full"` or `"compact"`, optional | 10 | Overrides the entry's profile default for this resume. |
 | `is_featured` | boolean, optional | 10 | Overrides the entry's profile default for this resume. |
 | `field_overrides` | object, optional | 10 | Keys are the entry type's `text`, `longtext`, `date`, `url` and `enum` fields. A non-empty value (after trimming) follows that field's kind rule (`rest-routes.md` section 4.3). An empty value removes an optional field from this resume and skips the kind rule; on a required field it is `invalid_input`: "is required". |
-| `highlight_overrides` | array, optional, at most 100 | 10 | `[{ "id", "text" }]`. Each `id` must also be in this entry's `highlight_ids` (or, when `highlight_ids` is omitted, be a highlight of the entry). `text` follows the `highlights` kind rule. |
+| `highlight_overrides` | array, optional, at most 100 | 10 | `[{ "id", "text" }]`. Each `id` must also be in this entry's `highlight_ids` (or, when `highlight_ids` is omitted, be a highlight of the entry). `text` follows the `highlights` kind rule: a trimmed single line of 1 to 2,000 characters. |
 
 ### 2.4 Fields for later phases
 
@@ -94,7 +94,7 @@ Every field marked Phase 10 or 11 above has a fixed shape now, so agents and the
 
 * Until its phase ships, a later-phase field that is **present** (any value, including `null`) is rejected with `unsupported_field`, `field` set to its path, message "This field is not supported yet".
 * A key that this contract does not define at all is `invalid_input` with `field` set to its path, message "Unknown field" (`rest-routes.md` section 2).
-* **One failure is reported.** Keys are checked in a fixed order: the top-level keys in the order of section 2.1, then `content`'s keys in the order of section 2.3, then each section and entry in array order, each in the order of its table. The first unknown key wins; if there is none, the first later-phase key. The check does not look inside the value of a later-phase key, so `"theme_overrides": { "bogus": 1 }` is `unsupported_field` on `theme_overrides`. The fixed order means the result never depends on how a decoder orders object keys.
+* **One failure is reported.** Keys are checked in a fixed order: the top-level keys in the order of section 2.1, then `content`'s keys in the order of section 2.3, then each section and entry in array order, each in the order of its table. The first unknown key wins; if there is none, the first later-phase key. Unknown keys appear in no table, so within one object they are taken in UTF-8 byte order of their names (of `"zeta"` and `"alpha"`, `alpha` is reported). The check does not look inside the value of a later-phase key, so `"theme_overrides": { "bogus": 1 }` is `unsupported_field` on `theme_overrides`. The fixed order means the result never depends on how a decoder orders object keys.
 * When a phase ships, its fields start being accepted with no `schema_version` change, and this file's phase column is the record of when.
 
 ### 2.5 `schema_version`
@@ -147,8 +147,9 @@ The first failing step decides the response. Nothing is written unless every ste
 The files under `schemas/` are the reference for implementers, tests and fixtures. They are not sent to MCP clients as they are:
 
 * **Self-contained.** Every schema in `tools/list` is one JSON object: external `$ref`s are resolved and their `$defs` hoisted to the root. No client has to fetch another file.
-* **`save_resume` `inputSchema`.** It advertises the same properties, types and descriptions as `schemas/save_resume.v1.input.schema.json`, but with no `required`, `const`, `enum`, `pattern`, length or item limits, and `additionalProperties: true` at every level. The MCP SDK validates arguments against the advertised schema before the handler runs, and a strict schema would turn `schema_version: 2` or a later-phase field into a protocol error instead of `unsupported_schema_version` or `unsupported_field`. The server applies every rule itself, in the order of section 2.7, and the reference schema is checked at step 5.
-* **`list_documents` and `get_document` `inputSchema`.** The input tables in sections 5 and 6, advertised with the same relaxation.
+* **Registration.** The three tools are registered with the SDK's low-level `Server.AddTool`, as `get_profile` is (`backend/internal/transport/mcp/server.go`). That form never validates arguments against the advertised schema; the handler receives the raw arguments and applies every rule itself, in the order of section 2.7, with the reference schema checked at step 5. The typed `mcp.AddTool` form, which validates before the handler runs, must not be used: it would turn `schema_version: 2` or a later-phase field into a protocol error instead of `unsupported_schema_version` or `unsupported_field`.
+* **`save_resume` `inputSchema`.** `schemas/save_resume.v1.input.schema.json`, made self-contained, with its `required`, `const`, `pattern` and `additionalProperties: false` kept, so agents see the real constraints. Its descriptions name the later-phase fields and say they are rejected until their phase.
+* **`list_documents` and `get_document` `inputSchema`.** The input tables in sections 5 and 6 as strict schemas with `additionalProperties: false`.
 * **`outputSchema`.** `{ "type": "object", "oneOf": [<result>, <error>] }` from `schemas/save_resume.v1.outputs.schema.json` (`mcp-tools.md` section 5.2). In `get_document`'s, `revision.content` is `{ "type": "object", "additionalProperties": true }`, as `get_profile` keeps entry `data` open (`get_profile.v1.md` section 4); the per-type `schemas/resume-content.v1.schema.json` is for storage checks and tests, not for `tools/list`.
 * **Probe gate.** The `oneOf` output schema and `structuredContent` on `isError` results still await the non-Go client check in design §16. If that check adopts a fallback from `mcp-tools.md` section 5.3, these three tools follow it, and the result and error objects in this file do not change.
 
@@ -430,6 +431,7 @@ Input: the create input with the same `idempotency_key` but `"title": "Acme Corp
 * Store the compact JSON bytes of `save_resume_result` in `idempotency_keys.response`, and replay those bytes (section 2.6).
 * Decode the input once into a structure that the step 4 key-order walk (section 2.4) can follow deterministically; never depend on Go map iteration order.
 * Settle the non-Go client check in design §16 before registering these tools' output schemas (CHIT-25), and follow section 2.8 if it adopts a fallback.
+* Test the error examples of section 9 through `tools/call`, not only against the use case, so the advertised input schema can never turn one into a protocol error.
 * Never log `jd_text`, `content` or resume text; log `request_id`, `user_id`, `api_token_id`, the tool name, outcome and duration (`mcp-tools.md` section 1).
 * Keep every fixture under `fixtures/` valid against the schemas under `schemas/` when either changes.
 

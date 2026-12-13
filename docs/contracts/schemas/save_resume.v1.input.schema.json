@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "save_resume.v1.input.schema.json",
   "title": "save_resume input (schema_version 1)",
-  "description": "Shape only: types, required keys, targeting combinations, ID and key formats, and list sizes. String lengths apply after trimming and normalization, and phase gating and ID resolution apply too; save_resume.v1.md sections 2 and 2.7 define them, and the server checks them in that order. This is not the inputSchema advertised in tools/list (save_resume.v1.md section 2.8).",
+  "description": "Shape only: types, required keys, targeting combinations, ID and key formats, and list sizes. String lengths apply after trimming and normalization, and phase gating and ID resolution apply too; save_resume.v1.md sections 2 and 2.7 define them, and the server checks them in that order. tools/list advertises this schema made self-contained (save_resume.v1.md section 2.8); the handler, not the SDK, validates arguments.",
   "type": "object",
   "additionalProperties": false,
   "required": [

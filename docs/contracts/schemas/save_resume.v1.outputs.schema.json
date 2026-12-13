@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "save_resume.v1.outputs.schema.json",
   "title": "Phase 6 document tool results",
-  "description": "Success shapes for save_resume, list_documents and get_document. Each tool's outputSchema is { \"type\": \"object\", \"oneOf\": [ <its result>, <error> ] } with these definitions inlined (mcp-tools.md section 5.2). REST GET /documents and GET /documents/{document_id} return the same success shapes.",
+  "description": "Success shapes for save_resume, list_documents and get_document, and the shared error body. REST GET /documents and GET /documents/{document_id} return the same success shapes. The outputSchema each tool advertises in tools/list follows save_resume.v1.md section 2.8: self-contained, { \"type\": \"object\", \"oneOf\": [result, error] }, and in get_document revision.content left open instead of inlining resume-content.v1.schema.json.",
   "$defs": {
     "uuid": {
       "type": "string",
