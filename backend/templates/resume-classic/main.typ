@@ -45,10 +45,18 @@
 // break points, so ordinary words, emails and URLs stay whole for text extraction.
 #let paper-width = if theme.page.paper == "a4" { 210mm } else { 215.9mm }
 #let text-width = paper-width - (margins.left + margins.right) * 1mm
-#let fit(token, room) = if measure(token).width <= room { token } else { token.text.clusters().join("\u{200B}") }
+// Non-breaking spaces glue words into one token, so it breaks after them before inside a word.
+#let unbreakable = regex("[\S\u{a0}\u{2007}\u{202f}]{8,}")
+#let glued-words = regex("[^\u{a0}\u{2007}\u{202f}]*[\u{a0}\u{2007}\u{202f}]|[^\u{a0}\u{2007}\u{202f}]+")
+#let fit(token, room) = {
+  if measure(token).width <= room { return token }
+  token.text.matches(glued-words)
+    .map(m => if measure(m.text).width <= room { m.text } else { m.text.clusters().join("\u{200B}") })
+    .join("\u{200B}")
+}
 // Half a skill row, less its gutter, is the narrowest column outside the title row.
 #let longest-token = (text-width - 0.8 * body-size) / 2
-#show regex("\S{8,}"): it => context fit(it, longest-token)
+#show unbreakable: it => context fit(it, longest-token)
 
 // ---- Values ----
 
@@ -206,7 +214,7 @@
   if dates == none { return name }
   // The dates can leave the title less room than other text has.
   let titled = {
-    show regex("\S{8,}"): it => context fit(it, text-width - measure(text(weight: "regular", dates)).width - body-size)
+    show unbreakable: it => context fit(it, text-width - measure(text(weight: "regular", dates)).width - body-size)
     name
   }
   grid(

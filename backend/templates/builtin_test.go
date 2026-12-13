@@ -694,6 +694,14 @@ func TestClassicKeepsAShortWideNameInsideThePage(t *testing.T) {
 	assertRightMarginClear(t, newRoot(t, data, narrowTheme(t, "Inter")), 111)
 }
 
+func TestClassicKeepsGluedWordsInsideThePage(t *testing.T) {
+	data := edited(t, func(data map[string]any) {
+		glued := strings.Repeat("Platform\u00a0", 20)
+		object(data, "basics")["name"], object(data, "basics")["summary"] = glued, glued
+	})
+	assertRightMarginClear(t, newRoot(t, data, classic(t).DefaultTheme), 43)
+}
+
 // A wide skill name leaves its values only half the row, so their tokens must wrap to that width.
 func TestClassicKeepsSkillValuesInsideTheirColumn(t *testing.T) {
 	data := edited(t, func(data map[string]any) {
@@ -758,6 +766,15 @@ func TestClassicKeepsTitlesOutOfTheDateColumn(t *testing.T) {
 	for n := 9; n <= 16; n++ {
 		if !slices.Equal(datesArea(t, strings.Repeat("W", n)), want) {
 			t.Errorf("a title of %d Ws runs into the dates", n)
+		}
+	}
+	// Text pasted with non-breaking spaces is one unbreakable run.
+	for _, title := range []string{
+		"Chief\u00a0Information\u00a0Security\u00a0Officer (CISO)",
+		"Senior\u202fSoftware\u202fDevelopment\u202fEngineer",
+	} {
+		if !slices.Equal(datesArea(t, title), want) {
+			t.Errorf("title %q runs into the dates", title)
 		}
 	}
 }
