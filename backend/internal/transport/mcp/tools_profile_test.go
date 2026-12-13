@@ -1,0 +1,224 @@
+package mcptransport_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/rnair86/chitragupta/backend/internal/app"
+	"github.com/rnair86/chitragupta/backend/internal/domain"
+	mcptransport "github.com/rnair86/chitragupta/backend/internal/transport/mcp"
+)
+
+func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
+	env := newTestMCPEnv(t)
+	ctx := t.Context()
+
+	// Seed Alice's basics, visible work entry (with highlights + summary), soft-deleted work entry,
+	// and a hidden education section. Seed Bob's distinct profile to prove strict isolation.
+	if _, err := env.app.SaveProfileBasics(ctx, env.alice.ID, app.BasicsInput{
+		ExpectedVersion: 0,
+		Name:            "Alice Example",
+		Title:           "Staff Engineer",
+		Email:           "alice@example.com",
+		Location:        domain.Location{City: "Springfield", CountryCode: "US"},
+		Links:           []domain.Link{{Label: "GitHub", URL: "https://example.com/alice"}},
+		SummaryVariants: []domain.SummaryVariant{{Name: "Default", Summary: "Builds systems."}},
+		Custom:          json.RawMessage(`{"pronouns":"she/her"}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.app.SaveProfileBasics(ctx, env.bob.ID, app.BasicsInput{
+		ExpectedVersion: 0,
+		Name:            "Bob Secret",
+		Title:           "Architect",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	aliceProfile, err := env.app.GetProfile(ctx, env.alice.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workSecID string
+	for _, s := range aliceProfile.Sections {
+		if s.Slug == "work" {
+			workSecID = s.ID
+		}
+	}
+	if _, err := env.app.CreateProfileEntry(ctx, env.alice.ID, workSecID, json.RawMessage(`{
+		"name": "Example Robotics",
+		"position": "Staff Engineer",
+		"employment_type": "full_time",
+		"startDate": "2022-03",
+		"url": "https://example.com/robotics",
+		"summary": "Led core telemetry platform.",
+		"highlights": [
+			{"text": "Cut batch runtime by 80%."},
+			{"text": "Mentored four engineers."}
+		]
+	}`)); err != nil {
+		t.Fatal(err)
+	}
+	deletedEntry, err := env.app.CreateProfileEntry(ctx, env.alice.ID, workSecID, json.RawMessage(`{
+		"name": "Deleted Corp",
+		"position": "Intern",
+		"startDate": "2019-06"
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.app.DeleteProfileEntry(ctx, env.alice.ID, deletedEntry.ID, deletedEntry.Version); err != nil {
+		t.Fatal(err)
+	}
+	// Add a hidden custom section to verify include_hidden filtering.
+	if err := env.store.InTx(ctx, func(tx domain.Tx) error {
+		return tx.CreateProfileSection(ctx, domain.ProfileSection{
+			ID:        domain.NewID(),
+			UserID:    env.alice.ID,
+			Slug:      "hidden-notes",
+			Title:     "Hidden Notes",
+			EntryType: domain.EntryTypeGeneric,
+			SortOrder: 10,
+			IsHidden:  true,
+			IsCustom:  true,
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, aliceToken, err := env.app.CreateAPIToken(ctx, env.alice.ID, app.CreateTokenInput{
+		Name:   "Alice Read",
+		Scopes: []string{"read"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, bobToken, err := env.app.CreateAPIToken(ctx, env.bob.ID, app.CreateTokenInput{
+		Name:   "Bob Read",
+		Scopes: []string{"read"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	aliceSession := connectMCPClient(t, env.handler, aliceToken)
+
+	// Compile the published get_profile outputSchema from tools/list and validate every response.
+	listed, err := aliceSession.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Tools) != 1 || listed.Tools[0].Name != "get_profile" {
+		t.Fatalf("unexpected tools: %+v", listed.Tools)
+	}
+	schemaBytes, err := json.Marshal(listed.Tools[0].OutputSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var outSchema jsonschema.Schema
+	if err := json.Unmarshal(schemaBytes, &outSchema); err != nil {
+		t.Fatalf("unmarshal get_profile outputSchema: %v", err)
+	}
+	resolvedOut, err := outSchema.Resolve(nil)
+	if err != nil {
+		t.Fatalf("resolve get_profile outputSchema: %v", err)
+	}
+	validateOutput := func(t *testing.T, res *mcp.CallToolResult) string {
+		t.Helper()
+		if len(res.Content) != 1 {
+			t.Fatalf("content len = %d, want 1", len(res.Content))
+		}
+		txt := res.Content[0].(*mcp.TextContent).Text
+		var normalized any
+		if err := json.Unmarshal([]byte(txt), &normalized); err != nil {
+			t.Fatalf("content[0].text is not valid JSON: %v", err)
+		}
+		if err := resolvedOut.Validate(normalized); err != nil {
+			t.Fatalf("output failed get_profile.v1 oneOf schema: %v\npayload=%s", err, txt)
+		}
+		return txt
+	}
+
+	// 1. Default (view: "full", include_hidden: false)
+	fullRes, err := aliceSession.CallTool(ctx, &mcp.CallToolParams{Name: "get_profile", Arguments: map[string]any{}})
+	if err != nil || fullRes.IsError {
+		t.Fatalf("get_profile(default) = (%+v, %v)", fullRes, err)
+	}
+	fullJSON := validateOutput(t, fullRes)
+	if !strings.Contains(fullJSON, `"view":"full"`) || !strings.Contains(fullJSON, `"Alice Example"`) {
+		t.Fatalf("unexpected full response: %s", fullJSON)
+	}
+	if !strings.Contains(fullJSON, `"Cut batch runtime by 80%."`) || !strings.Contains(fullJSON, `"field_definitions"`) {
+		t.Fatalf("expected highlights and field_definitions in full response: %s", fullJSON)
+	}
+	if strings.Contains(fullJSON, "Deleted Corp") || strings.Contains(fullJSON, "Bob Secret") {
+		t.Fatalf("leaked deleted or foreign data: %s", fullJSON)
+	}
+	if strings.Contains(fullJSON, `"slug":"hidden-notes"`) {
+		t.Fatalf("hidden section should be omitted when include_hidden=false: %s", fullJSON)
+	}
+
+	// 2. view: "summary", include_hidden: true
+	sumRes, err := aliceSession.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "get_profile",
+		Arguments: map[string]any{"view": "summary", "include_hidden": true},
+	})
+	if err != nil || sumRes.IsError {
+		t.Fatalf("get_profile(summary) = (%+v, %v)", sumRes, err)
+	}
+	sumJSON := validateOutput(t, sumRes)
+	if !strings.Contains(sumJSON, `"view":"summary"`) || !strings.Contains(sumJSON, `"highlight_count":2`) {
+		t.Fatalf("expected summary view with highlight_count=2: %s", sumJSON)
+	}
+	if !strings.Contains(sumJSON, `"slug":"hidden-notes"`) {
+		t.Fatalf("expected hidden section when include_hidden=true: %s", sumJSON)
+	}
+	for _, forbidden := range []string{"Cut batch runtime by 80%.", "Led core telemetry platform.", "https://example.com/robotics", "field_definitions"} {
+		if strings.Contains(sumJSON, forbidden) {
+			t.Errorf("summary view must omit %q, got: %s", forbidden, sumJSON)
+		}
+	}
+
+	// 3. Bob sees only Bob's profile.
+	bobSession := connectMCPClient(t, env.handler, bobToken)
+	bobRes, err := bobSession.CallTool(ctx, &mcp.CallToolParams{Name: "get_profile", Arguments: map[string]any{}})
+	if err != nil || bobRes.IsError {
+		t.Fatalf("bob get_profile = (%+v, %v)", bobRes, err)
+	}
+	bobJSON := validateOutput(t, bobRes)
+	if !strings.Contains(bobJSON, "Bob Secret") || strings.Contains(bobJSON, "Alice Example") {
+		t.Fatalf("bob isolation failed: %s", bobJSON)
+	}
+
+	// 4. Invalid inputs return isError=true with invalid_input and validate against the error branch of oneOf.
+	for name, args := range map[string]map[string]any{
+		"invalid view":      {"view": "compact"},
+		"wrong view type":   {"view": 123},
+		"wrong hidden type": {"include_hidden": "yes"},
+		"unknown field":     {"extra": true},
+	} {
+		badRes, err := aliceSession.CallTool(ctx, &mcp.CallToolParams{Name: "get_profile", Arguments: args})
+		if err != nil {
+			t.Fatalf("%s protocol error: %v", name, err)
+		}
+		if !badRes.IsError {
+			t.Errorf("%s expected IsError=true", name)
+		}
+		badJSON := validateOutput(t, badRes)
+		if !strings.Contains(badJSON, `"code":"invalid_input"`) {
+			t.Errorf("%s expected invalid_input, got %s", name, badJSON)
+		}
+	}
+
+	// 5. Logs must never contain profile text.
+	if strings.Contains(env.logs.String(), "Cut batch runtime") || strings.Contains(env.logs.String(), "Alice Example") {
+		t.Fatalf("MCP logs leaked profile content: %s", env.logs.String())
+	}
+
+	// Silence unused import check when running before implementation compiles.
+	_ = mcptransport.Config{}
+}

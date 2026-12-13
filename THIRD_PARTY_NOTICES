@@ -50,17 +50,47 @@ Go modules linked into the binary
   github.com/dustin/go-humanize (MIT)
     Source and license: https://github.com/dustin/go-humanize
 
+  github.com/google/jsonschema-go (Apache-2.0)
+    Source and license: https://github.com/google/jsonschema-go
+
   github.com/google/uuid (BSD-3-Clause)
     Source and license: https://github.com/google/uuid
+
+  github.com/mattn/go-isatty (MIT)
+    Source and license: https://github.com/mattn/go-isatty
+
+  github.com/modelcontextprotocol/go-sdk (MIT)
+    Source and license: https://github.com/modelcontextprotocol/go-sdk
+
+  github.com/ncruces/go-strftime (MIT)
+    Source and license: https://github.com/ncruces/go-strftime
 
   github.com/remyoudompheng/bigfft (BSD-3-Clause)
     Source and license: https://github.com/remyoudompheng/bigfft
 
+  github.com/segmentio/asm (MIT)
+    Source and license: https://github.com/segmentio/asm
+
+  github.com/segmentio/encoding (MIT)
+    Source and license: https://github.com/segmentio/encoding
+
+  github.com/yosida95/uritemplate/v3 (BSD-3-Clause)
+    Source and license: https://github.com/yosida95/uritemplate
+
   golang.org/x/crypto (BSD-3-Clause)
     Source and license: https://go.googlesource.com/crypto
 
+  golang.org/x/oauth2 (BSD-3-Clause)
+    Source and license: https://go.googlesource.com/oauth2
+
+  golang.org/x/sync (BSD-3-Clause)
+    Source and license: https://go.googlesource.com/sync
+
   golang.org/x/sys (BSD-3-Clause)
     Source and license: https://go.googlesource.com/sys
+
+  golang.org/x/time (BSD-3-Clause)
+    Source and license: https://go.googlesource.com/time
 
   modernc.org/libc (BSD-3-Clause, with third-party parts listed in LICENSE-3RD-PARTY.md)
     Source and license: https://gitlab.com/cznic/libc
