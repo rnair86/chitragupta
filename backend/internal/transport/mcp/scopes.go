@@ -2,6 +2,8 @@ package mcptransport
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -10,16 +12,23 @@ import (
 
 type scopeRegistry struct {
 	toolScopes map[string]domain.TokenScope
+	logger     *slog.Logger
 }
 
-func newScopeRegistry() *scopeRegistry {
+func newScopeRegistry(logger *slog.Logger) *scopeRegistry {
 	return &scopeRegistry{
 		toolScopes: make(map[string]domain.TokenScope),
+		logger:     logger,
 	}
 }
 
 func (r *scopeRegistry) register(name string, required domain.TokenScope) {
 	r.toolScopes[name] = required
+}
+
+func (r *scopeRegistry) isRegistered(name string) bool {
+	_, ok := r.toolScopes[name]
+	return ok
 }
 
 func (r *scopeRegistry) middleware() mcp.Middleware {
@@ -35,7 +44,12 @@ func (r *scopeRegistry) middleware() mcp.Middleware {
 				}
 				listRes, ok := res.(*mcp.ListToolsResult)
 				if !ok || listRes == nil {
-					return res, nil
+					if r.logger != nil {
+						r.logger.LogAttrs(ctx, slog.LevelError, "unexpected tools/list result type",
+							slog.String("request_id", requestIDFromContext(ctx)),
+						)
+					}
+					return nil, errors.New("unexpected tools/list result type")
 				}
 				filtered := make([]*mcp.Tool, 0, len(listRes.Tools))
 				for _, tool := range listRes.Tools {
@@ -49,13 +63,21 @@ func (r *scopeRegistry) middleware() mcp.Middleware {
 				return &out, nil
 
 			case "tools/call":
-				if req != nil {
-					if params, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok {
-						if reqScope, known := r.toolScopes[params.Name]; known {
-							if !hasAuth || !domain.HasScope(auth.Token.Scopes, reqScope) {
-								return toolError("forbidden", "This token does not have the required scope for this tool"), nil
-							}
-						}
+				if req == nil {
+					return toolError("internal_error", "An unexpected error occurred"), nil
+				}
+				params, ok := req.GetParams().(*mcp.CallToolParamsRaw)
+				if !ok || params == nil {
+					if r.logger != nil {
+						r.logger.LogAttrs(ctx, slog.LevelError, "unexpected tools/call params type",
+							slog.String("request_id", requestIDFromContext(ctx)),
+						)
+					}
+					return toolError("internal_error", "An unexpected error occurred"), nil
+				}
+				if reqScope, known := r.toolScopes[params.Name]; known {
+					if !hasAuth || !domain.HasScope(auth.Token.Scopes, reqScope) {
+						return toolError("forbidden", "This token does not have the required scope for this tool"), nil
 					}
 				}
 			}

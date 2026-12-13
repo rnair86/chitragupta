@@ -197,7 +197,9 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 	// 4. Invalid inputs return isError=true with invalid_input and validate against the error branch of oneOf.
 	for name, args := range map[string]map[string]any{
 		"invalid view":      {"view": "compact"},
+		"null view":         {"view": nil},
 		"wrong view type":   {"view": 123},
+		"null hidden":       {"include_hidden": nil},
 		"wrong hidden type": {"include_hidden": "yes"},
 		"unknown field":     {"extra": true},
 	} {
@@ -211,6 +213,17 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 		badJSON := validateOutput(t, badRes)
 		if !strings.Contains(badJSON, `"code":"invalid_input"`) {
 			t.Errorf("%s expected invalid_input, got %s", name, badJSON)
+		}
+	}
+
+	// 4b. Duplicate JSON keys in raw arguments are rejected with invalid_input.
+	for name, rawCall := range map[string]string{
+		"duplicate view":           `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"get_profile","arguments":{"view":"compact","view":"summary"}}}`,
+		"duplicate include_hidden": `{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"get_profile","arguments":{"include_hidden":true,"include_hidden":false}}}`,
+	} {
+		rw := postMCP(env.handler, aliceToken, rawCall, nil)
+		if rw.Code != 200 || !strings.Contains(rw.Body.String(), `"isError":true`) || !strings.Contains(rw.Body.String(), `"code":"invalid_input"`) {
+			t.Errorf("%s: status=%d body=%s, want 200 isError invalid_input", name, rw.Code, rw.Body.String())
 		}
 	}
 

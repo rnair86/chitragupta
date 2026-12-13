@@ -66,9 +66,9 @@ func NewHandler(cfg Config, opts ...Option) http.Handler {
 		Version: version,
 	}, nil)
 
-	scopes := newScopeRegistry()
+	scopes := newScopeRegistry(cfg.Logger)
 	server.AddReceivingMiddleware(
-		loggingMiddleware(cfg.Logger),
+		loggingMiddleware(cfg.Logger, scopes.isRegistered),
 		scopes.middleware(),
 	)
 

@@ -3,9 +3,11 @@ package mcptransport
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"strings"
 	"time"
@@ -143,7 +145,83 @@ func authAndMethodMiddleware(cfg Config, next http.Handler) http.Handler {
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		r.ContentLength = int64(len(body))
 
+		if ct := r.Header.Get("Content-Type"); ct != "" {
+			mediaType, _, err := mime.ParseMediaType(ct)
+			if err != nil || !strings.EqualFold(mediaType, "application/json") {
+				writeHTTPError(w, http.StatusBadRequest, "invalid_input", "Content-Type must be application/json")
+				logRejection(http.StatusBadRequest, "unsupported_media_type", &auth)
+				return
+			}
+		}
+
+		trimmed := bytes.TrimSpace(body)
+		if len(trimmed) == 0 {
+			writeHTTPError(w, http.StatusBadRequest, "invalid_input", "The request body is required")
+			logRejection(http.StatusBadRequest, "empty_body", &auth)
+			return
+		}
+		if trimmed[0] == '[' {
+			writeHTTPError(w, http.StatusBadRequest, "invalid_input", "JSON-RPC batching is not supported")
+			logRejection(http.StatusBadRequest, "batch_not_supported", &auth)
+			return
+		}
+		if !json.Valid(trimmed) {
+			writeHTTPError(w, http.StatusBadRequest, "invalid_input", "The request body is not valid JSON")
+			logRejection(http.StatusBadRequest, "invalid_json", &auth)
+			return
+		}
+
 		r = r.WithContext(withAuthToken(ctx, auth))
-		next.ServeHTTP(w, r)
+		iw := &sdkErrorInterceptor{ResponseWriter: w}
+		next.ServeHTTP(iw, r)
+		if iw.intercepted {
+			switch iw.status {
+			case http.StatusMethodNotAllowed:
+				w.Header().Set("Allow", "POST")
+				writeHTTPError(w, http.StatusMethodNotAllowed, "method_not_allowed", "This route does not accept that method")
+				logRejection(http.StatusMethodNotAllowed, "method_not_allowed", &auth)
+			case http.StatusUnsupportedMediaType:
+				writeHTTPError(w, http.StatusBadRequest, "invalid_input", "Content-Type must be application/json")
+				logRejection(http.StatusBadRequest, "unsupported_media_type", &auth)
+			default:
+				writeHTTPError(w, http.StatusBadRequest, "invalid_input", "Invalid MCP request")
+				logRejection(http.StatusBadRequest, "invalid_mcp_request", &auth)
+			}
+		}
 	})
 }
+
+type sdkErrorInterceptor struct {
+	http.ResponseWriter
+	status      int
+	wroteHeader bool
+	intercepted bool
+}
+
+func (s *sdkErrorInterceptor) WriteHeader(status int) {
+	if s.wroteHeader {
+		return
+	}
+	s.wroteHeader = true
+	s.status = status
+	ct := s.Header().Get("Content-Type")
+	if status >= 400 && status < 500 && (ct == "" || strings.HasPrefix(ct, "text/plain")) {
+		s.intercepted = true
+		s.Header().Del("Content-Type")
+		s.Header().Del("Content-Length")
+		return
+	}
+	s.ResponseWriter.WriteHeader(status)
+}
+
+func (s *sdkErrorInterceptor) Write(p []byte) (int, error) {
+	if !s.wroteHeader {
+		s.WriteHeader(http.StatusOK)
+	}
+	if s.intercepted {
+		return len(p), nil
+	}
+	return s.ResponseWriter.Write(p)
+}
+
+func (s *sdkErrorInterceptor) Unwrap() http.ResponseWriter { return s.ResponseWriter }

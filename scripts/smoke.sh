@@ -129,8 +129,10 @@ mcp_token=$(docker exec "$name" /usr/local/bin/chitragupta admin create-token sm
 
 mcp_init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1.0"}}}'
 mcp_list='{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+mcp_get_profile='{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_profile","arguments":{}}}'
 
 [ "$(status -X GET "$base/mcp")" = 405 ] || fail "GET /mcp did not return 405"
+[ "$(status -X POST -H 'Host: evil.test' -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d "$mcp_init" "$base/mcp")" = 421 ] || fail "mismatched Host POST /mcp did not return 421"
 [ "$(status -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d "$mcp_init" "$base/mcp")" = 401 ] || fail "unauthenticated POST /mcp did not return 401"
 [ "$(status -X POST -H 'Origin: http://evil.test' -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H "Authorization: Bearer $mcp_token" -d "$mcp_init" "$base/mcp")" = 403 ] || fail "bad Origin POST /mcp did not return 403"
 
@@ -139,6 +141,9 @@ grep -q '"protocolVersion"' <<<"$init_out" || fail "MCP initialize response miss
 
 list_out=$(curl -fsS -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H "Authorization: Bearer $mcp_token" -d "$mcp_list" "$base/mcp") || fail "MCP tools/list failed"
 grep -q '"get_profile"' <<<"$list_out" || fail "MCP tools/list missing get_profile"
+
+profile_out=$(curl -fsS -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H "Authorization: Bearer $mcp_token" -d "$mcp_get_profile" "$base/mcp") || fail "MCP get_profile failed"
+grep -q '"view":"full"' <<<"$profile_out" || fail "MCP get_profile missing full view"
 
 report="### Smoke test: linux/$arch
 
@@ -151,8 +156,8 @@ report="### Smoke test: linux/$arch
 | PDF from bundled fonts | ok, 5 families in 4 styles |
 | \`--creation-timestamp\` | byte-identical for one value, differs between values |
 | \`SOURCE_DATE_EPOCH\` | $source_date_epoch |
-| MCP auth/origin/method gates | 401 unauth, 403 bad Origin, 405 GET |
-| MCP \`initialize\` and \`tools/list\` | 200 with \`get_profile\` (CLI token, no Origin) |
+| MCP HTTP gates | 401 unauth, 403 bad Origin, 405 GET, 421 bad Host |
+| MCP \`initialize\`, \`tools/list\`, \`get_profile\` | 200 with \`get_profile\` full view (CLI token, no Origin) |
 | Idle RAM (\`docker stats\`) | $idle_ram |"
 echo "$report"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

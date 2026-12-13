@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -469,24 +470,72 @@ func registerProfileTools(add func(*mcp.Tool, domain.TokenScope, mcp.ToolHandler
 	})
 }
 
-func parseGetProfileArgs(raw json.RawMessage) (string, bool, *mcp.CallToolResult) {
+func decodeStrictObjectArgs(raw json.RawMessage) (map[string]json.RawMessage, *mcp.CallToolResult) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		return "full", false, nil
+		return map[string]json.RawMessage{}, nil
 	}
 
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(trimmed, &fields); err != nil {
-		return "", false, toolError("invalid_input", "Arguments must be a JSON object")
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, toolError("invalid_input", "Arguments must be a JSON object")
+	}
+	if delim, ok := tok.(json.Delim); !ok || delim != '{' {
+		return nil, toolError("invalid_input", "Arguments must be a JSON object")
+	}
+
+	fields := map[string]json.RawMessage{}
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return nil, toolError("invalid_input", "Arguments must be a JSON object")
+		}
+		key, ok := keyTok.(string)
+		if !ok {
+			return nil, toolError("invalid_input", "Arguments must be a JSON object")
+		}
+		if _, dup := fields[key]; dup {
+			return nil, toolError("invalid_input", "Some fields are not valid", domain.Detail{
+				Field:   key,
+				Message: "Duplicate field",
+			})
+		}
+		var val json.RawMessage
+		if err := dec.Decode(&val); err != nil {
+			return nil, toolError("invalid_input", "Arguments must be a JSON object")
+		}
+		fields[key] = val
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, toolError("invalid_input", "Arguments must be a JSON object")
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, toolError("invalid_input", "Arguments must be a JSON object")
+	}
+	return fields, nil
+}
+
+func parseGetProfileArgs(raw json.RawMessage) (string, bool, *mcp.CallToolResult) {
+	fields, errRes := decodeStrictObjectArgs(raw)
+	if errRes != nil {
+		return "", false, errRes
 	}
 
 	view := "full"
 	includeHidden := false
 	for k, v := range fields {
+		val := bytes.TrimSpace(v)
 		switch k {
 		case "view":
+			if bytes.Equal(val, []byte("null")) {
+				return "", false, toolError("invalid_input", "Some fields are not valid", domain.Detail{
+					Field:   "view",
+					Message: "Must be full or summary",
+				})
+			}
 			var s string
-			if err := json.Unmarshal(v, &s); err != nil {
+			if err := json.Unmarshal(val, &s); err != nil {
 				return "", false, toolError("invalid_input", "Some fields are not valid", domain.Detail{
 					Field:   "view",
 					Message: "Must be full or summary",
@@ -500,8 +549,14 @@ func parseGetProfileArgs(raw json.RawMessage) (string, bool, *mcp.CallToolResult
 			}
 			view = s
 		case "include_hidden":
+			if bytes.Equal(val, []byte("null")) {
+				return "", false, toolError("invalid_input", "Some fields are not valid", domain.Detail{
+					Field:   "include_hidden",
+					Message: "Must be a boolean",
+				})
+			}
 			var b bool
-			if err := json.Unmarshal(v, &b); err != nil {
+			if err := json.Unmarshal(val, &b); err != nil {
 				return "", false, toolError("invalid_input", "Some fields are not valid", domain.Detail{
 					Field:   "include_hidden",
 					Message: "Must be a boolean",

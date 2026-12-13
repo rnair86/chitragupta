@@ -376,7 +376,7 @@ Tokens hold a set of scopes. Write scopes imply `read`.
 3. Write tools accept an optional `idempotency_key` (per token, `IDEMPOTENCY_TTL`). A retry returns the original result; a different payload with the same key returns `idempotency_key_reused`. The request hash covers the tool name and the canonical JSON of the parsed input, without the key, so reordered keys still match. The key is checked before the version check.
 4. Errors use `structuredContent.error { code, message, details[] }` with `isError: true`. Validation details are `{ index, field, message }` (`index` is the item's position in a list input such as a batch, omitted for single-item input). Codes: `conflict`, `forbidden`, `not_found`, `invalid_input`, `unsupported_schema_version`, `unsupported_field`, `idempotency_key_reused`, `rate_limited` and `busy` (details `[{ retry_after_s }]`), `render_failed` (details `[{ category }]`), `internal_error`. `details` is always a list of objects whose unused fields are omitted, and is itself omitted when empty (never `null` or `[]`); a real `index` of `0` is sent.
 5. `save_resume` accepts `schema_version` N and N-1. Fields for phases not yet built are rejected with `unsupported_field`.
-6. Output schemas are `type: object` with a `oneOf` of the result and error shapes. Every result also carries its JSON as a text content block. The Phase 5 compatibility probe (`backend/internal/transport/mcp/probe_test.go`) verified that `github.com/modelcontextprotocol/go-sdk` v1.9.1 and `github.com/google/jsonschema-go` v0.4.3 accept root `type: object` + `oneOf` output schemas in `tools/list` and preserve `structuredContent` alongside `isError: true`, so the primary shape is used without adopting the section 5.3 compatibility fallback.
+6. Output schemas are `type: object` with a `oneOf` of the result and error shapes. Every result also carries its JSON as a text content block. The Phase 5 Go SDK probe (`backend/internal/transport/mcp/probe_test.go`) verified that `github.com/modelcontextprotocol/go-sdk` v1.9.1 and `github.com/google/jsonschema-go` v0.4.3 accept root `type: object` + `oneOf` output schemas in `tools/list` and preserve `structuredContent` alongside `isError: true`; external non-Go client verification remains tracked in §16 so the documented compatibility fallback in `docs/contracts/mcp-tools.md` (section 5.3) can still be proposed and approved if a target client rejects either construct.
 7. Updates require `expected_version`.
 
 Sentinel error mapping:
@@ -697,6 +697,7 @@ Resolve each item by the listed phase. Run probes before the decisions they info
 
 | Item | Phase |
 | --- | --- |
+| Non-Go MCP clients (Claude Code, Codex CLI, Gemini CLI, Cursor) accept root `type: object` + `oneOf` output schemas and `structuredContent` on `isError` results (`go-sdk` v1.9.1 verified in Phase 5) | Phase 5 exit (before Phase 6) |
 | Typst 0.15.1 honors proxy environment variables (a one-off probe with a writable package cache checks whether it connects to the test listener) | Phase 7 |
 | Built-in PDF viewers display an inline PDF under the download CSP `default-src 'none'` (manual check; fallback: send only `frame-ancestors 'none'`) | Phase 7 |
 | Calibrated `RENDER_MEM_MB`, `GOMEMLIMIT` and `cache_size` on both architectures | Phase 7 |

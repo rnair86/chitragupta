@@ -8,14 +8,18 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func loggingMiddleware(logger *slog.Logger) mcp.Middleware {
+func loggingMiddleware(logger *slog.Logger, isKnownTool func(string) bool) mcp.Middleware {
 	return func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			start := time.Now()
 			var toolName string
 			if method == "tools/call" && req != nil {
 				if params, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok {
-					toolName = params.Name
+					if isKnownTool != nil && isKnownTool(params.Name) {
+						toolName = params.Name
+					} else {
+						toolName = "(unknown)"
+					}
 				}
 			}
 

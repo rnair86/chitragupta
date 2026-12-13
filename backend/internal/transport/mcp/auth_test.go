@@ -248,12 +248,61 @@ func TestMCPAuthAndMethodRejections(t *testing.T) {
 		t.Fatalf("streaming overflow = %d %s, want 413 invalid_input", w.Code, w.Body.String())
 	}
 
-	// Logs must never contain raw Bearer tokens or cookies.
-	logText := env.logs.String()
-	for _, secret := range []string{plaintext, expPlain, disabledPlain, activePlain, loginRes.Token} {
-		if strings.Contains(logText, secret) {
-			t.Fatalf("MCP logs leaked secret %q: %s", secret, logText)
+	// JSON-RPC batch arrays are rejected with 400 invalid_input (no header and 2025-03-26).
+	const batchBody = `[{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}]`
+	for name, hdrs := range map[string]map[string]string{
+		"batch no protocol header": nil,
+		"batch 2025-03-26":         {"Mcp-Protocol-Version": "2025-03-26"},
+	} {
+		bw := postMCP(env.handler, activePlain, batchBody, hdrs)
+		if bw.Code != http.StatusBadRequest || !strings.Contains(bw.Body.String(), `"invalid_input"`) {
+			t.Errorf("%s: status=%d body=%s, want 400 invalid_input", name, bw.Code, bw.Body.String())
 		}
+		if ct := bw.Header().Get("Content-Type"); !strings.Contains(ct, "application/json") {
+			t.Errorf("%s: Content-Type=%q, want application/json", name, ct)
+		}
+	}
+
+	// Authenticated SDK/transport rejections return errors.v1 JSON without echoing request bytes.
+	for name, tc := range map[string]struct {
+		body    string
+		headers map[string]string
+		wantSt  int
+	}{
+		"empty body":           {body: "", wantSt: http.StatusBadRequest},
+		"malformed json":       {body: `{SECRET-FRAGMENT`, wantSt: http.StatusBadRequest},
+		"bad content-type":     {body: initBody, headers: map[string]string{"Content-Type": "text/plain"}, wantSt: http.StatusBadRequest},
+		"bad accept":           {body: initBody, headers: map[string]string{"Accept": "application/json"}, wantSt: http.StatusBadRequest},
+		"bad protocol version": {body: initBody, headers: map[string]string{"Mcp-Protocol-Version": "1999-01-01"}, wantSt: http.StatusBadRequest},
+	} {
+		rw := postMCP(env.handler, activePlain, tc.body, tc.headers)
+		if rw.Code != tc.wantSt {
+			t.Errorf("%s: status=%d, want %d (body=%s)", name, rw.Code, tc.wantSt, rw.Body.String())
+		}
+		if ct := rw.Header().Get("Content-Type"); !strings.Contains(ct, "application/json") {
+			t.Errorf("%s: Content-Type=%q, want application/json", name, ct)
+		}
+		if !strings.Contains(rw.Body.String(), `"code":"invalid_input"`) {
+			t.Errorf("%s: body=%s, want invalid_input JSON envelope", name, rw.Body.String())
+		}
+		if strings.Contains(rw.Body.String(), "SECRET-FRAGMENT") {
+			t.Errorf("%s: echoed request body fragment: %s", name, rw.Body.String())
+		}
+	}
+
+	// Unknown tool name must never be logged verbatim (prevent log amplification / injection).
+	hugeUnknownTool := "UNTRUSTED_" + strings.Repeat("Z", 500)
+	_ = postMCP(env.handler, activePlain, `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"`+hugeUnknownTool+`","arguments":{}}}`, nil)
+
+	// Logs must never contain raw Bearer tokens, cookies, or untrusted unknown tool names.
+	logText := env.logs.String()
+	for _, secret := range []string{plaintext, expPlain, disabledPlain, activePlain, loginRes.Token, hugeUnknownTool} {
+		if strings.Contains(logText, secret) {
+			t.Fatalf("MCP logs leaked secret/untrusted string %q: %s", secret, logText)
+		}
+	}
+	if !strings.Contains(logText, `"tool":"(unknown)"`) {
+		t.Fatalf("expected unknown tool to be logged as (unknown), got:\n%s", logText)
 	}
 	// Logs must record request_id, user_id, api_token_id, rpc_method, outcome, and duration.
 	var sawInit bool
