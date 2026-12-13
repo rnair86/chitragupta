@@ -16,6 +16,7 @@ import (
 
 	"github.com/rnair86/chitragupta/backend/internal/app"
 	"github.com/rnair86/chitragupta/backend/internal/transport/http/web"
+	mcptransport "github.com/rnair86/chitragupta/backend/internal/transport/mcp"
 )
 
 type Config struct {
@@ -58,6 +59,13 @@ func NewHandler(cfg Config) http.Handler {
 	crossOrigin := newCrossOriginProtection(cfg.BaseURL)
 	apiHandler := noStore(crossOrigin.Handler(limitBody(apiMuxErrorWrapper(apiMux))))
 
+	mcpHandler := noStore(crossOrigin.Handler(limitBody(mcptransport.NewHandler(mcptransport.Config{
+		App:                  cfg.App,
+		Logger:               cfg.Logger,
+		Version:              cfg.Version,
+		RequestIDFromContext: requestIDFromContext,
+	}))))
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, struct {
@@ -70,9 +78,8 @@ func NewHandler(cfg Config) http.Handler {
 	for _, pattern := range []string{"/api", "/api/"} {
 		mux.Handle(pattern, noStore(http.HandlerFunc(notFound)))
 	}
-	for _, pattern := range []string{"/mcp", "/mcp/"} {
-		mux.Handle(pattern, limitBody(http.HandlerFunc(notFound)))
-	}
+	mux.Handle("/mcp", mcpHandler)
+	mux.Handle("/mcp/", noStore(http.HandlerFunc(notFound)))
 	mux.Handle("/", spaHandler(distFS, index, csp))
 
 	routePattern := func(r *http.Request) string {

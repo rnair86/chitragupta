@@ -49,7 +49,8 @@ async function enrollMember(
 }
 
 test('member creates a Tailoring token over plain HTTP, selects it without clipboard API, sees policy for profile:write, and revokes it', async ({
-  page
+  page,
+  request
 }, testInfo) => {
   const baseURL = getBaseURL();
   const origin = new URL(baseURL).origin;
@@ -119,6 +120,39 @@ test('member creates a Tailoring token over plain HTTP, selects it without clipb
     end: configText.length,
     length: configText.length
   });
+
+  // Newly created Tailoring token can initialize MCP and call get_profile over plain HTTP (no Origin).
+  const mcpHeaders = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json, text/event-stream',
+    Authorization: `Bearer ${plaintext}`
+  };
+  const mcpInit = await request.post(`${baseURL}/mcp`, {
+    headers: mcpHeaders,
+    data: {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'playwright-e2e', version: '1.0.0' }
+      }
+    }
+  });
+  expect(mcpInit.status()).toBe(200);
+  const mcpProfile = await request.post(`${baseURL}/mcp`, {
+    headers: mcpHeaders,
+    data: {
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'get_profile', arguments: { view: 'summary' } }
+    }
+  });
+  expect(mcpProfile.status()).toBe(200);
+  const mcpProfileText = await mcpProfile.text();
+  expect(mcpProfileText).toContain('"view":"summary"');
 
   // Active Tokens table shows read and documents:write, never plaintext.
   const row = page.getByTestId('tokens-table').getByRole('row', {
@@ -194,6 +228,18 @@ test('member creates a Tailoring token over plain HTTP, selects it without clipb
   await expect(
     page.getByTestId('tokens-table').getByRole('row', { name: /Claude Code - Workstation/ })
   ).toHaveCount(0);
+
+  // Revoked token is immediately rejected by /mcp with 401 unauthorized.
+  const revokedMCP = await request.post(`${baseURL}/mcp`, {
+    headers: mcpHeaders,
+    data: {
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/list',
+      params: {}
+    }
+  });
+  expect(revokedMCP.status()).toBe(401);
 
   // Admin navigating directly to /tokens is redirected to /admin.
   await signOut(page);

@@ -91,7 +91,7 @@ func TestServeAndHealthcheck(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	for path, want := range map[string]int{"/ready": 200, "/": 200, "/mcp": 404} {
+	for path, want := range map[string]int{"/ready": 200, "/": 200, "/mcp": 405, "/mcp/nope": 404} {
 		resp, err := http.Get("http://" + addr + path)
 		if err != nil {
 			t.Fatal(err)

@@ -301,15 +301,40 @@ test('meets 44x44 CSS px touch target size on mobile viewport without CSP or cro
   guards.assertClean();
 });
 
-test('returns JSON 404 for reserved API and MCP routes', async ({ request }) => {
+test('returns JSON 404 for unknown API and MCP subpaths, and enforces /mcp method, auth and origin gates', async ({
+  request
+}) => {
   const baseURL = getBaseURL();
-  for (const path of ['/api/v1/does-not-exist', '/mcp']) {
+  for (const path of ['/api/v1/does-not-exist', '/mcp/does-not-exist']) {
     const res = await request.get(`${baseURL}${path}`);
     expect(res.status()).toBe(404);
     expect(res.headers()['content-type']).toContain('application/json');
     const body = (await res.json()) as { code: string };
     expect(body.code).toBe('not_found');
   }
+
+  const getMCP = await request.get(`${baseURL}/mcp`);
+  expect(getMCP.status()).toBe(405);
+  expect(getMCP.headers()['allow']).toBe('POST');
+  expect(((await getMCP.json()) as { code: string }).code).toBe('method_not_allowed');
+
+  const unauthMCP = await request.post(`${baseURL}/mcp`, {
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    data: { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }
+  });
+  expect(unauthMCP.status()).toBe(401);
+  expect(((await unauthMCP.json()) as { code: string }).code).toBe('unauthorized');
+
+  const badOriginMCP = await request.post(`${baseURL}/mcp`, {
+    headers: {
+      Origin: 'http://evil.example',
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream'
+    },
+    data: { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }
+  });
+  expect(badOriginMCP.status()).toBe(403);
+  expect(((await badOriginMCP.json()) as { code: string }).code).toBe('forbidden');
 });
 
 test('rejects mismatched Host header with 421 Misdirected Request', async () => {

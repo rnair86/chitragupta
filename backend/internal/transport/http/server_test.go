@@ -128,13 +128,20 @@ func TestSPAFallback(t *testing.T) {
 
 func TestReservedRoutes(t *testing.T) {
 	handler := newTestHandler(io.Discard)
-	for _, path := range []string{"/api", "/api/", "/api/v1/nope", "/api/other", "/mcp", "/mcp/"} {
+	for _, path := range []string{"/api", "/api/", "/api/v1/nope", "/api/other", "/mcp/"} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
 			t.Run(method+" "+path, func(t *testing.T) {
 				assertError(t, do(handler, method, "http://app.test"+path, nil), http.StatusNotFound, "not_found")
 			})
 		}
 	}
+	// Exact /mcp rejects non-POST with 405 + Allow: POST and unauthenticated POST with 401.
+	getMCP := do(handler, http.MethodGet, "http://app.test/mcp", nil)
+	assertError(t, getMCP, http.StatusMethodNotAllowed, "method_not_allowed")
+	if got := getMCP.Header().Get("Allow"); got != "POST" {
+		t.Errorf("GET /mcp Allow = %q, want POST", got)
+	}
+	assertError(t, do(handler, http.MethodPost, "http://app.test/mcp", nil), http.StatusUnauthorized, "unauthorized")
 }
 
 func TestMismatchedHost(t *testing.T) {
@@ -147,14 +154,21 @@ func TestMismatchedHost(t *testing.T) {
 
 func TestOversizedBody(t *testing.T) {
 	handler := newTestHandler(io.Discard)
-	for _, path := range []string{"/api/v1/nope", "/mcp"} {
+	for _, tc := range []struct {
+		path       string
+		atLimitSt  int
+		atLimitErr string
+	}{
+		{"/api/v1/nope", http.StatusNotFound, "not_found"},
+		{"/mcp", http.StatusUnauthorized, "unauthorized"},
+	} {
 		body := strings.NewReader(strings.Repeat("a", maxBodyBytes+1))
-		assertError(t, do(handler, http.MethodPost, "http://app.test"+path, body),
+		assertError(t, do(handler, http.MethodPost, "http://app.test"+tc.path, body),
 			http.StatusRequestEntityTooLarge, "invalid_input")
 
 		atLimit := strings.NewReader(strings.Repeat("a", maxBodyBytes))
-		assertError(t, do(handler, http.MethodPost, "http://app.test"+path, atLimit),
-			http.StatusNotFound, "not_found")
+		assertError(t, do(handler, http.MethodPost, "http://app.test"+tc.path, atLimit),
+			tc.atLimitSt, tc.atLimitErr)
 	}
 }
 

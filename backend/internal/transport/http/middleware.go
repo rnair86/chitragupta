@@ -91,7 +91,7 @@ func checkHost(base *url.URL, next http.Handler) http.Handler {
 	matches := hostMatcher(base)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/health" && r.URL.Path != "/ready" && !matches(r.Host) {
-			if underPrefix(r.URL.Path, apiBasePath) {
+			if underPrefix(r.URL.Path, apiBasePath) || underPrefix(r.URL.Path, "/mcp") {
 				w.Header().Set("Cache-Control", "no-store")
 			}
 			writeError(w, http.StatusMisdirectedRequest, "misdirected_request", "Host does not match this server")
