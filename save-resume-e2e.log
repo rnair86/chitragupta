@@ -1,0 +1,62 @@
+=== AC1: create, append, copy
+
+--- create
+POST /mcp Authorization: Bearer [redacted]
+{"schema_version":1,"title":"Acme - Engineer","company":"Acme","content":{"sections":[{"section_id":"01a271be-e5bd-7c98-aec1-806620fd9ddb","entries":[{"entry_id":"01a271be-e5cb-7716-ac2c-1c15eb19523a"}]}]},"idempotency_key":"proof-1"}
+isError=False {"outcome":"created","document":{"id":"01a271be-e74d-7e63-bb7d-70de920de64b","kind":"resume","title":"Acme - Engineer","company":"Acme","role":"","template":{"id":"01a271be-d54d-7622-bac3-4ae4c15996df","builtin_key":"resume-classic","name":"Classic","version":1},"version":1,"updated_at":"2026-12-13T23:31:06Z"},"revision":{"id":"01a271be-e750-7026-a8c4-2690fe861420","version":1,"content_schema_version":1,"template":{"id":"01a271be-d54d-7622-bac3-4ae4c15996df","version":1},"source_profile_revision_id":"01a271be-e5fb-7f77-8768-aaa4bb966373","created_by":"agent","api_token_id":"01a271be-e649-7943-b31e-93b08f9ff0bd","api_token_name":"Tailoring","created_at":"2026-12-13T23:31:06Z"}}
+
+--- append
+POST /mcp Authorization: Bearer [redacted]
+{"schema_version":1,"document_id":"01a271be-e74d-7e63-bb7d-70de920de64b","expected_version":1,"role":"Engineer","content":{"sections":[{"section_id":"01a271be-e5bd-7c98-aec1-806620fd9ddb","entries":[{"entry_id":"01a271be-e5cb-7716-ac2c-1c15eb19523a"}]}]}}
+isError=False {"outcome":"appended","document":{"id":"01a271be-e74d-7e63-bb7d-70de920de64b","kind":"resume","title":"Acme - Engineer","company":"Acme","role":"Engineer","template":{"id":"01a271be-d54d-7622-bac3-4ae4c15996df","builtin_key":"resume-classic","name":"Classic","version":1},"version":2,"updated_at":"2026-12-13T23:31:06Z"},"revision":{"id":"01a271be-e759-71a4-bb08-c02aac6c2477","version":2,"content_schema_version":1,"template":{"id":"01a271be-d54d-7622-bac3-4ae4c15996df","version":1},"source_profile_revision_id":"01a271be-e5fb-7f77-8768-aaa4bb966373","created_by":"agent","api_token_id":"01a271be-e649-7943-b31e-93b08f9ff0bd","api_token_name":"Tailoring","created_at":"2026-12-13T23:31:06Z"}}
+
+--- copy
+POST /mcp Authorization: Bearer [redacted]
+{"schema_version":1,"base_document_id":"01a271be-e74d-7e63-bb7d-70de920de64b","title":"Globex","content":{"sections":[{"section_id":"01a271be-e5bd-7c98-aec1-806620fd9ddb","entries":[{"entry_id":"01a271be-e5cb-7716-ac2c-1c15eb19523a"}]}]}}
+isError=False {"outcome":"copied","document":{"id":"01a271be-e75f-7fa4-a7d5-4211c91db409","kind":"resume","title":"Globex","company":"","role":"","template":{"id":"01a271be-d54d-7622-bac3-4ae4c15996df","builtin_key":"resume-classic","name":"Classic","version":1},"version":1,"updated_at":"2026-12-13T23:31:06Z"},"revision":{"id":"01a271be-e761-7101-93c4-f20723b8fbe9","version":1,"content_schema_version":1,"template":{"id":"01a271be-d54d-7622-bac3-4ae4c15996df","version":1},"source_profile_revision_id":"01a271be-e5fb-7f77-8768-aaa4bb966373","created_by":"agent","api_token_id":"01a271be-e649-7943-b31e-93b08f9ff0bd","api_token_name":"Tailoring","created_at":"2026-12-13T23:31:06Z"}}
+rows after create/append/copy: documents=2 revisions=3 idempotency_keys=1
+stored revision 1 content_json: {"basics":{"custom":{},"email":"","headline":"Software Engineer","links":[],"location":{},"name":"Alex Morgan","phone":""},"content_schema_version":1,"document":{"company":"Acme","role":"","title":"Acme - Engineer"},"sections":[{"entries":[{"data":{"highlights":[{"id":"01a271be-e5cb-7715-bdbc-d2d817ff9889","text":"Built reliable data tools."}],"name":"Northstar Labs","position":"Software Engineer","startDate":"2020"},"display_style":"full","entry_id":"01a271be-e5cb-7716-ac2c-1c15eb19523a","entry_version":1,"is_featured":false}],"entry_type":"work","section_id":"01a271be-e5bd-7c98-aec1-806620fd9ddb","slug":"work","title":"Work"}]}
+
+=== AC3: same key twice, concurrently, then a different payload
+
+--- retry with the same key
+POST /mcp Authorization: Bearer [redacted]
+{"schema_version":1,"title":"Acme - Engineer","company":"Acme","content":{"sections":[{"section_id":"01a271be-e5bd-7c98-aec1-806620fd9ddb","entries":[{"entry_id":"01a271be-e5cb-7716-ac2c-1c15eb19523a"}]}]},"idempotency_key":"proof-1"}
+isError=False {"outcome":"created","document":{"id":"01a271be-e74d-7e63-bb7d-70de920de64b","kind":"resume","title":"Acme - Engineer","company":"Acme","role":"","template":{"id":"01a271be-d54d-7622-bac3-4ae4c15996df","builtin_key":"resume-classic","name":"Classic","version":1},"version":1,"updated_at":"2026-12-13T23:31:06Z"},"revision":{"id":"01a271be-e750-7026-a8c4-2690fe861420","version":1,"content_schema_version":1,"template":{"id":"01a271be-d54d-7622-bac3-4ae4c15996df","version":1},"source_profile_revision_id":"01a271be-e5fb-7f77-8768-aaa4bb966373","created_by":"agent","api_token_id":"01a271be-e649-7943-b31e-93b08f9ff0bd","api_token_name":"Tailoring","created_at":"2026-12-13T23:31:06Z"}}
+replay identical to the original: True
+8 concurrent calls, distinct results: 1
+rows after retry and 8 concurrent calls: documents=3 revisions=4 idempotency_keys=2
+
+--- same key, different payload
+POST /mcp Authorization: Bearer [redacted]
+{"schema_version":1,"title":"Changed","company":"Acme","content":{"sections":[{"section_id":"01a271be-e5bd-7c98-aec1-806620fd9ddb","entries":[{"entry_id":"01a271be-e5cb-7716-ac2c-1c15eb19523a"}]}]},"idempotency_key":"proof-1"}
+isError=True {"error":{"code":"idempotency_key_reused","message":"This idempotency key was already used with a different request"}}
+
+=== AC2: refusals write nothing
+rows before: documents=3 revisions=4 idempotency_keys=2
+
+--- read-only token
+POST /mcp Authorization: Bearer [redacted]
+{"schema_version":1,"title":"Acme - Engineer","company":"Acme","content":{"sections":[{"section_id":"01a271be-e5bd-7c98-aec1-806620fd9ddb","entries":[{"entry_id":"01a271be-e5cb-7716-ac2c-1c15eb19523a"}]}]},"idempotency_key":"proof-1"}
+isError=True {"error":{"code":"forbidden","message":"This token does not have the required scope for this tool"}}
+read-only tools/list: ['get_profile']
+
+--- unsupported input
+POST /mcp Authorization: Bearer [redacted]
+{"schema_version":1,"title":"T","theme_overrides":{},"content":{"sections":[{"section_id":"01a271be-e5bd-7c98-aec1-806620fd9ddb","entries":[{"entry_id":"01a271be-e5cb-7716-ac2c-1c15eb19523a"}]}]}}
+isError=True {"error":{"code":"unsupported_field","message":"Some fields are not supported yet","details":[{"field":"theme_overrides","message":"This field is not supported yet"}]}}
+
+--- unknown entry ID
+POST /mcp Authorization: Bearer [redacted]
+{"schema_version":1,"title":"T","content":{"sections":[{"section_id":"01a271be-e5bd-7c98-aec1-806620fd9ddb","entries":[{"entry_id":"01960a3e-9000-7b00-8000-0000000009ff"}]}]}}
+isError=True {"error":{"code":"not_found","message":"Some IDs were not found","details":[{"field":"content.sections[0].entries[0].entry_id","message":"01960a3e-9000-7b00-8000-0000000009ff not found"}]}}
+
+--- stale version
+POST /mcp Authorization: Bearer [redacted]
+{"schema_version":1,"document_id":"01a271be-e74d-7e63-bb7d-70de920de64b","expected_version":1,"content":{"sections":[{"section_id":"01a271be-e5bd-7c98-aec1-806620fd9ddb","entries":[{"entry_id":"01a271be-e5cb-7716-ac2c-1c15eb19523a"}]}]}}
+isError=True {"error":{"code":"conflict","message":"The document changed since you loaded it","details":[{"field":"expected_version","message":"document changed since you loaded it"}]}}
+rows after: documents=3 revisions=4 idempotency_keys=2
+
+=== AC4: edit the profile, the revision stays identical
+PUT /api/v1/profile/entries/{id} ok; profile now says name=Renamed Company
+revision 1 byte-identical after the edit: True
