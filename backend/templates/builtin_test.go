@@ -547,10 +547,11 @@ func TestClassicDurations(t *testing.T) {
 	for name, c := range map[string]struct {
 		start, end, want string
 	}{
-		"days within one month":    {"2024-01-01", "2024-01-28", "Jan 2024 · 1 mo"},
-		"one year":                 {"2023-01", "2023-12", "Jan 2023 – Dec 2023 · 1 yr"},
-		"year precision":           {"2019", "2021", "2019 – 2021"},
-		"start after the revision": {"2027-01", "", "Jan 2027 – Present"},
+		"days within one month":             {"2024-01-01", "2024-01-28", "Jan 2024 · 1 mo"},
+		"one year":                          {"2023-01", "2023-12", "Jan 2023 – Dec 2023 · 1 yr"},
+		"year precision":                    {"2019", "2021", "2019 – 2021"},
+		"start after the revision":          {"2027-01", "", "Jan 2027 – Present"},
+		"start later in the revision month": {"2026-08-31", "", "Aug 2026 – Present"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			data := edited(t, func(data map[string]any) {
@@ -604,12 +605,20 @@ func TestClassicPrintsAnUnknownTypeGenerically(t *testing.T) {
 }
 
 func TestClassicIgnoresUnknownKeys(t *testing.T) {
-	data := edited(t, func(data map[string]any) {
-		data["added_later"] = true
+	render := func(data, theme []byte) []byte {
+		r := newRoot(t, data, theme)
+		r.run(t, "compile", "main.typ", "out.pdf")
+		return readFile(t, filepath.Join(r.dir, "out.pdf"))
+	}
+	added := edited(t, func(data map[string]any) {
+		data["added_later"] = "x"
 		object(data, "sections", 0, "entries", 0, "fields")["added_later"] = "x"
 	})
-	theme := bytes.Replace(classic(t).DefaultTheme, []byte("{"), []byte(`{"added_later": 1,`), 1)
-	newRoot(t, data, theme).compile(t)
+	theme := classic(t).DefaultTheme
+	changed := bytes.Replace(theme, []byte("{"), []byte(`{"added_later": 1,`), 1)
+	if !bytes.Equal(render(added, changed), render(edited(t, func(map[string]any) {}), theme)) {
+		t.Error("an unknown key changed the rendered resume")
+	}
 }
 
 func TestClassicGroupsOnlyConsecutiveRoles(t *testing.T) {
@@ -649,8 +658,32 @@ func TestClassicKeepsUnbrokenTextInsideThePage(t *testing.T) {
 		skill := object(data, "sections", 1, "entries", 0, "fields")
 		skill["name"], skill["keywords"] = long, []any{long}
 	})
-	theme := classic(t).DefaultTheme
-	r := newRoot(t, data, theme)
+	// The default side margins are 16 mm, about 45 points.
+	assertRightMarginClear(t, newRoot(t, data, classic(t).DefaultTheme), 43)
+}
+
+// A name too short to look suspicious can still be wider than a narrow page with large text.
+func TestClassicKeepsAShortWideNameInsideThePage(t *testing.T) {
+	data := edited(t, func(data map[string]any) {
+		object(data, "basics")["name"] = strings.Repeat("W", 15)
+	})
+	theme := string(classic(t).DefaultTheme)
+	for old, new := range map[string]string{
+		`"us-letter"`: `"a4"`, `"right": 16`: `"right": 40`, `"left": 16`: `"left": 40`,
+		`"size_pt": 10.5`: `"size_pt": 14`, `"heading": "Source Sans 3"`: `"heading": "Inter"`,
+	} {
+		if !strings.Contains(theme, old) {
+			t.Fatalf("default theme has no %s", old)
+		}
+		theme = strings.Replace(theme, old, new, 1)
+	}
+	// 40 mm is about 113 points.
+	assertRightMarginClear(t, newRoot(t, data, []byte(theme)), 111)
+}
+
+// assertRightMarginClear renders at 72 ppi, where a pixel is a point, and expects no ink in the margin.
+func assertRightMarginClear(t *testing.T, r compileRoot, margin int) {
+	t.Helper()
 	r.run(t, "compile", "main.typ", "page-{p}.png", "--ppi", "72")
 	pages, err := filepath.Glob(filepath.Join(r.dir, "page-*.png"))
 	if err != nil || len(pages) == 0 {
@@ -661,9 +694,8 @@ func TestClassicKeepsUnbrokenTextInsideThePage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// At 72 ppi a pixel is a point; the default side margins are 16 mm, about 45 points.
 		bounds := img.Bounds()
-		for x := bounds.Max.X - 43; x < bounds.Max.X; x++ {
+		for x := bounds.Max.X - margin; x < bounds.Max.X; x++ {
 			for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
 				if r, g, b, _ := img.At(x, y).RGBA(); r != 0xffff || g != 0xffff || b != 0xffff {
 					t.Fatalf("%s has ink in the right margin at %d,%d", filepath.Base(page), x, y)

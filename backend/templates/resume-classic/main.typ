@@ -45,7 +45,7 @@
 // width gets break points, so ordinary words, emails and URLs stay whole for text extraction.
 #let paper-width = if theme.page.paper == "a4" { 210mm } else { 215.9mm }
 #let longest-token = (paper-width - (margins.left + margins.right) * 1mm) / 2
-#show regex("\S{16,}"): it => context {
+#show regex("\S{8,}"): it => context {
   if measure(it).width <= longest-token { it } else { it.text.clusters().join("\u{200B}") }
 }
 
@@ -93,6 +93,8 @@
 // role runs to the revision date, which datetime.today() reads from the creation timestamp.
 #let duration(start, end) = {
   let today = datetime.today()
+  // Dates sort as text, so a start later than the revision date has no tenure yet.
+  if end == none and start != none and start > today.display("[year]-[month]-[day]") { return none }
   let from = month-index(start)
   let to = if end == none { today.year() * 12 + today.month() - 1 } else { month-index(end) }
   if from == none or to == none or to < from { return none }

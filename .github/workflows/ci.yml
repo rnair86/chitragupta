@@ -37,7 +37,7 @@ jobs:
         run: go vet ./...
         working-directory: backend
       - name: Test
-        run: go test -race ./...
+        run: go test -race -count=1 ./...
         working-directory: backend
         env:
           CHITRAGUPTA_REQUIRE_TYPST: '1'
@@ -112,7 +112,7 @@ jobs:
         run: |
           sh build/fetch.sh typst "$RUNNER_TEMP/typst"
           sh build/fetch.sh fonts "$RUNNER_TEMP/fonts"
-          PATH="$RUNNER_TEMP/typst:$PATH" BUNDLED_FONTS_DIR="$RUNNER_TEMP/fonts" go -C backend test -race ./templates
+          PATH="$RUNNER_TEMP/typst:$PATH" BUNDLED_FONTS_DIR="$RUNNER_TEMP/fonts" go -C backend test -race -count=1 ./templates
         env:
           CHITRAGUPTA_REQUIRE_TYPST: '1'
       - name: Linked modules are listed in THIRD_PARTY_NOTICES
