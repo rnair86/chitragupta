@@ -226,15 +226,30 @@
   )
 }
 
+// A short entry stays on one page. A longer one breaks between highlights, keeping its opening
+// lines with the first of them.
 #let entry-block(entry, item, level, subtitle) = {
-  let compact = item.display_style == "compact"
-  heading(level: level, title-line(linked(entry.url, entry.title), subtitle, entry.dates))
-  if compact { return }
+  let title = heading(level: level, title-line(linked(entry.url, entry.title), subtitle, entry.dates))
+  if item.display_style == "compact" { return title }
   let meta = joined(entry.meta, " · ")
-  if meta != none { par(text(size: 0.95em, style: "italic", meta)) }
-  paragraphs(entry.summary)
-  for line in present(entry.lines) { par(line) }
-  if item.highlights.len() > 0 { list(..item.highlights.map(h => [#h])) }
+  let opening = {
+    title
+    if meta != none { par(text(size: 0.95em, style: "italic", meta)) }
+    paragraphs(entry.summary)
+    for line in present(entry.lines) { par(line) }
+  }
+  let highlights = if item.highlights.len() > 0 { list(..item.highlights.map(h => [#h])) }
+  // A summary this long could fill a page on its own, so it has to be free to break.
+  let short = entry.summary == none or entry.summary.len() < 1500
+  let whole = short and item.highlights.len() <= 2
+  block(
+    above: if level == 2 { 1em } else { 0.8em },
+    below: 0.7em,
+    breakable: not short,
+    sticky: not whole and highlights != none,
+    if whole { opening + highlights } else { opening },
+  )
+  if not whole { highlights }
 }
 
 // Skill, language and interest groups read as one line each: a name and its values.

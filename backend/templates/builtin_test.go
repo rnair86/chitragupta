@@ -779,6 +779,103 @@ func TestClassicKeepsTitlesOutOfTheDateColumn(t *testing.T) {
 	}
 }
 
+// manyProjects returns the fixture with one section of n projects, numbered in every value.
+func manyProjects(t *testing.T, n int) []byte {
+	return edited(t, func(data map[string]any) {
+		var entries []any
+		for i := range n {
+			entries = append(entries, map[string]any{
+				"display_style": "full", "is_featured": false, "highlights": []any{}, "custom": map[string]any{},
+				"fields": map[string]any{
+					"name": fmt.Sprintf("Project %02d", i), "status": "active", "category": nil, "url": nil,
+					"description": fmt.Sprintf("Description %02d", i), "keywords": []any{fmt.Sprintf("Keyword %02d", i)},
+					"startDate": "2024", "endDate": nil,
+				},
+			})
+		}
+		data["sections"] = []any{map[string]any{"slug": "projects", "title": "Projects", "entry_type": "project", "entries": entries}}
+	})
+}
+
+// A short entry moves to the next page whole, never leaving its title or last line behind.
+func TestClassicKeepsAShortEntryOnOnePage(t *testing.T) {
+	data := manyProjects(t, 40)
+	validate(t, "template-data.v1.data.schema.json", data)
+	for _, lead := range []int{0, 1, 2, 3} {
+		// Each summary line shifts where the page break falls.
+		shifted := bytes.Replace(data, []byte(`"summary":"`), []byte(`"summary":"`+strings.Repeat(`Lead\n`, lead)), 1)
+		r := newRoot(t, shifted, classic(t).DefaultTheme)
+		var elements [][]any
+		out := r.run(t, "eval", "query(selector(heading.where(level: 2)).or(par)).map(it => (it.body, it.location().page()))", "--in", "main.typ")
+		if err := json.Unmarshal(out, &elements); err != nil {
+			t.Fatalf("decoding the query result: %v", err)
+		}
+		pages := map[string]map[float64]bool{}
+		for _, el := range elements {
+			text := plainText(el[0])
+			for i := range 40 {
+				number := fmt.Sprintf("%02d", i)
+				for _, prefix := range []string{"Project ", "Description ", "Keyword "} {
+					if strings.HasPrefix(text, prefix+number) {
+						if pages[number] == nil {
+							pages[number] = map[float64]bool{}
+						}
+						pages[number][el[1].(float64)] = true
+					}
+				}
+			}
+		}
+		if len(pages) != 40 {
+			t.Fatalf("found %d of 40 projects", len(pages))
+		}
+		for number, on := range pages {
+			if len(on) != 1 {
+				t.Errorf("lead %d: project %s is split across pages %v", lead, number, on)
+			}
+		}
+	}
+}
+
+// An entry taller than a page still has to break.
+func TestClassicBreaksATallEntry(t *testing.T) {
+	data := edited(t, func(data map[string]any) {
+		entry := object(data, "sections", 0, "entries", 0)
+		entry["display_style"] = "full"
+		object(entry, "fields")["summary"] = strings.Repeat("A paragraph of a very long summary.\n\n", 80)
+	})
+	r := newRoot(t, data, classic(t).DefaultTheme)
+	r.run(t, "compile", "main.typ", "page-{p}.png", "--ppi", "72")
+	pages, err := filepath.Glob(filepath.Join(r.dir, "page-*.png"))
+	if err != nil || len(pages) < 2 {
+		t.Fatalf("%d pages, want at least 2 (%v)", len(pages), err)
+	}
+	for _, page := range pages {
+		img, err := png.Decode(bytes.NewReader(readFile(t, page)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The bottom margin is 15 mm, about 42 points.
+		bounds := img.Bounds()
+		for y := bounds.Max.Y - 40; y < bounds.Max.Y; y++ {
+			for x := bounds.Min.X; x < bounds.Max.X; x++ {
+				if red, g, b, _ := img.At(x, y).RGBA(); red != 0xffff || g != 0xffff || b != 0xffff {
+					t.Fatalf("%s has ink in the bottom margin at %d,%d", filepath.Base(page), x, y)
+				}
+			}
+		}
+	}
+}
+
+func TestClassicLaysOutATwoPageResume(t *testing.T) {
+	data := readFile(t, "testdata/two-page.json")
+	validate(t, "template-data.v1.data.schema.json", data)
+	r := newRoot(t, data, classic(t).DefaultTheme)
+	assertRightMarginClear(t, r, 43)
+	if pages, err := filepath.Glob(filepath.Join(r.dir, "page-*.png")); err != nil || len(pages) != 2 {
+		t.Errorf("%d pages, want 2 (%v)", len(pages), err)
+	}
+}
+
 // assertRightMarginClear renders at 72 ppi, where a pixel is a point, and expects no ink in the margin.
 func assertRightMarginClear(t *testing.T, r compileRoot, margin int) {
 	t.Helper()
