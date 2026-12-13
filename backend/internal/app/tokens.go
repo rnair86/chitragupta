@@ -131,44 +131,77 @@ func (a *App) AuthenticateAPIToken(ctx context.Context, rawToken string) (AuthTo
 		return AuthToken{}, domain.ErrUnauthorized
 	}
 
-	tok, err := a.store.APITokenByHash(ctx, domain.HashAPIToken(rawToken))
-	if errors.Is(err, domain.ErrNotFound) {
-		return AuthToken{}, domain.ErrUnauthorized
-	}
-	if err != nil {
-		return AuthToken{}, fmt.Errorf("reading api token: %w", err)
-	}
-
+	tokenHash := domain.HashAPIToken(rawToken)
 	now := a.now().UTC()
-	if tok.RevokedAt != nil {
-		return AuthToken{}, domain.ErrUnauthorized
-	}
-	if tok.ExpiresAt != nil && !tok.ExpiresAt.After(now) {
-		return AuthToken{}, domain.ErrUnauthorized
-	}
-	if domain.HasScope(tok.Scopes, domain.ScopeProfileWrite) && !tok.CreatedAt.Add(a.profileTokenTTL).After(now) {
-		return AuthToken{}, domain.ErrUnauthorized
-	}
-
-	user, err := a.store.UserByID(ctx, tok.UserID)
-	if errors.Is(err, domain.ErrNotFound) {
-		return AuthToken{}, domain.ErrUnauthorized
-	}
+	tok, user, err := a.verifyAPIToken(ctx, a.store, tokenHash, now)
 	if err != nil {
-		return AuthToken{}, fmt.Errorf("reading api token owner: %w", err)
-	}
-	if user.Role != domain.RoleUser || user.DisabledAt != nil {
-		return AuthToken{}, domain.ErrUnauthorized
+		return AuthToken{}, err
 	}
 
 	if tok.LastUsedAt == nil || now.Sub(*tok.LastUsedAt) >= domain.LastUsedThrottle {
+		// Re-verify inside the write transaction so a concurrent revocation or owner disable
+		// serialized by BEGIN IMMEDIATE cannot be raced by an in-flight authentication.
 		if err := a.store.InTx(ctx, func(tx domain.Tx) error {
-			return tx.TouchAPITokenLastUsed(ctx, tok.ID, now)
+			currentTok, currentUser, err := a.verifyAPIToken(ctx, tx, tokenHash, now)
+			if err != nil {
+				return err
+			}
+			if err := tx.TouchAPITokenLastUsed(ctx, currentTok.ID, now); err != nil {
+				return err
+			}
+			currentTok.LastUsedAt = &now
+			tok = currentTok
+			user = currentUser
+			return nil
 		}); err != nil {
+			if errors.Is(err, domain.ErrUnauthorized) {
+				return AuthToken{}, err
+			}
 			return AuthToken{}, fmt.Errorf("updating api token last_used_at: %w", err)
 		}
-		tok.LastUsedAt = &now
+		return AuthToken{Token: tok, User: user}, nil
+	}
+
+	// Re-read the token after reading the user (mirrors AuthenticateSession) so a revocation
+	// committed between the two separate snapshot reads is observed.
+	latest, err := a.store.APITokenByHash(ctx, tokenHash)
+	if errors.Is(err, domain.ErrNotFound) || (err == nil && latest.RevokedAt != nil) {
+		return AuthToken{}, domain.ErrUnauthorized
+	}
+	if err != nil {
+		return AuthToken{}, fmt.Errorf("re-checking api token: %w", err)
 	}
 
 	return AuthToken{Token: tok, User: user}, nil
+}
+
+func (a *App) verifyAPIToken(ctx context.Context, r domain.Reader, tokenHash string, now time.Time) (domain.APIToken, domain.User, error) {
+	tok, err := r.APITokenByHash(ctx, tokenHash)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.APIToken{}, domain.User{}, domain.ErrUnauthorized
+	}
+	if err != nil {
+		return domain.APIToken{}, domain.User{}, fmt.Errorf("reading api token: %w", err)
+	}
+	if tok.RevokedAt != nil {
+		return domain.APIToken{}, domain.User{}, domain.ErrUnauthorized
+	}
+	if tok.ExpiresAt != nil && !tok.ExpiresAt.After(now) {
+		return domain.APIToken{}, domain.User{}, domain.ErrUnauthorized
+	}
+	if domain.HasScope(tok.Scopes, domain.ScopeProfileWrite) && !tok.CreatedAt.Add(a.profileTokenTTL).After(now) {
+		return domain.APIToken{}, domain.User{}, domain.ErrUnauthorized
+	}
+
+	user, err := r.UserByID(ctx, tok.UserID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.APIToken{}, domain.User{}, domain.ErrUnauthorized
+	}
+	if err != nil {
+		return domain.APIToken{}, domain.User{}, fmt.Errorf("reading api token owner: %w", err)
+	}
+	if user.Role != domain.RoleUser || user.DisabledAt != nil {
+		return domain.APIToken{}, domain.User{}, domain.ErrUnauthorized
+	}
+	return tok, user, nil
 }

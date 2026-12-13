@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -276,4 +277,84 @@ func TestAppAuthenticateAPIToken(t *testing.T) {
 	if _, err := application.AuthenticateAPIToken(ctx, adminPlain); !errors.Is(err, domain.ErrUnauthorized) {
 		t.Fatalf("AuthenticateAPIToken(admin owner) = %v, want ErrUnauthorized", err)
 	}
+}
+
+type racingAuthStore struct {
+	*fakeStore
+	onBeforeTx func()
+}
+
+func (s *racingAuthStore) InTx(ctx context.Context, fn func(domain.Tx) error) error {
+	if s.onBeforeTx != nil {
+		cb := s.onBeforeTx
+		s.onBeforeTx = nil
+		cb()
+	}
+	return s.fakeStore.InTx(ctx, fn)
+}
+
+func TestAppAuthenticateAPITokenConcurrentRevokeAndDisable(t *testing.T) {
+	ctx := t.Context()
+	now := time.Date(2026, 12, 12, 18, 0, 0, 0, time.UTC)
+
+	t.Run("revocation committing before last_used_at write rejects auth", func(t *testing.T) {
+		base := newFakeStore()
+		store := &racingAuthStore{fakeStore: base}
+		application := NewWithOptions(store, &fakeHasher{}, Options{ProfileTokenTTL: 12 * time.Hour})
+		application.now = func() time.Time { return now }
+
+		alice := domain.User{ID: domain.NewID(), Username: "alice", PasswordHash: "phc:pw", Role: domain.RoleUser, CreatedAt: now}
+		base.users[alice.ID] = alice
+		tok, plaintext, err := application.CreateAPIToken(ctx, alice.ID, CreateTokenInput{
+			Name:   "Race Token",
+			Scopes: []string{"read"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Simulate a concurrent revoke committing after the initial read and before InTx acquires the write lock.
+		store.onBeforeTx = func() {
+			revAt := now.Add(time.Second)
+			_ = base.RevokeAPIToken(ctx, alice.ID, tok.ID, revAt)
+		}
+
+		if _, err := application.AuthenticateAPIToken(ctx, plaintext); !errors.Is(err, domain.ErrUnauthorized) {
+			t.Fatalf("AuthenticateAPIToken(concurrent revoke) = %v, want ErrUnauthorized", err)
+		}
+		if base.apiTokens[tok.ID].LastUsedAt != nil {
+			t.Fatalf("expected revoked token last_used_at to remain nil, got %v", base.apiTokens[tok.ID].LastUsedAt)
+		}
+	})
+
+	t.Run("owner disable committing before last_used_at write rejects auth", func(t *testing.T) {
+		base := newFakeStore()
+		store := &racingAuthStore{fakeStore: base}
+		application := NewWithOptions(store, &fakeHasher{}, Options{ProfileTokenTTL: 12 * time.Hour})
+		application.now = func() time.Time { return now }
+
+		alice := domain.User{ID: domain.NewID(), Username: "alice", PasswordHash: "phc:pw", Role: domain.RoleUser, CreatedAt: now}
+		base.users[alice.ID] = alice
+		tok, plaintext, err := application.CreateAPIToken(ctx, alice.ID, CreateTokenInput{
+			Name:   "Race Disable Token",
+			Scopes: []string{"read"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		store.onBeforeTx = func() {
+			disabledAt := now.Add(time.Second)
+			u := base.users[alice.ID]
+			u.DisabledAt = &disabledAt
+			base.users[alice.ID] = u
+		}
+
+		if _, err := application.AuthenticateAPIToken(ctx, plaintext); !errors.Is(err, domain.ErrUnauthorized) {
+			t.Fatalf("AuthenticateAPIToken(concurrent disable) = %v, want ErrUnauthorized", err)
+		}
+		if base.apiTokens[tok.ID].LastUsedAt != nil {
+			t.Fatalf("expected disabled owner token last_used_at to remain nil, got %v", base.apiTokens[tok.ID].LastUsedAt)
+		}
+	})
 }
