@@ -3,8 +3,8 @@
 * **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §9.1 (scopes), §9.2 (contract rules), §9.3 (contract files), §10 (security), §11.3 (observability), §11.5 (limits) and §16 (open items). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** HTTP transport rejections and MCP tool errors both use the object shape in `errors.v1.md`.
-* **Scope:** Transport, authentication, scopes, output-schema rules, error handling and tool registration for Phase 5 (`get_profile.v1.md`) and Phase 6 (`save_resume.v1.md`) are binding detail. Later tools and prompts are listed by phase for planning only; each phase's own contract fixes their schemas and rules.
-* **Out of scope:** API token REST routes and CLI (`rest-routes.md`, CHIT-21), MCP server implementation (CHIT-22), and Phase 7+ tools and prompts.
+* **Scope:** Transport, authentication, scopes, output-schema rules, error handling and tool registration for Phase 5 (`get_profile.v1.md`), Phase 6 (`save_resume.v1.md`) and Phase 7 (`render_document.v1.md`) are binding detail. Later tools and prompts are listed by phase for planning only; each phase's own contract fixes their schemas and rules.
+* **Out of scope:** API token REST routes and CLI (`rest-routes.md`, CHIT-21), MCP server implementation (CHIT-22), and Phase 8+ tools and prompts.
 
 ## 1. Endpoint and transport
 
@@ -72,7 +72,7 @@ API tokens carry a non-empty set of scopes drawn from three names. Write scopes 
 
 ## 4. Tools and prompts matrix by phase
 
-Each row is registered from its phase on; Phase 5 and Phase 6 rows are binding. Later rows are listed for planning and scope alignment; each tool's input and output schemas are fixed by its own contract before its phase.
+Each row is registered from its phase on; Phase 5, Phase 6 and Phase 7 rows are binding. Later rows are listed for planning and scope alignment; each tool's input and output schemas are fixed by its own contract before its phase.
 
 | Name | Kind | Required scope | Phase | Contract | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -80,7 +80,7 @@ Each row is registered from its phase on; Phase 5 and Phase 6 rows are binding. 
 | `save_resume` | tool | `documents:write` | 6 | `save_resume.v1.md` | Creates, appends to or copies a tailored resume; freezes the selection; idempotent; subject to `WRITE_RATE` |
 | `list_documents` | tool | `read` | 6 | `save_resume.v1.md` | Lists the member's saved documents |
 | `get_document` | tool | `read` | 6 | `save_resume.v1.md` | Reads one saved document, one revision's frozen content and theme, and its revision list |
-| `render_document` | tool | `read` | 7 | `render_document.v1` | Renders or reuses stored PDF; returns signed link (and optional `include_file`); subject to `RENDER_RATE` |
+| `render_document` | tool | `read` | 7 | `render_document.v1.md` | Renders or reuses stored PDF; returns signed link (and optional `include_file`); subject to `RENDER_RATE` |
 | `add_or_update_profile_entry` | tool | `profile:write` | 9 | `profile-write.v1` | Adds or updates one profile entry; requires `expected_version` on update; idempotent |
 | `batch_upsert_profile_entries` | tool | `profile:write` | 9 | `profile-write.v1` | Upserts entries (plus optional `basics` and `sections`) in one transaction and one revision; idempotent |
 | `save_cover_letter` | tool | `documents:write` | 12 | `save_cover_letter.v1` | Saves a Markdown-subset cover letter revision; idempotent |
@@ -112,10 +112,10 @@ Every `tools/call` response carries both structured data and a JSON text content
 
 * **On success** (`isError` omitted or `false`):
   * `structuredContent` holds the tool's success JSON object (which never contains a top-level `error` key).
-  * `content` holds one text block `{ "type": "text", "text": "<compact JSON of structuredContent>" }`.
+  * `content` holds `{ "type": "text", "text": "<compact JSON of structuredContent>" }` as `content[0]`; a tool's contract may append additional content blocks (for example, `render_document` appends an embedded PDF resource when `include_file: true`).
 * **On tool error** (`isError: true`):
   * `structuredContent` holds `{ "error": <errors.v1 body> }`, where `<errors.v1 body>` has `code`, `message` and optional non-empty `details` (`errors.v1.md` section 1).
-  * `content` holds one text block `{ "type": "text", "text": "<compact JSON of structuredContent>" }`.
+  * `content` holds `{ "type": "text", "text": "<compact JSON of structuredContent>" }` as `content[0]`; a tool's contract may append additional content blocks (for example, `render_document` appends an embedded PDF resource when `include_file: true`).
 
 The HTTP status for an MCP `tools/call` error is `200 OK` (carrying a JSON-RPC result with `isError: true`), in contrast to pre-MCP HTTP rejections in section 2 (`401`, `403`, `405`, `413`, `421`).
 
@@ -264,3 +264,4 @@ Approved together with `get_profile.v1.md` and the Phase 5 update to `errors.v1.
 | Reviewer | Decision | Date |
 | --- | --- | --- |
 | rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/45 | 2026-12-12 |
+| rnair86 (maintainer) | pending (Phase 7 `render_document` and additional content blocks, together with `render_document.v1.md`) | |
