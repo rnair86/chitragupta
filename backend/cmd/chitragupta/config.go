@@ -27,6 +27,8 @@ type serveConfig struct {
 	sessionTTL      time.Duration
 	profileTokenTTL time.Duration
 	loginRate       int
+	writeRate       int
+	idempotencyTTL  time.Duration
 }
 
 // listenAddr is separate from serveConfig because healthcheck needs it and must run without APP_BASE_URL.
@@ -74,7 +76,17 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	if err != nil {
 		return serveConfig{}, err
 	}
+	writeRate, err := intSetting(getenv, "WRITE_RATE", app.DefaultWriteRate, 1)
+	if err != nil {
+		return serveConfig{}, err
+	}
+	idempotencyTTL, err := durationSetting(getenv, "IDEMPOTENCY_TTL", app.DefaultIdempotencyTTL)
+	if err != nil {
+		return serveConfig{}, err
+	}
 	return serveConfig{
+		writeRate:       writeRate,
+		idempotencyTTL:  idempotencyTTL,
 		keepPreUpgrade:  keepPreUpgrade,
 		baseURL:         baseURL,
 		trustedProxies:  proxies,

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,6 +39,15 @@ type fakeStore struct {
 	templates        map[string]domain.Template
 	templateSources  map[string]string
 	templateVersions map[templateVersionKey]domain.TemplateVersion
+	documents        map[string]domain.Document
+	revisions        map[documentVersionKey]domain.DocumentRevision
+	idempotency      map[idempotencyKey]domain.IdempotencyRecord
+
+	// txMu stands in for SQLite's single writer.
+	txMu sync.Mutex
+	// failIdempotencySave makes the last write of a save fail.
+	failIdempotencySave error
+	pruneBatches        []int64
 }
 
 func newFakeStore() *fakeStore {
@@ -53,6 +63,9 @@ func newFakeStore() *fakeStore {
 		templates:        make(map[string]domain.Template),
 		templateSources:  make(map[string]string),
 		templateVersions: make(map[templateVersionKey]domain.TemplateVersion),
+		documents:        make(map[string]domain.Document),
+		revisions:        make(map[documentVersionKey]domain.DocumentRevision),
+		idempotency:      make(map[idempotencyKey]domain.IdempotencyRecord),
 	}
 }
 
@@ -429,18 +442,24 @@ func (s *fakeStore) DeleteUserProfileBasics(_ context.Context, userID string) er
 }
 
 func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
+	s.txMu.Lock()
+	defer s.txMu.Unlock()
 	tx := &fakeStore{
-		settings:         maps.Clone(s.settings),
-		users:            maps.Clone(s.users),
-		sessions:         maps.Clone(s.sessions),
-		apiTokens:        maps.Clone(s.apiTokens),
-		profileBasics:    maps.Clone(s.profileBasics),
-		profileSections:  maps.Clone(s.profileSections),
-		profileEntries:   maps.Clone(s.profileEntries),
-		profileRevisions: maps.Clone(s.profileRevisions),
-		templates:        maps.Clone(s.templates),
-		templateSources:  maps.Clone(s.templateSources),
-		templateVersions: maps.Clone(s.templateVersions),
+		documents:           maps.Clone(s.documents),
+		revisions:           maps.Clone(s.revisions),
+		idempotency:         maps.Clone(s.idempotency),
+		failIdempotencySave: s.failIdempotencySave,
+		settings:            maps.Clone(s.settings),
+		users:               maps.Clone(s.users),
+		sessions:            maps.Clone(s.sessions),
+		apiTokens:           maps.Clone(s.apiTokens),
+		profileBasics:       maps.Clone(s.profileBasics),
+		profileSections:     maps.Clone(s.profileSections),
+		profileEntries:      maps.Clone(s.profileEntries),
+		profileRevisions:    maps.Clone(s.profileRevisions),
+		templates:           maps.Clone(s.templates),
+		templateSources:     maps.Clone(s.templateSources),
+		templateVersions:    maps.Clone(s.templateVersions),
 	}
 	if err := fn(tx); err != nil {
 		return err
@@ -456,6 +475,10 @@ func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 	s.templates = tx.templates
 	s.templateSources = tx.templateSources
 	s.templateVersions = tx.templateVersions
+	s.documents = tx.documents
+	s.revisions = tx.revisions
+	s.idempotency = tx.idempotency
+	s.pruneBatches = append(s.pruneBatches, tx.pruneBatches...)
 	return nil
 }
 

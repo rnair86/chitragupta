@@ -11,6 +11,7 @@ const (
 	DefaultSessionTTL      = 720 * time.Hour
 	DefaultProfileTokenTTL = 24 * time.Hour
 	DefaultLoginRate       = 5
+	DefaultWriteRate       = 60
 )
 
 // Options configures optional runtime parameters for App.
@@ -18,6 +19,8 @@ type Options struct {
 	SessionTTL      time.Duration
 	ProfileTokenTTL time.Duration
 	LoginRate       int
+	WriteRate       int
+	IdempotencyTTL  time.Duration
 }
 
 // App coordinates use cases over the domain ports.
@@ -29,6 +32,8 @@ type App struct {
 	profileTokenTTL   time.Duration
 	loginIPThrottle   *Throttle
 	loginUserThrottle *Throttle
+	writeThrottle     *Throttle
+	idempotencyTTL    time.Duration
 }
 
 // New constructs an App with its required ports and default options.
@@ -50,16 +55,26 @@ func NewWithOptions(store domain.Store, hasher domain.PasswordHasher, opts Optio
 	if loginRate <= 0 {
 		loginRate = DefaultLoginRate
 	}
+	writeRate := opts.WriteRate
+	if writeRate <= 0 {
+		writeRate = DefaultWriteRate
+	}
+	idempotencyTTL := opts.IdempotencyTTL
+	if idempotencyTTL <= 0 {
+		idempotencyTTL = DefaultIdempotencyTTL
+	}
 	a := &App{
 		store:           store,
 		hasher:          hasher,
 		now:             time.Now,
 		sessionTTL:      sessionTTL,
 		profileTokenTTL: profileTokenTTL,
+		idempotencyTTL:  idempotencyTTL,
 	}
 	clock := func() time.Time { return a.now() }
 	a.loginIPThrottle = NewThrottle(loginRate, defaultThrottleCapacity, clock)
 	a.loginUserThrottle = NewThrottle(loginRate, defaultThrottleCapacity, clock)
+	a.writeThrottle = NewThrottle(writeRate, defaultThrottleCapacity, clock)
 	return a
 }
 

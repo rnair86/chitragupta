@@ -52,6 +52,14 @@ func (s *fakeStore) TemplateSource(_ context.Context, hash string) (string, erro
 	return source, nil
 }
 
+func (s *fakeStore) TemplateByID(_ context.Context, id string) (domain.Template, error) {
+	t, ok := s.templates[id]
+	if !ok {
+		return domain.Template{}, domain.ErrNotFound
+	}
+	return t, nil
+}
+
 func (s *fakeStore) CreateTemplate(_ context.Context, t domain.Template) error {
 	s.templates[t.ID] = t
 	return nil
@@ -73,9 +81,7 @@ func (s *fakeStore) CreateTemplateVersion(_ context.Context, v domain.TemplateVe
 	return nil
 }
 
-func (s *fakeStore) DeleteUserTemplates(context.Context, string) error       { return nil }
-func (s *fakeStore) DeleteUserDocuments(context.Context, string) error       { return nil }
-func (s *fakeStore) DeleteUserIdempotencyKeys(context.Context, string) error { return nil }
+func (s *fakeStore) DeleteUserTemplates(context.Context, string) error { return nil }
 
 const themeA = `{"theme_version":1,"page":{"paper":"us-letter","margins_mm":{"top":15,"right":16,"bottom":15,"left":16}},` +
 	`"fonts":{"body":"Lato","heading":"Lato","size_pt":10.5},"colors":{"text":"#1a1a1a","accent":"#1f4e79"},"layout":{"company_grouping":false}}`

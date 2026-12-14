@@ -17,6 +17,17 @@ const (
 // CleanupExpiredSessions deletes expired browser sessions in bounded 500-row transactions
 // until no expired rows remain.
 func (a *App) CleanupExpiredSessions(ctx context.Context) (int64, error) {
+	total, err := a.deleteInBatches(ctx, func(tx domain.Tx) (int64, error) {
+		return tx.DeleteExpiredSessions(ctx, a.now().UTC(), maintenanceBatchSize)
+	})
+	if err != nil {
+		return total, fmt.Errorf("cleaning expired sessions: %w", err)
+	}
+	return total, nil
+}
+
+// deleteInBatches repeats one bounded delete, each in its own transaction, until a batch is short.
+func (a *App) deleteInBatches(ctx context.Context, batch func(domain.Tx) (int64, error)) (int64, error) {
 	var total int64
 	for {
 		if err := ctx.Err(); err != nil {
@@ -24,7 +35,7 @@ func (a *App) CleanupExpiredSessions(ctx context.Context) (int64, error) {
 		}
 		var deleted int64
 		err := a.store.InTx(ctx, func(tx domain.Tx) error {
-			n, err := tx.DeleteExpiredSessions(ctx, a.now().UTC(), maintenanceBatchSize)
+			n, err := batch(tx)
 			if err != nil {
 				return err
 			}
@@ -32,7 +43,7 @@ func (a *App) CleanupExpiredSessions(ctx context.Context) (int64, error) {
 			return nil
 		})
 		if err != nil {
-			return total, fmt.Errorf("cleaning expired sessions: %w", err)
+			return total, err
 		}
 		total += deleted
 		if deleted < maintenanceBatchSize {
@@ -49,20 +60,27 @@ func (a *App) RunMaintenance(ctx context.Context, interval time.Duration, logger
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
+	tasks := []struct {
+		name    string
+		cleanup func(context.Context) (int64, error)
+	}{
+		{"expired sessions", a.CleanupExpiredSessions},
+		{"expired idempotency keys", a.CleanupExpiredIdempotencyKeys},
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			deleted, err := a.CleanupExpiredSessions(ctx)
-			if err != nil {
-				if ctx.Err() == nil && logger != nil {
-					logger.Warn("session maintenance failed", "error", err)
+			for _, task := range tasks {
+				deleted, err := task.cleanup(ctx)
+				switch {
+				case logger == nil || ctx.Err() != nil:
+				case err != nil:
+					logger.Warn("maintenance failed", "task", task.name, "error", err)
+				case deleted > 0:
+					logger.Info("maintenance cleaned rows", "task", task.name, "deleted", deleted)
 				}
-				continue
-			}
-			if deleted > 0 && logger != nil {
-				logger.Info("expired sessions cleaned", "deleted", deleted)
 			}
 		}
 	}

@@ -108,14 +108,14 @@ func TestMCPScopeEnforcementWithTestOnlyWriteProbe(t *testing.T) {
 		t.Fatal("expected protocol error for unknown tool")
 	}
 
-	// 4. Tailoring token (documents:write implies read): sees both tools and can execute test_write_probe.
+	// 4. Tailoring token (documents:write implies read): sees every tool and can execute test_write_probe.
 	tailorSession := connectMCPClient(t, env.handler, tailorToken)
 	tailorListed, err := tailorSession.ListTools(ctx, nil)
 	if err != nil {
 		t.Fatalf("tailor ListTools: %v", err)
 	}
-	if len(tailorListed.Tools) != 2 {
-		t.Fatalf("tailor token tools count = %d, want 2", len(tailorListed.Tools))
+	if len(tailorListed.Tools) != 3 {
+		t.Fatalf("tailor token tools count = %d, want get_profile, save_resume and test_write_probe", len(tailorListed.Tools))
 	}
 	okRes, err := tailorSession.CallTool(ctx, &mcp.CallToolParams{Name: "test_write_probe", Arguments: map[string]any{}})
 	if err != nil || okRes.IsError || !probeExecuted {
