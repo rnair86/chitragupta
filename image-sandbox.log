@@ -1,0 +1,40 @@
+== version
+typst 0.15.1 (9dfd3a08)
+exit=0
+== saved resume, first compile
+exit=0
+== saved resume, second compile
+exit=0
+== heavy fixture
+memory allocation of 536870928 bytes failed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=139
+== invalid template
+error: dictionary does not contain key "missing"
+  ┌─ ../../work/invalid.typ:2:7
+  │
+2 │ #entry.missing
+  │        ^^^^^^^
+
+exit=1
+== package import
+error: failed to download package (https://packages.typst.org/preview/chitragupta-sandbox-probe-0.0.1.tar.gz: Connection Failed: Connect error: Connection refused (os error 111))
+  ┌─ ../../work/preview-import.typ:2:8
+  │
+2 │ #import "@preview/chitragupta-sandbox-probe:0.0.1": probe
+  │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+exit=1
+== Typst not on PATH
+exit=127
+== server startup
+{"time":"2026-12-14T22:41:53.715998312Z","level":"INFO","msg":"renderer ready","typst_version":"0.15.1","font_fingerprint":"5dc60e866b9d77d8b64254c8fc5808939debf1cae2ab8d8b39e299cd4e2f091b"}
+{"time":"2026-12-14T22:41:53.723926285Z","level":"INFO","msg":"listening","address":"[::]:8080","version":"dev"}
+== digests
+cc6c1adc846727acab2effba0573aa719ecfaeb4be6e08e152059cef582dec6e *first.pdf
+cc6c1adc846727acab2effba0573aa719ecfaeb4be6e08e152059cef582dec6e *second.pdf
+== heavy fixture, Typst not PID 1 (as under the server)
+memory allocation of 536870928 bytes failed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=134
+== commit 3a8c327257e42e2242954d60d9f093d75675fc39

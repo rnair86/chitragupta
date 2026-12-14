@@ -1,0 +1,175 @@
+=== RUN   TestFailureCategories
+=== RUN   TestFailureCategories/over-cap
+=== RUN   TestFailureCategories/quoting-error
+=== RUN   TestFailureCategories/long-diagnostic
+=== RUN   TestFailureCategories/no-typst
+=== RUN   TestFailureCategories/template-error
+--- PASS: TestFailureCategories (1.44s)
+    --- PASS: TestFailureCategories/over-cap (1.32s)
+    --- PASS: TestFailureCategories/quoting-error (0.03s)
+    --- PASS: TestFailureCategories/long-diagnostic (0.03s)
+    --- PASS: TestFailureCategories/no-typst (0.03s)
+    --- PASS: TestFailureCategories/template-error (0.03s)
+=== RUN   TestUncategorisedFailures
+=== RUN   TestUncategorisedFailures/silent-failure
+=== RUN   TestUncategorisedFailures/usage-error
+=== RUN   TestUncategorisedFailures/no-output
+=== RUN   TestUncategorisedFailures/write-failure
+--- PASS: TestUncategorisedFailures (1.11s)
+    --- PASS: TestUncategorisedFailures/silent-failure (0.03s)
+    --- PASS: TestUncategorisedFailures/usage-error (0.03s)
+    --- PASS: TestUncategorisedFailures/no-output (1.03s)
+    --- PASS: TestUncategorisedFailures/write-failure (0.03s)
+=== RUN   TestFailuresDoNotQuoteTheCompiler
+--- PASS: TestFailuresDoNotQuoteTheCompiler (0.08s)
+=== RUN   TestSlowRenderTimesOut
+--- PASS: TestSlowRenderTimesOut (0.21s)
+=== RUN   TestCancelledCallerGetsItsContextError
+--- PASS: TestCancelledCallerGetsItsContextError (0.21s)
+=== RUN   TestMarkersSplitAcrossWrites
+--- PASS: TestMarkersSplitAcrossWrites (0.00s)
+=== RUN   TestFontFingerprintHashesSortedPathsAndContents
+--- PASS: TestFontFingerprintHashesSortedPathsAndContents (0.00s)
+=== RUN   TestFontFingerprintChangesWithAnyFontFile
+--- PASS: TestFontFingerprintChangesWithAnyFontFile (0.00s)
+=== RUN   TestFontFingerprintNeedsFonts
+--- PASS: TestFontFingerprintNeedsFonts (0.00s)
+=== RUN   TestSignalsBecomeCategories
+=== RUN   TestSignalsBecomeCategories/abort
+=== RUN   TestSignalsBecomeCategories/crash
+=== RUN   TestSignalsBecomeCategories/cpu-limit
+=== RUN   TestSignalsBecomeCategories/file-limit
+--- PASS: TestSignalsBecomeCategories (0.15s)
+    --- PASS: TestSignalsBecomeCategories/abort (0.03s)
+    --- PASS: TestSignalsBecomeCategories/crash (0.03s)
+    --- PASS: TestSignalsBecomeCategories/cpu-limit (0.03s)
+    --- PASS: TestSignalsBecomeCategories/file-limit (0.03s)
+=== RUN   TestHeavyCompileFailsAloneBesideAHealthyOne
+--- PASS: TestHeavyCompileFailsAloneBesideAHealthyOne (0.46s)
+=== RUN   TestPackageCompileFailsAloneBesideAHealthyOne
+--- PASS: TestPackageCompileFailsAloneBesideAHealthyOne (0.19s)
+=== RUN   TestPackageDownloadsGoToTheProxy
+--- PASS: TestPackageDownloadsGoToTheProxy (0.07s)
+=== RUN   TestRendererImportNeverLeavesTheHost
+--- PASS: TestRendererImportNeverLeavesTheHost (0.07s)
+=== RUN   TestSuccessReturnsTheOutput
+=== RUN   TestSuccessReturnsTheOutput/noisy-success
+=== RUN   TestSuccessReturnsTheOutput/cap
+--- PASS: TestSuccessReturnsTheOutput (2.43s)
+    --- PASS: TestSuccessReturnsTheOutput/noisy-success (1.05s)
+    --- PASS: TestSuccessReturnsTheOutput/cap (1.38s)
+=== RUN   TestCompileRootAndArguments
+--- PASS: TestCompileRootAndArguments (1.03s)
+=== RUN   TestToolchainReportsTheVersion
+--- PASS: TestToolchainReportsTheVersion (1.05s)
+=== RUN   TestNoFontsNoRender
+--- PASS: TestNoFontsNoRender (0.00s)
+=== RUN   TestSavedResumeCompilesReproducibly
+--- PASS: TestSavedResumeCompilesReproducibly (1.41s)
+=== RUN   TestLargerFixturesFitTheDefaultLimits
+=== RUN   TestLargerFixturesFitTheDefaultLimits/all-types.json
+=== RUN   TestLargerFixturesFitTheDefaultLimits/two-page.json
+--- PASS: TestLargerFixturesFitTheDefaultLimits (0.40s)
+    --- PASS: TestLargerFixturesFitTheDefaultLimits/all-types.json (0.17s)
+    --- PASS: TestLargerFixturesFitTheDefaultLimits/two-page.json (0.21s)
+=== RUN   TestBadTemplatesAreTemplateErrors
+=== RUN   TestBadTemplatesAreTemplateErrors/invalid.typ
+=== RUN   TestBadTemplatesAreTemplateErrors/preview-import.typ
+=== RUN   TestBadTemplatesAreTemplateErrors/multiline-panic.typ
+--- PASS: TestBadTemplatesAreTemplateErrors (0.13s)
+    --- PASS: TestBadTemplatesAreTemplateErrors/invalid.typ (0.03s)
+    --- PASS: TestBadTemplatesAreTemplateErrors/preview-import.typ (0.05s)
+    --- PASS: TestBadTemplatesAreTemplateErrors/multiline-panic.typ (0.03s)
+=== RUN   TestRealToolchain
+--- PASS: TestRealToolchain (0.04s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	12.144s
+=== RUN   TestKeepOutOfDumps
+--- PASS: TestKeepOutOfDumps (0.00s)
+=== RUN   TestPassThroughEnvironmentReplacesProxyVariables
+--- PASS: TestPassThroughEnvironmentReplacesProxyVariables (0.00s)
+=== RUN   TestChildGetsOnlyTheDocumentedEnvironment
+--- PASS: TestChildGetsOnlyTheDocumentedEnvironment (0.01s)
+=== RUN   TestArgumentsAndExitStatusPassThrough
+--- PASS: TestArgumentsAndExitStatusPassThrough (0.01s)
+=== RUN   TestLimitsAreSetOnTheChild
+--- PASS: TestLimitsAreSetOnTheChild (0.01s)
+=== RUN   TestLowerInheritedCPULimitStillSignalsFirst
+--- PASS: TestLowerInheritedCPULimitStillSignalsFirst (0.01s)
+=== RUN   TestMissingTypstExits127
+--- PASS: TestMissingTypstExits127 (0.00s)
+=== RUN   TestBadFlagsExit2
+--- PASS: TestBadFlagsExit2 (0.01s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	1.706s
+=== RUN   TestFindToolchainSaysWhatIsMissing
+--- PASS: TestFindToolchainSaysWhatIsMissing (0.00s)
+=== RUN   TestClassicBuiltinMatchesTheContract
+--- PASS: TestClassicBuiltinMatchesTheContract (0.42s)
+=== RUN   TestBundledFontsAreTheFiveFamilies
+--- PASS: TestBundledFontsAreTheFiveFamilies (0.20s)
+=== RUN   TestClassicCompilesTheContractFixture
+--- PASS: TestClassicCompilesTheContractFixture (0.32s)
+=== RUN   TestClassicPrintsEveryEntryTypeAsData
+--- PASS: TestClassicPrintsEveryEntryTypeAsData (0.54s)
+=== RUN   TestClassicGroupsRolesByCompanyWhenTheThemeAsks
+--- PASS: TestClassicGroupsRolesByCompanyWhenTheThemeAsks (0.35s)
+=== RUN   TestClassicPrintsFeaturedSkillsFirst
+--- PASS: TestClassicPrintsFeaturedSkillsFirst (0.20s)
+=== RUN   TestClassicCompilesEveryBundledFontAndPaper
+=== RUN   TestClassicCompilesEveryBundledFontAndPaper/IBM_Plex_Serif
+=== RUN   TestClassicCompilesEveryBundledFontAndPaper/Inter
+=== RUN   TestClassicCompilesEveryBundledFontAndPaper/Lato
+=== RUN   TestClassicCompilesEveryBundledFontAndPaper/Source_Sans_3
+=== RUN   TestClassicCompilesEveryBundledFontAndPaper/Source_Serif_4
+--- PASS: TestClassicCompilesEveryBundledFontAndPaper (0.99s)
+    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/IBM_Plex_Serif (0.19s)
+    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/Inter (0.20s)
+    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/Lato (0.21s)
+    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/Source_Sans_3 (0.19s)
+    --- PASS: TestClassicCompilesEveryBundledFontAndPaper/Source_Serif_4 (0.19s)
+=== RUN   TestClassicOmitsSummariesOfCompactEntries
+--- PASS: TestClassicOmitsSummariesOfCompactEntries (0.20s)
+=== RUN   TestClassicDurations
+=== RUN   TestClassicDurations/year_precision
+=== RUN   TestClassicDurations/start_after_the_revision
+=== RUN   TestClassicDurations/start_later_in_the_revision_month
+=== RUN   TestClassicDurations/ends_before_it_starts
+=== RUN   TestClassicDurations/coarser_end_of_the_same_month
+=== RUN   TestClassicDurations/days_within_one_month
+=== RUN   TestClassicDurations/one_year
+--- PASS: TestClassicDurations (0.95s)
+    --- PASS: TestClassicDurations/year_precision (0.13s)
+    --- PASS: TestClassicDurations/start_after_the_revision (0.13s)
+    --- PASS: TestClassicDurations/start_later_in_the_revision_month (0.13s)
+    --- PASS: TestClassicDurations/ends_before_it_starts (0.14s)
+    --- PASS: TestClassicDurations/coarser_end_of_the_same_month (0.14s)
+    --- PASS: TestClassicDurations/days_within_one_month (0.14s)
+    --- PASS: TestClassicDurations/one_year (0.14s)
+=== RUN   TestClassicLabelsFullTimeRoles
+--- PASS: TestClassicLabelsFullTimeRoles (0.13s)
+=== RUN   TestClassicPrintsAnUnknownTypeGenerically
+--- PASS: TestClassicPrintsAnUnknownTypeGenerically (0.16s)
+=== RUN   TestClassicIgnoresUnknownKeys
+--- PASS: TestClassicIgnoresUnknownKeys (0.29s)
+=== RUN   TestClassicGroupsOnlyConsecutiveRoles
+--- PASS: TestClassicGroupsOnlyConsecutiveRoles (0.12s)
+=== RUN   TestClassicKeepsUnbrokenTextInsideThePage
+--- PASS: TestClassicKeepsUnbrokenTextInsideThePage (0.35s)
+=== RUN   TestClassicKeepsAShortWideNameInsideThePage
+--- PASS: TestClassicKeepsAShortWideNameInsideThePage (0.35s)
+=== RUN   TestClassicKeepsGluedWordsInsideThePage
+--- PASS: TestClassicKeepsGluedWordsInsideThePage (0.32s)
+=== RUN   TestClassicKeepsSkillValuesInsideTheirColumn
+--- PASS: TestClassicKeepsSkillValuesInsideTheirColumn (0.55s)
+=== RUN   TestClassicKeepsTitlesOutOfTheDateColumn
+--- PASS: TestClassicKeepsTitlesOutOfTheDateColumn (3.67s)
+=== RUN   TestClassicKeepsAShortEntryOnOnePage
+--- PASS: TestClassicKeepsAShortEntryOnOnePage (0.81s)
+=== RUN   TestClassicBreaksATallEntry
+--- PASS: TestClassicBreaksATallEntry (0.62s)
+=== RUN   TestClassicLaysOutATwoPageResume
+--- PASS: TestClassicLaysOutATwoPageResume (0.70s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/templates	13.316s
+commit 3a8c327257e42e2242954d60d9f093d75675fc39
