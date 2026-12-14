@@ -116,7 +116,8 @@ func TestGetDocumentReturnsFrozenRevisions(t *testing.T) {
 func TestGetDocumentRejectsMismatchedContentVersion(t *testing.T) {
 	env := newSaveEnv(t, Options{})
 	created, _ := env.mustSave(createInput(""))
-	for _, stored := range []string{`{"content_schema_version":2}`, `{"CONTENT_SCHEMA_VERSION":1}`, `{}`} {
+	for _, stored := range []string{`{"content_schema_version":2}`, `{"CONTENT_SCHEMA_VERSION":1}`, `{}`,
+		`{"content_schema_version":"STORED-TEXT"}`} {
 		for key, rev := range env.store.revisions {
 			rev.ContentJSON = stored
 			env.store.revisions[key] = rev
@@ -126,6 +127,10 @@ func TestGetDocumentRejectsMismatchedContentVersion(t *testing.T) {
 		var coded *domain.Error
 		if err == nil || errors.As(err, &coded) || errors.Is(err, domain.ErrNotFound) {
 			t.Errorf("%s: err = %v, want an uncoded error", stored, err)
+		}
+		// The error is logged, so it must not repeat what was stored.
+		if err != nil && strings.Contains(err.Error(), "STORED-TEXT") {
+			t.Errorf("error repeats stored content: %v", err)
 		}
 	}
 }

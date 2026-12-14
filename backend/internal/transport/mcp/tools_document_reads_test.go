@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -155,6 +156,11 @@ func TestDocumentReadToolsRejectBadArguments(t *testing.T) {
 		if !isError || body.Error.Code != tt.code || len(body.Error.Details) != 1 || body.Error.Details[0].Field != tt.field {
 			t.Errorf("%s %s = %s, want %s on %s", tt.tool, tt.args, text, tt.code, tt.field)
 		}
+	}
+	// A version above 2^53 is reported as asked, not rounded to a neighbour.
+	big := `{"document_id":"` + id + `","version":9007199254740993}`
+	if text, _ := env.read(t, env.session, "get_document", json.RawMessage(big)); !strings.Contains(text, "version 9007199254740993 not found") {
+		t.Errorf("large version = %s", text)
 	}
 	// A whole number written as 1.0 is an integer in JSON Schema.
 	if text, isError := env.read(t, env.session, "get_document", json.RawMessage(`{"document_id":"`+id+`","version":1.0}`)); isError {

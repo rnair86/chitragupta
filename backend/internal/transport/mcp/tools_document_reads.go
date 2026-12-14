@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strconv"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -109,6 +110,10 @@ func parseGetDocumentArgs(raw json.RawMessage) (string, int, *mcp.CallToolResult
 // parseVersion reads a JSON integer of 1 or more exactly, so a fraction is never rounded onto a
 // revision. One too large to store reads as a revision the document does not have.
 func parseVersion(value json.RawMessage) (int, bool) {
+	// Plain digits convert exactly; WholeNumber's float64 would round them above 2^53.
+	if number, err := strconv.Atoi(string(value)); err == nil {
+		return number, number >= 1
+	}
 	decoder := json.NewDecoder(bytes.NewReader(value))
 	decoder.UseNumber()
 	var literal any

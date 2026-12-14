@@ -96,9 +96,10 @@ func checkContentVersion(revision domain.DocumentRevision) error {
 	if err := json.Unmarshal([]byte(revision.ContentJSON), &content); err != nil {
 		return fmt.Errorf("reading stored content: %w", err)
 	}
-	if stored := string(content["content_schema_version"]); stored != strconv.Itoa(revision.ContentSchemaVersion) {
-		return fmt.Errorf("stored content has schema version %q, its revision has %d",
-			stored, revision.ContentSchemaVersion)
+	if string(content["content_schema_version"]) != strconv.Itoa(revision.ContentSchemaVersion) {
+		// The stored value is left out: this error is logged.
+		return fmt.Errorf("stored content does not have its revision's schema version %d",
+			revision.ContentSchemaVersion)
 	}
 	return nil
 }
