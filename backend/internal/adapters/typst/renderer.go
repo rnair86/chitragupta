@@ -162,7 +162,7 @@ func (r *Renderer) run(ctx context.Context, requestID string, stdout io.Writer, 
 	}
 	cmd := exec.CommandContext(limited, r.cfg.HelperPath, append(append([]string{}, r.cfg.HelperArgs...), options.Args(typstArgs...)...)...)
 	cmd.Env = helperEnvironment()
-	stderr := &tail{}
+	stderr := &outcome{}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	cmd.WaitDelay = time.Second
 	killWholeTree(cmd)
@@ -178,7 +178,7 @@ func (r *Renderer) run(ctx context.Context, requestID string, stdout io.Writer, 
 	case cmd.ProcessState == nil:
 		return fmt.Errorf("starting the sandbox helper: %w", err)
 	}
-	return failure(cmd.ProcessState, stderr.buf)
+	return failure(cmd.ProcessState, stderr)
 }
 
 // helperEnvironment keeps the helper's Go runtime small enough to set its limits (design 7.3).

@@ -14,7 +14,8 @@ import (
 func runHelper(t *testing.T, env []string, args ...string) (string, string, int) {
 	t.Helper()
 	cmd := exec.Command(helperPath, args...)
-	cmd.Env = env
+	// As the renderer starts it: a small Go runtime, so nothing allocates under the limits.
+	cmd.Env = append([]string{"GOMAXPROCS=1", "GOGC=off", "GOMEMLIMIT=off"}, env...)
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

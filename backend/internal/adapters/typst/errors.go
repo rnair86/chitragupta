@@ -1,7 +1,6 @@
 package typst
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 
@@ -9,15 +8,49 @@ import (
 	"github.com/rnair86/chitragupta/backend/internal/sandbox"
 )
 
-// What the Rust runtime prints before aborting, and how Typst starts a diagnostic.
-var (
-	allocationFailed = []byte("memory allocation of")
-	diagnostic       = []byte("error:")
+// How lines of Typst's stderr start when they matter here. Quoted source never starts a line:
+// Typst puts a line number in front of it.
+const (
+	diagnosticLine = "error:"
+	// A full disk or an unwritable folder: the server's fault, not the template's.
+	writeFailedLine = "error: failed to write"
+	// What the Rust runtime prints before it aborts.
+	allocationLine = "memory allocation of"
 )
 
+// outcome reads stderr as it arrives and keeps only what it recognized: the output can be long,
+// and it can quote profile text.
+type outcome struct {
+	diagnostic, writeFailed, allocationFailed bool
+
+	line []byte // the start of the current line, no longer than the longest marker
+}
+
+func (o *outcome) Write(p []byte) (int, error) {
+	for _, b := range p {
+		if b == '\n' {
+			o.line = o.line[:0]
+			continue
+		}
+		if len(o.line) == len(writeFailedLine) {
+			continue
+		}
+		o.line = append(o.line, b)
+		switch string(o.line) {
+		case diagnosticLine:
+			o.diagnostic = true
+		case writeFailedLine:
+			o.writeFailed = true
+		case allocationLine:
+			o.allocationFailed = true
+		}
+	}
+	return len(p), nil
+}
+
 // failure maps a helper that did not succeed to a category (design 7.3). Anything else is an
-// ordinary error. stderr is inspected only: it can quote profile text.
-func failure(state *os.ProcessState, stderr []byte) error {
+// ordinary error.
+func failure(state *os.ProcessState, stderr *outcome) error {
 	switch stop := sandbox.StopOf(state); {
 	case stop == sandbox.CPULimit:
 		return domain.RenderFailed(domain.RenderTimeout)
@@ -25,27 +58,13 @@ func failure(state *os.ProcessState, stderr []byte) error {
 		return domain.RenderFailed(domain.RenderOutputTooLarge)
 	case state.ExitCode() == sandbox.ExitNoTypst:
 		return domain.RenderFailed(domain.RenderMissingBinary)
-	// A diagnostic exit quotes the source, which may say anything, so it is read first.
 	case state.ExitCode() == 1:
-		if bytes.Contains(stderr, diagnostic) {
+		if stderr.diagnostic && !stderr.writeFailed {
 			return domain.RenderFailed(domain.RenderTemplateError)
 		}
 	// The abort's signal varies (SIGSEGV for a container's PID 1), so the message decides.
-	case bytes.Contains(stderr, allocationFailed):
+	case stderr.allocationFailed:
 		return domain.RenderFailed(domain.RenderMemoryLimit)
 	}
 	return fmt.Errorf("typst failed: %s", state)
-}
-
-// tail keeps the last bytes written, so a noisy template cannot grow the server's memory.
-type tail struct{ buf []byte }
-
-const tailBytes = 16 << 10
-
-func (t *tail) Write(p []byte) (int, error) {
-	t.buf = append(t.buf, p...)
-	if extra := len(t.buf) - tailBytes; extra > 0 {
-		t.buf = t.buf[:copy(t.buf, t.buf[extra:])]
-	}
-	return len(p), nil
 }

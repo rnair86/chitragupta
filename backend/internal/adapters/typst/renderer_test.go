@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -139,19 +138,20 @@ func realConfig(t *testing.T) Config {
 		}
 		t.Skipf("skipping: "+format, args...)
 	}
-	if out, err := exec.Command("typst", "--version").Output(); err != nil || !strings.HasPrefix(string(out), "typst 0.15.1 ") {
-		missing("Typst 0.15.1 is not on PATH (%q, %v)", out, err)
-	}
 	if _, err := os.Stat(filepath.Join(fonts, "source-sans-3")); err != nil {
 		missing("the bundled fonts are not in %s", fonts)
 	}
-	return Config{
+	cfg := Config{
 		HelperPath:  helperPath,
 		FontDir:     fonts,
 		Timeout:     30 * time.Second, // the race build and a loaded runner are slow
 		MemoryBytes: DefaultMemoryBytes,
 		Proxy:       DefaultProxy,
 	}
+	if got, err := New(cfg).Toolchain(context.Background()); err != nil || got.TypstVersion != "0.15.1" {
+		missing("Typst 0.15.1 does not run in the sandbox (%q, %v)", got.TypstVersion, err)
+	}
+	return cfg
 }
 
 func read(t *testing.T, path string) []byte {

@@ -1,6 +1,7 @@
 package typst
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 	"github.com/rnair86/chitragupta/backend/internal/sandbox"
@@ -50,24 +52,67 @@ func TestSignalsBecomeCategories(t *testing.T) {
 	assertInternal(t, err)
 }
 
+// healthyBeside renders the fixture and checks that it produced a PDF.
+func healthyBeside(t *testing.T, renderer *Renderer) {
+	t.Helper()
+	pdf, err := renderer.RenderPDF(context.Background(), classicInput(t, contracts+"data.json"))
+	if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
+		t.Errorf("the healthy compile failed: %d bytes, %v", len(pdf), err)
+	}
+}
+
 func TestHeavyCompileFailsAloneBesideAHealthyOne(t *testing.T) {
-	cfg := realConfig(t)
-	renderer := New(cfg)
+	renderer := New(realConfig(t))
 	heavy := input()
 	heavy.Source = read(t, "testdata/heavy.typ")
-	healthy := classicInput(t, contracts+"data.json")
 	dir := tempRoot(t)
 
 	var wg sync.WaitGroup
-	var heavyErr, healthyErr error
+	var heavyErr error
 	wg.Go(func() { _, heavyErr = renderer.RenderPDF(context.Background(), heavy) })
-	wg.Go(func() { _, healthyErr = renderer.RenderPDF(context.Background(), healthy) })
+	healthyBeside(t, renderer)
 	wg.Wait()
 
 	assertCategory(t, heavyErr, domain.RenderMemoryLimit)
-	if healthyErr != nil {
-		t.Errorf("the healthy compile failed: %v", healthyErr)
+	assertEmpty(t, dir)
+}
+
+// The proxy holds the package compile open, so the healthy one has to finish while it runs.
+func TestPackageCompileFailsAloneBesideAHealthyOne(t *testing.T) {
+	cfg := realConfig(t)
+	listener, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer listener.Close()
+	cfg.Proxy = "http://" + listener.Addr().String()
+	renderer := New(cfg)
+	blocked := input()
+	blocked.Source = read(t, "testdata/preview-import.typ")
+	dir := tempRoot(t)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := renderer.RenderPDF(context.Background(), blocked)
+		done <- err
+	}()
+	if err := listener.SetDeadline(time.Now().Add(20 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := listener.Accept()
+	if err != nil {
+		t.Fatalf("the package compile never reached the proxy: %v", err)
+	}
+	healthyBeside(t, renderer)
+	select {
+	case err := <-done:
+		t.Fatalf("the package compile ended before the healthy one: %v", err)
+	default:
+	}
+	listener.Close() // a retry is refused rather than left waiting
+	conn.Close()
+
+	assertCategory(t, <-done, domain.RenderTemplateError)
 	assertEmpty(t, dir)
 }
 
@@ -110,7 +155,7 @@ func TestPackageDownloadsGoToTheProxy(t *testing.T) {
 	options := sandbox.Options{MemoryBytes: DefaultMemoryBytes, CPUSeconds: 60, FileBytes: domain.MaxArtifactBytes, Proxy: proxy}
 	cmd := exec.Command(cfg.HelperPath, options.Args("compile", "--root", work, "--package-path", cache,
 		"--package-cache-path", cache, filepath.Join(work, "main.typ"), filepath.Join(work, "out.pdf"))...)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
+	cmd.Env = helperEnvironment()
 	out, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "failed to download") {
 		t.Fatalf("err = %v, output %s", err, out)

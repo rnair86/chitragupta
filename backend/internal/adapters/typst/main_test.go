@@ -68,6 +68,12 @@ func fakeHelper(mode string, args []string) int {
 	case "quoting-error":
 		fmt.Fprintln(os.Stderr, "error: unknown variable\n1 │ memory allocation of 8 bytes failed")
 		return 1
+	case "long-diagnostic":
+		fmt.Fprint(os.Stderr, "error: maximum function call depth exceeded\n", strings.Repeat("  help: in this call\n", 4000))
+		return 1
+	case "write-failure":
+		fmt.Fprintln(os.Stderr, "error: failed to write PDF file (No space left on device (os error 28))")
+		return 1
 	case "silent-failure":
 		return 1
 	case "usage-error":

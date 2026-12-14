@@ -2,6 +2,7 @@ package sandbox_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -59,10 +60,22 @@ func TestLimitsAreSetOnTheChild(t *testing.T) {
 		`Max address space\s+536870912\s+536870912`,
 		`Max cpu time\s+12\s+13`,
 		`Max file size\s+20971520\s+20971520`,
+		`Max core file size\s+0\s+0`, // a core dump would keep profile text
 		`\n1000\n$`,
 	} {
 		if !regexp.MustCompile(want).MatchString(stdout) {
 			t.Errorf("limits do not match %q:\n%s", want, stdout)
 		}
+	}
+}
+
+// With the soft limit at an inherited hard limit the kernel sends SIGKILL, not SIGXCPU.
+func TestLowerInheritedCPULimitStillSignalsFirst(t *testing.T) {
+	path := fakeTypst(t, "/bin/cat /proc/$$/limits")
+	cmd := exec.Command("/bin/sh", append([]string{"-c", `ulimit -t 5 && exec "$0" "$@"`, helperPath}, options().Args()...)...)
+	cmd.Env = []string{"GOMAXPROCS=1", "GOGC=off", "GOMEMLIMIT=off", path}
+	out, err := cmd.CombinedOutput()
+	if err != nil || !regexp.MustCompile(`Max cpu time\s+4\s+5`).Match(out) {
+		t.Errorf("err = %v, limits:\n%s", err, out)
 	}
 }

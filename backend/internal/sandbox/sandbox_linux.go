@@ -33,6 +33,8 @@ func run(o Options, typst string, args, _ []string) error {
 		value    syscall.Rlimit
 	}{
 		{syscall.RLIMIT_CPU, syscall.Rlimit{Cur: o.CPUSeconds, Max: o.CPUSeconds + 1}},
+		// A core dump would leave the resume's text behind.
+		{syscall.RLIMIT_CORE, syscall.Rlimit{}},
 		{syscall.RLIMIT_FSIZE, syscall.Rlimit{Cur: o.FileBytes, Max: o.FileBytes}},
 		{syscall.RLIMIT_AS, syscall.Rlimit{Cur: o.MemoryBytes, Max: o.MemoryBytes}},
 	}
@@ -44,6 +46,10 @@ func run(o Options, typst string, args, _ []string) error {
 		}
 		limits[i].value.Max = min(limits[i].value.Max, current.Max)
 		limits[i].value.Cur = min(limits[i].value.Cur, limits[i].value.Max)
+		// At the hard limit the kernel kills outright, which would not read as a timeout.
+		if v := &limits[i].value; limits[i].resource == syscall.RLIMIT_CPU && v.Cur == v.Max && v.Max > 1 {
+			v.Cur--
+		}
 	}
 
 	for i := range limits {

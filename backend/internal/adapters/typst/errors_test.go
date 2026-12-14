@@ -3,6 +3,7 @@ package typst
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,8 @@ func TestFailureCategories(t *testing.T) {
 		"over-cap":       domain.RenderOutputTooLarge,
 		// A diagnostic quotes the source, which may say anything.
 		"quoting-error": domain.RenderTemplateError,
+		// Only the first line says it is an error, and the trace behind it is long.
+		"long-diagnostic": domain.RenderTemplateError,
 	} {
 		t.Run(mode, func(t *testing.T) {
 			pdf, err := render(t, fake(t, mode), input())
@@ -29,7 +32,7 @@ func TestFailureCategories(t *testing.T) {
 }
 
 func TestUncategorisedFailures(t *testing.T) {
-	for _, mode := range []string{"silent-failure", "usage-error", "no-output"} {
+	for _, mode := range []string{"silent-failure", "usage-error", "no-output", "write-failure"} {
 		t.Run(mode, func(t *testing.T) {
 			_, err := render(t, fake(t, mode), input())
 			assertInternal(t, err)
@@ -69,4 +72,25 @@ func TestCancelledCallerGetsItsContextError(t *testing.T) {
 	}
 	assertInternal(t, err)
 	assertEmpty(t, dir)
+}
+
+// Compiler output arrives in pieces of any size.
+func TestMarkersSplitAcrossWrites(t *testing.T) {
+	text := "warning: x\nerror: failed to write PDF file\nmemory allocation of 8 bytes failed\n"
+	for _, size := range []int{1, 3, 7, len(text)} {
+		var o outcome
+		for rest := []byte(text); len(rest) > 0; rest = rest[min(size, len(rest)):] {
+			if n, err := o.Write(rest[:min(size, len(rest))]); n != min(size, len(rest)) || err != nil {
+				t.Fatalf("Write = %d, %v", n, err)
+			}
+		}
+		if !o.diagnostic || !o.writeFailed || !o.allocationFailed {
+			t.Errorf("pieces of %d: %+v", size, o)
+		}
+	}
+	var quoted outcome
+	fmt.Fprint(&quoted, "error: panicked\n3 | error: failed to write\n")
+	if quoted.writeFailed {
+		t.Error("a quoted source line passed for Typst's own message")
+	}
 }
