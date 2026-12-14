@@ -461,8 +461,8 @@ Renders (or reuses the stored PDF artifact for) one saved revision of the signed
 ```
 
 * `version` is optional, an integer of at least 1; omitted means the document's latest saved revision. Non-integer or `< 1` fails with 400 `invalid_input` on `field: version`. Unknown JSON fields fail with 400 `invalid_input` (section 2).
-* Shares the per-user `RENDER_RATE` limiter (default 30/min) with MCP `render_document`. Checked before stored-artifact lookup; throttled requests return 429 `rate_limited` with `Retry-After` and `details: [{ "retry_after_s": N }]`.
-* Unknown or another member's `document_id`, or a `version` the document does not have, returns 404 `not_found` with no `details`. A signed-in `admin` gets 403 `forbidden`.
+* Request validation runs before `RENDER_RATE` (matching `errors.v1.md` section 3), so requests rejected with 400 do not consume rate tokens. Once input is valid, the per-user `RENDER_RATE` limiter (default 30/min, shared with MCP `render_document`) runs before stored-artifact and document lookup; throttled requests return 429 `rate_limited` with `Retry-After` and `details: [{ "retry_after_s": N }]`.
+* A malformed, unknown or another member's `document_id`, or a `version` the document does not have, returns 404 `not_found` with no `details` (matching `GET /documents/{document_id}`). A signed-in `admin` gets 403 `forbidden`.
 * A stored-artifact hit returns without entering `RENDER_QUEUE`. A miss compiles through `sandbox-exec`; a full queue returns 503 `busy` with `Retry-After` and `details: [{ "retry_after_s": N }]`, and a compile failure returns 500 `render_failed` with `details: [{ "category": "<category>" }]` (`render_document.v1.md` section 6).
 * **Response.** 200 with `Cache-Control: no-store`:
 
@@ -475,7 +475,7 @@ Renders (or reuses the stored PDF artifact for) one saved revision of the signed
 
 ### 7.2 `GET /dl/{token}` (outside `/api/v1`)
 
-Serves stored PDF bytes for a valid signed link `<payload>.<signature>` without requiring a session cookie or passing the `must_change_password` gate. Never triggers a render.
+Serves stored PDF bytes for a valid signed link `<payload>.<signature>` without requiring a session cookie or passing the `must_change_password` gate. Every path under `/dl/` (including `/dl/` and multi-segment paths) is handled here and never falls through to the SPA. Never triggers a render.
 
 * **Host and method:** `Host` must match `APP_BASE_URL` (421 `misdirected_request`); any method other than `GET` returns 405 `method_not_allowed` with `Allow: GET`.
 * **Verification and uniform 404:** token format (`u, d, v, f, exp`), HMAC-SHA256 verification before JSON decode or DB access, expiry check, enabled-user check, current ownership check and uniform `404 not_found` response follow `render_document.v1.md` section 4.

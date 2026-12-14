@@ -14,13 +14,13 @@ Both MCP `render_document` and REST `POST /api/v1/documents/{document_id}/export
 
 | Step | Check | On failure |
 | --- | --- | --- |
-| 1 | Transport checks (MCP: Host, cross-origin, body cap, `POST`, Bearer auth, `read` scope; REST: Host, cross-origin, session auth, `must_change_password` gate, `user` role, body cap) | See `mcp-tools.md` section 2–3 or `rest-routes.md` section 1 |
-| 2 | Per-user `RENDER_RATE` limiter (default 30/min, shared by MCP and REST; stored-artifact hits count too) | `rate_limited` with `[{ "retry_after_s": N }]` (REST 429 + `Retry-After`) |
-| 3 | Input validation (unknown keys, UUID format, `version >= 1`, `include_file` boolean on MCP) | `invalid_input` with `field` and `message`, first failure only (REST 400) |
+| 1 | Transport checks (MCP: Host, cross-origin, body cap, `POST`, Bearer auth, `read` scope; REST: Host, cross-origin, session auth, `must_change_password` gate, `user` role, body cap, then request JSON validation per `errors.v1.md` section 3) | See `mcp-tools.md` section 2–3 or `rest-routes.md` section 1 |
+| 2 | Per-user `RENDER_RATE` limiter (default 30/min, shared by MCP and REST; every call reaching this step consumes one token, including stored-artifact hits and `404`/`503`/`500` outcomes; REST requests rejected at step 1 do not) | `rate_limited` with `[{ "retry_after_s": N }]` (REST 429 + `Retry-After`) |
+| 3 | MCP input validation (unknown keys, `document_id` UUID format, `version >= 1`, `include_file` boolean; REST body validation already ran in step 1, and a malformed REST `{document_id}` path resolves to `not_found` in step 4) | `invalid_input` with `field` and `message`, first failure only |
 | 4 | Document and revision lookup in one read snapshot, scoped to the authenticated `user_id`; omitted `version` resolves to the document's latest saved revision | `not_found` (REST 404, no `details`; MCP lists the failing `document_id` or `version`) |
 | 5 | **Stored artifact** lookup in `document_artifacts` for `(document_revision_id, "pdf")` on a reader connection | **Hit:** skip steps 6–7 and proceed to step 8 without entering the render queue or acquiring a worker |
 | 6 | Render admission control: bounded queue `RENDER_QUEUE` (default 8), exports prioritized over previews, worker pool `RENDER_WORKERS` (default 2) | Queue full: `busy` with `[{ "retry_after_s": N }]` (REST 503 + `Retry-After`) |
-| 7 | Compile via `chitragupta sandbox-exec` with `--creation-timestamp <revision.created_at unix seconds>` and persist into `document_artifacts` via insert-or-ignore followed by re-read | Compile failure: `render_failed` with `[{ "category": "<category>" }]` (REST 500) |
+| 7 | Compile via `chitragupta sandbox-exec` with `--creation-timestamp <revision.created_at unix seconds>` and persist into `document_artifacts` via insert-or-ignore followed by re-read | Known render failure: `render_failed` with `[{ "category": "<category>" }]` (REST 500); any other unexpected exit or signal: `internal_error` (REST 500) |
 | 8 | Mint **signed link** valid for `LINK_TTL` (default `15m`) and return response | `internal_error` (REST 500) |
 
 * **Deterministic bytes:** `--creation-timestamp` uses the revision's `created_at` in whole Unix seconds, so re-rendering the same revision on the same toolchain produces byte-identical PDFs.
@@ -125,7 +125,7 @@ Full route table and auth conventions live in `rest-routes.md` section 7. Summar
 
 ## 4. Signed download link: `GET /dl/<payload>.<signature>`
 
-Mounted at `/dl/{token}` **outside `/api/v1`**. The signature is the credential: the handler ignores any session cookie and bypasses the `must_change_password` gate.
+Mounted for the entire `/dl/` prefix **outside `/api/v1`**. Every path under `/dl/` — including `/dl/` and multi-segment paths such as `/dl/a/b` — is handled here and never falls through to the SPA; non-matching shapes return the same **uniform 404** (section 4.2). The signature is the credential: the handler ignores any session cookie and bypasses the `must_change_password` gate.
 
 ### 4.1 Token structure
 
@@ -135,8 +135,8 @@ The `{token}` path segment is `<payload>.<signature>`: two non-empty segments jo
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `u` | UUID string | Owning user's `user_id`. |
-| `d` | UUID string | Document's `document_id`. |
+| `u` | UUID string | Owning user's stored lowercase `user_id`. |
+| `d` | UUID string | Document's stored lowercase `document_id`. |
 | `v` | integer >= 1 | Saved revision version. |
 | `f` | string | Artifact format; `"pdf"` in 1.0. |
 | `exp` | integer | Expiry as Unix timestamp in whole UTC seconds. Computed at signing time as `now.Truncate(time.Second).Add(LINK_TTL).Unix()`; `expires_at` in export responses formats this exact instant as RFC 3339 UTC. |
@@ -189,7 +189,7 @@ Every successful `GET /dl/<payload>.<signature>` response sends stored PDF bytes
 
 ### 5.2 Server-built filename
 
-Built on the server from the document's `title` (design §7.4):
+Built on the server from the **frozen `title` of revision `(d, v)`** (`resume-content.v1.md` section 1, design §7.4), so later edits to the document's head title never alter an older revision's download filename:
 
 1. Replace runs of ASCII whitespace with `-`.
 2. Keep only ASCII letters (`A-Z`, `a-z`), digits (`0-9`), `-` and `_`; drop all other characters.
@@ -225,7 +225,7 @@ All failures follow `errors.v1.md`. MCP returns HTTP `200 OK` with `isError: tru
 
 ### `render_failed` categories (`errors.v1.md` section 1)
 
-`details` carries exactly one object `{ "category": "<category>" }`. Neither `message` nor `details` ever exposes raw Typst stderr, file paths, profile text or job descriptions.
+`details` carries exactly one object `{ "category": "<category>" }`. Neither `message` nor `details` ever exposes raw Typst stderr, file paths, profile text or job descriptions. Any compile failure that matches none of these five categories (such as an unexpected exit status or signal) maps to `internal_error` (REST 500, no `details`, logged against `X-Request-ID`).
 
 | `category` | Cause (design §7.3) |
 | --- | --- |
@@ -237,7 +237,7 @@ All failures follow `errors.v1.md`. MCP returns HTTP `200 OK` with `isError: tru
 
 ## 7. Examples
 
-All examples use the fictional member `01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e60` and document `01960a40-2000-7000-8000-000000000801` (`"Acme Corp - Senior Data Engineer"`, latest saved revision `2`) from `save_resume.v1.md`. The illustrative signature below was computed with a 32-byte all-zero key over the exact `<payload>` segment; production uses the database-stored random `signing_key`.
+All examples use the fictional member `01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e60` and document `01960a40-2000-7000-8000-000000000801` (`"Acme Corp - Senior Data Engineer"`, latest saved revision `2`) from `save_resume.v1.md`. `size_bytes` and `sha256` values are illustrative. The illustrative signature below was computed with a 32-byte all-zero key over the exact `<payload>` segment; production uses the database-stored random `signing_key`.
 
 ### 7.1 MCP `render_document` (default latest revision, `include_file` omitted)
 
@@ -260,13 +260,13 @@ Result (`isError` omitted / `false`):
     "download_url": "http://chitragupta.example/dl/eyJ1IjoiMDE5NjBhM2UtN2MxYi03ZDJhLThmNGUtM2I5YzVhMWQyZTYwIiwiZCI6IjAxOTYwYTQwLTIwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDgwMSIsInYiOjIsImYiOiJwZGYiLCJleHAiOjE3OTcxNzQ5MDB9.0uXhQc5ox9lqiuL-Txnivd0PsVMdNcJhHDwUwsnxif0",
     "expires_at": "2026-12-13T15:15:00Z",
     "size_bytes": 48219,
-    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "sha256": "4f8b2c1a9e7d6f50321456789abcdef0123456789abcdef0123456789abcdef0",
     "filename": "Acme-Corp-Senior-Data-Engineer.pdf"
   },
   "content": [
     {
       "type": "text",
-      "text": "{\"document_id\":\"01960a40-2000-7000-8000-000000000801\",\"version\":2,\"format\":\"pdf\",\"download_url\":\"http://chitragupta.example/dl/eyJ1IjoiMDE5NjBhM2UtN2MxYi03ZDJhLThmNGUtM2I5YzVhMWQyZTYwIiwiZCI6IjAxOTYwYTQwLTIwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDgwMSIsInYiOjIsImYiOiJwZGYiLCJleHAiOjE3OTcxNzQ5MDB9.0uXhQc5ox9lqiuL-Txnivd0PsVMdNcJhHDwUwsnxif0\",\"expires_at\":\"2026-12-13T15:15:00Z\",\"size_bytes\":48219,\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"filename\":\"Acme-Corp-Senior-Data-Engineer.pdf\"}"
+      "text": "{\"document_id\":\"01960a40-2000-7000-8000-000000000801\",\"version\":2,\"format\":\"pdf\",\"download_url\":\"http://chitragupta.example/dl/eyJ1IjoiMDE5NjBhM2UtN2MxYi03ZDJhLThmNGUtM2I5YzVhMWQyZTYwIiwiZCI6IjAxOTYwYTQwLTIwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDgwMSIsInYiOjIsImYiOiJwZGYiLCJleHAiOjE3OTcxNzQ5MDB9.0uXhQc5ox9lqiuL-Txnivd0PsVMdNcJhHDwUwsnxif0\",\"expires_at\":\"2026-12-13T15:15:00Z\",\"size_bytes\":48219,\"sha256\":\"4f8b2c1a9e7d6f50321456789abcdef0123456789abcdef0123456789abcdef0\",\"filename\":\"Acme-Corp-Senior-Data-Engineer.pdf\"}"
     }
   ]
 }
@@ -387,6 +387,7 @@ HTTP/1.1 429 Too Many Requests
 Content-Type: application/json
 Cache-Control: no-store
 Retry-After: 12
+X-Request-ID: 01960a40-4000-7000-8000-000000000004
 
 {
   "code": "rate_limited",
