@@ -39,6 +39,8 @@ describe('computeRouteRedirect', () => {
     expect(computeRouteRedirect(adminUser, '/profile/extra')).toBe('/admin');
     expect(computeRouteRedirect(adminUser, '/tokens')).toBe('/admin');
     expect(computeRouteRedirect(adminUser, '/tokens/extra')).toBe('/admin');
+    expect(computeRouteRedirect(adminUser, '/documents')).toBe('/admin');
+    expect(computeRouteRedirect(adminUser, '/documents/abc')).toBe('/admin');
     expect(computeRouteRedirect(adminUser, '/admin')).toBeNull();
 
     expect(computeRouteRedirect(memberUser, '/login')).toBe('/profile');
@@ -47,6 +49,7 @@ describe('computeRouteRedirect', () => {
     expect(computeRouteRedirect(memberUser, '/admin/users')).toBe('/profile');
     expect(computeRouteRedirect(memberUser, '/profile')).toBeNull();
     expect(computeRouteRedirect(memberUser, '/tokens')).toBeNull();
+    expect(computeRouteRedirect(memberUser, '/documents/abc')).toBeNull();
   });
 });
 

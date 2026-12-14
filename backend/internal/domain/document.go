@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // DocumentKind is what a document, and a template that prints it, is for.
 type DocumentKind string
@@ -33,7 +36,7 @@ type Document struct {
 }
 
 // DocumentRevision is one immutable save of a document. APITokenID and
-// SourceProfileRevisionID are "" when there is none.
+// SourceProfileRevisionID are "" when there is none. APITokenName is filled by reads only.
 type DocumentRevision struct {
 	ID                      string
 	DocumentID              string
@@ -46,6 +49,7 @@ type DocumentRevision struct {
 	SourceProfileRevisionID string
 	CreatedBy               string
 	APITokenID              string
+	APITokenName            string
 	CreatedAt               time.Time
 }
 
@@ -67,6 +71,31 @@ const (
 	OutcomeAppended SaveOutcome = "appended"
 	OutcomeCopied   SaveOutcome = "copied"
 )
+
+// DocumentList is the list_documents answer (save_resume.v1 section 5).
+type DocumentList struct {
+	Documents []DocumentHead `json:"documents"`
+}
+
+// DocumentView is the get_document answer (save_resume.v1 section 6).
+type DocumentView struct {
+	Document  DocumentDetail `json:"document"`
+	Revision  RevisionDetail `json:"revision"`
+	Revisions []RevisionMeta `json:"revisions"`
+}
+
+// DocumentDetail is a head with its job description.
+type DocumentDetail struct {
+	DocumentHead
+	JDText string `json:"jd_text"`
+}
+
+// RevisionDetail is a revision with its frozen content and theme, as stored.
+type RevisionDetail struct {
+	RevisionMeta
+	Content json.RawMessage `json:"content"`
+	Theme   json.RawMessage `json:"theme"`
+}
 
 // SaveResumeResult is the save_resume answer (save_resume.v1 section 4).
 type SaveResumeResult struct {

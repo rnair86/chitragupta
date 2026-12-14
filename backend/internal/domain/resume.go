@@ -125,7 +125,7 @@ func checkSchemaVersion(args map[string]any) error {
 	if !present {
 		return InvalidField("schema_version", nil, "is required")
 	}
-	f, ok := wholeNumber(v)
+	f, ok := WholeNumber(v)
 	if !ok {
 		return InvalidField("schema_version", nil, "must be an integer")
 	}
@@ -139,10 +139,10 @@ func checkSchemaVersion(args map[string]any) error {
 	return nil
 }
 
-// wholeNumber reads a JSON integer, returning ±Inf beyond float64. It judges the literal itself,
+// WholeNumber reads a JSON integer, returning ±Inf beyond float64. It judges the literal itself,
 // because float64 rounds a fraction such as 1.0000000000000001 to a whole number, and in linear time,
 // because the literal is untrusted and can be as long as the request.
-func wholeNumber(v any) (float64, bool) {
+func WholeNumber(v any) (float64, bool) {
 	n, ok := v.(json.Number)
 	if !ok {
 		return 0, false
@@ -295,6 +295,9 @@ func documentLine(args map[string]any, field string) (*string, error) {
 	return &s, nil
 }
 
+// IsUUID reports whether s has the hyphenated UUID form the tool schemas require.
+func IsUUID(s string) bool { return uuidPattern.MatchString(s) }
+
 func uuidValue(path string, v any) (string, error) {
 	s, ok := v.(string)
 	if !ok || !uuidPattern.MatchString(s) {
@@ -304,7 +307,7 @@ func uuidValue(path string, v any) (string, error) {
 }
 
 func positiveInt(path string, v any) (int, error) {
-	if f, ok := wholeNumber(v); ok && f >= 1 && f <= maxSafeInteger {
+	if f, ok := WholeNumber(v); ok && f >= 1 && f <= maxSafeInteger {
 		return int(f), nil
 	}
 	return 0, InvalidField(path, nil, "must be a whole number of 1 or more")

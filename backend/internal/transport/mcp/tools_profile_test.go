@@ -2,6 +2,7 @@ package mcptransport_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -112,10 +113,11 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(listed.Tools) != 1 || listed.Tools[0].Name != "get_profile" {
+	profileTool := slices.IndexFunc(listed.Tools, func(tool *mcp.Tool) bool { return tool.Name == "get_profile" })
+	if len(listed.Tools) != 3 || profileTool < 0 {
 		t.Fatalf("unexpected tools: %+v", listed.Tools)
 	}
-	schemaBytes, err := json.Marshal(listed.Tools[0].OutputSchema)
+	schemaBytes, err := json.Marshal(listed.Tools[profileTool].OutputSchema)
 	if err != nil {
 		t.Fatal(err)
 	}

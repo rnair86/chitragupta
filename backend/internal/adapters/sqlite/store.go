@@ -163,6 +163,17 @@ func (s *Store) InTx(ctx context.Context, fn func(domain.Tx) error) error {
 	return nil
 }
 
+// View runs fn in one deferred transaction on the reader pool, so every read sees the same
+// snapshot and writers are not blocked.
+func (s *Store) View(ctx context.Context, fn func(domain.Reader) error) error {
+	tx, err := s.readers.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("beginning a read transaction: %w", err)
+	}
+	defer tx.Rollback()
+	return fn(reader{tx})
+}
+
 // Ready returns the schema version when the database answers and is at the version this binary expects.
 func (s *Store) Ready(ctx context.Context) (int, error) {
 	var version int

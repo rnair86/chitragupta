@@ -253,6 +253,83 @@
         },
         "type": "object"
       },
+      "DocumentDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "company": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "jd_text": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "template": {
+            "$ref": "#/components/schemas/TemplateRef"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jd_text",
+          "id",
+          "kind",
+          "title",
+          "company",
+          "role",
+          "template",
+          "version",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "DocumentHead": {
+        "additionalProperties": false,
+        "properties": {
+          "company": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "template": {
+            "$ref": "#/components/schemas/TemplateRef"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": ["id", "kind", "title", "company", "role", "template", "version", "updated_at"],
+        "type": "object"
+      },
       "EntryTypeDefinitionResponse": {
         "additionalProperties": false,
         "properties": {
@@ -295,6 +372,25 @@
         "required": ["key", "label", "kind", "required"],
         "type": "object"
       },
+      "GetDocumentOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/DocumentDetail"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/RevisionDetail"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/RevisionMeta"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["document", "revision", "revisions"],
+        "type": "object"
+      },
       "GetProfileOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -332,6 +428,19 @@
           }
         },
         "required": ["tokens", "profile_token_ttl_seconds"],
+        "type": "object"
+      },
+      "ListDocumentsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentHead"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["documents"],
         "type": "object"
       },
       "ListUsersOutputBody": {
@@ -603,6 +712,136 @@
           "summary_variants",
           "custom"
         ],
+        "type": "object"
+      },
+      "RevisionDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "api_token_id": {
+            "type": ["string", "null"]
+          },
+          "api_token_name": {
+            "type": ["string", "null"]
+          },
+          "content": {},
+          "content_schema_version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "source_profile_revision_id": {
+            "type": ["string", "null"]
+          },
+          "template": {
+            "$ref": "#/components/schemas/RevisionTemplateRef"
+          },
+          "theme": {},
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content",
+          "theme",
+          "id",
+          "version",
+          "content_schema_version",
+          "template",
+          "source_profile_revision_id",
+          "created_by",
+          "api_token_id",
+          "api_token_name",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "RevisionMeta": {
+        "additionalProperties": false,
+        "properties": {
+          "api_token_id": {
+            "type": ["string", "null"]
+          },
+          "api_token_name": {
+            "type": ["string", "null"]
+          },
+          "content_schema_version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "source_profile_revision_id": {
+            "type": ["string", "null"]
+          },
+          "template": {
+            "$ref": "#/components/schemas/RevisionTemplateRef"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "content_schema_version",
+          "template",
+          "source_profile_revision_id",
+          "created_by",
+          "api_token_id",
+          "api_token_name",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "RevisionTemplateRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": ["id", "version"],
+        "type": "object"
+      },
+      "TemplateRef": {
+        "additionalProperties": false,
+        "properties": {
+          "builtin_key": {
+            "type": ["string", "null"]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": ["id", "builtin_key", "name", "version"],
         "type": "object"
       },
       "UpdateEntryInputBody": {
@@ -989,6 +1228,156 @@
         },
         "summary": "Return the authenticated user",
         "tags": ["auth"]
+      }
+    },
+    "/api/v1/documents": {
+      "get": {
+        "operationId": "list-documents",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListDocumentsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "List the signed-in member's saved documents",
+        "tags": ["documents"]
+      }
+    },
+    "/api/v1/documents/{document_id}": {
+      "get": {
+        "operationId": "get-document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Revision to read; omitted reads the latest",
+            "explode": false,
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "Revision to read; omitted reads the latest",
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetDocumentOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Read a saved document, one revision's frozen content and its revision list",
+        "tags": ["documents"]
       }
     },
     "/api/v1/profile": {

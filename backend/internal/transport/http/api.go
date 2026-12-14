@@ -37,6 +37,7 @@ func newHumaAPI(mux *http.ServeMux, deps apiDeps) huma.API {
 	registerProfileBasicsRoutes(api, deps)
 	registerProfileEntryRoutes(api, deps)
 	registerTokenRoutes(api, deps)
+	registerDocumentRoutes(api, deps)
 	return api
 }
 

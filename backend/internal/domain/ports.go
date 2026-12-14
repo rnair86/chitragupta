@@ -54,6 +54,11 @@ type ProfileReader interface {
 // exists, or when the document is not userID's.
 type DocumentReader interface {
 	DocumentByID(ctx context.Context, userID, documentID string) (Document, error)
+	// ListDocuments returns the user's documents, newest updated first, then ID descending.
+	ListDocuments(ctx context.Context, userID string) ([]Document, error)
+	// ListDocumentRevisions returns the metadata of a document's revisions, newest first,
+	// without content or theme. It is empty when the document is not userID's.
+	ListDocumentRevisions(ctx context.Context, userID, documentID string) ([]DocumentRevision, error)
 	DocumentRevision(ctx context.Context, userID, documentID string, version int) (DocumentRevision, error)
 }
 
@@ -141,8 +146,9 @@ type Tx interface {
 }
 
 // Store runs Reader calls outside any transaction. InTx commits when fn returns nil
-// and rolls back on an error or a panic.
+// and rolls back on an error or a panic. View runs fn's reads against one snapshot.
 type Store interface {
 	Reader
+	View(ctx context.Context, fn func(Reader) error) error
 	InTx(ctx context.Context, fn func(Tx) error) error
 }

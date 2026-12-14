@@ -1,0 +1,449 @@
+<script lang="ts">
+  import { invalidateAll } from '$app/navigation';
+  import { resolve } from '$app/paths';
+  import {
+    parseResumeContent,
+    type CustomValue,
+    type ViewLink
+  } from '#lib/documents/resume-view.ts';
+  import type { PageData } from './$types';
+
+  let { data }: { data: PageData } = $props();
+
+  const view = $derived(data.view);
+  const resume = $derived(view ? parseResumeContent(view.revision.content) : null);
+  const title = $derived(resume?.title || view?.document.title || 'Document');
+  const target = $derived(resume ? [resume.role, resume.company].filter(Boolean).join(' · ') : '');
+  const latest = $derived(view?.document.version ?? 0);
+
+  const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  });
+
+  function formatTime(value: string): string {
+    return dateTimeFormat.format(new Date(value));
+  }
+
+  function savedBy(revision: { created_by: string; api_token_name: string | null }): string {
+    if (revision.created_by !== 'agent') return 'Saved by you';
+    return revision.api_token_name ? `Saved by ${revision.api_token_name}` : 'Saved by an agent';
+  }
+</script>
+
+<svelte:head><title>{title} · Chitragupta</title></svelte:head>
+
+{#snippet linkValue(link: ViewLink)}
+  {#if link.href}
+    <a class="contact-link" href={link.href} rel="external noopener noreferrer" target="_blank">
+      {link.label}
+    </a>
+  {:else}
+    <span>{link.label === link.url ? link.url : `${link.label}: ${link.url}`}</span>
+  {/if}
+{/snippet}
+
+{#snippet customList(values: CustomValue[])}
+  {#if values.length}
+    <dl class="custom-list">
+      {#each values as item (item.key)}
+        <dt>{item.key}</dt>
+        <dd>{item.value}</dd>
+      {/each}
+    </dl>
+  {/if}
+{/snippet}
+
+<a class="back-link" href={resolve('/documents')}>
+  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+    <path d="M16 10H4M9 5l-5 5 5 5" />
+  </svg>
+  Back to Documents
+</a>
+
+{#if data.notFound}
+  <section class="panel" data-testid="document-not-found">
+    <h1>Document not found</h1>
+    <p class="lead">
+      It does not exist, or it belongs to someone else. Go back to Documents to pick another.
+    </p>
+  </section>
+{:else if !view}
+  <section class="panel">
+    <h1>Document</h1>
+    <div class="error-box" role="alert">
+      <p>{data.error}</p>
+      <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+    </div>
+  </section>
+{:else}
+  <header class="page-header">
+    <h1>{title}</h1>
+    {#if target}<p class="lead">{target}</p>{/if}
+    <p class="provenance" data-testid="document-provenance">
+      <span>{savedBy(view.revision)}</span>
+      <span>Revision {view.revision.version}</span>
+      <span>Template: {view.document.template.name} v{view.revision.template.version}</span>
+      <time datetime={view.revision.created_at}>{formatTime(view.revision.created_at)}</time>
+    </p>
+  </header>
+
+  {#if view.revision.version !== latest}
+    <p class="older-note" role="status" data-testid="older-revision">
+      You are viewing revision {view.revision.version}.
+      <a href={resolve('/documents/[id]', { id: view.document.id })}>
+        Show the latest, revision {latest}
+      </a>
+    </p>
+  {/if}
+
+  <div class="document-layout">
+    <article class="panel sheet" aria-label="Saved resume content">
+      {#if !resume}
+        <p>
+          This revision uses a newer format than this page can show. Reload to get the latest page.
+        </p>
+      {:else}
+        <header class="sheet-header">
+          {#if resume.name}<h2>{resume.name}</h2>{/if}
+          {#if resume.headline}<p class="headline">{resume.headline}</p>{/if}
+          {#if resume.contacts.length || resume.links.length}
+            <ul class="contacts">
+              {#each resume.contacts as contact, i (i)}
+                <li>{contact}</li>
+              {/each}
+              {#each resume.links as link, i (i)}
+                <li>{@render linkValue(link)}</li>
+              {/each}
+            </ul>
+          {/if}
+          {@render customList(resume.custom)}
+        </header>
+
+        {#if resume.summary}
+          <section>
+            <h3>Summary</h3>
+            <p class="prose">{resume.summary}</p>
+          </section>
+        {/if}
+
+        {#each resume.sections as section (section.id)}
+          <section>
+            <h3>{section.title}</h3>
+            {#each section.entries as entry (entry.id)}
+              <div class="entry">
+                <div class="entry-head">
+                  <h4>
+                    {entry.heading}
+                    {#if entry.subtitle}<span class="entry-subtitle">· {entry.subtitle}</span>{/if}
+                  </h4>
+                  {#if entry.dates}<p class="entry-dates">{entry.dates}</p>{/if}
+                </div>
+                {#if entry.details.length || entry.link}
+                  <ul class="contacts">
+                    {#each entry.details as detail, i (i)}
+                      <li>{detail}</li>
+                    {/each}
+                    {#if entry.link}<li>{@render linkValue(entry.link)}</li>{/if}
+                  </ul>
+                {/if}
+                {#if entry.summary}<p class="prose">{entry.summary}</p>{/if}
+                {#if entry.highlights.length}
+                  <ul class="highlights">
+                    {#each entry.highlights as highlight, i (highlight.id || i)}
+                      <li>{highlight.text}</li>
+                    {/each}
+                  </ul>
+                {/if}
+                {#if entry.tags.length}<p class="tags">{entry.tags.join(' · ')}</p>{/if}
+                {@render customList(entry.custom)}
+              </div>
+            {/each}
+          </section>
+        {/each}
+      {/if}
+    </article>
+
+    <aside class="side">
+      <section class="panel" aria-labelledby="revisions-heading">
+        <h2 id="revisions-heading">Revisions</h2>
+        <ul class="revisions">
+          {#each view.revisions as revision (revision.id)}
+            <li>
+              <a
+                class="revision"
+                href="{resolve('/documents/[id]', {
+                  id: view.document.id
+                })}?version={revision.version}"
+                aria-current={revision.version === view.revision.version ? 'true' : undefined}
+              >
+                <span class="revision-title">
+                  Revision {revision.version}
+                  {#if revision.version === latest}<span class="latest">Latest</span>{/if}
+                </span>
+                <span>{savedBy(revision)}</span>
+                <time datetime={revision.created_at}>{formatTime(revision.created_at)}</time>
+              </a>
+            </li>
+          {/each}
+        </ul>
+        <p class="side-note">Saved revisions never change, even when your profile does.</p>
+      </section>
+
+      {#if view.document.jd_text}
+        <details class="panel job">
+          <summary>Job description</summary>
+          <p class="job-text">{view.document.jd_text}</p>
+        </details>
+      {/if}
+    </aside>
+  </div>
+{/if}
+
+<style>
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    margin-bottom: var(--space-2);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .back-link svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .page-header h1,
+  .page-header .lead {
+    overflow-wrap: anywhere;
+  }
+
+  .provenance {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    max-width: none;
+    font-size: 0.8125rem;
+    color: var(--ink-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .older-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-2);
+    max-width: none;
+    margin-top: var(--space-4);
+    padding: var(--space-1) var(--space-4);
+    border: 1px solid var(--status-degraded-border);
+    border-radius: var(--radius-md);
+    background-color: var(--status-degraded-bg);
+    font-size: 0.875rem;
+  }
+
+  .older-note a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .document-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 17rem;
+    align-items: start;
+    gap: 0 var(--space-6);
+  }
+
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    overflow-wrap: anywhere;
+  }
+
+  .sheet-header h2 {
+    font-size: 1.75rem;
+    line-height: 1.3;
+  }
+
+  .headline {
+    color: var(--ink-secondary);
+  }
+
+  .sheet h3 {
+    margin-bottom: var(--space-3);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--header-border);
+    font-size: 1.125rem;
+  }
+
+  .entry {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .entry + .entry {
+    margin-top: var(--space-4);
+  }
+
+  .entry-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+  }
+
+  .entry-head h4 {
+    margin: 0;
+    font-size: 0.9375rem;
+  }
+
+  .entry-subtitle {
+    font-weight: 400;
+    color: var(--ink-secondary);
+  }
+
+  .entry-dates {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-secondary);
+  }
+
+  .contacts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+    margin: var(--space-1) 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.875rem;
+    color: var(--ink-secondary);
+  }
+
+  .contact-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .prose {
+    font-size: 0.9375rem;
+    white-space: pre-line;
+  }
+
+  .highlights {
+    margin: 0;
+    padding-inline-start: 1.25rem;
+    max-width: 68ch;
+    font-size: 0.875rem;
+    white-space: pre-line;
+  }
+
+  .tags {
+    font-size: 0.875rem;
+  }
+
+  .custom-list {
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    gap: 0 var(--space-3);
+    margin: var(--space-2) 0 0;
+    font-size: 0.8125rem;
+    color: var(--ink-secondary);
+  }
+
+  .custom-list dd {
+    margin: 0;
+  }
+
+  .side h2,
+  .job summary {
+    font-family: var(--font-display);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .revisions {
+    margin: var(--space-3) 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .revision {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    color: var(--ink-secondary);
+    font-size: 0.8125rem;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    transition:
+      background-color 120ms ease-out,
+      border-color 120ms ease-out;
+  }
+
+  .revision:hover {
+    background-color: var(--bg-subtle);
+    color: var(--ink-primary);
+  }
+
+  .revision[aria-current='true'] {
+    border-color: var(--accent);
+    background-color: var(--accent-soft);
+    color: var(--ink-primary);
+  }
+
+  .revision-title {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .latest {
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  .side-note {
+    font-size: 0.75rem;
+    color: var(--ink-secondary);
+  }
+
+  .job summary {
+    min-height: 44px;
+    padding-block: var(--space-3);
+    cursor: pointer;
+  }
+
+  .job-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+  }
+
+  @media (max-width: 768px) {
+    .document-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -31,6 +32,7 @@ func (s *fakeStore) DocumentRevision(ctx context.Context, userID, documentID str
 	if !ok {
 		return domain.DocumentRevision{}, domain.ErrNotFound
 	}
+	rev.APITokenName = s.apiTokens[rev.APITokenID].Name
 	return rev, nil
 }
 
@@ -91,3 +93,38 @@ func (s *fakeStore) DeleteExpiredIdempotencyKeys(_ context.Context, cutoff time.
 }
 
 func (s *fakeStore) DeleteUserIdempotencyKeys(context.Context, string) error { return nil }
+
+func (s *fakeStore) View(_ context.Context, fn func(domain.Reader) error) error {
+	s.txMu.Lock()
+	defer s.txMu.Unlock()
+	return fn(s)
+}
+
+func (s *fakeStore) ListDocuments(_ context.Context, userID string) ([]domain.Document, error) {
+	var out []domain.Document
+	for _, d := range s.documents {
+		if d.UserID == userID {
+			out = append(out, d)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.Document) int {
+		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(b.ID, a.ID))
+	})
+	return out, nil
+}
+
+func (s *fakeStore) ListDocumentRevisions(ctx context.Context, userID, documentID string) ([]domain.DocumentRevision, error) {
+	if _, err := s.DocumentByID(ctx, userID, documentID); err != nil {
+		return nil, nil
+	}
+	var out []domain.DocumentRevision
+	for key, rev := range s.revisions {
+		if key.documentID == documentID {
+			rev.ContentJSON, rev.ThemeSnapshotJSON = "", ""
+			rev.APITokenName = s.apiTokens[rev.APITokenID].Name
+			out = append(out, rev)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.DocumentRevision) int { return cmp.Compare(b.Version, a.Version) })
+	return out, nil
+}

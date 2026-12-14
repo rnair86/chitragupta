@@ -91,6 +91,7 @@ func TestDocumentRepository(t *testing.T) {
 		t.Errorf("document = %+v, %v\nwant %+v", got, err, doc)
 	}
 	gotRev, err := f.store.DocumentRevision(ctx, f.userID, doc.ID, 1)
+	rev.APITokenName = "Agent" // filled by the read
 	if err != nil || !reflect.DeepEqual(gotRev, rev) {
 		t.Errorf("revision = %+v, %v\nwant %+v", gotRev, err, rev)
 	}

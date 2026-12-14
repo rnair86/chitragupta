@@ -208,7 +208,7 @@ func splitHumaIndex(loc string) (string, *int) {
 }
 
 func normalizeHumaLocation(loc string) string {
-	loc = strings.TrimPrefix(loc, "body.")
+	loc = strings.TrimPrefix(strings.TrimPrefix(loc, "body."), "query.")
 	if loc == "body" {
 		return ""
 	}

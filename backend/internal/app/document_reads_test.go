@@ -1,0 +1,136 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rnair86/chitragupta/backend/internal/domain"
+)
+
+func (e *saveEnv) wantNotFound(userID, documentID string, version int, field string) {
+	e.t.Helper()
+	_, err := e.app.GetDocument(e.t.Context(), userID, documentID, version)
+	var de *domain.Error
+	if !errors.As(err, &de) || de.Code != "not_found" || len(de.Details) != 1 || de.Details[0].Field != field {
+		e.t.Errorf("GetDocument(%s, %d) = %v, want not_found on %s", documentID, version, err, field)
+	}
+}
+
+func TestListDocumentsReturnsOnlyTheMembersHeads(t *testing.T) {
+	env := newSaveEnv(t, Options{})
+	first, _ := env.mustSave(createInput(""))
+	env.now = env.now.Add(time.Minute)
+	second, _ := env.mustSave(createInput(`"role":"Lead",`))
+
+	got, err := env.app.ListDocuments(t.Context(), env.auth.User.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Documents) != 2 ||
+		got.Documents[0].ID != second.Document.ID || got.Documents[1].ID != first.Document.ID {
+		t.Fatalf("documents = %+v", got.Documents)
+	}
+	head := got.Documents[0]
+	if head.Role != "Lead" || head.Template.Name != "Classic" || head.Template.BuiltinKey == nil ||
+		*head.Template.BuiltinKey != "resume-classic" || head.UpdatedAt != "2026-12-13T15:01:00Z" {
+		t.Errorf("head = %+v", head)
+	}
+
+	none, err := env.app.ListDocuments(t.Context(), domain.NewID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := json.Marshal(none); string(raw) != `{"documents":[]}` {
+		t.Errorf("another member = %s", raw)
+	}
+}
+
+func TestGetDocumentReturnsFrozenRevisions(t *testing.T) {
+	env := newSaveEnv(t, Options{})
+	created, _ := env.mustSave(createInput(`"jd_text":"Own ingestion.",`))
+	id := created.Document.ID
+	env.now = env.now.Add(time.Minute)
+	env.mustSave(`{"schema_version":1,"document_id":"` + id + `","expected_version":1,"title":"Acme v2",` + selectWork("") + `}`)
+
+	// A later profile edit never changes a saved revision.
+	entry := env.store.profileEntries[workEntryID]
+	entry.Data = map[string]any{"name": "Renamed", "position": "Engineer", "startDate": "2022-03"}
+	env.store.profileEntries[workEntryID] = entry
+
+	latest, err := env.app.GetDocument(t.Context(), env.auth.User.ID, id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.Document.Version != 2 || latest.Document.Title != "Acme v2" || latest.Document.JDText != "Own ingestion." {
+		t.Errorf("document = %+v", latest.Document)
+	}
+	if latest.Revision.Version != 2 || len(latest.Revisions) != 2 ||
+		latest.Revisions[0].Version != 2 || latest.Revisions[1].Version != 1 {
+		t.Fatalf("revision %d, list %+v", latest.Revision.Version, latest.Revisions)
+	}
+	if name := latest.Revision.APITokenName; name == nil || *name != "Workstation" {
+		t.Errorf("token name = %v", name)
+	}
+
+	// An uppercase ID reads the same document.
+	first, err := env.app.GetDocument(t.Context(), env.auth.User.ID, strings.ToUpper(id), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var content struct {
+		Document struct {
+			Title string `json:"title"`
+		} `json:"document"`
+		Sections []struct {
+			Entries []struct {
+				Data struct {
+					Name string `json:"name"`
+				} `json:"data"`
+			} `json:"entries"`
+		} `json:"sections"`
+	}
+	if err := json.Unmarshal(first.Revision.Content, &content); err != nil {
+		t.Fatal(err)
+	}
+	if content.Document.Title != "Acme" || content.Sections[0].Entries[0].Data.Name != "Example Robotics" {
+		t.Errorf("content = %s", first.Revision.Content)
+	}
+	if !json.Valid(first.Revision.Theme) || string(first.Revision.Theme) == "" {
+		t.Errorf("theme = %s", first.Revision.Theme)
+	}
+
+	env.wantNotFound(env.auth.User.ID, id, 3, "version")
+	_, err = env.app.GetDocument(t.Context(), env.auth.User.ID, id, 3)
+	var missing *domain.Error
+	if !errors.As(err, &missing) || missing.Details[0].Message != "version 3 not found" {
+		t.Errorf("missing version = %v", err)
+	}
+	env.wantNotFound(env.auth.User.ID, domain.NewID(), 0, "document_id")
+	env.wantNotFound(domain.NewID(), id, 0, "document_id")
+}
+
+// Content that disagrees with its revision row about the schema version is a server fault.
+func TestGetDocumentRejectsMismatchedContentVersion(t *testing.T) {
+	env := newSaveEnv(t, Options{})
+	created, _ := env.mustSave(createInput(""))
+	for _, stored := range []string{`{"content_schema_version":2}`, `{"CONTENT_SCHEMA_VERSION":1}`, `{}`,
+		`{"content_schema_version":"STORED-TEXT"}`} {
+		for key, rev := range env.store.revisions {
+			rev.ContentJSON = stored
+			env.store.revisions[key] = rev
+		}
+
+		_, err := env.app.GetDocument(t.Context(), env.auth.User.ID, created.Document.ID, 0)
+		var coded *domain.Error
+		if err == nil || errors.As(err, &coded) || errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("%s: err = %v, want an uncoded error", stored, err)
+		}
+		// The error is logged, so it must not repeat what was stored.
+		if err != nil && strings.Contains(err.Error(), "STORED-TEXT") {
+			t.Errorf("error repeats stored content: %v", err)
+		}
+	}
+}

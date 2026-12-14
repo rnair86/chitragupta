@@ -14,6 +14,13 @@
   import DefinitionForm from '#lib/profile/DefinitionForm.svelte';
   import { withSavedEntry, withoutEntry } from '#lib/profile/profile-merge.ts';
   import { formatDateRange } from '#lib/profile/definition-form.ts';
+  import {
+    entryHeading,
+    entryHighlights,
+    entrySubtitle,
+    entrySummary,
+    entryTags
+  } from '#lib/profile/entry-display.ts';
   import type { PageData } from './$types';
 
   type EntryEditor =
@@ -288,66 +295,6 @@
       customText(basics, 'monogram')
     );
   }
-
-  function entryHeading(entry: ProfileEntry): string {
-    for (const key of ['position', 'name', 'institution', 'title', 'organization', 'language']) {
-      const value = entry.data[key];
-      if (typeof value === 'string' && value.trim()) {
-        return value;
-      }
-    }
-    return 'Untitled entry';
-  }
-
-  function entrySubtitle(entry: ProfileEntry): string {
-    const parts: string[] = [];
-    const heading = entryHeading(entry);
-    for (const key of ['name', 'area', 'issuer', 'awarder', 'publisher', 'fluency', 'subtitle']) {
-      const value = entry.data[key];
-      if (typeof value === 'string' && value.trim() && value !== heading) {
-        parts.push(value);
-        break;
-      }
-    }
-    return parts.join(' · ');
-  }
-
-  function entrySummary(entry: ProfileEntry): string {
-    for (const key of ['summary', 'description']) {
-      const value = entry.data[key];
-      if (typeof value === 'string' && value.trim()) {
-        return value;
-      }
-    }
-    return '';
-  }
-
-  function entryTags(entry: ProfileEntry): string[] {
-    for (const key of ['keywords', 'courses']) {
-      const value = entry.data[key];
-      if (Array.isArray(value)) {
-        return value.filter(
-          (item): item is string => typeof item === 'string' && item.trim() !== ''
-        );
-      }
-    }
-    return [];
-  }
-
-  function entryHighlights(entry: ProfileEntry): { id: string; text: string }[] {
-    const value = entry.data.highlights;
-    if (!Array.isArray(value)) return [];
-    const out: { id: string; text: string }[] = [];
-    for (const item of value) {
-      if (item && typeof item === 'object') {
-        const rec = item as Record<string, unknown>;
-        if (typeof rec.text === 'string' && rec.text.trim()) {
-          out.push({ id: typeof rec.id === 'string' ? rec.id : '', text: rec.text });
-        }
-      }
-    }
-    return out;
-  }
 </script>
 
 <header class="profile-title-bar">
@@ -594,9 +541,9 @@
           {:else}
             <ul class="entry-list">
               {#each sectionRows(section) as entry (entry.id)}
-                {@const summary = entrySummary(entry)}
-                {@const tags = entryTags(entry)}
-                {@const highlights = entryHighlights(entry)}
+                {@const summary = entrySummary(entry.data)}
+                {@const tags = entryTags(entry.data)}
+                {@const highlights = entryHighlights(entry.data)}
                 {@const editingThis =
                   entryEditor?.mode === 'edit' && entryEditor.entryId === entry.id}
                 <li class="entry-row" data-testid="entry-row" data-entry-id={entry.id}>
@@ -618,13 +565,13 @@
                     <div class="entry-head">
                       <div class="entry-heading">
                         <p class="entry-title">
-                          <span>{entryHeading(entry)}</span>
+                          <span>{entryHeading(entry.data)}</span>
                           <span class="meta-badge" data-testid="entry-version">
                             v{entry.version}
                           </span>
                         </p>
-                        {#if entrySubtitle(entry)}
-                          <p class="entry-subtitle">{entrySubtitle(entry)}</p>
+                        {#if entrySubtitle(entry.data)}
+                          <p class="entry-subtitle">{entrySubtitle(entry.data)}</p>
                         {/if}
                       </div>
                       {#if dates}
@@ -638,7 +585,7 @@
                             id={`edit-${entry.id}`}
                             onclick={() => openEditEntry(section, entry)}
                             disabled={entryEditor !== null}
-                            aria-label={`Edit ${entryHeading(entry)}`}
+                            aria-label={`Edit ${entryHeading(entry.data)}`}
                           >
                             <svg
                               class="button-icon"
@@ -655,7 +602,7 @@
                           type="button"
                           class="button button--ghost button--compact button--danger"
                           onclick={() => askDelete(section, entry)}
-                          aria-label={`Delete ${entryHeading(entry)}`}
+                          aria-label={`Delete ${entryHeading(entry.data)}`}
                         >
                           <svg
                             class="button-icon"

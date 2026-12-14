@@ -115,6 +115,8 @@ Store.InTx(ctx, func(tx Tx) error) error
 
 `Tx` exposes small repositories (profiles, sections, revisions, checkpoints, documents, templates, artifacts, idempotency records, chunk and FTS writes). `internal/app` decides which writes belong together. The SQLite adapter runs `InTx` on the single writer connection with `BEGIN IMMEDIATE` (`_txlock=immediate` on the writer DSN only). Each repository's read methods are defined once in a read-only interface; `Reader` groups them and runs on a separate reader pool, and `Tx` embeds `Reader` plus the write methods, so checks inside a transaction (idempotency key, `expected_version`) read on the writer and see its own writes. App-layer tests use in-memory fakes.
 
+`Store.View(ctx, func(r Reader) error)` runs reads in one deferred transaction on the reader pool, for a response that must come from a single snapshot (`get_document`: head, revision and revision list) without blocking the writer.
+
 `VectorStore` has its own connection pool and never shares a transaction with `Store`.
 
 ### 3.5 IDs

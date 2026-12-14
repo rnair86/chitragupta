@@ -10,45 +10,103 @@ import (
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
-func (r reader) DocumentByID(ctx context.Context, userID, documentID string) (domain.Document, error) {
+const documentColumns = `SELECT id, user_id, kind, title, company, role, jd_text, template_id, template_version,
+	theme_overrides_json, version, updated_at FROM documents `
+
+func scanDocument(row interface{ Scan(...any) error }) (domain.Document, error) {
 	var d domain.Document
 	var updatedAt int64
-	err := r.q.QueryRowContext(ctx, `
-		SELECT id, user_id, kind, title, company, role, jd_text, template_id, template_version,
-			theme_overrides_json, version, updated_at
-		FROM documents WHERE id = ? AND user_id = ?`, documentID, userID,
-	).Scan(&d.ID, &d.UserID, &d.Kind, &d.Title, &d.Company, &d.Role, &d.JDText, &d.TemplateID, &d.TemplateVersion,
+	err := row.Scan(&d.ID, &d.UserID, &d.Kind, &d.Title, &d.Company, &d.Role, &d.JDText, &d.TemplateID, &d.TemplateVersion,
 		&d.ThemeOverridesJSON, &d.Version, &updatedAt)
+	d.UpdatedAt = time.UnixMilli(updatedAt).UTC()
+	return d, err
+}
+
+func (r reader) DocumentByID(ctx context.Context, userID, documentID string) (domain.Document, error) {
+	d, err := scanDocument(r.q.QueryRowContext(ctx, documentColumns+`WHERE id = ? AND user_id = ?`, documentID, userID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Document{}, fmt.Errorf("reading document: %w", domain.ErrNotFound)
 	}
 	if err != nil {
 		return domain.Document{}, fmt.Errorf("reading document: %w", err)
 	}
-	d.UpdatedAt = time.UnixMilli(updatedAt).UTC()
 	return d, nil
 }
 
-func (r reader) DocumentRevision(ctx context.Context, userID, documentID string, version int) (domain.DocumentRevision, error) {
+func (r reader) ListDocuments(ctx context.Context, userID string) ([]domain.Document, error) {
+	rows, err := r.q.QueryContext(ctx, documentColumns+`WHERE user_id = ? ORDER BY updated_at DESC, id DESC`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("listing documents: %w", err)
+	}
+	defer rows.Close()
+	var documents []domain.Document
+	for rows.Next() {
+		d, err := scanDocument(rows)
+		if err != nil {
+			return nil, fmt.Errorf("listing documents: %w", err)
+		}
+		documents = append(documents, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing documents: %w", err)
+	}
+	return documents, nil
+}
+
+// revisionColumns leaves content and theme to the query, so a list does not load them.
+const revisionColumns = `v.id, v.document_id, v.version, v.content_schema_version, v.template_id,
+	v.template_version, COALESCE(v.source_profile_revision_id, ''), v.created_by,
+	COALESCE(v.api_token_id, ''), COALESCE(t.name, ''), v.created_at`
+
+const revisionJoins = ` FROM document_revisions v
+	JOIN documents d ON d.id = v.document_id
+	LEFT JOIN api_tokens t ON t.id = v.api_token_id AND t.user_id = d.user_id `
+
+func scanRevision(row interface{ Scan(...any) error }, content ...any) (domain.DocumentRevision, error) {
 	var rev domain.DocumentRevision
 	var createdAt int64
-	err := r.q.QueryRowContext(ctx, `
-		SELECT v.id, v.document_id, v.version, v.content_json, v.content_schema_version, v.template_id,
-			v.template_version, v.theme_snapshot_json, COALESCE(v.source_profile_revision_id, ''),
-			v.created_by, COALESCE(v.api_token_id, ''), v.created_at
-		FROM document_revisions v JOIN documents d ON d.id = v.document_id
-		WHERE d.id = ? AND d.user_id = ? AND v.version = ?`, documentID, userID, version,
-	).Scan(&rev.ID, &rev.DocumentID, &rev.Version, &rev.ContentJSON, &rev.ContentSchemaVersion, &rev.TemplateID,
-		&rev.TemplateVersion, &rev.ThemeSnapshotJSON, &rev.SourceProfileRevisionID,
-		&rev.CreatedBy, &rev.APITokenID, &createdAt)
+	err := row.Scan(append([]any{&rev.ID, &rev.DocumentID, &rev.Version, &rev.ContentSchemaVersion, &rev.TemplateID,
+		&rev.TemplateVersion, &rev.SourceProfileRevisionID, &rev.CreatedBy,
+		&rev.APITokenID, &rev.APITokenName, &createdAt}, content...)...)
+	rev.CreatedAt = time.UnixMilli(createdAt).UTC()
+	return rev, err
+}
+
+func (r reader) DocumentRevision(ctx context.Context, userID, documentID string, version int) (domain.DocumentRevision, error) {
+	var content, theme string
+	rev, err := scanRevision(r.q.QueryRowContext(ctx,
+		`SELECT `+revisionColumns+`, v.content_json, v.theme_snapshot_json`+revisionJoins+
+			`WHERE d.id = ? AND d.user_id = ? AND v.version = ?`, documentID, userID, version), &content, &theme)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.DocumentRevision{}, fmt.Errorf("reading document revision: %w", domain.ErrNotFound)
 	}
 	if err != nil {
 		return domain.DocumentRevision{}, fmt.Errorf("reading document revision: %w", err)
 	}
-	rev.CreatedAt = time.UnixMilli(createdAt).UTC()
+	rev.ContentJSON, rev.ThemeSnapshotJSON = content, theme
 	return rev, nil
+}
+
+func (r reader) ListDocumentRevisions(ctx context.Context, userID, documentID string) ([]domain.DocumentRevision, error) {
+	rows, err := r.q.QueryContext(ctx,
+		`SELECT `+revisionColumns+revisionJoins+`WHERE d.id = ? AND d.user_id = ? ORDER BY v.version DESC`,
+		documentID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("listing document revisions: %w", err)
+	}
+	defer rows.Close()
+	var revisions []domain.DocumentRevision
+	for rows.Next() {
+		rev, err := scanRevision(rows)
+		if err != nil {
+			return nil, fmt.Errorf("listing document revisions: %w", err)
+		}
+		revisions = append(revisions, rev)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing document revisions: %w", err)
+	}
+	return revisions, nil
 }
 
 func (w writer) CreateDocument(ctx context.Context, d domain.Document) error {
