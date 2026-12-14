@@ -427,7 +427,8 @@ func requestHash(tool string, args map[string]any) (string, error) {
 	hashed := maps.Clone(args)
 	delete(hashed, "idempotency_key")
 	var b strings.Builder
-	b.WriteString(tool + "\n")
+	b.WriteString(tool)
+	b.WriteByte('\n')
 	if err := writeCanonical(&b, hashed); err != nil {
 		return "", fmt.Errorf("hashing the request: %w", err)
 	}

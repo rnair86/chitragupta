@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -214,7 +215,7 @@ func TestSnapshotCanonicalStringsKeysAndNumbers(t *testing.T) {
 			// in UTF-16 code units the surrogate D83D sorts before E000.
 			private: 2, emoji: 1,
 			"n": []any{json.Number("1.0"), json.Number("1e0"), json.Number("-0"), json.Number("1e21"), json.Number("1e-7"),
-				json.Number("0.000001"), json.Number("123456789012345678901"), json.Number("1.5"), json.Number("1e-400"), -0.0},
+				json.Number("0.000001"), json.Number("123456789012345678901"), json.Number("1.5"), json.Number("1e-400"), math.Copysign(0, -1)},
 			"keep": map[string]any{"empty": "", "nil": nil, "list": []any{}},
 		},
 	})
