@@ -1,12 +1,12 @@
 package mcptransport
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"math"
-	"math/big"
 	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -109,14 +109,20 @@ func parseGetDocumentArgs(raw json.RawMessage) (string, int, *mcp.CallToolResult
 // parseVersion reads a JSON integer of 1 or more exactly, so a fraction is never rounded onto a
 // revision. One too large to store reads as a revision the document does not have.
 func parseVersion(value json.RawMessage) (int, bool) {
-	number, ok := new(big.Rat).SetString(string(value))
-	if !ok || !number.IsInt() || number.Sign() < 1 {
+	decoder := json.NewDecoder(bytes.NewReader(value))
+	decoder.UseNumber()
+	var literal any
+	if err := decoder.Decode(&literal); err != nil {
 		return 0, false
 	}
-	if !number.Num().IsInt64() {
+	number, ok := domain.WholeNumber(literal)
+	if !ok || number < 1 {
+		return 0, false
+	}
+	if number >= math.MaxInt {
 		return math.MaxInt, true
 	}
-	return int(number.Num().Int64()), true
+	return int(number), true
 }
 
 // rejectUnknownFields reports the first key of fields, in name order.

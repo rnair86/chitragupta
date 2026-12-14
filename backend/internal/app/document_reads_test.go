@@ -116,14 +116,16 @@ func TestGetDocumentReturnsFrozenRevisions(t *testing.T) {
 func TestGetDocumentRejectsMismatchedContentVersion(t *testing.T) {
 	env := newSaveEnv(t, Options{})
 	created, _ := env.mustSave(createInput(""))
-	for key, rev := range env.store.revisions {
-		rev.ContentJSON = `{"content_schema_version":2}`
-		env.store.revisions[key] = rev
-	}
+	for _, stored := range []string{`{"content_schema_version":2}`, `{"CONTENT_SCHEMA_VERSION":1}`, `{}`} {
+		for key, rev := range env.store.revisions {
+			rev.ContentJSON = stored
+			env.store.revisions[key] = rev
+		}
 
-	_, err := env.app.GetDocument(t.Context(), env.auth.User.ID, created.Document.ID, 0)
-	var coded *domain.Error
-	if err == nil || errors.As(err, &coded) || errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("err = %v, want an uncoded error", err)
+		_, err := env.app.GetDocument(t.Context(), env.auth.User.ID, created.Document.ID, 0)
+		var coded *domain.Error
+		if err == nil || errors.As(err, &coded) || errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("%s: err = %v, want an uncoded error", stored, err)
+		}
 	}
 }

@@ -134,6 +134,8 @@ func TestDocumentReadToolsRejectBadArguments(t *testing.T) {
 		{"get_document", `{"document_id":"` + id + `","version":1.0000000000000001}`, "invalid_input", "version"},
 		{"get_document", `{"document_id":"` + id + `","version":2147483648}`, "not_found", "version"},
 		{"get_document", `{"document_id":"` + id + `","version":1e30}`, "not_found", "version"},
+		{"get_document", `{"document_id":"` + id + `","version":1e300}`, "not_found", "version"},
+		{"get_document", `{"document_id":"` + id + `","version":1e-300}`, "invalid_input", "version"},
 		{"get_document", `{"document_id":"` + id + `","version":"1"}`, "invalid_input", "version"},
 		{"get_document", `{"document_id":"` + id + `","version":null}`, "invalid_input", "version"},
 		{"get_document", `{"document_id":"` + id + `","extra":1}`, "invalid_input", "extra"},

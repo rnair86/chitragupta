@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
@@ -90,15 +91,14 @@ func (a *App) GetDocument(ctx context.Context, userID, documentID string, versio
 // checkContentVersion holds stored content to its revision row (resume-content.v1 section 3). A
 // disagreement is a fault of the data, so the error carries no code.
 func checkContentVersion(revision domain.DocumentRevision) error {
-	var content struct {
-		SchemaVersion int `json:"content_schema_version"`
-	}
+	// A map, because a struct field would also match a key that differs only in case.
+	var content map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(revision.ContentJSON), &content); err != nil {
 		return fmt.Errorf("reading stored content: %w", err)
 	}
-	if content.SchemaVersion != revision.ContentSchemaVersion {
-		return fmt.Errorf("stored content has schema version %d, its revision has %d",
-			content.SchemaVersion, revision.ContentSchemaVersion)
+	if stored := string(content["content_schema_version"]); stored != strconv.Itoa(revision.ContentSchemaVersion) {
+		return fmt.Errorf("stored content has schema version %q, its revision has %d",
+			stored, revision.ContentSchemaVersion)
 	}
 	return nil
 }
