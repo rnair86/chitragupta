@@ -11,11 +11,15 @@ import (
 	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/adapters/sqlite"
+	"github.com/rnair86/chitragupta/backend/internal/adapters/typst"
 	"github.com/rnair86/chitragupta/backend/internal/app"
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
-const defaultMemoryLimit = 100 << 20
+const (
+	defaultMemoryLimit = 100 << 20
+	defaultFontDir     = "/usr/share/chitragupta/fonts"
+)
 
 type serveConfig struct {
 	baseURL         *url.URL
@@ -29,6 +33,7 @@ type serveConfig struct {
 	loginRate       int
 	writeRate       int
 	idempotencyTTL  time.Duration
+	render          typst.Config // without the helper, which serve fills in
 }
 
 // listenAddr is separate from serveConfig because healthcheck needs it and must run without APP_BASE_URL.
@@ -84,7 +89,12 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	if err != nil {
 		return serveConfig{}, err
 	}
+	render, err := renderSettings(getenv)
+	if err != nil {
+		return serveConfig{}, err
+	}
 	return serveConfig{
+		render:          render,
 		writeRate:       writeRate,
 		idempotencyTTL:  idempotencyTTL,
 		keepPreUpgrade:  keepPreUpgrade,
@@ -97,6 +107,22 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 		profileTokenTTL: profileTokenTTL,
 		loginRate:       loginRate,
 	}, nil
+}
+
+func renderSettings(getenv func(string) string) (typst.Config, error) {
+	timeout, err := durationSetting(getenv, "RENDER_TIMEOUT", typst.DefaultTimeout)
+	if err != nil {
+		return typst.Config{}, err
+	}
+	memoryMB, err := intSetting(getenv, "RENDER_MEM_MB", typst.DefaultMemoryBytes>>20, 1)
+	if err != nil {
+		return typst.Config{}, err
+	}
+	fonts := getenv("BUNDLED_FONTS_DIR")
+	if fonts == "" {
+		fonts = defaultFontDir
+	}
+	return typst.Config{FontDir: fonts, Timeout: timeout, MemoryBytes: uint64(memoryMB) << 20, Proxy: typst.DefaultProxy}, nil
 }
 
 func dataDirectory(getenv func(string) string) string {

@@ -127,3 +127,15 @@ func TestServeInstallsBuiltinTemplatesOnce(t *testing.T) {
 		t.Errorf("stored source differs from the embedded one (%v)", err)
 	}
 }
+
+// A host without Typst still serves; only rendering is unavailable.
+func TestServeStartsWithoutARenderer(t *testing.T) {
+	logs := serveOnce(t, "v0.1.0", map[string]string{
+		"APP_BASE_URL": "http://localhost", "LISTEN_ADDR": "127.0.0.1:0", "DATA_DIR": t.TempDir(), "GOMEMLIMIT": "off",
+		"ADMIN_USERNAME": "admin", "ADMIN_PASSWORD": "correct-horse-battery",
+		"BUNDLED_FONTS_DIR": t.TempDir(),
+	})
+	if !strings.Contains(logs, "PDF rendering is unavailable") {
+		t.Errorf("logs = %s", logs)
+	}
+}

@@ -38,6 +38,8 @@ func runWithInput(ctx context.Context, args []string, getenv func(string) string
 
 	logger := slog.New(slog.NewJSONHandler(stderr, nil))
 	switch args[0] {
+	case sandboxExecCommand:
+		return sandboxExec(args[1:], stderr)
 	case "seed":
 		if len(args) > 2 || (len(args) == 2 && args[1] != "--force-dev") {
 			logger.Error("usage: seed [--force-dev]")

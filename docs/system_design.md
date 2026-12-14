@@ -277,7 +277,9 @@ Every Typst compile in the application and in the Phase 7 adapter runs through t
 
 Each compile has a timeout (`RENDER_TIMEOUT`) and runs under the worker limit (`RENDER_WORKERS`).
 
-**Failure categories:** context deadline or the `RLIMIT_CPU` signal means `timeout`; allocation failure under the memory limit means `memory_limit`; exit status 1 with diagnostics means `template_error`; a missing Typst binary (the helper exits 127) means `missing_binary`; `SIGXFSZ` or a PDF over 20 MB (checked before it is read into memory) means `output_too_large`. Phase 7 confirms the memory-limit signature with a heavy fixture.
+**Failure categories:** context deadline or the `RLIMIT_CPU` signal means `timeout`; allocation failure under the memory limit means `memory_limit`; exit status 1 with diagnostics means `template_error`; a missing Typst binary (the helper exits 127) means `missing_binary`; `SIGXFSZ` or a PDF over 20 MB (checked before it is read into memory) means `output_too_large`. Under the address-space limit, Typst 0.15.1 prints `memory allocation of <n> bytes failed` and aborts. The renderer reads that message, outside a diagnostic exit, as `memory_limit`; the signal is `SIGABRT`, or `SIGSEGV` where `SIGABRT` is ignored (a container's PID 1). Compiler output is only matched against, never returned or logged, because it can quote profile text. The renderer refuses to compile when the font path holds no font file, since Typst would fall back to another font with only a warning and the first export is kept.
+
+Typst 0.15.1 honors the proxy variables: with a writable package cache, an `@preview` import connects to the configured proxy, fails and writes nothing (probe `TestPackageDownloadsGoToTheProxy`).
 
 **Admission control:** one preview in flight per user per document (latest wins), exports before previews, a bounded queue (`RENDER_QUEUE`) then 429/503 with `Retry-After`, and a per-user export rate (`RENDER_RATE`, shared by `render_document` and the REST export). An export checks the rate first, then looks for a stored artifact on a reader; a hit returns at once and never waits for the queue or a worker.
 
@@ -700,7 +702,6 @@ Resolve each item by the listed phase. Run probes before the decisions they info
 
 | Item | Phase |
 | --- | --- |
-| Typst 0.15.1 honors proxy environment variables (a one-off probe with a writable package cache checks whether it connects to the test listener) | Phase 7 |
 | Built-in PDF viewers display an inline PDF under the download CSP `default-src 'none'` (manual check; fallback: send only `frame-ancestors 'none'`) | Phase 7 |
 | Calibrated `RENDER_MEM_MB`, `GOMEMLIMIT` and `cache_size` on both architectures | Phase 7 |
 | Whether `include_file` sizes are acceptable in common MCP clients | Phase 7 |
