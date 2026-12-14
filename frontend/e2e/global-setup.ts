@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { seedResume } from './seed-resume.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(__dirname, '..');
@@ -193,6 +194,13 @@ function cleanupDocker(containerName: string, volumeName: string): void {
   }
 }
 
+// Workers inherit the environment, which is how the specs learn what was saved.
+async function exposeSeededResume(baseURL: string): Promise<void> {
+  const password = process.env.E2E_SEED_PASSWORD;
+  if (!password) throw new Error('seed printed no password');
+  process.env.E2E_RESUME = JSON.stringify(await seedResume(baseURL, password));
+}
+
 export default async function globalSetup(): Promise<() => Promise<void>> {
   const target = parseBaseURL();
   await verifyHostResolves(target.hostname);
@@ -254,6 +262,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
           stdio: ['ignore', 'pipe', 'pipe']
         }
       ).trim();
+      await exposeSeededResume(baseURL);
     } catch (err) {
       try {
         execFileSync('docker', ['logs', containerName], { stdio: 'inherit' });
@@ -358,6 +367,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe']
       }).trim();
+      await exposeSeededResume(baseURL);
     } catch (err) {
       throw new Error(`${String(err)}\nServer output:\n${outputTail}`, { cause: err });
     }

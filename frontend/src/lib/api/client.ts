@@ -15,6 +15,8 @@ export type ApiToken = components['schemas']['ApiTokenResponse'];
 export type ListTokensData = components['schemas']['ListAPITokensOutputBody'];
 export type CreateTokenBody = components['schemas']['CreateAPITokenInputBody'];
 export type CreateTokenResult = components['schemas']['CreateAPITokenOutputBody'];
+export type DocumentHead = components['schemas']['DocumentHead'];
+export type DocumentView = components['schemas']['GetDocumentOutputBody'];
 export type ApiError = components['schemas']['APIError'];
 export type ApiErrorDetail = components['schemas']['Detail'];
 
@@ -80,7 +82,9 @@ export function computeRouteRedirect(user: AuthUser | null, pathname: string): s
       pathname === '/profile' ||
       pathname.startsWith('/profile/') ||
       pathname === '/tokens' ||
-      pathname.startsWith('/tokens/'))
+      pathname.startsWith('/tokens/') ||
+      pathname === '/documents' ||
+      pathname.startsWith('/documents/'))
   ) {
     return '/admin';
   }

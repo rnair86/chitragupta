@@ -237,6 +237,13 @@
           </a>
           <a
             class="nav-link"
+            href={resolve('/documents')}
+            aria-current={page.url.pathname.startsWith('/documents') ? 'page' : undefined}
+          >
+            Documents
+          </a>
+          <a
+            class="nav-link"
             href={resolve('/tokens')}
             aria-current={page.url.pathname === '/tokens' ? 'page' : undefined}
           >

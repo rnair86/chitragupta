@@ -1,0 +1,116 @@
+<script lang="ts">
+  import { invalidateAll } from '$app/navigation';
+  import { resolve } from '$app/paths';
+  import type { PageData } from './$types';
+
+  let { data }: { data: PageData } = $props();
+
+  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+</script>
+
+<svelte:head><title>Documents · Chitragupta</title></svelte:head>
+
+<section class="page-header" aria-labelledby="documents-heading">
+  <h1 id="documents-heading">Documents</h1>
+  <p class="lead">Resumes your agents saved for you. Each one keeps the text it was saved with.</p>
+</section>
+
+<section class="panel" aria-labelledby="documents-heading">
+  {#if data.error}
+    <div class="error-box" role="alert">
+      <p>{data.error}</p>
+      <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+    </div>
+  {:else if data.documents.length === 0}
+    <div class="empty" data-testid="documents-empty">
+      <p>No saved resumes yet.</p>
+      <p class="lead">
+        Connect an agent with a token from <a href={resolve('/tokens')}>API Tokens</a> and ask it to tailor
+        a resume. It appears here once the agent saves it.
+      </p>
+    </div>
+  {:else}
+    <ul class="document-list">
+      {#each data.documents as document (document.id)}
+        {@const target = [document.role, document.company].filter(Boolean).join(' · ')}
+        <li>
+          <a class="document-row" href={resolve('/documents/[id]', { id: document.id })}>
+            <span class="document-main">
+              <span class="document-title">{document.title}</span>
+              {#if target}<span class="document-target">{target}</span>{/if}
+            </span>
+            <span class="document-meta">
+              <span>Revision {document.version}</span>
+              <time datetime={document.updated_at}>
+                {dateFormat.format(new Date(document.updated_at))}
+              </time>
+            </span>
+          </a>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</section>
+
+<style>
+  .empty {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .document-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .document-list li + li {
+    border-top: 1px solid var(--header-border);
+  }
+
+  .document-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-6);
+    min-height: 44px;
+    padding: var(--space-3) var(--space-2);
+    border-radius: var(--radius-md);
+    color: var(--ink-primary);
+    text-decoration: none;
+    transition: background-color 120ms ease-out;
+  }
+
+  .document-row:hover {
+    background-color: var(--bg-subtle);
+    color: var(--ink-primary);
+  }
+
+  .document-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .document-title {
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .document-target {
+    font-size: 0.875rem;
+    color: var(--ink-secondary);
+  }
+
+  .document-meta {
+    display: flex;
+    gap: var(--space-4);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-secondary);
+  }
+</style>
