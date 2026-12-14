@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -77,14 +78,10 @@ func TestMCPScopeEnforcementWithTestOnlyWriteProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. Read-only token: tools/list omits test_write_probe, keeps get_profile.
+	// 1. Read-only token: tools/list omits test_write_probe, keeps the read tools.
 	readSession := connectMCPClient(t, env.handler, readToken)
-	listed, err := readSession.ListTools(ctx, nil)
-	if err != nil {
-		t.Fatalf("read ListTools: %v", err)
-	}
-	if len(listed.Tools) != 1 || listed.Tools[0].Name != "get_profile" {
-		t.Fatalf("read token tools = %+v, want only [get_profile]", listed.Tools)
+	if got, want := toolNames(t, readSession), []string{"get_document", "get_profile", "list_documents"}; !slices.Equal(got, want) {
+		t.Fatalf("read token tools = %v, want %v", got, want)
 	}
 
 	// 2. Read-only token: direct tools/call to test_write_probe returns isError forbidden BEFORE execution.
@@ -114,8 +111,8 @@ func TestMCPScopeEnforcementWithTestOnlyWriteProbe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("tailor ListTools: %v", err)
 	}
-	if len(tailorListed.Tools) != 3 {
-		t.Fatalf("tailor token tools count = %d, want get_profile, save_resume and test_write_probe", len(tailorListed.Tools))
+	if len(tailorListed.Tools) != 5 {
+		t.Fatalf("tailor token tools count = %d, want the three read tools, save_resume and test_write_probe", len(tailorListed.Tools))
 	}
 	okRes, err := tailorSession.CallTool(ctx, &mcp.CallToolParams{Name: "test_write_probe", Arguments: map[string]any{}})
 	if err != nil || okRes.IsError || !probeExecuted {

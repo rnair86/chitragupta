@@ -90,6 +90,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/documents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the signed-in member's saved documents */
+    get: operations['list-documents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/documents/{document_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a saved document, one revision's frozen content and its revision list */
+    get: operations['get-document'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/profile': {
     parameters: {
       query?: never;
@@ -279,6 +313,29 @@ export interface components {
       /** Format: int64 */
       retry_after_s?: number;
     };
+    DocumentDetail: {
+      company: string;
+      id: string;
+      jd_text: string;
+      kind: string;
+      role: string;
+      template: components['schemas']['TemplateRef'];
+      title: string;
+      updated_at: string;
+      /** Format: int64 */
+      version: number;
+    };
+    DocumentHead: {
+      company: string;
+      id: string;
+      kind: string;
+      role: string;
+      template: components['schemas']['TemplateRef'];
+      title: string;
+      updated_at: string;
+      /** Format: int64 */
+      version: number;
+    };
     EntryTypeDefinitionResponse: {
       entry_type: string;
       fields: components['schemas']['FieldDefinitionResponse'][];
@@ -291,6 +348,11 @@ export interface components {
       label: string;
       required: boolean;
     };
+    GetDocumentOutputBody: {
+      document: components['schemas']['DocumentDetail'];
+      revision: components['schemas']['RevisionDetail'];
+      revisions: components['schemas']['RevisionMeta'][];
+    };
     GetProfileOutputBody: {
       basics: components['schemas']['ProfileBasicsResponse'];
       field_definitions: components['schemas']['EntryTypeDefinitionResponse'][];
@@ -300,6 +362,9 @@ export interface components {
       /** Format: int64 */
       profile_token_ttl_seconds: number;
       tokens: components['schemas']['ApiTokenResponse'][];
+    };
+    ListDocumentsOutputBody: {
+      documents: components['schemas']['DocumentHead'][];
     };
     ListUsersOutputBody: {
       users: components['schemas']['AdminUserResponse'][];
@@ -377,6 +442,46 @@ export interface components {
       phone: string;
       summary_variants: components['schemas']['BasicsSummaryVariantRequest'][];
       title: string;
+    };
+    RevisionDetail: {
+      api_token_id: string | null;
+      api_token_name: string | null;
+      content: unknown;
+      /** Format: int64 */
+      content_schema_version: number;
+      created_at: string;
+      created_by: string;
+      id: string;
+      source_profile_revision_id: string | null;
+      template: components['schemas']['RevisionTemplateRef'];
+      theme: unknown;
+      /** Format: int64 */
+      version: number;
+    };
+    RevisionMeta: {
+      api_token_id: string | null;
+      api_token_name: string | null;
+      /** Format: int64 */
+      content_schema_version: number;
+      created_at: string;
+      created_by: string;
+      id: string;
+      source_profile_revision_id: string | null;
+      template: components['schemas']['RevisionTemplateRef'];
+      /** Format: int64 */
+      version: number;
+    };
+    RevisionTemplateRef: {
+      id: string;
+      /** Format: int64 */
+      version: number;
+    };
+    TemplateRef: {
+      builtin_key: string | null;
+      id: string;
+      name: string;
+      /** Format: int64 */
+      version: number;
     };
     UpdateEntryInputBody: {
       data: {
@@ -704,6 +809,132 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+    };
+  };
+  'list-documents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListDocumentsOutputBody'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+    };
+  };
+  'get-document': {
+    parameters: {
+      query?: {
+        /** @description Revision to read; omitted reads the latest */
+        version?: number;
+      };
+      header?: never;
+      path: {
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GetDocumentOutputBody'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
         headers: {
           [name: string]: unknown;
         };

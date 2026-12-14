@@ -78,6 +78,7 @@ func NewHandler(cfg Config, opts ...Option) http.Handler {
 
 	registerProfileTools(addScopedTool, cfg)
 	registerDocumentTools(addScopedTool, cfg)
+	registerDocumentReadTools(addScopedTool, cfg)
 	for _, extra := range o.extraTools {
 		addScopedTool(extra.tool, extra.requiredScope, extra.handler)
 	}

@@ -295,6 +295,9 @@ func documentLine(args map[string]any, field string) (*string, error) {
 	return &s, nil
 }
 
+// IsUUID reports whether s has the hyphenated UUID form the tool schemas require.
+func IsUUID(s string) bool { return uuidPattern.MatchString(s) }
+
 func uuidValue(path string, v any) (string, error) {
 	s, ok := v.(string)
 	if !ok || !uuidPattern.MatchString(s) {

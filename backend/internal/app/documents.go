@@ -205,26 +205,32 @@ func ownedResume(ctx context.Context, tx domain.Tx, userID, field, id string) (d
 }
 
 func saveResult(outcome domain.SaveOutcome, doc domain.Document, rev domain.DocumentRevision, template domain.Template, token domain.APIToken) domain.SaveResumeResult {
-	var builtinKey, sourceRevision *string
-	if template.BuiltinKey != "" {
-		builtinKey = &template.BuiltinKey
+	rev.APITokenName = token.Name
+	return domain.SaveResumeResult{Outcome: outcome, Document: documentHead(doc, template), Revision: revisionMeta(rev)}
+}
+
+func documentHead(doc domain.Document, template domain.Template) domain.DocumentHead {
+	return domain.DocumentHead{
+		ID: doc.ID, Kind: doc.Kind, Title: doc.Title, Company: doc.Company, Role: doc.Role,
+		Template: domain.TemplateRef{ID: template.ID, BuiltinKey: nullable(template.BuiltinKey), Name: template.Name, Version: doc.TemplateVersion},
+		Version:  doc.Version, UpdatedAt: doc.UpdatedAt.Format(time.RFC3339),
 	}
-	if rev.SourceProfileRevisionID != "" {
-		sourceRevision = &rev.SourceProfileRevisionID
+}
+
+func revisionMeta(rev domain.DocumentRevision) domain.RevisionMeta {
+	return domain.RevisionMeta{
+		ID: rev.ID, Version: rev.Version, ContentSchemaVersion: rev.ContentSchemaVersion,
+		Template:                domain.RevisionTemplateRef{ID: rev.TemplateID, Version: rev.TemplateVersion},
+		SourceProfileRevisionID: nullable(rev.SourceProfileRevisionID), CreatedBy: rev.CreatedBy,
+		APITokenID: nullable(rev.APITokenID), APITokenName: nullable(rev.APITokenName),
+		CreatedAt: rev.CreatedAt.Format(time.RFC3339),
 	}
-	at := doc.UpdatedAt.Format(time.RFC3339)
-	return domain.SaveResumeResult{
-		Outcome: outcome,
-		Document: domain.DocumentHead{
-			ID: doc.ID, Kind: doc.Kind, Title: doc.Title, Company: doc.Company, Role: doc.Role,
-			Template: domain.TemplateRef{ID: template.ID, BuiltinKey: builtinKey, Name: template.Name, Version: doc.TemplateVersion},
-			Version:  doc.Version, UpdatedAt: at,
-		},
-		Revision: domain.RevisionMeta{
-			ID: rev.ID, Version: rev.Version, ContentSchemaVersion: rev.ContentSchemaVersion,
-			Template:                domain.RevisionTemplateRef{ID: rev.TemplateID, Version: rev.TemplateVersion},
-			SourceProfileRevisionID: sourceRevision, CreatedBy: rev.CreatedBy,
-			APITokenID: &token.ID, APITokenName: &token.Name, CreatedAt: at,
-		},
+}
+
+// nullable returns nil for "", which the contract writes as null.
+func nullable(value string) *string {
+	if value == "" {
+		return nil
 	}
+	return &value
 }
