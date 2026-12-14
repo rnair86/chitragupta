@@ -88,9 +88,15 @@ func TestMarkersSplitAcrossWrites(t *testing.T) {
 			t.Errorf("pieces of %d: %+v", size, o)
 		}
 	}
-	var quoted outcome
-	fmt.Fprint(&quoted, "error: panicked\n3 | error: failed to write\n")
-	if quoted.writeFailed {
-		t.Error("a quoted source line passed for Typst's own message")
+	// Only the first error line is Typst's: a message can carry lines of its own.
+	for _, text := range []string{
+		"error: panicked\n3 | error: failed to write\n",
+		"error: panicked with: x\nerror: failed to write\n",
+	} {
+		var spoofed outcome
+		fmt.Fprint(&spoofed, text)
+		if !spoofed.diagnostic || spoofed.writeFailed {
+			t.Errorf("%q: %+v", text, spoofed)
+		}
 	}
 }

@@ -24,12 +24,14 @@ type outcome struct {
 	diagnostic, writeFailed, allocationFailed bool
 
 	line []byte // the start of the current line, no longer than the longest marker
+	// The current line opens the first diagnostic. Later lines can be part of its message.
+	firstError bool
 }
 
 func (o *outcome) Write(p []byte) (int, error) {
 	for _, b := range p {
 		if b == '\n' {
-			o.line = o.line[:0]
+			o.line, o.firstError = o.line[:0], false
 			continue
 		}
 		if len(o.line) == len(writeFailedLine) {
@@ -38,9 +40,9 @@ func (o *outcome) Write(p []byte) (int, error) {
 		o.line = append(o.line, b)
 		switch string(o.line) {
 		case diagnosticLine:
-			o.diagnostic = true
+			o.firstError, o.diagnostic = !o.diagnostic, true
 		case writeFailedLine:
-			o.writeFailed = true
+			o.writeFailed = o.writeFailed || o.firstError
 		case allocationLine:
 			o.allocationFailed = true
 		}

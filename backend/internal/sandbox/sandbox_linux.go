@@ -14,6 +14,9 @@ import (
 func run(o Options, typst string, args, _ []string) error {
 	// Best effort: without it the kernel may pick the server rather than Typst when memory runs out.
 	_ = os.WriteFile("/proc/self/oom_score_adj", []byte("1000"), 0)
+	// A dump piped to a collector ignores RLIMIT_CORE, so also leave every mapping out of it.
+	// Both settings carry over execve.
+	_ = os.WriteFile("/proc/self/coredump_filter", []byte("0"), 0)
 
 	path, err := syscall.BytePtrFromString(typst)
 	if err != nil {

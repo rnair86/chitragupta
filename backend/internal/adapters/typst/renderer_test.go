@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -138,6 +139,9 @@ func realConfig(t *testing.T) Config {
 		}
 		t.Skipf("skipping: "+format, args...)
 	}
+	if _, err := exec.LookPath("typst"); err != nil {
+		missing("Typst is not on PATH: %v", err)
+	}
 	if _, err := os.Stat(filepath.Join(fonts, "source-sans-3")); err != nil {
 		missing("the bundled fonts are not in %s", fonts)
 	}
@@ -148,8 +152,12 @@ func realConfig(t *testing.T) Config {
 		MemoryBytes: DefaultMemoryBytes,
 		Proxy:       DefaultProxy,
 	}
-	if got, err := New(cfg).Toolchain(context.Background()); err != nil || got.TypstVersion != "0.15.1" {
-		missing("Typst 0.15.1 does not run in the sandbox (%q, %v)", got.TypstVersion, err)
+	got, err := New(cfg).Toolchain(context.Background())
+	if err != nil {
+		t.Fatalf("Typst does not run in the sandbox: %v", err)
+	}
+	if got.TypstVersion != "0.15.1" {
+		missing("found Typst %s, need 0.15.1", got.TypstVersion)
 	}
 	return cfg
 }
@@ -209,7 +217,7 @@ func TestLargerFixturesFitTheDefaultLimits(t *testing.T) {
 
 func TestBadTemplatesAreTemplateErrors(t *testing.T) {
 	cfg := realConfig(t)
-	for _, name := range []string{"invalid.typ", "preview-import.typ"} {
+	for _, name := range []string{"invalid.typ", "preview-import.typ", "multiline-panic.typ"} {
 		t.Run(name, func(t *testing.T) {
 			in := input()
 			in.Source = read(t, "testdata/"+name)

@@ -91,11 +91,19 @@ func TestPackageCompileFailsAloneBesideAHealthyOne(t *testing.T) {
 	blocked.Source = read(t, "testdata/preview-import.typ")
 	dir := tempRoot(t)
 
-	done := make(chan error, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	var blockedErr error
+	finished := make(chan struct{})
 	go func() {
-		_, err := renderer.RenderPDF(context.Background(), blocked)
-		done <- err
+		defer close(finished)
+		_, blockedErr = renderer.RenderPDF(ctx, blocked)
 	}()
+	// Whatever fails below, the render ends and its work folder goes before the test returns.
+	defer func() {
+		cancel()
+		<-finished
+	}()
+
 	if err := listener.SetDeadline(time.Now().Add(20 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -103,16 +111,18 @@ func TestPackageCompileFailsAloneBesideAHealthyOne(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the package compile never reached the proxy: %v", err)
 	}
+	defer conn.Close()
 	healthyBeside(t, renderer)
 	select {
-	case err := <-done:
-		t.Fatalf("the package compile ended before the healthy one: %v", err)
+	case <-finished:
+		t.Fatalf("the package compile ended before the healthy one: %v", blockedErr)
 	default:
 	}
 	listener.Close() // a retry is refused rather than left waiting
 	conn.Close()
 
-	assertCategory(t, <-done, domain.RenderTemplateError)
+	<-finished
+	assertCategory(t, blockedErr, domain.RenderTemplateError)
 	assertEmpty(t, dir)
 }
 

@@ -51,7 +51,7 @@ func TestArgumentsAndExitStatusPassThrough(t *testing.T) {
 }
 
 func TestLimitsAreSetOnTheChild(t *testing.T) {
-	path := fakeTypst(t, "/bin/cat /proc/$$/limits /proc/$$/oom_score_adj")
+	path := fakeTypst(t, "/bin/cat /proc/$$/limits /proc/$$/coredump_filter /proc/$$/oom_score_adj")
 	stdout, stderr, code := runHelper(t, []string{path}, options().Args()...)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
@@ -61,7 +61,7 @@ func TestLimitsAreSetOnTheChild(t *testing.T) {
 		`Max cpu time\s+12\s+13`,
 		`Max file size\s+20971520\s+20971520`,
 		`Max core file size\s+0\s+0`, // a core dump would keep profile text
-		`\n1000\n$`,
+		`\n00000000\n1000\n$`,        // nothing mapped goes into a dump, piped collectors included
 	} {
 		if !regexp.MustCompile(want).MatchString(stdout) {
 			t.Errorf("limits do not match %q:\n%s", want, stdout)
