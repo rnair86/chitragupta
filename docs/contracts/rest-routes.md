@@ -3,7 +3,7 @@
 * **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (core rules), §9.2 and §9.3 (contract rules and files), §10 (security), §11.5 (limits) and §11.6 (user lifecycle). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** every failure uses the body in `errors.v1.md`. This file says which status and code a route returns; that file defines the shape.
-* **Scope:** Phase 3, Phase 4, implemented Phase 5 and Phase 6 routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
+* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6 and Phase 7 routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
 
 ## 1. Conventions
 
@@ -441,29 +441,67 @@ Every route can also return 413, 421 and 500.
 * An unknown, another member's document, or a `version` the document does not have, is 404 `not_found`. A signed-in `admin` gets 403 `forbidden`.
 * The SPA prints `content` and `jd_text` as text only, never as HTML (`AGENTS.md`, Never).
 
-## 7. Test-only route
+## 7. Phase 7 routes
+
+PDF export and signed-link download. Both share the export pipeline, signed-link format, uniform 404 verification rules, PDF headers and CSP probe/fallback defined in `render_document.v1.md`.
+
+| Method and path | Auth | Role | Gate exempt | Success | Failures |
+| --- | --- | --- | --- | --- | --- |
+| `POST /documents/{document_id}/export` | `session` | user | no | 200 | 400, 401, 403, 404, 429, 500, 503 |
+| `GET /dl/{token}` (**outside `/api/v1`**) | `signed` | none | yes | 200 | 404, 405, 421, 500 |
+
+`POST /documents/{document_id}/export` can also return 413, 421 and a cross-origin 403.
+
+### 7.1 `POST /documents/{document_id}/export`
+
+Renders (or reuses the stored PDF artifact for) one saved revision of the signed-in member's document and returns a time-limited signed download link. Request body is optional (empty body or `{}` exports the latest saved revision):
+
+```json
+{ "version": 2 }
+```
+
+* `version` is optional, an integer of at least 1; omitted means the document's latest saved revision. Non-integer or `< 1` fails with 400 `invalid_input` on `field: version`. Unknown JSON fields fail with 400 `invalid_input` (section 2).
+* Shares the per-user `RENDER_RATE` limiter (default 30/min) with MCP `render_document`. Checked before stored-artifact lookup; throttled requests return 429 `rate_limited` with `Retry-After` and `details: [{ "retry_after_s": N }]`.
+* Unknown or another member's `document_id`, or a `version` the document does not have, returns 404 `not_found` with no `details`. A signed-in `admin` gets 403 `forbidden`.
+* A stored-artifact hit returns without entering `RENDER_QUEUE`. A miss compiles through `sandbox-exec`; a full queue returns 503 `busy` with `Retry-After` and `details: [{ "retry_after_s": N }]`, and a compile failure returns 500 `render_failed` with `details: [{ "category": "<category>" }]` (`render_document.v1.md` section 6).
+* **Response.** 200 with `Cache-Control: no-store`:
+
+```json
+{
+  "download_url": "http://chitragupta.example/dl/<payload>.<signature>",
+  "expires_at": "2026-12-13T15:15:00Z"
+}
+```
+
+### 7.2 `GET /dl/{token}` (outside `/api/v1`)
+
+Serves stored PDF bytes for a valid signed link `<payload>.<signature>` without requiring a session cookie or passing the `must_change_password` gate. Never triggers a render.
+
+* **Host and method:** `Host` must match `APP_BASE_URL` (421 `misdirected_request`); any method other than `GET` returns 405 `method_not_allowed` with `Allow: GET`.
+* **Verification and uniform 404:** token format (`u, d, v, f, exp`), HMAC-SHA256 verification before JSON decode or DB access, expiry check, enabled-user check, current ownership check and uniform `404 not_found` response follow `render_document.v1.md` section 4.
+* **PDF headers and CSP probe:** `200 OK` response headers (`Content-Type: application/pdf`, `Content-Disposition: inline; filename="..."`, `X-Content-Type-Options: nosniff`, initial `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`), filename sanitization and the probe-gated CSP fallback follow `render_document.v1.md` section 5.
+
+## 8. Test-only route
 
 Phase 3's exit requires "admin gets 403 on a user-only test route". That route is registered only in test builds, is not part of this contract, and never appears in `openapi.json`.
 
-## 8. Later routes by phase (planned, not binding)
+## 9. Later routes by phase (planned, not binding)
 
-Paths are fixed by each phase's own contract, except the two the design already names. Every route here follows the conventions in section 1.
+Paths are fixed by each phase's own contract. Every route here follows the conventions in section 1.
 
 | Phase | Area | Auth |
 | --- | --- | --- |
 | 4 | Profile basics, sections, entries and revisions (remaining write routes) | `session`, role `user` |
-| 7 | `POST /api/v1/documents/{id}/export` returns `{ "download_url", "expires_at" }`, the same signed link `render_document` returns (design §7.4) | `session`, role `user` |
-| 7 | `GET /dl/<payload>.<signature>`, **outside `/api/v1`**; serves stored PDF bytes; an expired, tampered, wrong-user or disabled-user link is the same 404 `not_found`. Representation, headers and signature format are deferred to `render_document.v1`. The Host check applies; the `must_change_password` gate does not. | `signed` |
 | 13 | Admin: temporary password, disable, hard delete, export, backup, status | `session`, role `admin` |
 | 16 | Duplicates endpoint polled after a save (design §8.4); path and DTOs fixed by that phase's own contract | `session`, role `user` |
 
 `/mcp` is not a REST route: `POST` only, `bearer` only, every other method is 405 with `Allow: POST` (design §10). Its tools are defined in `mcp-tools.md` (Phase 5).
 
-## 9. Rules for implementers
+## 10. Rules for implementers
 
 * Handlers are registered with Huma; the OpenAPI document and the TypeScript client are generated from these types and a CI diff check fails when they drift.
 * Role checks and the gate run in middleware before handlers; no handler repeats them.
-* No route logs a request body, cookie or password.
+* No route logs a request body, cookie, signed download token or password.
 * A change to a route, status or DTO changes this file in the same pull request.
 
 ## Approval
@@ -473,3 +511,4 @@ Approved together with `errors.v1.md`. Phase 3 implementation may begin. Any lat
 | Reviewer | Decision | Date |
 | --- | --- | --- |
 | rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/26 | 2026-12-10 |
+| rnair86 (maintainer) | pending (Phase 7 routes, together with `render_document.v1.md`) | |
