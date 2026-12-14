@@ -111,10 +111,11 @@ func TestDocumentRoutesListAndRead(t *testing.T) {
 		{"signed out get", "/" + id, nil, http.StatusUnauthorized, "unauthorized", ""},
 		{"admin list", "", []*http.Cookie{admin}, http.StatusForbidden, "forbidden", ""},
 		{"admin get", "/" + id, []*http.Cookie{admin}, http.StatusForbidden, "forbidden", ""},
-		{"another member", "/" + id, []*http.Cookie{other}, http.StatusNotFound, "not_found", "document_id"},
-		{"unknown id", "/" + domain.NewID(), []*http.Cookie{owner}, http.StatusNotFound, "not_found", "document_id"},
-		{"not an id", "/nope", []*http.Cookie{owner}, http.StatusNotFound, "not_found", "document_id"},
-		{"unknown version", "/" + id + "?version=9", []*http.Cookie{owner}, http.StatusNotFound, "not_found", "version"},
+		{"another member", "/" + id, []*http.Cookie{other}, http.StatusNotFound, "not_found", ""},
+		{"unknown id", "/" + domain.NewID(), []*http.Cookie{owner}, http.StatusNotFound, "not_found", ""},
+		{"not an id", "/nope", []*http.Cookie{owner}, http.StatusNotFound, "not_found", ""},
+		{"unknown version", "/" + id + "?version=9", []*http.Cookie{owner}, http.StatusNotFound, "not_found", ""},
+		{"version blank", "/" + id + "?version=", []*http.Cookie{owner}, http.StatusBadRequest, "invalid_input", "version"},
 		{"version zero", "/" + id + "?version=0", []*http.Cookie{owner}, http.StatusBadRequest, "invalid_input", "version"},
 		{"version text", "/" + id + "?version=abc", []*http.Cookie{owner}, http.StatusBadRequest, "invalid_input", "version"},
 		{"version fraction", "/" + id + "?version=1.5", []*http.Cookie{owner}, http.StatusBadRequest, "invalid_input", "version"},
@@ -129,6 +130,10 @@ func TestDocumentRoutesListAndRead(t *testing.T) {
 		field := ""
 		if len(body.Details) > 0 {
 			field = body.Details[0].Field
+		}
+		// REST 404 carries no details (errors.v1 section 2).
+		if tt.status == http.StatusNotFound && strings.Contains(w.Body.String(), "details") {
+			t.Errorf("%s has details: %s", tt.name, w.Body)
 		}
 		if w.Code != tt.status || body.Code != tt.code || field != tt.field {
 			t.Errorf("%s = %d %s, want %d %s on %q", tt.name, w.Code, w.Body, tt.status, tt.code, tt.field)

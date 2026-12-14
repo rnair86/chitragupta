@@ -74,6 +74,8 @@ for (const viewport of [
     // Job description text is printed, never parsed as markup.
     const summary = page.getByText('Job description', { exact: true });
     await expectHitArea(summary);
+    // list-item keeps the native disclosure marker.
+    await expect(summary).toHaveCSS('display', 'list-item');
     await summary.click();
     await expect(page.getByText('<b>not bold</b>')).toBeVisible();
     await expect(page.locator('img[src="x"]')).toHaveCount(0);
@@ -87,9 +89,13 @@ for (const viewport of [
     await expect(page).toHaveURL(`${baseURL}/documents/${resume.id}?version=1`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(resume.firstTitle);
     await expect(older).toHaveAttribute('aria-current', 'true');
+    // Revision 1 was saved without the education section.
+    await expect(sheet.getByRole('heading', { name: 'Work', level: 3 })).toBeVisible();
+    await expect(sheet.getByRole('heading', { name: 'Education', level: 3 })).toHaveCount(0);
     await page.getByRole('link', { name: 'Show the latest, revision 2' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(resume.latestTitle);
     await expect(page.getByTestId('older-revision')).toHaveCount(0);
+    await expect(sheet.getByRole('heading', { name: 'Education', level: 3 })).toBeVisible();
 
     guards.assertClean();
   });
@@ -129,6 +135,7 @@ test('another member and the admin cannot read the saved resume', async ({ page 
 
   await page.getByRole('link', { name: 'Documents', exact: true }).click();
   await expect(page.getByTestId('documents-empty')).toContainText('No saved resumes yet.');
+  await expectHitArea(page.getByTestId('documents-empty').getByRole('link'));
 
   const response = await page.request.get(`${baseURL}/api/v1/documents/${resume.id}`);
   expect(response.status()).toBe(404);

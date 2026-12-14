@@ -85,7 +85,9 @@ export async function seedResume(baseURL: string, password: string): Promise<See
       content: { sections },
       ...args
     });
+  // The first revision leaves the last section out, so the two revisions read differently.
   const first = await save({
+    content: { sections: sections.slice(0, 2) },
     title: firstTitle,
     company: 'Acme Corp',
     role: 'Data Engineer',

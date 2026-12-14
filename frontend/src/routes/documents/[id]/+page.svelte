@@ -105,16 +105,18 @@
         </p>
       {:else}
         <header class="sheet-header">
-          <h2>{resume.name}</h2>
+          {#if resume.name}<h2>{resume.name}</h2>{/if}
           {#if resume.headline}<p class="headline">{resume.headline}</p>{/if}
-          <ul class="contacts">
-            {#each resume.contacts as contact, i (i)}
-              <li>{contact}</li>
-            {/each}
-            {#each resume.links as link, i (i)}
-              <li>{@render linkValue(link)}</li>
-            {/each}
-          </ul>
+          {#if resume.contacts.length || resume.links.length}
+            <ul class="contacts">
+              {#each resume.contacts as contact, i (i)}
+                <li>{contact}</li>
+              {/each}
+              {#each resume.links as link, i (i)}
+                <li>{@render linkValue(link)}</li>
+              {/each}
+            </ul>
+          {/if}
           {@render customList(resume.custom)}
         </header>
 
@@ -355,7 +357,7 @@
 
   .custom-list {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
     gap: 0 var(--space-3);
     margin: var(--space-2) 0 0;
     font-size: 0.8125rem;
@@ -428,9 +430,8 @@
   }
 
   .job summary {
-    display: flex;
-    align-items: center;
     min-height: 44px;
+    padding-block: var(--space-3);
     cursor: pointer;
   }
 

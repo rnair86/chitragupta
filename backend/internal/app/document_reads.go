@@ -54,9 +54,12 @@ func (a *App) GetDocument(ctx context.Context, userID, documentID string, versio
 		}
 		revision, err := r.DocumentRevision(ctx, userID, doc.ID, version)
 		if errors.Is(err, domain.ErrNotFound) {
-			return missingDocument("version", fmt.Sprintf("%d not found", version), err)
+			return missingDocument("version", fmt.Sprintf("version %d not found", version), err)
 		}
 		if err != nil {
+			return err
+		}
+		if err := checkContentVersion(revision); err != nil {
 			return err
 		}
 		revisions, err := r.ListDocumentRevisions(ctx, userID, doc.ID)
@@ -82,6 +85,22 @@ func (a *App) GetDocument(ctx context.Context, userID, documentID string, versio
 		return domain.DocumentView{}, fmt.Errorf("reading document: %w", err)
 	}
 	return view, nil
+}
+
+// checkContentVersion holds stored content to its revision row (resume-content.v1 section 3). A
+// disagreement is a fault of the data, so the error carries no code.
+func checkContentVersion(revision domain.DocumentRevision) error {
+	var content struct {
+		SchemaVersion int `json:"content_schema_version"`
+	}
+	if err := json.Unmarshal([]byte(revision.ContentJSON), &content); err != nil {
+		return fmt.Errorf("reading stored content: %w", err)
+	}
+	if content.SchemaVersion != revision.ContentSchemaVersion {
+		return fmt.Errorf("stored content has schema version %d, its revision has %d",
+			content.SchemaVersion, revision.ContentSchemaVersion)
+	}
+	return nil
 }
 
 // documentTemplate reads the template a head is on. A missing one is a fault, not the caller's

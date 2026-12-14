@@ -2,6 +2,7 @@ package httptransport
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -18,6 +19,15 @@ type listDocumentsOutput struct {
 type getDocumentInput struct {
 	DocumentID string `path:"document_id"`
 	Version    int    `query:"version" minimum:"1" doc:"Revision to read; omitted reads the latest"`
+}
+
+// Resolve rejects a blank version, which Huma would otherwise read as omitted.
+func (in *getDocumentInput) Resolve(ctx huma.Context) []error {
+	u := ctx.URL()
+	if query := u.Query(); query.Has("version") && query.Get("version") == "" {
+		return []error{&huma.ErrorDetail{Location: "query.version", Message: "must be an integer of at least 1"}}
+	}
+	return nil
 }
 
 type getDocumentOutput struct {
@@ -75,6 +85,10 @@ func registerDocumentRoutes(api huma.API, deps apiDeps) {
 			return nil, err
 		}
 		view, err := deps.cfg.App.GetDocument(ctx, userID, in.DocumentID, in.Version)
+		if errors.Is(err, domain.ErrNotFound) {
+			// The bare sentinel: a REST 404 carries no details (errors.v1 section 2).
+			err = domain.ErrNotFound
+		}
 		if err != nil {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
 		}

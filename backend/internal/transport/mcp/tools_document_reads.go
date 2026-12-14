@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"math/big"
 	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -93,18 +94,29 @@ func parseGetDocumentArgs(raw json.RawMessage) (string, int, *mcp.CallToolResult
 
 	version := 0
 	if value, present := fields["version"]; present {
-		var number *float64
-		if err := json.Unmarshal(value, &number); err != nil || number == nil ||
-			*number != math.Trunc(*number) || *number < 1 || *number > math.MaxInt32 {
+		var ok bool
+		if version, ok = parseVersion(value); !ok {
 			return invalid("version", "Must be a whole number of 1 or more")
 		}
-		version = int(*number)
 		delete(fields, "version")
 	}
 	if errRes := rejectUnknownFields(fields); errRes != nil {
 		return "", 0, errRes
 	}
 	return documentID, version, nil
+}
+
+// parseVersion reads a JSON integer of 1 or more exactly, so a fraction is never rounded onto a
+// revision. One too large to store reads as a revision the document does not have.
+func parseVersion(value json.RawMessage) (int, bool) {
+	number, ok := new(big.Rat).SetString(string(value))
+	if !ok || !number.IsInt() || number.Sign() < 1 {
+		return 0, false
+	}
+	if !number.Num().IsInt64() {
+		return math.MaxInt, true
+	}
+	return int(number.Num().Int64()), true
 }
 
 // rejectUnknownFields reports the first key of fields, in name order.

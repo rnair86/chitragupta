@@ -103,6 +103,27 @@ func TestGetDocumentReturnsFrozenRevisions(t *testing.T) {
 	}
 
 	env.wantNotFound(env.auth.User.ID, id, 3, "version")
+	_, err = env.app.GetDocument(t.Context(), env.auth.User.ID, id, 3)
+	var missing *domain.Error
+	if !errors.As(err, &missing) || missing.Details[0].Message != "version 3 not found" {
+		t.Errorf("missing version = %v", err)
+	}
 	env.wantNotFound(env.auth.User.ID, domain.NewID(), 0, "document_id")
 	env.wantNotFound(domain.NewID(), id, 0, "document_id")
+}
+
+// Content that disagrees with its revision row about the schema version is a server fault.
+func TestGetDocumentRejectsMismatchedContentVersion(t *testing.T) {
+	env := newSaveEnv(t, Options{})
+	created, _ := env.mustSave(createInput(""))
+	for key, rev := range env.store.revisions {
+		rev.ContentJSON = `{"content_schema_version":2}`
+		env.store.revisions[key] = rev
+	}
+
+	_, err := env.app.GetDocument(t.Context(), env.auth.User.ID, created.Document.ID, 0)
+	var coded *domain.Error
+	if err == nil || errors.As(err, &coded) || errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("err = %v, want an uncoded error", err)
+	}
 }

@@ -10,10 +10,10 @@
 
 <svelte:head><title>Documents · Chitragupta</title></svelte:head>
 
-<section class="page-header" aria-labelledby="documents-heading">
+<header class="page-header">
   <h1 id="documents-heading">Documents</h1>
   <p class="lead">Resumes your agents saved for you. Each one keeps the text it was saved with.</p>
-</section>
+</header>
 
 <section class="panel" aria-labelledby="documents-heading">
   {#if data.error}
@@ -25,9 +25,10 @@
     <div class="empty" data-testid="documents-empty">
       <p>No saved resumes yet.</p>
       <p class="lead">
-        Connect an agent with a token from <a href={resolve('/tokens')}>API Tokens</a> and ask it to tailor
-        a resume. It appears here once the agent saves it.
+        Connect an agent with an API token and ask it to tailor a resume. It appears here once the
+        agent saves it.
       </p>
+      <a class="button" href={resolve('/tokens')}>Open API Tokens</a>
     </div>
   {:else}
     <ul class="document-list">
@@ -57,6 +58,11 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+  }
+
+  .empty .button {
+    align-self: flex-start;
+    text-decoration: none;
   }
 
   .document-list {
