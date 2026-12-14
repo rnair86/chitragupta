@@ -4,3 +4,29 @@
 28c00eba1f771a8a0417183028ebe26d2e5d1a73:docs/contracts/fixtures/save_resume/append.json:generic-api-key:3
 28c00eba1f771a8a0417183028ebe26d2e5d1a73:docs/contracts/fixtures/save_resume/create.json:generic-api-key:3
 28c00eba1f771a8a0417183028ebe26d2e5d1a73:docs/contracts/save_resume.v1.md:generic-api-key:237
+
+# False positives: api_token_id is the database ID of an API token, not the token. The
+# CHIT-25 proof logs on proof/CHIT-25 record it and matched generic-api-key.
+aac8203a198b61b1f144d398e5eda203ac9c9b53:save-resume-e2e.log:generic-api-key:6
+aac8203a198b61b1f144d398e5eda203ac9c9b53:save-resume-e2e.log:generic-api-key:11
+aac8203a198b61b1f144d398e5eda203ac9c9b53:save-resume-e2e.log:generic-api-key:16
+aac8203a198b61b1f144d398e5eda203ac9c9b53:save-resume-e2e.log:generic-api-key:25
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:4
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:6
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:8
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:10
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:12
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:14
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:16
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:18
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:20
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:22
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:24
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:26
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:28
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:30
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:32
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:34
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:36
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:38
+aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:40
