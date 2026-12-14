@@ -1,7 +1,9 @@
 package sandbox
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"syscall"
 	"unsafe"
@@ -14,9 +16,9 @@ import (
 func run(o Options, typst string, args, _ []string) error {
 	// Best effort: without it the kernel may pick the server rather than Typst when memory runs out.
 	_ = os.WriteFile("/proc/self/oom_score_adj", []byte("1000"), 0)
-	// A dump piped to a collector ignores RLIMIT_CORE, so also leave every mapping out of it.
-	// Both settings carry over execve.
-	_ = os.WriteFile("/proc/self/coredump_filter", []byte("0"), 0)
+	if err := keepOutOfDumps("/proc/self/coredump_filter"); err != nil {
+		return err
+	}
 
 	path, err := syscall.BytePtrFromString(typst)
 	if err != nil {
@@ -80,4 +82,22 @@ func StopOf(state *os.ProcessState) Stop {
 		return FileLimit
 	}
 	return Exited
+}
+
+// keepOutOfDumps leaves every mapping out of a core dump. A dump piped to a collector ignores
+// RLIMIT_CORE; this setting binds it too, and both carry over execve.
+func keepOutOfDumps(filter string) error {
+	// No O_CREATE: a kernel without core dumps has no filter file.
+	f, err := os.OpenFile(filter, os.O_WRONLY|os.O_TRUNC, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil {
+		_, err = f.WriteString("0")
+		err = errors.Join(err, f.Close())
+	}
+	if err != nil {
+		return fmt.Errorf("keeping the render out of core dumps: %w", err)
+	}
+	return nil
 }
