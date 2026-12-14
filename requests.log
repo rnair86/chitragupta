@@ -1,0 +1,202 @@
+## demo signs in
+POST /api/v1/auth/login
+{"username":"demo","password":"[redacted]"}
+-> 200
+{"id":"01a27581-2514-7554-abbe-0369f7b62f78","username":"demo","role":"user","must_change_password":false}
+
+
+## token Tailoring agent
+POST /api/v1/tokens
+{"name":"Tailoring agent","scopes":["documents:write"]}
+-> 201
+{"token":{"id":"01a27581-256e-7895-963e-60eec17edacc","name":"Tailoring agent","scopes":["read","documents:write"],"expires_at":null,"last_used_at":null,"created_at":"2026-12-14T17:02:07Z"},"plaintext":"[redacted]"}
+
+
+## token Read only
+POST /api/v1/tokens
+{"name":"Read only","scopes":["read"]}
+-> 201
+{"token":{"id":"01a27581-2573-7125-8fcf-5b66d1531045","name":"Read only","scopes":["read"],"expires_at":null,"last_used_at":null,"created_at":"2026-12-14T17:02:07Z"},"plaintext":"[redacted]"}
+
+
+## get_profile
+POST /mcp
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_profile","arguments":{}}}
+-> 200
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"view\":\"full\",\"basics\":{\"name\":\"Alex Morgan\",\"title\":\"Software Engineer\",\"email\":\"\",\"phone\":\"\",\"location\":{},\"links\":[],\"summary_variants\":[],\"custom\":{},\"version\":1},\"sections\":[{\"id\":\"01a27581-2516-7dbe-acfd-08ba690e91bb\",\"slug\":\"work\",\"title\":\"Work\",\"entry_type\":\"work\",\"sort_order\":0,\"is_hidden\":false,\"is_custom\":false,\"entries\":[{\"id\":\"01a27581-251e-7ae9-9903-92ec363bb370\",\"data\":{\"highlights\":[{\"id\":\"01a27581-251e-71f6-9414-d9b0b3a27f74\",\"text\":\"Built reliable data tools.\"}],\"name\":\"Northstar Labs\",\"position\":\"Software Engineer\",\"startDa
+
+## basics for a long custom key
+GET /api/v1/profile
+-> 200
+{"basics":{"name":"Alex Morgan","title":"Software Engineer","email":"","phone":"","location":{},"links":[],"summary_variants":[],"custom":{},"version":1},"sections":[{"id":"01a27581-2516-7dbe-acfd-08ba690e91bb","slug":"work","title":"Work","entry_type":"work","sort_order":0,"is_hidden":false,"is_custom":false,"entries":[{"id":"01a27581-251e-7ae9-9903-92ec363bb370","data":{"highlights":[{"id":"01a27581-251e-71f6-9414-d9b0b3a27f74","text":"Built reliable data tools."}],"name":"Northstar Labs","position":"Software Engineer","startDate":"2020"},"display_style":"full","is_featured":false,"sort_order":0,"version":1,"updated_at":"2026-12-14T17:02:07Z"}]},{"id":"01a27581-2516-7dbf-8017-203fa1ab3d3b"
+
+## set a 200 character custom key
+PUT /api/v1/profile/basics
+{"name":"Alex Morgan","title":"Software Engineer","email":"","phone":"","location":{},"links":[],"summary_variants":[],"custom":{"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
+-> 200
+{"name":"Alex Morgan","title":"Software Engineer","email":"","phone":"","location":{},"links":[],"summary_variants":[],"custom":{"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk":"a custom value"},"version":2}
+
+
+## save_resume (new)
+POST /mcp
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_resume","arguments":{"schema_version":1,"title":"Acme Corp - Data Engineer","company":"Acme Corp","role":"Data Engineer","jd_text":"Acme Corp is hiring.\n\n<img src=x onerror=alert(1)> <b>not bold</b>","content":{"sections":[{"sect
+-> 200
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"outcome\":\"created\",\"document\":{\"id\":\"01a27581-2965-70f1-b1d4-af9d4838c1ee\",\"kind\":\"resume\",\"title\":\"Acme Corp - Data Engineer\",\"company\":\"Acme Corp\",\"role\":\"Data Engineer\",\"template\":{\"id\":\"01a27581-2448-7d4e-a034-e4946241157f\",\"builtin_key\":\"resume-classic\",\"name\":\"Classic\",\"version\":1},\"version\":1,\"updated_at\":\"2026-12-14T17:02:08Z\"},\"revision\":{\"id\":\"01a27581-2966-7234-89d7-8d353627883d\",\"version\":1,\"content_schema_version\":1,\"template\":{\"id\":\"01a27581-2448-7d4e-a034-e4946241157f\",\"version\":1},\"source_profile_revision_id\":\"01a27581-295e-7109-953e-52013
+
+## save_resume (revision 2)
+POST /mcp
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_resume","arguments":{"schema_version":1,"document_id":"01a27581-2965-70f1-b1d4-af9d4838c1ee","expected_version":1,"title":"Acme Corp - Senior Data Engineer","content":{"sections":[{"section_id":"01a27581-2516-7dbe-acfd-08ba690e91bb
+-> 200
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"outcome\":\"appended\",\"document\":{\"id\":\"01a27581-2965-70f1-b1d4-af9d4838c1ee\",\"kind\":\"resume\",\"title\":\"Acme Corp - Senior Data Engineer\",\"company\":\"Acme Corp\",\"role\":\"Data Engineer\",\"template\":{\"id\":\"01a27581-2448-7d4e-a034-e4946241157f\",\"builtin_key\":\"resume-classic\",\"name\":\"Classic\",\"version\":1},\"version\":2,\"updated_at\":\"2026-12-14T17:02:08Z\"},\"revision\":{\"id\":\"01a27581-296c-7dee-be21-913b0635aedf\",\"version\":2,\"content_schema_version\":1,\"template\":{\"id\":\"01a27581-2448-7d4e-a034-e4946241157f\",\"version\":1},\"source_profile_revision_id\":\"01a27581-295e-7109-95
+
+## save_resume with a read token is refused
+POST /mcp
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_resume","arguments":{"schema_version":1,"title":"x","content":{"sections":[{"section_id":"01a27581-2516-7dbe-acfd-08ba690e91bb","entries":[{"entry_id":"01a27581-251e-7ae9-9903-92ec363bb370"}]},{"section_id":"01a27581-2516-7dc1-98e4
+-> 200
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"error\":{\"code\":\"forbidden\",\"message\":\"This token does not have the required scope for this tool\"}}"}],"structuredContent":{"error":{"code":"forbidden","message":"This token does not have the required scope for this tool"}},"isError":true}}
+
+## list_documents with a read token
+POST /mcp
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_documents","arguments":{}}}
+-> 200
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"documents\":[{\"id\":\"01a27581-2965-70f1-b1d4-af9d4838c1ee\",\"kind\":\"resume\",\"title\":\"Acme Corp - Senior Data Engineer\",\"company\":\"Acme Corp\",\"role\":\"Data Engineer\",\"template\":{\"id\":\"01a27581-2448-7d4e-a034-e4946241157f\",\"builtin_key\":\"resume-classic\",\"name\":\"Classic\",\"version\":1},\"version\":2,\"updated_at\":\"2026-12-14T17:02:08Z\"}]}"}],"structuredContent":{"documents":[{"id":"01a27581-2965-70f1-b1d4-af9d4838c1ee","kind":"resume","title":"Acme Corp - Senior Data Engineer","company":"Acme Corp","role":"Data Engineer","template":{"id":"01a27581-2448-7d4e-a034-e4946241157f","builtin_key":"
+
+## get_document latest with a read token
+POST /mcp
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_document","arguments":{"document_id":"01a27581-2965-70f1-b1d4-af9d4838c1ee"}}}
+-> 200
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"document\":{\"id\":\"01a27581-2965-70f1-b1d4-af9d4838c1ee\",\"kind\":\"resume\",\"title\":\"Acme Corp - Senior Data Engineer\",\"company\":\"Acme Corp\",\"role\":\"Data Engineer\",\"template\":{\"id\":\"01a27581-2448-7d4e-a034-e4946241157f\",\"builtin_key\":\"resume-classic\",\"name\":\"Classic\",\"version\":1},\"version\":2,\"updated_at\":\"2026-12-14T17:02:08Z\",\"jd_text\":\"Acme Corp is hiring.\\n\\n\\u003cimg src=x onerror=alert(1)\\u003e \\u003cb\\u003enot bold\\u003c/b\\u003e\"},\"revision\":{\"id\":\"01a27581-296c-7dee-be21-913b0635aedf\",\"version\":2,\"content_schema_version\":1,\"template\":{\"id\":\"01a27581-2
+
+## get_document version 1
+POST /mcp
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_document","arguments":{"document_id":"01a27581-2965-70f1-b1d4-af9d4838c1ee","version":1}}}
+-> 200
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"document\":{\"id\":\"01a27581-2965-70f1-b1d4-af9d4838c1ee\",\"kind\":\"resume\",\"title\":\"Acme Corp - Senior Data Engineer\",\"company\":\"Acme Corp\",\"role\":\"Data Engineer\",\"template\":{\"id\":\"01a27581-2448-7d4e-a034-e4946241157f\",\"builtin_key\":\"resume-classic\",\"name\":\"Classic\",\"version\":1},\"version\":2,\"updated_at\":\"2026-12-14T17:02:08Z\",\"jd_text\":\"Acme Corp is hiring.\\n\\n\\u003cimg src=x onerror=alert(1)\\u003e \\u003cb\\u003enot bold\\u003c/b\\u003e\"},\"revision\":{\"id\":\"01a27581-2966-7234-89d7-8d353627883d\",\"version\":1,\"content_schema_version\":1,\"template\":{\"id\":\"01a27581-2
+
+## REST list
+GET /api/v1/documents
+-> 200
+{"documents":[{"id":"01a27581-2965-70f1-b1d4-af9d4838c1ee","kind":"resume","title":"Acme Corp - Senior Data Engineer","company":"Acme Corp","role":"Data Engineer","template":{"id":"01a27581-2448-7d4e-a034-e4946241157f","builtin_key":"resume-classic","name":"Classic","version":1},"version":2,"updated_at":"2026-12-14T17:02:08Z"}]}
+
+
+## REST get version 1
+GET /api/v1/documents/01a27581-2965-70f1-b1d4-af9d4838c1ee?version=1
+-> 200
+{"document":{"id":"01a27581-2965-70f1-b1d4-af9d4838c1ee","kind":"resume","title":"Acme Corp - Senior Data Engineer","company":"Acme Corp","role":"Data Engineer","template":{"id":"01a27581-2448-7d4e-a034-e4946241157f","builtin_key":"resume-classic","name":"Classic","version":1},"version":2,"updated_at":"2026-12-14T17:02:08Z","jd_text":"Acme Corp is hiring.\n\n<img src=x onerror=alert(1)> <b>not bold</b>"},"revision":{"id":"01a27581-2966-7234-89d7-8d353627883d","version":1,"content_schema_version":1,"template":{"id":"01a27581-2448-7d4e-a034-e4946241157f","version":1},"source_profile_revision_id":"01a27581-295e-7109-953e-52013ae92dff","created_by":"agent","api_token_id":"[id]
+
+## REST unknown version
+GET /api/v1/documents/01a27581-2965-70f1-b1d4-af9d4838c1ee?version=9
+-> 404
+{"code":"not_found","message":"Not found"}
+
+
+## REST blank version
+GET /api/v1/documents/01a27581-2965-70f1-b1d4-af9d4838c1ee?version=
+-> 400
+{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"version","message":"must be an integer of at least 1"}]}
+
+
+## REST no session
+GET /api/v1/documents/01a27581-2965-70f1-b1d4-af9d4838c1ee
+-> 401
+{"code":"unauthorized","message":"Sign in to continue"}
+
+
+## basics before
+GET /api/v1/profile
+-> 200
+{"basics":{"name":"Alex Morgan","title":"Software Engineer","email":"","phone":"","location":{},"links":[],"summary_variants":[],"custom":{"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk":"a custom value"},"version":2},"sections":[{"id":"01a27581-2516-7dbe-acfd-08ba690e91bb","slug":"work","title":"Work","entry_type":"work","sort_order":0,"is_hidden":false,"is_custom":false,"entries":[{"id":"01a27581-251e-7ae9-9903-92ec363bb370","data":{"highlights":[{"id":"01a27581-251e-71f6-9414-d9b0b3a27f74","text":"Built reliable data tools."}],"name":"N
+
+## rename the profile
+PUT /api/v1/profile/basics
+{"name":"Renamed Person","title":"New Title","email":"","phone":"","location":{},"links":[],"summary_variants":[],"custom":{"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
+-> 200
+{"name":"Renamed Person","title":"New Title","email":"","phone":"","location":{},"links":[],"summary_variants":[],"custom":{"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk":"a custom value"},"version":3}
+
+
+## REST get after the rename
+GET /api/v1/documents/01a27581-2965-70f1-b1d4-af9d4838c1ee
+-> 200
+{"document":{"id":"01a27581-2965-70f1-b1d4-af9d4838c1ee","kind":"resume","title":"Acme Corp - Senior Data Engineer","company":"Acme Corp","role":"Data Engineer","template":{"id":"01a27581-2448-7d4e-a034-e4946241157f","builtin_key":"resume-classic","name":"Classic","version":1},"version":2,"updated_at":"2026-12-14T17:02:08Z","jd_text":"Acme Corp is hiring.\n\n<img src=x onerror=alert(1)> <b>not bold</b>"},"revision":{"id":"01a27581-296c-7dee-be21-913b0635aedf","version":2,"content_schema_version":1,"template":{"id":"01a27581-2448-7d4e-a034-e4946241157f","version":1},"source_profile_revision_id":"01a27581-295e-7109-953e-52013ae92dff","created_by":"agent","api_token_id":"[id]
+
+## frozen check
+saved revision still says "Alex Morgan": true; says "Renamed Person": false
+
+## mobile light: sideways overflow with the long custom key
+0px
+
+## mobile dark: sideways overflow with the long custom key
+0px
+
+## admin signs in
+POST /api/v1/auth/login
+{"username":"proofadmin","password":"[redacted]"}
+-> 200
+{"id":"01a27581-2443-7991-af97-d2d8819c70c6","username":"proofadmin","role":"admin","must_change_password":false}
+
+
+## admin GET the document
+GET /api/v1/documents/01a27581-2965-70f1-b1d4-af9d4838c1ee
+-> 403
+{"code":"forbidden","message":"You do not have access to this"}
+
+
+## admin GET the list
+GET /api/v1/documents
+-> 403
+{"code":"forbidden","message":"You do not have access to this"}
+
+
+## second member signs in
+POST /api/v1/auth/login
+{"username":"other","password":"[redacted]"}
+-> 200
+{"id":"01a27581-394d-7e62-b052-025507c2fd78","username":"other","role":"user","must_change_password":true}
+
+
+## second member changes password
+POST /api/v1/auth/change-password
+{"current_password":"[redacted]","new_password":"[redacted]"}
+-> 204
+
+
+## second member signs in again
+POST /api/v1/auth/login
+{"username":"other","password":"[redacted]"}
+-> 200
+{"id":"01a27581-394d-7e62-b052-025507c2fd78","username":"other","role":"user","must_change_password":false}
+
+
+## second member GET the document
+GET /api/v1/documents/01a27581-2965-70f1-b1d4-af9d4838c1ee
+-> 404
+{"code":"not_found","message":"Not found"}
+
+
+## second member list
+GET /api/v1/documents
+-> 200
+{"documents":[]}
+
+
+## second member token
+POST /api/v1/tokens
+{"name":"Other reader","scopes":["read"]}
+-> 201
+{"token":{"id":"01a27581-39e7-7774-841f-dc6d9cc47d72","name":"Other reader","scopes":["read"],"expires_at":null,"last_used_at":null,"created_at":"2026-12-14T17:02:12Z"},"plaintext":"[redacted]"}
+
+
+## second member get_document
+POST /mcp
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_document","arguments":{"document_id":"01a27581-2965-70f1-b1d4-af9d4838c1ee"}}}
+-> 200
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"error\":{\"code\":\"not_found\",\"message\":\"Some IDs were not found\",\"details\":[{\"field\":\"document_id\",\"message\":\"01a27581-2965-70f1-b1d4-af9d4838c1ee not found\"}]}}"}],"structuredContent":{"error":{"code":"not_found","message":"Some IDs were not found","details":[{"field":"document_id","message":"01a27581-2965-70f1-b1d4-af9d4838c1ee not found"}]}},"isError":true}}
+
+## second member list_documents
+POST /mcp
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_documents","arguments":{}}}
+-> 200
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"documents\":[]}"}],"structuredContent":{"documents":[]}}}
+
+## browser problems (CSP, cross-origin, console errors)
+none
