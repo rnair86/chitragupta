@@ -80,6 +80,10 @@ func NewHandler(cfg Config) http.Handler {
 	}
 	mux.Handle("/mcp", mcpHandler)
 	mux.Handle("/mcp/", noStore(http.HandlerFunc(notFound)))
+	// The whole /dl prefix is the signed-link route, so no path under it reaches the SPA.
+	download := downloadHandler(cfg.App, cfg.Logger)
+	mux.Handle("/dl", download)
+	mux.Handle(downloadPrefix, download)
 	mux.Handle("/", spaHandler(distFS, index, csp))
 
 	routePattern := func(r *http.Request) string {
