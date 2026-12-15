@@ -429,3 +429,67 @@ func TestSigningKeyIsRandomBase64OfThirtyTwoBytes(t *testing.T) {
 		t.Errorf("keys %q and %q", raw, rawOther)
 	}
 }
+
+func TestDownloadRejectsANoncanonicalSignatureSpelling(t *testing.T) {
+	env := newExportEnv(t, Options{})
+	result, err := env.export(env.newDocument("Acme"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := tokenOf(t, result.DownloadURL)
+	if _, err := env.app.Download(env.t.Context(), token); err != nil {
+		t.Fatalf("the genuine link: %v", err)
+	}
+	// RawURLEncoding skips CR and LF, so these decode to the same MAC bytes.
+	for _, spelled := range []string{token + "\n", strings.Replace(token, ".", ".\r\n", 1)} {
+		if _, err := env.app.Download(env.t.Context(), spelled); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("%q: err = %v, want not found", spelled, err)
+		}
+	}
+}
+
+func TestExportPassesTheRequestIDToTheRenderer(t *testing.T) {
+	env := newExportEnv(t, Options{})
+	id := env.newDocument("Acme")
+	_, err := env.app.Export(env.t.Context(), ExportRequest{UserID: env.auth.User.ID, DocumentID: id, RequestID: "req-123"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := env.renderer.inputs[0].RequestID; got != "req-123" {
+		t.Errorf("RequestID = %q", got)
+	}
+}
+
+func TestExportRefusesAnOversizedRenderBeforeStoringOrEmbedding(t *testing.T) {
+	env := newExportEnv(t, Options{})
+	id := env.newDocument("Acme")
+	env.renderer.render = func(int, domain.RenderInput) ([]byte, error) {
+		return make([]byte, domain.MaxArtifactBytes+1), nil
+	}
+	_, err := env.app.Export(env.t.Context(), ExportRequest{UserID: env.auth.User.ID, DocumentID: id, IncludeFile: true})
+	if de := wantErrorCode(t, err, "render_failed"); de.Details[0].Category != string(domain.RenderOutputTooLarge) {
+		t.Errorf("details = %+v", de.Details)
+	}
+	env.renderer.render = nil
+	if _, err := env.export(id, 0); err != nil {
+		t.Fatalf("nothing oversized may have been stored: %v", err)
+	}
+	if env.renderer.callCount() != 2 {
+		t.Errorf("compiles = %d, want 2 (the oversized result was not stored)", env.renderer.callCount())
+	}
+}
+
+func TestAllowRenderThenExportAdmittedSpendsOneToken(t *testing.T) {
+	env := newExportEnv(t, Options{RenderRate: 2})
+	id := env.newDocument("Acme")
+	user := env.auth.User.ID
+	for range 2 {
+		if err := env.app.AllowRender(env.t.Context(), user); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := env.app.ExportAdmitted(env.t.Context(), ExportRequest{UserID: user, DocumentID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantErrorCode(t, env.app.AllowRender(env.t.Context(), user), "rate_limited")
+}

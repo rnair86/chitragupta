@@ -98,7 +98,7 @@ func TestDownloadRejectionsAreUniform(t *testing.T) {
 
 	targets := []string{
 		"/dl/", "/dl/a/b", "/dl/" + token + "/", "/dl/not.a.token", "/dl/" + token[:len(token)-2] + "xx",
-		"/dl/" + token + "=", "/dl/%2e%2e", "/dl/" + strings.Replace(token, ".", "%2e", 1) + "x",
+		"/dl/" + token + "=", "/dl/%2e%2e", "/dl//" + token, "/dl/./" + token, "/dl/x/../" + token, "/dl/" + strings.Replace(token, ".", "%2e", 1) + "x",
 	}
 	var first string
 	for _, target := range targets {

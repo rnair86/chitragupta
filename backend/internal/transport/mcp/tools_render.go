@@ -121,16 +121,19 @@ func renderDocumentHandler(cfg Config) mcp.ToolHandler {
 		if !ok {
 			return toolError("forbidden", "This token does not have the required scope for this tool"), nil
 		}
-		// The limiter comes first and counts even a call that fails validation (render_document.v1 section 1).
+		// The limiter comes first and counts even a call that fails validation (render_document.v1
+		// section 1), so a refused member never makes the server parse the arguments.
+		if err := cfg.App.AllowRender(ctx, auth.User.ID); err != nil {
+			return mapToolError(ctx, cfg.Logger, requestIDFromContext(ctx), err), nil
+		}
 		args, errRes := parseRenderArgs(req.Params.Arguments)
-		exportReq := app.ExportRequest{UserID: auth.User.ID, DocumentID: args.documentID, Version: args.version, IncludeFile: args.includeFile}
 		if errRes != nil {
-			if err := cfg.App.AllowRender(auth.User.ID); err != nil {
-				return mapToolError(ctx, cfg.Logger, requestIDFromContext(ctx), err), nil
-			}
 			return errRes, nil
 		}
-		result, err := cfg.App.Export(ctx, exportReq)
+		result, err := cfg.App.ExportAdmitted(ctx, app.ExportRequest{
+			UserID: auth.User.ID, DocumentID: args.documentID, Version: args.version,
+			IncludeFile: args.includeFile, RequestID: requestIDFromContext(ctx),
+		})
 		if err != nil {
 			return mapToolError(ctx, cfg.Logger, requestIDFromContext(ctx), err), nil
 		}
@@ -186,9 +189,12 @@ func parseRenderArgs(raw json.RawMessage) (renderArgs, *mcp.CallToolResult) {
 		delete(fields, "version")
 	}
 	if value, present := fields["include_file"]; present {
-		if err := json.Unmarshal(value, &args.includeFile); err != nil {
+		// A pointer so an explicit null is refused rather than read as false.
+		var include *bool
+		if err := json.Unmarshal(value, &include); err != nil || include == nil {
 			return invalid("include_file", "Must be true or false")
 		}
+		args.includeFile = *include
 		delete(fields, "include_file")
 	}
 	if errRes := rejectUnknownFields(fields); errRes != nil {

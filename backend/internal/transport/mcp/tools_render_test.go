@@ -9,9 +9,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/rnair86/chitragupta/backend/internal/app"
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
@@ -19,6 +21,9 @@ type fakeRenderer struct {
 	mu     sync.Mutex
 	calls  int
 	failAs domain.RenderCategory
+	// started and release, when set, hold every compile until release is closed.
+	started chan struct{}
+	release chan struct{}
 }
 
 func (r *fakeRenderer) RenderPDF(context.Context, domain.RenderInput) ([]byte, error) {
@@ -28,7 +33,14 @@ func (r *fakeRenderer) RenderPDF(context.Context, domain.RenderInput) ([]byte, e
 	if r.failAs != "" {
 		return nil, domain.RenderFailed(r.failAs)
 	}
-	return []byte(fmt.Sprintf("%%PDF-1.7 call %d", r.calls)), nil
+	call := r.calls
+	if r.release != nil {
+		r.mu.Unlock()
+		r.started <- struct{}{}
+		<-r.release
+		r.mu.Lock()
+	}
+	return []byte(fmt.Sprintf("%%PDF-1.7 call %d", call)), nil
 }
 
 func (r *fakeRenderer) Toolchain(context.Context) (domain.Toolchain, error) {
@@ -137,6 +149,8 @@ func TestRenderDocumentErrors(t *testing.T) {
 			`{"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"version","message":"Must be a whole number of 1 or more"}]}}`},
 		{"include_file text", alice, map[string]any{"document_id": id, "include_file": "yes"},
 			`{"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"include_file","message":"Must be true or false"}]}}`},
+		{"include_file null", alice, map[string]any{"document_id": id, "include_file": nil},
+			`{"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"include_file","message":"Must be true or false"}]}}`},
 		{"unknown key", alice, map[string]any{"document_id": id, "idempotency_key": "k"},
 			`{"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"idempotency_key","message":"Unknown field \"idempotency_key\""}]}}`},
 	}
@@ -156,4 +170,47 @@ func TestRenderDocumentErrors(t *testing.T) {
 	if !isError || text != want {
 		t.Errorf("failed render: got %s, want %s", text, want)
 	}
+}
+
+func TestRenderDocumentRateLimitIsAToolError(t *testing.T) {
+	env := newSaveToolEnvWith(t, app.Options{RenderRate: 2})
+	created, _ := env.save(t, env.args(map[string]any{"title": "Acme"}))
+	alice := env.sessionFor(t, env.alice.ID, "read")
+	args := map[string]any{"document_id": created.Document.ID}
+	for range 2 {
+		if text, isError := env.read(t, alice, "render_document", args); isError {
+			t.Fatalf("within the limit: %s", text)
+		}
+	}
+	// A call that fails validation still spends a token, so the limit applies to it too.
+	text, isError := env.read(t, alice, "render_document", map[string]any{"document_id": "nope"})
+	if !isError || !strings.Contains(text, `"code":"rate_limited"`) || !strings.Contains(text, `"retry_after_s":`) {
+		t.Errorf("got %s (isError %v)", text, isError)
+	}
+}
+
+func TestRenderDocumentBusyIsAToolError(t *testing.T) {
+	env := newSaveToolEnvWith(t, app.Options{RenderWorkers: 1, RenderQueue: 1})
+	alice := env.sessionFor(t, env.alice.ID, "read")
+	var ids []string
+	for _, title := range []string{"One", "Two", "Three"} {
+		created, _ := env.save(t, env.args(map[string]any{"title": title}))
+		ids = append(ids, created.Document.ID)
+	}
+	env.renderer.started, env.renderer.release = make(chan struct{}, 4), make(chan struct{})
+	var wg sync.WaitGroup
+	for i, id := range ids[:2] {
+		wg.Go(func() { env.read(t, alice, "render_document", map[string]any{"document_id": id}) })
+		if i == 0 {
+			<-env.renderer.started
+		} else {
+			time.Sleep(200 * time.Millisecond) // the second call is queued behind the first
+		}
+	}
+	text, isError := env.read(t, alice, "render_document", map[string]any{"document_id": ids[2]})
+	if !isError || !strings.Contains(text, `"code":"busy"`) || !strings.Contains(text, `"retry_after_s":`) {
+		t.Errorf("got %s (isError %v)", text, isError)
+	}
+	close(env.renderer.release)
+	wg.Wait()
 }

@@ -97,8 +97,17 @@ func NewHandler(cfg Config) http.Handler {
 		return p
 	}
 
+	// ServeMux would redirect an unclean path such as /dl//<token> to its cleaned form, so the whole
+	// /dl prefix goes straight to the download handler, which gives every bad link one answer.
+	routed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if underPrefix(r.URL.Path, "/dl") {
+			download.ServeHTTP(w, r)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 	return logRequests(cfg.Logger, routePattern, cfg.TrustedProxies,
-		checkHost(cfg.BaseURL, setNoSniff(mux)))
+		checkHost(cfg.BaseURL, setNoSniff(routed)))
 }
 
 func readyHandler(cfg Config) http.HandlerFunc {

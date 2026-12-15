@@ -114,12 +114,9 @@ func (a *App) verifyLink(token string) (linkClaims, error) {
 	if err != nil {
 		return invalid, domain.ErrNotFound
 	}
-	sig, err := base64.RawURLEncoding.DecodeString(signature)
-	if err != nil || len(sig) != sha256.Size {
-		return invalid, domain.ErrNotFound
-	}
-	want, _ := base64.RawURLEncoding.DecodeString(a.sign(payload))
-	if !hmac.Equal(sig, want) {
+	// Compare the spelling, not decoded bytes: the decoder skips CR and LF and ignores unused
+	// trailing bits, so other spellings would otherwise carry the same MAC.
+	if !hmac.Equal([]byte(signature), []byte(a.sign(payload))) {
 		return invalid, domain.ErrNotFound
 	}
 	return decodeClaims(raw)

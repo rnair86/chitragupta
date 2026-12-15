@@ -6,12 +6,16 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/app"
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
 const downloadPrefix = "/dl/"
+
+// downloadWriteTimeout bounds how long one response may take to send a stored PDF.
+const downloadWriteTimeout = 2 * time.Minute
 
 // downloadCSP is the initial policy for a served PDF. Relaxing it is a maintainer decision after
 // the browser probe (render_document.v1 section 5.3).
@@ -50,6 +54,9 @@ func downloadHandler(application *app.App, logger *slog.Logger) http.Handler {
 		h.Set("Content-Security-Policy", downloadCSP)
 		h.Set("Cache-Control", "private, no-store")
 		h.Set("Referrer-Policy", "no-referrer")
+		// A stalled reader must not hold the whole PDF in memory indefinitely. Not every writer supports
+		// deadlines (test recorders do not), so an unsupported deadline is not an error.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadWriteTimeout))
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(file.PDF)
 	})

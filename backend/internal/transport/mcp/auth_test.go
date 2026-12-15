@@ -33,6 +33,11 @@ type testMCPEnv struct {
 
 func newTestMCPEnv(t *testing.T, opts ...mcptransport.Option) *testMCPEnv {
 	t.Helper()
+	return newTestMCPEnvWith(t, app.Options{}, opts...)
+}
+
+func newTestMCPEnvWith(t *testing.T, appOpts app.Options, opts ...mcptransport.Option) *testMCPEnv {
+	t.Helper()
 	ctx := t.Context()
 	store, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "mcp.db"), sqlite.Options{BusyTimeoutMS: 5000, Readers: 2})
 	if err != nil {
@@ -41,7 +46,8 @@ func newTestMCPEnv(t *testing.T, opts ...mcptransport.Option) *testMCPEnv {
 	t.Cleanup(func() { _ = store.Close() })
 
 	renderer := &fakeRenderer{}
-	application := app.NewWithOptions(store, argon2.New(), app.Options{Renderer: renderer, BaseURL: "http://app.test"})
+	appOpts.Renderer, appOpts.BaseURL = renderer, "http://app.test"
+	application := app.NewWithOptions(store, argon2.New(), appOpts)
 	if err := application.LoadSigningKey(ctx); err != nil {
 		t.Fatal(err)
 	}

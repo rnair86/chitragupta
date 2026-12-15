@@ -113,6 +113,10 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	if err != nil {
 		return serveConfig{}, err
 	}
+	// Link expiry is whole seconds, so a shorter lifetime would expire a link as it is issued.
+	if linkTTL < time.Second {
+		return serveConfig{}, errors.New("reading LINK_TTL: must be at least 1s")
+	}
 	return serveConfig{
 		render:          render,
 		renderRate:      renderRate,

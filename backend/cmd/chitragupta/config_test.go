@@ -193,7 +193,7 @@ func TestExportSettings(t *testing.T) {
 		t.Errorf("overrides = %d %d %d %s", cfg.renderRate, cfg.renderQueue, cfg.renderWorkers, cfg.linkTTL)
 	}
 	for key, value := range map[string]string{
-		"RENDER_RATE": "0", "RENDER_QUEUE": "-1", "RENDER_WORKERS": "0", "LINK_TTL": "0s", "LINK_TTL ": "x",
+		"RENDER_RATE": "0", "RENDER_QUEUE": "-1", "RENDER_WORKERS": "0", "LINK_TTL": "0s", "LINK_TTL ": "x", "LINK_TTL  ": "500ms",
 	} {
 		key = strings.TrimSpace(key)
 		if _, err := loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost", key: value})); err == nil ||

@@ -17,6 +17,8 @@ type ExportRequest struct {
 	DocumentID  string
 	Version     int
 	IncludeFile bool
+	// RequestID correlates the compile subprocess's logs with the request.
+	RequestID string
 }
 
 // ExportResult is the shared answer of MCP render_document and the REST export
@@ -51,11 +53,17 @@ type exportSource struct {
 // Export runs render_document.v1 section 1 steps 2 and 4 to 8. The caller has already passed
 // authentication and validated the input.
 func (a *App) Export(ctx context.Context, req ExportRequest) (ExportResult, error) {
+	if err := a.AllowRender(ctx, req.UserID); err != nil {
+		return ExportResult{}, err
+	}
+	return a.ExportAdmitted(ctx, req)
+}
+
+// ExportAdmitted is Export for a caller that already spent the member's token with AllowRender,
+// so the limiter can run before the input is parsed without charging the call twice.
+func (a *App) ExportAdmitted(ctx context.Context, req ExportRequest) (ExportResult, error) {
 	if a.renderer == nil {
 		return ExportResult{}, errors.New("exporting: no renderer is configured")
-	}
-	if ok, retryAfter := a.renderThrottle.Allow(req.UserID); !ok {
-		return ExportResult{}, domain.RateLimited(retryAfter)
 	}
 	src, err := a.exportSource(ctx, req)
 	if err != nil {
@@ -63,7 +71,7 @@ func (a *App) Export(ctx context.Context, req ExportRequest) (ExportResult, erro
 	}
 	artifact := src.artifact
 	if !src.stored {
-		if artifact, err = a.compile(ctx, src); err != nil {
+		if artifact, err = a.compile(ctx, src, req.RequestID); err != nil {
 			return ExportResult{}, err
 		}
 	}
@@ -81,6 +89,9 @@ func (a *App) Export(ctx context.Context, req ExportRequest) (ExportResult, erro
 		SizeBytes: artifact.Size, SHA256: artifact.SHA256, Filename: revisionFilename(src.revision),
 	}
 	if req.IncludeFile {
+		if len(artifact.Bytes) > domain.MaxArtifactBytes {
+			return ExportResult{}, domain.RenderFailed(domain.RenderOutputTooLarge)
+		}
 		result.PDF = artifact.Bytes
 	}
 	return result, nil
@@ -134,7 +145,7 @@ func (a *App) exportSource(ctx context.Context, req ExportRequest) (exportSource
 
 // compile renders a revision outside any transaction and keeps whichever artifact was stored
 // first, so concurrent callers all return the same bytes.
-func (a *App) compile(ctx context.Context, src exportSource) (domain.Artifact, error) {
+func (a *App) compile(ctx context.Context, src exportSource, requestID string) (domain.Artifact, error) {
 	if err := checkContentVersion(src.revision); err != nil {
 		return domain.Artifact{}, fmt.Errorf("exporting: %w", err)
 	}
@@ -154,10 +165,13 @@ func (a *App) compile(ctx context.Context, src exportSource) (domain.Artifact, e
 
 	pdf, err := a.renderer.RenderPDF(ctx, domain.RenderInput{
 		Source: []byte(src.template), Data: data, Theme: []byte(src.revision.ThemeSnapshotJSON),
-		CreatedAt: src.revision.CreatedAt,
+		CreatedAt: src.revision.CreatedAt, RequestID: requestID,
 	})
 	if err != nil {
 		return domain.Artifact{}, fmt.Errorf("exporting: %w", err)
+	}
+	if len(pdf) > domain.MaxArtifactBytes {
+		return domain.Artifact{}, domain.RenderFailed(domain.RenderOutputTooLarge)
 	}
 	toolchain, err := a.renderer.Toolchain(ctx)
 	if err != nil {
@@ -224,9 +238,10 @@ func revisionFilename(revision domain.DocumentRevision) string {
 	return domain.PDFFilename(content.Document.Title)
 }
 
-// AllowRender spends one export token for the member without exporting, for a call that fails
-// before it reaches Export but still counts against the limit.
-func (a *App) AllowRender(userID string) error {
+// AllowRender spends one export token for the member (render_document.v1 section 1 step 2).
+// Every call counts, including one that later fails validation, so a transport charges it
+// before parsing and then calls ExportAdmitted.
+func (a *App) AllowRender(_ context.Context, userID string) error {
 	if ok, retryAfter := a.renderThrottle.Allow(userID); !ok {
 		return domain.RateLimited(retryAfter)
 	}
