@@ -17,6 +17,8 @@ const (
 	DefaultRenderQueue     = 8
 	DefaultRenderWorkers   = 2
 	DefaultLinkTTL         = 15 * time.Minute
+	// DefaultDownloadSlots bounds PDFs held in memory for open downloads at once (20 MB each at most).
+	DefaultDownloadSlots = 8
 )
 
 // Options configures optional runtime parameters for App.
@@ -30,6 +32,7 @@ type Options struct {
 	RenderQueue     int
 	RenderWorkers   int
 	LinkTTL         time.Duration
+	DownloadSlots   int
 	// Renderer compiles exports; without one, Export fails.
 	Renderer domain.Renderer
 	// BaseURL is the normalized scheme and host that signed links start with.
@@ -49,10 +52,12 @@ type App struct {
 	idempotencyTTL    time.Duration
 	renderThrottle    *Throttle
 	admission         *admission
-	linkTTL           time.Duration
-	renderer          domain.Renderer
-	baseURL           string
-	signingKey        []byte
+	// transfers has one token per open PDF download.
+	transfers  chan struct{}
+	linkTTL    time.Duration
+	renderer   domain.Renderer
+	baseURL    string
+	signingKey []byte
 }
 
 // New constructs an App with its required ports and default options.
@@ -94,6 +99,10 @@ func NewWithOptions(store domain.Store, hasher domain.PasswordHasher, opts Optio
 	if renderWorkers <= 0 {
 		renderWorkers = DefaultRenderWorkers
 	}
+	downloadSlots := opts.DownloadSlots
+	if downloadSlots <= 0 {
+		downloadSlots = DefaultDownloadSlots
+	}
 	linkTTL := opts.LinkTTL
 	if linkTTL <= 0 {
 		linkTTL = DefaultLinkTTL
@@ -107,6 +116,7 @@ func NewWithOptions(store domain.Store, hasher domain.PasswordHasher, opts Optio
 		idempotencyTTL:  idempotencyTTL,
 		admission:       newAdmission(renderWorkers, renderQueue),
 		linkTTL:         linkTTL,
+		transfers:       make(chan struct{}, downloadSlots),
 		renderer:        opts.Renderer,
 		baseURL:         strings.TrimRight(opts.BaseURL, "/"),
 	}

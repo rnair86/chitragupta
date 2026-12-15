@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -184,7 +185,7 @@ func TestRenderDocumentRateLimitIsAToolError(t *testing.T) {
 	}
 	// A call that fails validation still spends a token, so the limit applies to it too.
 	text, isError := env.read(t, alice, "render_document", map[string]any{"document_id": "nope"})
-	if !isError || !strings.Contains(text, `"code":"rate_limited"`) || !strings.Contains(text, `"retry_after_s":`) {
+	if !isError || !strings.Contains(text, `"code":"rate_limited"`) || !regexp.MustCompile(`"retry_after_s":[1-9]`).MatchString(text) {
 		t.Errorf("got %s (isError %v)", text, isError)
 	}
 }
@@ -198,19 +199,37 @@ func TestRenderDocumentBusyIsAToolError(t *testing.T) {
 		ids = append(ids, created.Document.ID)
 	}
 	env.renderer.started, env.renderer.release = make(chan struct{}, 4), make(chan struct{})
-	var wg sync.WaitGroup
-	for i, id := range ids[:2] {
-		wg.Go(func() { env.read(t, alice, "render_document", map[string]any{"document_id": id}) })
-		if i == 0 {
-			<-env.renderer.started
-		} else {
-			time.Sleep(200 * time.Millisecond) // the second call is queued behind the first
-		}
+	type answer struct {
+		text    string
+		isError bool
 	}
-	text, isError := env.read(t, alice, "render_document", map[string]any{"document_id": ids[2]})
-	if !isError || !strings.Contains(text, `"code":"busy"`) || !strings.Contains(text, `"retry_after_s":`) {
-		t.Errorf("got %s (isError %v)", text, isError)
+	answers := make(chan answer, 3)
+	call := func(id string) {
+		text, isError := env.read(t, alice, "render_document", map[string]any{"document_id": id})
+		answers <- answer{text, isError}
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() { call(ids[0]) })
+	<-env.renderer.started // the first call holds the only worker
+	wg.Go(func() { call(ids[1]) })
+	wg.Go(func() { call(ids[2]) })
+
+	// Whichever of the two contenders takes the queue place, the other is refused at once.
+	var refused answer
+	select {
+	case refused = <-answers:
+	case <-time.After(10 * time.Second):
+		close(env.renderer.release)
+		t.Fatal("no call was refused while the worker and the queue were full")
 	}
 	close(env.renderer.release)
 	wg.Wait()
+	if !refused.isError || !strings.Contains(refused.text, `"code":"busy"`) || !regexp.MustCompile(`"retry_after_s":[1-9]`).MatchString(refused.text) {
+		t.Errorf("refused call = %s (isError %v)", refused.text, refused.isError)
+	}
+	for range 2 {
+		if a := <-answers; a.isError {
+			t.Errorf("an admitted call failed: %s", a.text)
+		}
+	}
 }

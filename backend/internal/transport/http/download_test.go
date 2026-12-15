@@ -166,3 +166,27 @@ func TestDownloadTokenNeverReachesTheLogs(t *testing.T) {
 		t.Errorf("route not logged as the prefix: %s", env.logs)
 	}
 }
+
+func TestDownloadAnswersBusyWhileEveryTransferSlotIsTaken(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	path := env.exportLink(t, "Acme")
+	slots := make([]func(), 0, app.DefaultDownloadSlots)
+	for range app.DefaultDownloadSlots {
+		file, err := env.app.Download(t.Context(), strings.TrimPrefix(path, "/dl/"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		slots = append(slots, file.Release)
+	}
+	w := get(env.handler, testBase+path)
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" ||
+		w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Body.String(), `"code":"busy"`) {
+		t.Errorf("busy download = %d %v %s", w.Code, w.Header(), w.Body)
+	}
+	for _, release := range slots {
+		release()
+	}
+	if w := get(env.handler, testBase+path); w.Code != http.StatusOK {
+		t.Errorf("after release = %d", w.Code)
+	}
+}

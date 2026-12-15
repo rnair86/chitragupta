@@ -41,12 +41,20 @@ func downloadHandler(application *app.App, logger *slog.Logger) http.Handler {
 			invalidDownload(w)
 			return
 		}
+		var busy *domain.Error
+		if errors.As(err, &busy) && busy.Code == domain.CodeBusy {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Retry-After", strconv.Itoa(*busy.Details[0].RetryAfterS))
+			writeError(w, http.StatusServiceUnavailable, busy.Code, busy.Message, busy.Details...)
+			return
+		}
 		if err != nil {
 			logger.ErrorContext(r.Context(), "serving a download failed", "request_id", requestIDFromContext(r.Context()), "error", err)
 			w.Header().Set("Cache-Control", "no-store")
 			writeError(w, http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
 			return
 		}
+		defer file.Release()
 		h := w.Header()
 		h.Set("Content-Type", "application/pdf")
 		h.Set("Content-Length", strconv.Itoa(len(file.PDF)))

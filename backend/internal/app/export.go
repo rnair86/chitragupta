@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
@@ -39,6 +40,8 @@ type ExportResult struct {
 type Download struct {
 	PDF      []byte
 	Filename string
+	// Release frees the transfer slot; call it once the response has been written.
+	Release func()
 }
 
 // exportSource is what the first read snapshot of an export hands on.
@@ -188,6 +191,9 @@ func (a *App) compile(ctx context.Context, src exportSource, requestID string) (
 	return stored, nil
 }
 
+// downloadRetryAfterS is the delay offered when every transfer slot is taken.
+const downloadRetryAfterS = 5
+
 // Download serves a signed link (render_document.v1 section 4.2). Every rejection is the bare
 // ErrNotFound, so nothing says which check failed.
 func (a *App) Download(ctx context.Context, token string) (Download, error) {
@@ -198,6 +204,13 @@ func (a *App) Download(ctx context.Context, token string) (Download, error) {
 	if a.now().Unix() >= claims.Expires {
 		return Download{}, domain.ErrNotFound
 	}
+	// Only a verified, unexpired link takes a slot, so a forged one cannot fill them.
+	select {
+	case a.transfers <- struct{}{}:
+	default:
+		return Download{}, domain.Busy(downloadRetryAfterS)
+	}
+	release := sync.OnceFunc(func() { <-a.transfers })
 	var file Download
 	err = a.store.View(ctx, func(r domain.Reader) error {
 		user, err := r.UserByID(ctx, claims.User)
@@ -219,11 +232,14 @@ func (a *App) Download(ctx context.Context, token string) (Download, error) {
 		return nil
 	})
 	if errors.Is(err, domain.ErrNotFound) {
+		release()
 		return Download{}, domain.ErrNotFound
 	}
 	if err != nil {
+		release()
 		return Download{}, fmt.Errorf("serving a download: %w", err)
 	}
+	file.Release = release
 	return file, nil
 }
 

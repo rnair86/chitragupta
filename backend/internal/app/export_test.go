@@ -493,3 +493,30 @@ func TestAllowRenderThenExportAdmittedSpendsOneToken(t *testing.T) {
 	}
 	wantErrorCode(t, env.app.AllowRender(env.t.Context(), user), "rate_limited")
 }
+
+func TestDownloadsShareABoundedNumberOfTransferSlots(t *testing.T) {
+	env := newExportEnv(t, Options{DownloadSlots: 1})
+	result, err := env.export(env.newDocument("Acme"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := tokenOf(t, result.DownloadURL)
+	first, err := env.app.Download(env.t.Context(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An unverifiable link never reaches the slots, so it cannot be used to probe or fill them.
+	if _, err := env.app.Download(env.t.Context(), token+"x"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("bad link while busy: %v", err)
+	}
+	_, err = env.app.Download(env.t.Context(), token)
+	if de := wantErrorCode(t, err, "busy"); de.Details[0].RetryAfterS == nil {
+		t.Errorf("details = %+v", de.Details)
+	}
+	first.Release()
+	second, err := env.app.Download(env.t.Context(), token)
+	if err != nil {
+		t.Fatalf("after release: %v", err)
+	}
+	second.Release()
+}
