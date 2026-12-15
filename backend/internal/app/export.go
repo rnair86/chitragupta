@@ -195,7 +195,7 @@ func (a *App) compile(ctx context.Context, src exportSource, requestID string) (
 const downloadRetryAfterS = 5
 
 // Download serves a signed link (render_document.v1 section 4.2). Every rejection is the bare
-// ErrNotFound, so nothing says which check failed.
+// ErrNotFound, so nothing says which check failed. Only an eligible link can get a busy answer.
 func (a *App) Download(ctx context.Context, token string) (Download, error) {
 	claims, err := a.verifyLink(token)
 	if err != nil {
@@ -204,14 +204,9 @@ func (a *App) Download(ctx context.Context, token string) (Download, error) {
 	if a.now().Unix() >= claims.Expires {
 		return Download{}, domain.ErrNotFound
 	}
-	// Only a verified, unexpired link takes a slot, so a forged one cannot fill them.
-	select {
-	case a.transfers <- struct{}{}:
-	default:
-		return Download{}, domain.DownloadBusy(downloadRetryAfterS)
-	}
-	release := sync.OnceFunc(func() { <-a.transfers })
-	var file Download
+	// The live checks come first and read no PDF, so a link that fails them is a 404 whether or not
+	// every slot is taken. Only an eligible download takes a slot, and the bytes load behind it.
+	var revision domain.DocumentRevision
 	err = a.store.View(ctx, func(r domain.Reader) error {
 		user, err := r.UserByID(ctx, claims.User)
 		if err != nil {
@@ -220,17 +215,25 @@ func (a *App) Download(ctx context.Context, token string) (Download, error) {
 		if user.DisabledAt != nil {
 			return domain.ErrNotFound
 		}
-		revision, err := r.DocumentRevision(ctx, claims.User, claims.Document, claims.Version)
-		if err != nil {
+		if revision, err = r.DocumentRevision(ctx, claims.User, claims.Document, claims.Version); err != nil {
 			return err
 		}
-		artifact, err := r.ArtifactByRevision(ctx, revision.ID, claims.Format)
-		if err != nil {
-			return err
-		}
-		file = Download{PDF: artifact.Bytes, Filename: revisionFilename(revision)}
-		return nil
+		_, err = r.ArtifactMetaByRevision(ctx, revision.ID, claims.Format)
+		return err
 	})
+	if errors.Is(err, domain.ErrNotFound) {
+		return Download{}, domain.ErrNotFound
+	}
+	if err != nil {
+		return Download{}, fmt.Errorf("serving a download: %w", err)
+	}
+	select {
+	case a.transfers <- struct{}{}:
+	default:
+		return Download{}, domain.DownloadBusy(downloadRetryAfterS)
+	}
+	release := sync.OnceFunc(func() { <-a.transfers })
+	artifact, err := a.store.ArtifactByRevision(ctx, revision.ID, claims.Format)
 	if errors.Is(err, domain.ErrNotFound) {
 		release()
 		return Download{}, domain.ErrNotFound
@@ -239,8 +242,7 @@ func (a *App) Download(ctx context.Context, token string) (Download, error) {
 		release()
 		return Download{}, fmt.Errorf("serving a download: %w", err)
 	}
-	file.Release = release
-	return file, nil
+	return Download{PDF: artifact.Bytes, Filename: revisionFilename(revision), Release: release}, nil
 }
 
 // revisionFilename names the file from the revision's frozen title, never the head's.

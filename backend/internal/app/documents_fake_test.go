@@ -141,6 +141,12 @@ func (s *fakeStore) ArtifactByRevision(_ context.Context, revisionID, format str
 	return a, nil
 }
 
+func (s *fakeStore) ArtifactMetaByRevision(ctx context.Context, revisionID, format string) (domain.Artifact, error) {
+	a, err := s.ArtifactByRevision(ctx, revisionID, format)
+	a.Bytes = nil
+	return a, err
+}
+
 func (s *fakeStore) SaveArtifact(_ context.Context, a domain.Artifact) error {
 	s.artifactMu.Lock()
 	defer s.artifactMu.Unlock()

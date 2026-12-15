@@ -202,15 +202,29 @@ func TestRenderDocumentBusyIsAToolError(t *testing.T) {
 	type answer struct {
 		text    string
 		isError bool
+		err     error
 	}
+	// The workers only report; every assertion and fatal call stays on the test goroutine.
 	answers := make(chan answer, 3)
 	call := func(id string) {
-		text, isError := env.read(t, alice, "render_document", map[string]any{"document_id": id})
-		answers <- answer{text, isError}
+		res, err := alice.CallTool(context.Background(), &mcp.CallToolParams{Name: "render_document", Arguments: map[string]any{"document_id": id}})
+		if err != nil {
+			answers <- answer{err: err}
+			return
+		}
+		answers <- answer{text: res.Content[0].(*mcp.TextContent).Text, isError: res.IsError}
 	}
 	var wg sync.WaitGroup
+	release := sync.OnceFunc(func() { close(env.renderer.release) })
+	defer release() // never leave a blocked renderer behind, whatever fails below
 	wg.Go(func() { call(ids[0]) })
-	<-env.renderer.started // the first call holds the only worker
+	select {
+	case <-env.renderer.started: // the first call holds the only worker
+	case a := <-answers:
+		t.Fatalf("the first call answered before rendering: %+v", a)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the first render never started")
+	}
 	wg.Go(func() { call(ids[1]) })
 	wg.Go(func() { call(ids[2]) })
 
@@ -219,17 +233,17 @@ func TestRenderDocumentBusyIsAToolError(t *testing.T) {
 	select {
 	case refused = <-answers:
 	case <-time.After(10 * time.Second):
-		close(env.renderer.release)
 		t.Fatal("no call was refused while the worker and the queue were full")
 	}
-	close(env.renderer.release)
+	release()
 	wg.Wait()
-	if !refused.isError || !strings.Contains(refused.text, `"code":"busy"`) || !regexp.MustCompile(`"retry_after_s":[1-9]`).MatchString(refused.text) {
-		t.Errorf("refused call = %s (isError %v)", refused.text, refused.isError)
+	if refused.err != nil || !refused.isError || !strings.Contains(refused.text, `"code":"busy"`) ||
+		!regexp.MustCompile(`"retry_after_s":[1-9]`).MatchString(refused.text) {
+		t.Errorf("refused call = %+v", refused)
 	}
 	for range 2 {
-		if a := <-answers; a.isError {
-			t.Errorf("an admitted call failed: %s", a.text)
+		if a := <-answers; a.err != nil || a.isError {
+			t.Errorf("an admitted call failed: %+v", a)
 		}
 	}
 }

@@ -80,6 +80,8 @@ type TemplateReader interface {
 // ArtifactReader returns ErrNotFound when the revision has no stored artifact in that format.
 type ArtifactReader interface {
 	ArtifactByRevision(ctx context.Context, revisionID, format string) (Artifact, error)
+	// ArtifactMetaByRevision is ArtifactByRevision without the bytes, for checks that must not load a PDF.
+	ArtifactMetaByRevision(ctx context.Context, revisionID, format string) (Artifact, error)
 }
 
 // Reader groups the read methods of every repository.

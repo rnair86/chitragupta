@@ -26,6 +26,22 @@ func (r reader) ArtifactByRevision(ctx context.Context, revisionID, format strin
 	return a, nil
 }
 
+func (r reader) ArtifactMetaByRevision(ctx context.Context, revisionID, format string) (domain.Artifact, error) {
+	a := domain.Artifact{RevisionID: revisionID, Format: format}
+	var createdAt int64
+	err := r.q.QueryRowContext(ctx, `SELECT sha256, size_bytes, typst_version, font_fingerprint, created_at
+		FROM document_artifacts WHERE document_revision_id = ? AND format = ?`, revisionID, format).
+		Scan(&a.SHA256, &a.Size, &a.TypstVersion, &a.FontFingerprint, &createdAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Artifact{}, fmt.Errorf("reading artifact: %w", domain.ErrNotFound)
+	}
+	if err != nil {
+		return domain.Artifact{}, fmt.Errorf("reading artifact: %w", err)
+	}
+	a.CreatedAt = time.UnixMilli(createdAt).UTC()
+	return a, nil
+}
+
 func (w writer) SaveArtifact(ctx context.Context, a domain.Artifact) error {
 	_, err := w.q.ExecContext(ctx, `INSERT INTO document_artifacts
 		(document_revision_id, format, bytes, sha256, size_bytes, typst_version, font_fingerprint, created_at)

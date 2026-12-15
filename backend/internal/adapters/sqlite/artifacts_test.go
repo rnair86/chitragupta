@@ -86,3 +86,23 @@ func TestDeleteUserArtifactsRemovesOnlyThatUsersArtifacts(t *testing.T) {
 		t.Errorf("after delete = %v, want ErrNotFound", err)
 	}
 }
+
+func TestArtifactMetaByRevisionReadsEverythingButTheBytes(t *testing.T) {
+	ctx := t.Context()
+	f := newDocumentFixture(t)
+	rev := saveRevision(t, f)
+	if _, err := f.store.ArtifactMetaByRevision(ctx, rev.ID, domain.FormatPDF); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("before saving: %v", err)
+	}
+	saved := domain.NewArtifact(rev.ID, []byte("%PDF-meta"), domain.Toolchain{TypstVersion: "0.15.1", FontFingerprint: "fp"}, time.Now())
+	if err := f.store.InTx(ctx, func(tx domain.Tx) error { return tx.SaveArtifact(ctx, saved) }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.store.ArtifactMetaByRevision(ctx, rev.ID, domain.FormatPDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Bytes != nil || got.Size != saved.Size || got.SHA256 != saved.SHA256 || got.TypstVersion != "0.15.1" {
+		t.Errorf("meta = %+v, want no bytes and size %d", got, saved.Size)
+	}
+}

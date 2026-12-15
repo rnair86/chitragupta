@@ -520,3 +520,41 @@ func TestDownloadsShareABoundedNumberOfTransferSlots(t *testing.T) {
 	}
 	second.Release()
 }
+
+func TestSaturatedSlotsDoNotTellRejectedLinksFromForgedOnes(t *testing.T) {
+	env := newExportEnv(t, Options{DownloadSlots: 1})
+	id := env.newDocument("Acme")
+	result, err := env.export(id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := tokenOf(t, result.DownloadURL)
+	held, err := env.app.Download(env.t.Context(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+
+	t.Run("disabled owner", func(t *testing.T) {
+		user := env.store.users[env.auth.User.ID]
+		disabled := env.now
+		user.DisabledAt = &disabled
+		env.store.users[user.ID] = user
+		defer func() { user.DisabledAt = nil; env.store.users[user.ID] = user }()
+		if _, err := env.app.Download(t.Context(), token); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("err = %v", err)
+		}
+	})
+	t.Run("artifact missing", func(t *testing.T) {
+		saved := env.store.artifacts
+		env.store.artifacts = map[artifactKey]domain.Artifact{}
+		defer func() { env.store.artifacts = saved }()
+		if _, err := env.app.Download(t.Context(), token); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("err = %v", err)
+		}
+	})
+	t.Run("eligible link", func(t *testing.T) {
+		_, err := env.app.Download(t.Context(), token)
+		wantErrorCode(t, err, "busy")
+	})
+}
