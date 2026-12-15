@@ -152,3 +152,10 @@ type Store interface {
 	View(ctx context.Context, fn func(Reader) error) error
 	InTx(ctx context.Context, fn func(Tx) error) error
 }
+
+// Renderer compiles saved documents (design 7.3). A categorised failure is an *Error with
+// CodeRenderFailed.
+type Renderer interface {
+	RenderPDF(ctx context.Context, in RenderInput) ([]byte, error)
+	Toolchain(ctx context.Context) (Toolchain, error)
+}

@@ -72,6 +72,11 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 		logger.Info("installed built-in template version", "builtin_key", t.Key, "version", t.Version)
 	}
 
+	// Export arrives with stored artifacts; until then the renderer only reports its toolchain.
+	if _, err := newRenderer(ctx, cfg.render, logger); err != nil {
+		return err
+	}
+
 	listener, err := net.Listen("tcp", listenAddr(getenv))
 	if err != nil {
 		return fmt.Errorf("listening: %w", err)

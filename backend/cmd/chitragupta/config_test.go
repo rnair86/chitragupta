@@ -148,3 +148,30 @@ func TestWriteSettings(t *testing.T) {
 		t.Errorf("overrides = %d, %s", cfg.writeRate, cfg.idempotencyTTL)
 	}
 }
+
+func TestRenderSettings(t *testing.T) {
+	cfg, err := loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.render.Timeout != 5*time.Second || cfg.render.MemoryBytes != 512<<20 ||
+		cfg.render.FontDir != "/usr/share/chitragupta/fonts" || cfg.render.Proxy != "http://127.0.0.1:9" {
+		t.Errorf("render defaults = %+v", cfg.render)
+	}
+
+	cfg, err = loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost",
+		"RENDER_TIMEOUT": "12s", "RENDER_MEM_MB": "768", "BUNDLED_FONTS_DIR": "/elsewhere"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.render.Timeout != 12*time.Second || cfg.render.MemoryBytes != 768<<20 || cfg.render.FontDir != "/elsewhere" {
+		t.Errorf("render overrides = %+v", cfg.render)
+	}
+
+	for key, value := range map[string]string{"RENDER_TIMEOUT": "0s", "RENDER_MEM_MB": "0"} {
+		if _, err := loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost", key: value})); err == nil ||
+			!strings.Contains(err.Error(), key) {
+			t.Errorf("%s=%s: err = %v", key, value, err)
+		}
+	}
+}
