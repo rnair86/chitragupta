@@ -77,6 +77,11 @@ type TemplateReader interface {
 	TemplateSource(ctx context.Context, hash string) (string, error)
 }
 
+// ArtifactReader returns ErrNotFound when the revision has no stored artifact in that format.
+type ArtifactReader interface {
+	ArtifactByRevision(ctx context.Context, revisionID, format string) (Artifact, error)
+}
+
 // Reader groups the read methods of every repository.
 type Reader interface {
 	SettingsReader
@@ -87,6 +92,7 @@ type Reader interface {
 	TemplateReader
 	DocumentReader
 	IdempotencyReader
+	ArtifactReader
 }
 
 // Tx is a unit of work. Its reads see its own writes.
@@ -137,6 +143,10 @@ type Tx interface {
 	// CreateDocumentRevision returns ErrConflict when the document already has that version.
 	CreateDocumentRevision(ctx context.Context, revision DocumentRevision) error
 	DeleteUserDocuments(ctx context.Context, userID string) error
+	// SaveArtifact keeps the first artifact stored for a revision and format; a later one is ignored.
+	SaveArtifact(ctx context.Context, artifact Artifact) error
+	// DeleteUserArtifacts must run before DeleteUserDocuments.
+	DeleteUserArtifacts(ctx context.Context, userID string) error
 
 	// SaveIdempotencyRecord replaces any record the token holds under the same key.
 	SaveIdempotencyRecord(ctx context.Context, record IdempotencyRecord) error

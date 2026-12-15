@@ -42,6 +42,8 @@ type fakeStore struct {
 	documents        map[string]domain.Document
 	revisions        map[documentVersionKey]domain.DocumentRevision
 	idempotency      map[idempotencyKey]domain.IdempotencyRecord
+	artifacts        map[artifactKey]domain.Artifact
+	artifactMu       sync.Mutex
 
 	// txMu stands in for SQLite's single writer.
 	txMu sync.Mutex
@@ -66,6 +68,7 @@ func newFakeStore() *fakeStore {
 		documents:        make(map[string]domain.Document),
 		revisions:        make(map[documentVersionKey]domain.DocumentRevision),
 		idempotency:      make(map[idempotencyKey]domain.IdempotencyRecord),
+		artifacts:        make(map[artifactKey]domain.Artifact),
 	}
 }
 
