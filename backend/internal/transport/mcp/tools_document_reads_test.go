@@ -27,6 +27,17 @@ func (e *saveToolEnv) sessionFor(t *testing.T, userID string, scopes ...string) 
 // read calls a read tool, checks the envelope against its advertised outputSchema and returns the text.
 func (e *saveToolEnv) read(t *testing.T, session *mcp.ClientSession, name string, args any) (string, bool) {
 	t.Helper()
+	res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s protocol error: %v", name, err)
+	}
+	return e.checkEnvelope(t, session, name, res)
+}
+
+// checkEnvelope checks a tool result against the tool's advertised outputSchema and returns its text.
+// It calls t.Fatal, so run it on the test goroutine.
+func (e *saveToolEnv) checkEnvelope(t *testing.T, session *mcp.ClientSession, name string, res *mcp.CallToolResult) (string, bool) {
+	t.Helper()
 	var schema jsonschema.Schema
 	raw, err := json.Marshal(e.tool(t, session, name).OutputSchema)
 	if err != nil {
@@ -39,9 +50,8 @@ func (e *saveToolEnv) read(t *testing.T, session *mcp.ClientSession, name string
 	if err != nil {
 		t.Fatalf("resolving the %s outputSchema: %v", name, err)
 	}
-	res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
-	if err != nil {
-		t.Fatalf("%s protocol error: %v", name, err)
+	if len(res.Content) == 0 {
+		t.Fatalf("%s returned no content", name)
 	}
 	text := res.Content[0].(*mcp.TextContent).Text
 	var fromText, fromStructured any
@@ -84,7 +94,7 @@ func TestDocumentReadToolsAreOwnerScoped(t *testing.T) {
 	id := created.Document.ID
 
 	reader := env.sessionFor(t, env.alice.ID, "read")
-	if got, want := toolNames(t, reader), []string{"get_document", "get_profile", "list_documents"}; !slices.Equal(got, want) {
+	if got, want := toolNames(t, reader), []string{"get_document", "get_profile", "list_documents", "render_document"}; !slices.Equal(got, want) {
 		t.Errorf("read token tools = %v, want %v", got, want)
 	}
 

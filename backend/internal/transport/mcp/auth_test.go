@@ -21,16 +21,22 @@ import (
 )
 
 type testMCPEnv struct {
-	app     *app.App
-	store   *sqlite.Store
-	handler http.Handler
-	logs    *bytes.Buffer
-	alice   domain.User
-	bob     domain.User
-	admin   domain.User
+	app      *app.App
+	store    *sqlite.Store
+	handler  http.Handler
+	logs     *bytes.Buffer
+	alice    domain.User
+	bob      domain.User
+	admin    domain.User
+	renderer *fakeRenderer
 }
 
 func newTestMCPEnv(t *testing.T, opts ...mcptransport.Option) *testMCPEnv {
+	t.Helper()
+	return newTestMCPEnvWith(t, app.Options{}, opts...)
+}
+
+func newTestMCPEnvWith(t *testing.T, appOpts app.Options, opts ...mcptransport.Option) *testMCPEnv {
 	t.Helper()
 	ctx := t.Context()
 	store, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "mcp.db"), sqlite.Options{BusyTimeoutMS: 5000, Readers: 2})
@@ -39,7 +45,12 @@ func newTestMCPEnv(t *testing.T, opts ...mcptransport.Option) *testMCPEnv {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 
-	application := app.New(store, argon2.New())
+	renderer := &fakeRenderer{}
+	appOpts.Renderer, appOpts.BaseURL = renderer, "http://app.test"
+	application := app.NewWithOptions(store, argon2.New(), appOpts)
+	if err := application.LoadSigningKey(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, err := application.BootstrapAdmin(ctx, func() (string, string) {
 		return "admin", "admin-secret-password"
 	}); err != nil {
@@ -70,13 +81,14 @@ func newTestMCPEnv(t *testing.T, opts ...mcptransport.Option) *testMCPEnv {
 	}, opts...)
 
 	return &testMCPEnv{
-		app:     application,
-		store:   store,
-		handler: handler,
-		logs:    &logs,
-		alice:   alice,
-		bob:     bob,
-		admin:   admin,
+		app:      application,
+		store:    store,
+		handler:  handler,
+		logs:     &logs,
+		alice:    alice,
+		bob:      bob,
+		admin:    admin,
+		renderer: renderer,
 	}
 }
 

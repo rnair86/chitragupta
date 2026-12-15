@@ -14,6 +14,8 @@ import (
 // version is set at release time with -ldflags "-X main.version=...".
 var version = "dev"
 
+const adminUsage = "usage: admin set-password|create-user|create-token <username> ... | rotate-signing-key"
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := runWithInput(ctx, os.Args[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr)
@@ -52,7 +54,7 @@ func runWithInput(ctx context.Context, args []string, getenv func(string) string
 		return 0
 	case "admin":
 		if len(args) < 2 {
-			logger.Error("usage: admin set-password|create-user|create-token <username> ...")
+			logger.Error(adminUsage)
 			return 2
 		}
 		switch args[1] {
@@ -70,6 +72,16 @@ func runWithInput(ctx context.Context, args []string, getenv func(string) string
 				return 1
 			}
 			return 0
+		case "rotate-signing-key":
+			if len(args) != 2 {
+				logger.Error("usage: admin rotate-signing-key")
+				return 2
+			}
+			if err := adminRotateSigningKey(ctx, getenv, stdout); err != nil {
+				logger.Error("admin rotate-signing-key failed", "error", err)
+				return 1
+			}
+			return 0
 		case "create-token":
 			opts, err := parseCreateTokenArgs(args[2:])
 			if err != nil {
@@ -82,7 +94,7 @@ func runWithInput(ctx context.Context, args []string, getenv func(string) string
 			}
 			return 0
 		default:
-			logger.Error("usage: admin set-password|create-user|create-token <username> ...")
+			logger.Error(adminUsage)
 			return 2
 		}
 	case "backup":

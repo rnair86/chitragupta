@@ -176,7 +176,7 @@ The [web UX guidelines](DESIGN.md) specify the palette, type scale, layout and i
 * `template_versions` (`template_id`, `version`, `source_hash`, `default_theme_json`, `compile_check`, `created_at`). Phase 6. `compile_check` stays null until the 1.x compile checks.
 * `documents` (`id`, `user_id`, `kind`, `title`, `company`, `role`, `jd_text`, `template_id`, `template_version`, `theme_overrides_json`, `version`, `updated_at`). Phase 6. A head cache updated only when a revision is appended. `company`, `role` and `jd_text` are `""` when omitted.
 * `document_revisions` (`id`, `document_id`, `version`, `content_json`, `content_schema_version`, `template_id`, `template_version`, `theme_snapshot_json`, `source_profile_revision_id`, `created_by` (`user` / `agent`), `api_token_id`, `created_at`). Phase 6.
-* `document_artifacts` (`document_revision_id`, `format`, `sha256`, `bytes`, `typst_version`, `font_fingerprint`, `created_at`). Phase 7.
+* `document_artifacts` (`document_revision_id`, `format`, `sha256`, `size_bytes`, `bytes`, `typst_version`, `font_fingerprint`, `created_at`). Phase 7.
 * `idempotency_keys` (`api_token_id`, `key`, `tool`, `request_hash`, `response`, `created_at`). Phase 6.
 
 ### 5.4 Search
@@ -516,6 +516,7 @@ Every key marked "env" is read from the environment on every start. "Constant" r
 | Export rate (`render_document` and REST export) | 30 per minute per user | `RENDER_RATE` (env) |
 | MCP write rate (`save_resume` and later write tools) | 60 per minute per user | `WRITE_RATE` (env) |
 | Render output cap | 20 MB | constant |
+| Open PDF downloads | 8 at once, then 503 `busy` with `Retry-After`; a response write must finish within 2 minutes | constants |
 | Session lifetime | `720h`, renewed on use at most once a day at the default (when less than `SESSION_TTL` minus `min(24h, SESSION_TTL/2)` remains) | `SESSION_TTL` (env) |
 | Signed link lifetime | `15m` | `LINK_TTL` (env) |
 | `profile:write` token expiry | `24h` | `PROFILE_TOKEN_TTL` (env) |

@@ -175,3 +175,30 @@ func TestRenderSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestExportSettings(t *testing.T) {
+	cfg, err := loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.renderRate != 30 || cfg.renderQueue != 8 || cfg.renderWorkers != 2 || cfg.linkTTL != 15*time.Minute {
+		t.Errorf("defaults = %d %d %d %s", cfg.renderRate, cfg.renderQueue, cfg.renderWorkers, cfg.linkTTL)
+	}
+	cfg, err = loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost",
+		"RENDER_RATE": "5", "RENDER_QUEUE": "3", "RENDER_WORKERS": "4", "LINK_TTL": "2m"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.renderRate != 5 || cfg.renderQueue != 3 || cfg.renderWorkers != 4 || cfg.linkTTL != 2*time.Minute {
+		t.Errorf("overrides = %d %d %d %s", cfg.renderRate, cfg.renderQueue, cfg.renderWorkers, cfg.linkTTL)
+	}
+	for key, value := range map[string]string{
+		"RENDER_RATE": "0", "RENDER_QUEUE": "-1", "RENDER_WORKERS": "0", "LINK_TTL": "0s", "LINK_TTL ": "x", "LINK_TTL  ": "500ms",
+	} {
+		key = strings.TrimSpace(key)
+		if _, err := loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost", key: value})); err == nil ||
+			!strings.Contains(err.Error(), key) {
+			t.Errorf("%s=%s: err = %v", key, value, err)
+		}
+	}
+}

@@ -98,6 +98,28 @@ func readPasswordStdin(r io.Reader) (string, error) {
 	return s, nil
 }
 
+// adminRotateSigningKey replaces the link signing key against a migrated database. A running
+// server keeps its old key, so outstanding links stop working at its next start.
+func adminRotateSigningKey(ctx context.Context, getenv func(string) string, stdout io.Writer) error {
+	busyTimeout, err := databaseBusyTimeout(getenv)
+	if err != nil {
+		return err
+	}
+	store, err := sqlite.OpenCurrent(ctx, filepath.Join(dataDirectory(getenv), databaseFile), sqlite.Options{
+		BusyTimeoutMS: busyTimeout,
+		Readers:       1,
+	})
+	if err != nil {
+		return fmt.Errorf("opening storage: %w", err)
+	}
+	defer store.Close()
+	if err := app.New(store, nil).RotateSigningKey(ctx); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, "signing key rotated; every outstanding download link stops working at the next server start")
+	return err
+}
+
 type createTokenCLIOptions struct {
 	username  string
 	scopesCSV string

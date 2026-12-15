@@ -110,7 +110,7 @@ func TestDeleteUser(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Rows are inserted directly so the delete is checked against every column a save can fill.
-		documentID := domain.NewID()
+		documentID, revisionID := domain.NewID(), domain.NewID()
 		for _, row := range []struct {
 			query string
 			args  []any
@@ -119,7 +119,9 @@ func TestDeleteUser(t *testing.T) {
 				VALUES (?, ?, 'resume', 'Title', ?, 1, 1, 1)`, []any{documentID, id, templateID}},
 			{`INSERT INTO document_revisions (id, document_id, version, content_json, content_schema_version,
 				template_id, template_version, theme_snapshot_json, created_by, api_token_id, created_at)
-				VALUES (?, ?, 1, '{}', 1, ?, 1, '{}', 'agent', ?, 1)`, []any{domain.NewID(), documentID, templateID, tokenID}},
+				VALUES (?, ?, 1, '{}', 1, ?, 1, '{}', 'agent', ?, 1)`, []any{revisionID, documentID, templateID, tokenID}},
+			{`INSERT INTO document_artifacts (document_revision_id, format, bytes, sha256, size_bytes, typst_version, font_fingerprint, created_at)
+				VALUES (?, 'pdf', x'25504446', ?, 4, '0.15.1', 'fp', 1)`, []any{revisionID, strings.Repeat("a", 64)}},
 			{`INSERT INTO idempotency_keys (api_token_id, key, tool, request_hash, response, created_at)
 				VALUES (?, 'key', 'save_resume', 'hash', '{}', 1)`, []any{tokenID}},
 		} {

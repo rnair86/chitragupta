@@ -24,11 +24,12 @@ import (
 )
 
 type authTestEnv struct {
-	handler http.Handler
-	store   *sqlite.Store
-	app     *app.App
-	hasher  domain.PasswordHasher
-	logs    *bytes.Buffer
+	handler  http.Handler
+	store    *sqlite.Store
+	app      *app.App
+	hasher   domain.PasswordHasher
+	logs     *bytes.Buffer
+	renderer *fakeRenderer
 }
 
 func newAuthTestEnv(t *testing.T, cookieSecure bool, loginRate int, trusted []netip.Prefix) *authTestEnv {
@@ -42,10 +43,16 @@ func newAuthTestEnv(t *testing.T, cookieSecure bool, loginRate int, trusted []ne
 	t.Cleanup(func() { _ = store.Close() })
 
 	hasher := argon2.New()
+	renderer := &fakeRenderer{}
 	application := app.NewWithOptions(store, hasher, app.Options{
 		SessionTTL: 720 * time.Hour,
 		LoginRate:  loginRate,
+		Renderer:   renderer,
+		BaseURL:    "http://app.test:8090",
 	})
+	if err := application.LoadSigningKey(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, err := application.BootstrapAdmin(ctx, func() (string, string) {
 		return "admin", "admin-secret-password"
 	}); err != nil {
@@ -65,11 +72,12 @@ func newAuthTestEnv(t *testing.T, cookieSecure bool, loginRate int, trusted []ne
 		extraAPIRoutes: registerTestUserOnlyRoute,
 	})
 	return &authTestEnv{
-		handler: handler,
-		store:   store,
-		app:     application,
-		hasher:  hasher,
-		logs:    &logs,
+		handler:  handler,
+		store:    store,
+		app:      application,
+		hasher:   hasher,
+		logs:     &logs,
+		renderer: renderer,
 	}
 }
 

@@ -28,8 +28,13 @@ type saveToolEnv struct {
 
 func newSaveToolEnv(t *testing.T) *saveToolEnv {
 	t.Helper()
+	return newSaveToolEnvWith(t, app.Options{})
+}
+
+func newSaveToolEnvWith(t *testing.T, appOpts app.Options) *saveToolEnv {
+	t.Helper()
 	ctx := t.Context()
-	env := &saveToolEnv{testMCPEnv: newTestMCPEnv(t)}
+	env := &saveToolEnv{testMCPEnv: newTestMCPEnvWith(t, appOpts)}
 	if _, err := env.app.SyncBuiltinTemplates(ctx, templates.Builtins()); err != nil {
 		t.Fatal(err)
 	}

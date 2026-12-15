@@ -42,6 +42,8 @@ type fakeStore struct {
 	documents        map[string]domain.Document
 	revisions        map[documentVersionKey]domain.DocumentRevision
 	idempotency      map[idempotencyKey]domain.IdempotencyRecord
+	artifacts        map[artifactKey]domain.Artifact
+	artifactMu       *sync.Mutex
 
 	// txMu stands in for SQLite's single writer.
 	txMu sync.Mutex
@@ -66,6 +68,8 @@ func newFakeStore() *fakeStore {
 		documents:        make(map[string]domain.Document),
 		revisions:        make(map[documentVersionKey]domain.DocumentRevision),
 		idempotency:      make(map[idempotencyKey]domain.IdempotencyRecord),
+		artifacts:        make(map[artifactKey]domain.Artifact),
+		artifactMu:       &sync.Mutex{},
 	}
 }
 
@@ -449,17 +453,20 @@ func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 		revisions:           maps.Clone(s.revisions),
 		idempotency:         maps.Clone(s.idempotency),
 		failIdempotencySave: s.failIdempotencySave,
-		settings:            maps.Clone(s.settings),
-		users:               maps.Clone(s.users),
-		sessions:            maps.Clone(s.sessions),
-		apiTokens:           maps.Clone(s.apiTokens),
-		profileBasics:       maps.Clone(s.profileBasics),
-		profileSections:     maps.Clone(s.profileSections),
-		profileEntries:      maps.Clone(s.profileEntries),
-		profileRevisions:    maps.Clone(s.profileRevisions),
-		templates:           maps.Clone(s.templates),
-		templateSources:     maps.Clone(s.templateSources),
-		templateVersions:    maps.Clone(s.templateVersions),
+		// Artifacts are shared, not copied: a stored artifact is never rolled back.
+		artifacts:        s.artifacts,
+		artifactMu:       s.artifactMu,
+		settings:         maps.Clone(s.settings),
+		users:            maps.Clone(s.users),
+		sessions:         maps.Clone(s.sessions),
+		apiTokens:        maps.Clone(s.apiTokens),
+		profileBasics:    maps.Clone(s.profileBasics),
+		profileSections:  maps.Clone(s.profileSections),
+		profileEntries:   maps.Clone(s.profileEntries),
+		profileRevisions: maps.Clone(s.profileRevisions),
+		templates:        maps.Clone(s.templates),
+		templateSources:  maps.Clone(s.templateSources),
+		templateVersions: maps.Clone(s.templateVersions),
 	}
 	if err := fn(tx); err != nil {
 		return err

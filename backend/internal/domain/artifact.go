@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"time"
+)
 
 // MaxArtifactBytes is the render output cap (design 11.5).
 const MaxArtifactBytes = 20 << 20
@@ -43,4 +47,55 @@ func RenderFailed(category RenderCategory) *Error {
 		Message: "The document could not be rendered",
 		Details: []Detail{{Category: string(category)}},
 	}
+}
+
+// FormatPDF is the only artifact format in 1.0.
+const FormatPDF = "pdf"
+
+// Artifact is a compiled document stored against the revision it came from (design 7.4).
+type Artifact struct {
+	RevisionID      string
+	Format          string
+	Bytes           []byte
+	SHA256          string
+	Size            int64
+	TypstVersion    string
+	FontFingerprint string
+	CreatedAt       time.Time
+}
+
+// NewArtifact records a PDF with its digest and the toolchain that produced it.
+func NewArtifact(revisionID string, pdf []byte, toolchain Toolchain, at time.Time) Artifact {
+	sum := sha256.Sum256(pdf)
+	return Artifact{
+		RevisionID: revisionID, Format: FormatPDF, Bytes: pdf, SHA256: hex.EncodeToString(sum[:]),
+		Size: int64(len(pdf)), TypstVersion: toolchain.TypstVersion, FontFingerprint: toolchain.FontFingerprint,
+		CreatedAt: at,
+	}
+}
+
+// The contract codes of an export that is held back (render_document.v1 section 6).
+const (
+	CodeRateLimited = "rate_limited"
+	CodeBusy        = "busy"
+)
+
+// RateLimited asks the caller to retry after retryAfterS seconds, at least 1.
+func RateLimited(retryAfterS int) *Error {
+	return retryLater(CodeRateLimited, "Too many export requests. Try again shortly", retryAfterS)
+}
+
+// Busy is a full render queue.
+func Busy(retryAfterS int) *Error {
+	return retryLater(CodeBusy, "Renderer is busy. Try again shortly", retryAfterS)
+}
+
+// DownloadBusy is every transfer slot taken on a verified download link.
+func DownloadBusy(retryAfterS int) *Error {
+	return retryLater(CodeBusy, "Too many downloads in progress. Try again shortly", retryAfterS)
+}
+
+func retryLater(code, message string, retryAfterS int) *Error {
+	retryAfterS = max(retryAfterS, 1)
+	return &Error{Code: code, Message: message, Details: []Detail{{RetryAfterS: &retryAfterS}}}
 }

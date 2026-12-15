@@ -118,6 +118,9 @@ func deleteUser(ctx context.Context, tx domain.Tx, userID string) error {
 	if err := tx.DeleteUserIdempotencyKeys(ctx, userID); err != nil {
 		return fmt.Errorf("deleting user idempotency keys: %w", err)
 	}
+	if err := tx.DeleteUserArtifacts(ctx, userID); err != nil {
+		return fmt.Errorf("deleting user artifacts: %w", err)
+	}
 	if err := tx.DeleteUserDocuments(ctx, userID); err != nil {
 		return fmt.Errorf("deleting user documents: %w", err)
 	}
