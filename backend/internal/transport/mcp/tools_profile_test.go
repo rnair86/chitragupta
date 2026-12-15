@@ -114,7 +114,7 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	profileTool := slices.IndexFunc(listed.Tools, func(tool *mcp.Tool) bool { return tool.Name == "get_profile" })
-	if len(listed.Tools) != 3 || profileTool < 0 {
+	if len(listed.Tools) != 4 || profileTool < 0 {
 		t.Fatalf("unexpected tools: %+v", listed.Tools)
 	}
 	schemaBytes, err := json.Marshal(listed.Tools[profileTool].OutputSchema)

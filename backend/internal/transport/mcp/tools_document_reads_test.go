@@ -84,7 +84,7 @@ func TestDocumentReadToolsAreOwnerScoped(t *testing.T) {
 	id := created.Document.ID
 
 	reader := env.sessionFor(t, env.alice.ID, "read")
-	if got, want := toolNames(t, reader), []string{"get_document", "get_profile", "list_documents"}; !slices.Equal(got, want) {
+	if got, want := toolNames(t, reader), []string{"get_document", "get_profile", "list_documents", "render_document"}; !slices.Equal(got, want) {
 		t.Errorf("read token tools = %v, want %v", got, want)
 	}
 

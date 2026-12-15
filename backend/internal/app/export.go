@@ -223,3 +223,12 @@ func revisionFilename(revision domain.DocumentRevision) string {
 	_ = json.Unmarshal([]byte(revision.ContentJSON), &content)
 	return domain.PDFFilename(content.Document.Title)
 }
+
+// AllowRender spends one export token for the member without exporting, for a call that fails
+// before it reaches Export but still counts against the limit.
+func (a *App) AllowRender(userID string) error {
+	if ok, retryAfter := a.renderThrottle.Allow(userID); !ok {
+		return domain.RateLimited(retryAfter)
+	}
+	return nil
+}
