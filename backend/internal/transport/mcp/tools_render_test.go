@@ -200,19 +200,16 @@ func TestRenderDocumentBusyIsAToolError(t *testing.T) {
 	}
 	env.renderer.started, env.renderer.release = make(chan struct{}, 4), make(chan struct{})
 	type answer struct {
-		text    string
-		isError bool
-		err     error
+		res *mcp.CallToolResult
+		err error
 	}
 	// The workers only report; every assertion and fatal call stays on the test goroutine.
 	answers := make(chan answer, 3)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 	call := func(id string) {
-		res, err := alice.CallTool(context.Background(), &mcp.CallToolParams{Name: "render_document", Arguments: map[string]any{"document_id": id}})
-		if err != nil {
-			answers <- answer{err: err}
-			return
-		}
-		answers <- answer{text: res.Content[0].(*mcp.TextContent).Text, isError: res.IsError}
+		res, err := alice.CallTool(ctx, &mcp.CallToolParams{Name: "render_document", Arguments: map[string]any{"document_id": id}})
+		answers <- answer{res, err}
 	}
 	var wg sync.WaitGroup
 	release := sync.OnceFunc(func() { close(env.renderer.release) })
@@ -237,13 +234,21 @@ func TestRenderDocumentBusyIsAToolError(t *testing.T) {
 	}
 	release()
 	wg.Wait()
-	if refused.err != nil || !refused.isError || !strings.Contains(refused.text, `"code":"busy"`) ||
-		!regexp.MustCompile(`"retry_after_s":[1-9]`).MatchString(refused.text) {
-		t.Errorf("refused call = %+v", refused)
+	if refused.err != nil {
+		t.Fatalf("refused call: %v", refused.err)
+	}
+	text, isError := env.checkEnvelope(t, alice, "render_document", refused.res)
+	if !isError || !strings.Contains(text, `"code":"busy"`) || !regexp.MustCompile(`"retry_after_s":[1-9]`).MatchString(text) {
+		t.Errorf("refused call = %s (isError %v)", text, isError)
 	}
 	for range 2 {
-		if a := <-answers; a.err != nil || a.isError {
-			t.Errorf("an admitted call failed: %+v", a)
+		a := <-answers
+		if a.err != nil {
+			t.Errorf("an admitted call failed: %v", a.err)
+			continue
+		}
+		if text, isError := env.checkEnvelope(t, alice, "render_document", a.res); isError {
+			t.Errorf("an admitted call failed: %s", text)
 		}
 	}
 }
