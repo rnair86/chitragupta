@@ -522,10 +522,10 @@ func TestAdminCreateTokenCLI(t *testing.T) {
 
 	// Admin account, excessive profile:write expiry, and invalid expiry are refused without minting.
 	for name, args := range map[string][]string{
-		"admin account":          {"admin", "create-token", "admin", "--scopes", "read", "--print"},
-		"excessive profile ttl":  {"admin", "create-token", "demo", "--scopes", "profile:write", "--expires", "13h", "--print"},
-		"bad duration":           {"admin", "create-token", "demo", "--scopes", "read", "--expires", "notaduration", "--print"},
-		"unknown scope":          {"admin", "create-token", "demo", "--scopes", "bogus", "--print"},
+		"admin account":         {"admin", "create-token", "admin", "--scopes", "read", "--print"},
+		"excessive profile ttl": {"admin", "create-token", "demo", "--scopes", "profile:write", "--expires", "13h", "--print"},
+		"bad duration":          {"admin", "create-token", "demo", "--scopes", "read", "--expires", "notaduration", "--print"},
+		"unknown scope":         {"admin", "create-token", "demo", "--scopes", "bogus", "--print"},
 	} {
 		if code, out, _ := runCLI(nil, "", args...); code != 1 || out != "" {
 			t.Errorf("%s: exit=%d stdout=%q, want 1 with empty stdout", name, code, out)
@@ -577,5 +577,45 @@ func TestAdminCreateTokenRefusesSchemaMismatch(t *testing.T) {
 		env(map[string]string{"DATA_DIR": dir}), strings.NewReader(""), &stdout, &stderr)
 	if code != 1 || stdout.Len() != 0 {
 		t.Errorf("exit = %d, stdout = %q, stderr = %q, want 1 with empty stdout", code, &stdout, &stderr)
+	}
+}
+
+func TestServeCreatesTheSigningKeyAndAdminRotatesIt(t *testing.T) {
+	dir := t.TempDir()
+	serveOnce(t, "v0.1.0", map[string]string{
+		"APP_BASE_URL": "http://localhost", "LISTEN_ADDR": "127.0.0.1:0", "DATA_DIR": dir, "GOMEMLIMIT": "off",
+		"ADMIN_USERNAME": "admin", "ADMIN_PASSWORD": "initial-bootstrap-secret",
+	})
+	readKey := func() string {
+		t.Helper()
+		store, err := sqlite.OpenCurrent(t.Context(), filepath.Join(dir, databaseFile), sqlite.Options{BusyTimeoutMS: 5000, Readers: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		key, err := store.Setting(t.Context(), "signing_key")
+		if err != nil {
+			t.Fatalf("no signing key after a start: %v", err)
+		}
+		return key
+	}
+	before := readKey()
+
+	var stdout, stderr bytes.Buffer
+	code := runWithInput(t.Context(), []string{"admin", "rotate-signing-key"}, env(map[string]string{"DATA_DIR": dir}),
+		strings.NewReader(""), &stdout, &stderr)
+	if code != 0 || strings.Contains(stdout.String(), before) {
+		t.Fatalf("rotate = %d, stdout %q stderr %q", code, stdout.String(), stderr.String())
+	}
+	if after := readKey(); after == before || len(after) != 44 {
+		t.Errorf("the key was not replaced: %q -> %q", before, after)
+	}
+	if strings.Contains(stdout.String(), readKey()) || strings.Contains(stderr.String(), readKey()) {
+		t.Error("the new key was printed")
+	}
+
+	if code := runWithInput(t.Context(), []string{"admin", "rotate-signing-key", "extra"}, env(map[string]string{"DATA_DIR": dir}),
+		strings.NewReader(""), &stdout, &stderr); code != 2 {
+		t.Errorf("extra argument exit = %d, want 2", code)
 	}
 }

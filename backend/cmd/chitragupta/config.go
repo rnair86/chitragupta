@@ -34,6 +34,10 @@ type serveConfig struct {
 	writeRate       int
 	idempotencyTTL  time.Duration
 	render          typst.Config // without the helper, which serve fills in
+	renderRate      int
+	renderQueue     int
+	renderWorkers   int
+	linkTTL         time.Duration
 }
 
 // listenAddr is separate from serveConfig because healthcheck needs it and must run without APP_BASE_URL.
@@ -93,8 +97,28 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	if err != nil {
 		return serveConfig{}, err
 	}
+	renderRate, err := intSetting(getenv, "RENDER_RATE", app.DefaultRenderRate, 1)
+	if err != nil {
+		return serveConfig{}, err
+	}
+	renderQueue, err := intSetting(getenv, "RENDER_QUEUE", app.DefaultRenderQueue, 1)
+	if err != nil {
+		return serveConfig{}, err
+	}
+	renderWorkers, err := intSetting(getenv, "RENDER_WORKERS", app.DefaultRenderWorkers, 1)
+	if err != nil {
+		return serveConfig{}, err
+	}
+	linkTTL, err := durationSetting(getenv, "LINK_TTL", app.DefaultLinkTTL)
+	if err != nil {
+		return serveConfig{}, err
+	}
 	return serveConfig{
 		render:          render,
+		renderRate:      renderRate,
+		renderQueue:     renderQueue,
+		renderWorkers:   renderWorkers,
+		linkTTL:         linkTTL,
 		writeRate:       writeRate,
 		idempotencyTTL:  idempotencyTTL,
 		keepPreUpgrade:  keepPreUpgrade,

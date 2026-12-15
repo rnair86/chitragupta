@@ -47,13 +47,27 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 		logger.Info("pre-upgrade backup written", "path", store.UpgradeBackup)
 	}
 
+	// A host without Typst still serves; its exports fail until the toolchain is installed.
+	renderer, err := newRenderer(ctx, cfg.render, logger)
+	if err != nil {
+		return err
+	}
 	application := app.NewWithOptions(store, argon2.New(), app.Options{
 		SessionTTL:      cfg.sessionTTL,
 		ProfileTokenTTL: cfg.profileTokenTTL,
 		LoginRate:       cfg.loginRate,
 		WriteRate:       cfg.writeRate,
 		IdempotencyTTL:  cfg.idempotencyTTL,
+		RenderRate:      cfg.renderRate,
+		RenderQueue:     cfg.renderQueue,
+		RenderWorkers:   cfg.renderWorkers,
+		LinkTTL:         cfg.linkTTL,
+		Renderer:        renderer,
+		BaseURL:         cfg.baseURL.Scheme + "://" + cfg.baseURL.Host,
 	})
+	if err := application.LoadSigningKey(ctx); err != nil {
+		return err
+	}
 	bootstrappedUser, created, err := application.BootstrapAdmin(ctx, func() (string, string) {
 		return getenv("ADMIN_USERNAME"), getenv("ADMIN_PASSWORD")
 	})
@@ -70,11 +84,6 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 	}
 	for _, t := range installed {
 		logger.Info("installed built-in template version", "builtin_key", t.Key, "version", t.Version)
-	}
-
-	// Export arrives with stored artifacts; until then the renderer only reports its toolchain.
-	if _, err := newRenderer(ctx, cfg.render, logger); err != nil {
-		return err
 	}
 
 	listener, err := net.Listen("tcp", listenAddr(getenv))

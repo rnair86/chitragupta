@@ -70,6 +70,16 @@ func runWithInput(ctx context.Context, args []string, getenv func(string) string
 				return 1
 			}
 			return 0
+		case "rotate-signing-key":
+			if len(args) != 2 {
+				logger.Error("usage: admin rotate-signing-key")
+				return 2
+			}
+			if err := adminRotateSigningKey(ctx, getenv, stdout); err != nil {
+				logger.Error("admin rotate-signing-key failed", "error", err)
+				return 1
+			}
+			return 0
 		case "create-token":
 			opts, err := parseCreateTokenArgs(args[2:])
 			if err != nil {
