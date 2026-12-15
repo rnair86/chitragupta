@@ -516,6 +516,7 @@ Every key marked "env" is read from the environment on every start. "Constant" r
 | Export rate (`render_document` and REST export) | 30 per minute per user | `RENDER_RATE` (env) |
 | MCP write rate (`save_resume` and later write tools) | 60 per minute per user | `WRITE_RATE` (env) |
 | Render output cap | 20 MB | constant |
+| Open PDF downloads | 8 at once, then 503 `busy` with `Retry-After`; a response write must finish within 2 minutes | constants |
 | Session lifetime | `720h`, renewed on use at most once a day at the default (when less than `SESSION_TTL` minus `min(24h, SESSION_TTL/2)` remains) | `SESSION_TTL` (env) |
 | Signed link lifetime | `15m` | `LINK_TTL` (env) |
 | `profile:write` token expiry | `24h` | `PROFILE_TOKEN_TTL` (env) |

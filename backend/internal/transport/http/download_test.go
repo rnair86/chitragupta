@@ -180,7 +180,8 @@ func TestDownloadAnswersBusyWhileEveryTransferSlotIsTaken(t *testing.T) {
 	}
 	w := get(env.handler, testBase+path)
 	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" ||
-		w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Body.String(), `"code":"busy"`) {
+		w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Referrer-Policy") != "no-referrer" ||
+		!strings.Contains(w.Body.String(), `"code":"busy"`) || strings.Contains(w.Body.String(), "Renderer") {
 		t.Errorf("busy download = %d %v %s", w.Code, w.Header(), w.Body)
 	}
 	for _, release := range slots {

@@ -208,7 +208,7 @@ func (a *App) Download(ctx context.Context, token string) (Download, error) {
 	select {
 	case a.transfers <- struct{}{}:
 	default:
-		return Download{}, domain.Busy(downloadRetryAfterS)
+		return Download{}, domain.DownloadBusy(downloadRetryAfterS)
 	}
 	release := sync.OnceFunc(func() { <-a.transfers })
 	var file Download

@@ -90,6 +90,11 @@ func Busy(retryAfterS int) *Error {
 	return retryLater(CodeBusy, "Renderer is busy. Try again shortly", retryAfterS)
 }
 
+// DownloadBusy is every transfer slot taken on a verified download link.
+func DownloadBusy(retryAfterS int) *Error {
+	return retryLater(CodeBusy, "Too many downloads in progress. Try again shortly", retryAfterS)
+}
+
 func retryLater(code, message string, retryAfterS int) *Error {
 	retryAfterS = max(retryAfterS, 1)
 	return &Error{Code: code, Message: message, Details: []Detail{{RetryAfterS: &retryAfterS}}}

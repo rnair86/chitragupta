@@ -44,6 +44,7 @@ func downloadHandler(application *app.App, logger *slog.Logger) http.Handler {
 		var busy *domain.Error
 		if errors.As(err, &busy) && busy.Code == domain.CodeBusy {
 			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Referrer-Policy", "no-referrer")
 			w.Header().Set("Retry-After", strconv.Itoa(*busy.Details[0].RetryAfterS))
 			writeError(w, http.StatusServiceUnavailable, busy.Code, busy.Message, busy.Details...)
 			return

@@ -219,7 +219,7 @@ All failures follow `errors.v1.md`. MCP returns HTTP `200 OK` with `isError: tru
 | `method_not_allowed` | 405 | Wrong HTTP method on export or `/dl/` | `Allow` | none |
 | `misdirected_request` | 421 | `Host` does not match `APP_BASE_URL` | | none |
 | `rate_limited` | 429 | Per-user `RENDER_RATE` exceeded | `Retry-After` | `[{ "retry_after_s": N }]` |
-| `busy` | 503 | `RENDER_QUEUE` is full | `Retry-After` | `[{ "retry_after_s": N }]` |
+| `busy` | 503 | `RENDER_QUEUE` is full, or on `/dl/` every one of the 8 download slots is taken (a verified link only) | `Retry-After` | `[{ "retry_after_s": N }]` |
 | `render_failed` | 500 | Typst render failed in `sandbox-exec` | | `[{ "category": "<category>" }]` |
 | `internal_error` | 500 | Unexpected server or storage failure | | none |
 
