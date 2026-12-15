@@ -73,3 +73,24 @@ func NewArtifact(revisionID string, pdf []byte, toolchain Toolchain, at time.Tim
 		CreatedAt: at,
 	}
 }
+
+// The contract codes of an export that is held back (render_document.v1 section 6).
+const (
+	CodeRateLimited = "rate_limited"
+	CodeBusy        = "busy"
+)
+
+// RateLimited asks the caller to retry after retryAfterS seconds, at least 1.
+func RateLimited(retryAfterS int) *Error {
+	return retryLater(CodeRateLimited, "Too many export requests. Try again shortly", retryAfterS)
+}
+
+// Busy is a full render queue.
+func Busy(retryAfterS int) *Error {
+	return retryLater(CodeBusy, "Renderer is busy. Try again shortly", retryAfterS)
+}
+
+func retryLater(code, message string, retryAfterS int) *Error {
+	retryAfterS = max(retryAfterS, 1)
+	return &Error{Code: code, Message: message, Details: []Detail{{RetryAfterS: &retryAfterS}}}
+}
