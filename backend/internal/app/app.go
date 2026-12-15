@@ -2,6 +2,7 @@
 package app
 
 import (
+	"strings"
 	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
@@ -12,6 +13,10 @@ const (
 	DefaultProfileTokenTTL = 24 * time.Hour
 	DefaultLoginRate       = 5
 	DefaultWriteRate       = 60
+	DefaultRenderRate      = 30
+	DefaultRenderQueue     = 8
+	DefaultRenderWorkers   = 2
+	DefaultLinkTTL         = 15 * time.Minute
 )
 
 // Options configures optional runtime parameters for App.
@@ -21,6 +26,14 @@ type Options struct {
 	LoginRate       int
 	WriteRate       int
 	IdempotencyTTL  time.Duration
+	RenderRate      int
+	RenderQueue     int
+	RenderWorkers   int
+	LinkTTL         time.Duration
+	// Renderer compiles exports; without one, Export fails.
+	Renderer domain.Renderer
+	// BaseURL is the normalized scheme and host that signed links start with.
+	BaseURL string
 }
 
 // App coordinates use cases over the domain ports.
@@ -34,6 +47,12 @@ type App struct {
 	loginUserThrottle *Throttle
 	writeThrottle     *Throttle
 	idempotencyTTL    time.Duration
+	renderThrottle    *Throttle
+	admission         *admission
+	linkTTL           time.Duration
+	renderer          domain.Renderer
+	baseURL           string
+	signingKey        []byte
 }
 
 // New constructs an App with its required ports and default options.
@@ -63,6 +82,22 @@ func NewWithOptions(store domain.Store, hasher domain.PasswordHasher, opts Optio
 	if idempotencyTTL <= 0 {
 		idempotencyTTL = DefaultIdempotencyTTL
 	}
+	renderRate := opts.RenderRate
+	if renderRate <= 0 {
+		renderRate = DefaultRenderRate
+	}
+	renderQueue := opts.RenderQueue
+	if renderQueue <= 0 {
+		renderQueue = DefaultRenderQueue
+	}
+	renderWorkers := opts.RenderWorkers
+	if renderWorkers <= 0 {
+		renderWorkers = DefaultRenderWorkers
+	}
+	linkTTL := opts.LinkTTL
+	if linkTTL <= 0 {
+		linkTTL = DefaultLinkTTL
+	}
 	a := &App{
 		store:           store,
 		hasher:          hasher,
@@ -70,11 +105,16 @@ func NewWithOptions(store domain.Store, hasher domain.PasswordHasher, opts Optio
 		sessionTTL:      sessionTTL,
 		profileTokenTTL: profileTokenTTL,
 		idempotencyTTL:  idempotencyTTL,
+		admission:       newAdmission(renderWorkers, renderQueue),
+		linkTTL:         linkTTL,
+		renderer:        opts.Renderer,
+		baseURL:         strings.TrimRight(opts.BaseURL, "/"),
 	}
 	clock := func() time.Time { return a.now() }
 	a.loginIPThrottle = NewThrottle(loginRate, defaultThrottleCapacity, clock)
 	a.loginUserThrottle = NewThrottle(loginRate, defaultThrottleCapacity, clock)
 	a.writeThrottle = NewThrottle(writeRate, defaultThrottleCapacity, clock)
+	a.renderThrottle = NewThrottle(renderRate, defaultThrottleCapacity, clock)
 	return a
 }
 
