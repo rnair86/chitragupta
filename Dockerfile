@@ -5,7 +5,7 @@ RUN npm i -g "$(node -p 'require("./package.json").packageManager')" && pnpm ins
 COPY frontend/ ./
 RUN pnpm build
 
-FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS backend
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS backend
 ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
