@@ -145,6 +145,65 @@ grep -q '"get_profile"' <<<"$list_out" || fail "MCP tools/list missing get_profi
 profile_out=$(curl -fsS -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H "Authorization: Bearer $mcp_token" -d "$mcp_get_profile" "$base/mcp") || fail "MCP get_profile failed"
 grep -q '"view":"full"' <<<"$profile_out" || fail "MCP get_profile missing full view"
 
+# Phase 7 journey, as the seeded fictional user demo (the smokeuser profile above is empty): live IDs from get_profile
+# feed save_resume, render_document renders it, and the signed link serves a PDF.
+journey_token=$(docker exec "$name" /usr/local/bin/chitragupta admin create-token demo --scopes read,documents:write --print) || fail "admin create-token for demo failed"
+[[ $journey_token == cgt_* ]] || fail "admin create-token for demo did not emit a cgt_ token"
+# An MCP reply is plain JSON or one SSE event; keep the JSON either way.
+mcp_call() {
+	curl -fsS -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H "Authorization: Bearer $journey_token" -d "$1" "$base/mcp" | awk '/^data: /{sub(/^data: /,""); print; next} /^\{/{print}'
+}
+tool_call() { # <id> <tool> <arguments-json>
+	jq -cn --argjson id "$1" --arg name "$2" --argjson args "$3" '{jsonrpc:"2.0",id:$id,method:"tools/call",params:{name:$name,arguments:$args}}'
+}
+
+profile_out_json=$(mcp_call "$mcp_get_profile") || fail "MCP get_profile as demo failed"
+summary_id=$(jq -r '.result.structuredContent.basics.summary_variants[0].id // empty' <<<"$profile_out_json")
+section_json=$(jq -c '[.result.structuredContent.sections[] | select((.entries | length) > 0)][0] // empty' <<<"$profile_out_json")
+[ -n "$section_json" ] || fail "get_profile returned no section with entries"
+save_args=$(jq -c --arg summary "$summary_id" '{
+	schema_version: 1,
+	title: "Smoke resume",
+	content: ({sections: [{section_id: .id, entries: [{entry_id: .entries[0].id}]}]}
+		+ (if $summary == "" then {} else {summary_variant_id: $summary} end))
+}' <<<"$section_json")
+save_out=$(mcp_call "$(tool_call 4 save_resume "$save_args")") || fail "MCP save_resume failed"
+[ "$(jq -r '.result.isError // false' <<<"$save_out")" = false ] || fail "save_resume returned an error: $(jq -c '.result.structuredContent' <<<"$save_out")"
+document_id=$(jq -r '.result.structuredContent.document.id' <<<"$save_out")
+[ -n "$document_id" ] && [ "$document_id" != null ] || fail "save_resume returned no document_id"
+
+render_out=$(mcp_call "$(tool_call 5 render_document "$(jq -cn --arg d "$document_id" '{document_id:$d}')")") || fail "MCP render_document failed"
+[ "$(jq -r '.result.isError // false' <<<"$render_out")" = false ] || fail "render_document returned an error: $(jq -c '.result.structuredContent' <<<"$render_out")"
+download_url=$(jq -r '.result.structuredContent.download_url' <<<"$render_out")
+[[ $download_url == "$base"/dl/* ]] || fail "download_url is not a signed link on the base URL" # never print it: the link is a credential
+# Redirects instead of -o/-D: with path conversion off, Windows curl cannot open a /tmp path.
+curl -fsS -i "$download_url" >"$work/dl.raw" || fail "fetching the signed link failed"
+# One response: split the headers from the body at the first blank line, by byte offset.
+# n counts the header bytes up to and including the blank line (lines end in CRLF; tr keeps the byte count and spares awk the CRs).
+header_bytes=$(head -c 8192 "$work/dl.raw" | tr '\r' '~' | LC_ALL=C awk '{ n += length($0) + 1 } $0 == "~" { print n; exit }')
+[ -n "$header_bytes" ] || fail "the signed link response has no header block"
+head -c "$header_bytes" "$work/dl.raw" >"$work/dl.headers"
+tail -c +"$((header_bytes + 1))" "$work/dl.raw" >"$work/dl.pdf"
+head -n 1 "$work/dl.headers" | grep -q ' 200' || fail "the signed link did not return 200: $(head -n 1 "$work/dl.headers")"
+[ "$(head -c 4 "$work/dl.pdf")" = '%PDF' ] || fail "the signed link did not serve a PDF"
+# A complete PDF ends with startxref, the cross-reference offset and %%EOF; a truncated body does not.
+tail -c 64 "$work/dl.pdf" | tr '\r\n' '  ' | grep -aqE 'startxref +[0-9]+ +%%EOF *$' || fail "the served PDF does not end with startxref and %%EOF (truncated?)"
+grep -qiE '^content-type: application/pdf[[:space:]]*(;.*)?$' "$work/dl.headers" || fail "the signed link is not served as application/pdf"
+grep -qiE '^content-disposition: inline[[:space:]]*(;.*)?$' "$work/dl.headers" || fail "the signed link is not served inline"
+expected_sha=$(jq -r '.result.structuredContent.sha256' <<<"$render_out")
+[ "$(sha256sum "$work/dl.pdf" | cut -d' ' -f1)" = "$expected_sha" ] || fail "the served PDF does not match the reported sha256"
+# Change the first payload character: the last signature character holds padding bits that a decoder may ignore.
+link_token=${download_url##*/dl/}
+[ "${link_token:0:1}" = A ] && swap=B || swap=A
+tampered=$base/dl/$swap${link_token:1}
+[ "$(status "$tampered")" = 404 ] || fail "a tampered signed link was not rejected with 404"
+pdf_bytes=$(wc -c <"$work/dl.pdf" | tr -d ' ')
+[ "$pdf_bytes" = "$(jq -r '.result.structuredContent.size_bytes' <<<"$render_out")" ] || fail "the served PDF size does not match the reported size_bytes"
+
+# Measured after the render, so it shows what one compile leaves behind (the idle figure above excludes it).
+sleep 2
+after_ram=$(docker stats --no-stream --format '{{.MemUsage}}' "$name" | cut -d/ -f1 | tr -d ' ')
+
 report="### Smoke test: linux/$arch
 
 | Check | Result |
@@ -158,7 +217,10 @@ report="### Smoke test: linux/$arch
 | \`SOURCE_DATE_EPOCH\` | $source_date_epoch |
 | MCP HTTP gates | 401 unauth, 403 bad Origin, 405 GET, 421 bad Host |
 | MCP \`initialize\`, \`tools/list\`, \`get_profile\` | 200 with \`get_profile\` full view (CLI token, no Origin) |
-| Idle RAM (\`docker stats\`) | $idle_ram |"
+| MCP \`save_resume\` then \`render_document\` | signed link, $pdf_bytes-byte PDF, sha256 matches |
+| Signed link \`/dl/<token>\` | 200, \`%PDF\`, \`application/pdf\`, inline; tampered link 404 |
+| Idle RAM (\`docker stats\`) | $idle_ram |
+| RAM after one render (\`docker stats\`) | $after_ram |"
 echo "$report"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
 	echo "$report" >>"$GITHUB_STEP_SUMMARY"

@@ -489,6 +489,7 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 * Steady-state container RAM under 150 MB. Typst compile spikes (and Pandoc spikes in 1.x) are excluded. The container memory limit should be at least 150 MB + `RENDER_WORKERS` × `RENDER_MEM_MB`.
 * `GOMEMLIMIT` defaults to 100 MiB (set with `debug.SetMemoryLimit` when the variable is unset); SQLite `cache_size` is 2 MB per connection (both calibrated in Phase 7).
 * Targets are measured on CI arm64 runners before 1.0 and re-measured on a maintainer deployment at the 1.0 release.
+* **Measured in Phase 7** (native GitHub-hosted runners, `docker stats` in the smoke job summary, fictional seed profile, PR #59): idle steady state 26.75 MiB on amd64 and 26.71 MiB on arm64; after one export (compile finished, 21,144-byte PDF) 28.71 MiB and 28.98 MiB. Both are far under the 150 MB target, so no fallback applies. The effective limits during these runs were the defaults: `RENDER_MEM_MB` 512, `GOMEMLIMIT` 100 MiB and SQLite `cache_size` 2 MB per connection (`-2000` KiB). The compile completed under the 512 MB address-space cap on both architectures, so the defaults stay. The smoke samples RAM when idle and after the compile, not at the Typst peak; the 150 MB + `RENDER_WORKERS` × `RENDER_MEM_MB` container limit remains the planned sizing, and the peak is re-measured with the 1.0 rehearsal.
 
 ### 11.5 Defaults and limits
 
@@ -594,7 +595,7 @@ The release workflow runs on a pushed tag matching `v*.*.*`, including `-rc.N`.
 * Typst 0.15.1 timestamp probe (Phase 1): `--creation-timestamp <unix seconds>` gives byte-identical PDFs for one value and different bytes for another, and `SOURCE_DATE_EPOCH` gives the same bytes as the flag. Use the flag (§7.4).
 * From Phase 5, `seed` runs before any `admin create-user`, because `seed` refuses once another non-admin user exists.
 * From Phase 5: unauthenticated POST `/mcp` returns 401; bad `Origin` returns 403; missing `Origin` is not rejected; a user and token created with `chitragupta admin create-user` and `create-token --scopes … --print` can run `initialize` and `tools/list`.
-* From Phase 7: a sample PDF compiles inside the container.
+* From Phase 7: a sample PDF compiles inside the container, and the full journey runs on both native images: `seed` creates `demo`, a `read,documents:write` token calls `get_profile`, its live IDs go to `save_resume`, `render_document` returns a signed link, and `GET /dl/<token>` returns 200, a `%PDF` body matching the reported `sha256`, `application/pdf` and `Content-Disposition: inline`, while a tampered link returns 404. The job summary also records idle RAM and RAM after the render (§11.4). Manual viewer check (2026-12-16, plain HTTP via Caddy, fictional `demo` resume): iOS Safari, desktop Firefox and desktop Chrome each displayed the PDF inline under the download CSP `default-src 'none'`, so the `frame-ancestors 'none'` fallback is not needed. `include_file: true` check (same day, Claude Desktop over a local `mcp-remote` bridge): the 29.5 KB tool response (a 514-character text part and a 20.7 KB embedded `application/pdf` resource) was accepted, the client attached the file with a matching SHA-256 and showed it in its viewer.
 * From Phase 12: a sample cover letter compiles.
 
 ## 13. Dependencies and License
@@ -703,10 +704,7 @@ Resolve each item by the listed phase. Run probes before the decisions they info
 
 | Item | Phase |
 | --- | --- |
-| Built-in PDF viewers display an inline PDF under the download CSP `default-src 'none'` (manual check; fallback: send only `frame-ancestors 'none'`) | Phase 7 |
-| Calibrated `RENDER_MEM_MB`, `GOMEMLIMIT` and `cache_size` on both architectures | Phase 7 |
-| Whether `include_file` sizes are acceptable in common MCP clients | Phase 7 |
-| Splitting Phase 7 (sandbox, renderer and artifacts, then export over MCP and REST with signed links) if it proves too large | Phase 7 |
+| Whether `include_file` sizes are acceptable in MCP clients other than Claude Desktop (ChatGPT and Gemini web cannot reach a LAN-only server; retest through a public HTTPS endpoint or Gemini CLI) | Phase 7 |
 | Cover-letter front-matter format (JSON or `key: value` lines) | Phase 12 |
 | Ollama metadata source for the model digest (`/api/show` or `/api/tags`) | Phase 15 |
 | How per-requirement scores and keyword ranks combine in matching | Phase 15 |
