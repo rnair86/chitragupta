@@ -1,0 +1,7 @@
+--- PASS: TestExportReturnsASignedLinkForTheSavedRevision (0.38s)
+--- PASS: TestExportRejections (0.63s)
+--- PASS: TestExportRefusesACrossOriginPostWithoutRendering (0.31s)
+--- PASS: TestExportAnswersRateLimitedAndBusyWithRetryAfter (0.33s)
+--- PASS: TestExportAnswersARenderFailureWithOnlyItsCategory (0.32s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	2.207s
