@@ -122,9 +122,9 @@ else
 fi
 
 # Phase 5 MCP smoke checks (design §12.4): seed must run before any admin create-user.
-# seed creates the fictional user demo and loads the fictional profile; the token below belongs to that user.
 docker exec "$name" /usr/local/bin/chitragupta seed >/dev/null || fail "seed command failed"
-mcp_token=$(docker exec "$name" /usr/local/bin/chitragupta admin create-token demo --scopes read,documents:write --print) || fail "admin create-token failed"
+docker exec -i "$name" /usr/local/bin/chitragupta admin create-user smokeuser <<<'smoke-user-password-123' >/dev/null || fail "admin create-user failed"
+mcp_token=$(docker exec "$name" /usr/local/bin/chitragupta admin create-token smokeuser --scopes read,documents:write --print) || fail "admin create-token failed"
 [[ $mcp_token == cgt_* ]] || fail "admin create-token did not emit a cgt_ token"
 
 mcp_init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1.0"}}}'
@@ -144,17 +144,20 @@ grep -q '"get_profile"' <<<"$list_out" || fail "MCP tools/list missing get_profi
 
 profile_out=$(curl -fsS -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H "Authorization: Bearer $mcp_token" -d "$mcp_get_profile" "$base/mcp") || fail "MCP get_profile failed"
 grep -q '"view":"full"' <<<"$profile_out" || fail "MCP get_profile missing full view"
-profile_out_json=$(awk '/^data: /{sub(/^data: /,""); print; next} /^\{/{print}' <<<"$profile_out")
 
-# Phase 7 journey: live IDs from get_profile feed save_resume, render_document renders it, and the signed link serves a PDF.
+# Phase 7 journey, as the seeded fictional user demo (the smokeuser profile above is empty): live IDs from get_profile
+# feed save_resume, render_document renders it, and the signed link serves a PDF.
+journey_token=$(docker exec "$name" /usr/local/bin/chitragupta admin create-token demo --scopes read,documents:write --print) || fail "admin create-token for demo failed"
+[[ $journey_token == cgt_* ]] || fail "admin create-token for demo did not emit a cgt_ token"
 # An MCP reply is plain JSON or one SSE event; keep the JSON either way.
 mcp_call() {
-	curl -fsS -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H "Authorization: Bearer $mcp_token" -d "$1" "$base/mcp" | awk '/^data: /{sub(/^data: /,""); print; next} /^\{/{print}'
+	curl -fsS -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H "Authorization: Bearer $journey_token" -d "$1" "$base/mcp" | awk '/^data: /{sub(/^data: /,""); print; next} /^\{/{print}'
 }
 tool_call() { # <id> <tool> <arguments-json>
 	jq -cn --argjson id "$1" --arg name "$2" --argjson args "$3" '{jsonrpc:"2.0",id:$id,method:"tools/call",params:{name:$name,arguments:$args}}'
 }
 
+profile_out_json=$(mcp_call "$mcp_get_profile") || fail "MCP get_profile as demo failed"
 summary_id=$(jq -r '.result.structuredContent.basics.summary_variants[0].id // empty' <<<"$profile_out_json")
 section_json=$(jq -c '[.result.structuredContent.sections[] | select((.entries | length) > 0)][0] // empty' <<<"$profile_out_json")
 [ -n "$section_json" ] || fail "get_profile returned no section with entries"
@@ -172,15 +175,20 @@ document_id=$(jq -r '.result.structuredContent.document.id' <<<"$save_out")
 render_out=$(mcp_call "$(tool_call 5 render_document "$(jq -cn --arg d "$document_id" '{document_id:$d}')")") || fail "MCP render_document failed"
 [ "$(jq -r '.result.isError // false' <<<"$render_out")" = false ] || fail "render_document returned an error: $(jq -c '.result.structuredContent' <<<"$render_out")"
 download_url=$(jq -r '.result.structuredContent.download_url' <<<"$render_out")
-[[ $download_url == "$base"/dl/* ]] || fail "download_url is not a signed link on the base URL: $download_url"
+[[ $download_url == "$base"/dl/* ]] || fail "download_url is not a signed link on the base URL" # never print it: the link is a credential
 # Redirects instead of -o/-D: with path conversion off, Windows curl cannot open a /tmp path.
-curl -sS "$download_url" >"$work/dl.pdf" || fail "fetching the signed link failed"
-# awk stops reading at the end of the headers, which can make curl exit non-zero; the checks below assert the result.
-curl -sS -i "$download_url" | awk '{ print } /^\r?$/ { exit }' >"$work/dl.headers" || true
+curl -fsS -i "$download_url" >"$work/dl.raw" || fail "fetching the signed link failed"
+# One response: split the headers from the body at the first blank line, by byte offset.
+# n counts the header bytes up to and including the blank line (lines end in CRLF; tr keeps the byte count and spares awk the CRs).
+header_bytes=$(head -c 8192 "$work/dl.raw" | tr '\r' '~' | LC_ALL=C awk '{ n += length($0) + 1 } $0 == "~" { print n; exit }')
+[ -n "$header_bytes" ] || fail "the signed link response has no header block"
+head -c "$header_bytes" "$work/dl.raw" >"$work/dl.headers"
+tail -c +"$((header_bytes + 1))" "$work/dl.raw" >"$work/dl.pdf"
 head -n 1 "$work/dl.headers" | grep -q ' 200' || fail "the signed link did not return 200: $(head -n 1 "$work/dl.headers")"
 [ "$(head -c 4 "$work/dl.pdf")" = '%PDF' ] || fail "the signed link did not serve a PDF"
-grep -qi '^content-type: application/pdf' "$work/dl.headers" || fail "the signed link is not served as application/pdf"
-grep -qi '^content-disposition: inline' "$work/dl.headers" || fail "the signed link is not served inline"
+tail -c 64 "$work/dl.pdf" | grep -aq '%%EOF' || fail "the served PDF has no %%EOF trailer (truncated?)"
+grep -qiE '^content-type: application/pdf[[:space:]]*(;.*)?$' "$work/dl.headers" || fail "the signed link is not served as application/pdf"
+grep -qiE '^content-disposition: inline[[:space:]]*(;.*)?$' "$work/dl.headers" || fail "the signed link is not served inline"
 expected_sha=$(jq -r '.result.structuredContent.sha256' <<<"$render_out")
 [ "$(sha256sum "$work/dl.pdf" | cut -d' ' -f1)" = "$expected_sha" ] || fail "the served PDF does not match the reported sha256"
 # Change the first payload character: the last signature character holds padding bits that a decoder may ignore.
@@ -189,6 +197,7 @@ link_token=${download_url##*/dl/}
 tampered=$base/dl/$swap${link_token:1}
 [ "$(status "$tampered")" = 404 ] || fail "a tampered signed link was not rejected with 404"
 pdf_bytes=$(wc -c <"$work/dl.pdf" | tr -d ' ')
+[ "$pdf_bytes" = "$(jq -r '.result.structuredContent.size_bytes' <<<"$render_out")" ] || fail "the served PDF size does not match the reported size_bytes"
 
 # Measured after the render, so it shows what one compile leaves behind (the idle figure above excludes it).
 sleep 2
