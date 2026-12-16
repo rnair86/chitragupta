@@ -201,8 +201,8 @@ jobs:
           docker buildx imagetools create "${args[@]}" "$amd" "$arm"
           for tag in "${tags[@]}"; do
             inspect="$(docker buildx imagetools inspect "$tag")"
-            echo "$inspect" | grep -q 'linux/amd64' || { echo "missing amd64 in $tag"; exit 1; }
-            echo "$inspect" | grep -q 'linux/arm64' || { echo "missing arm64 in $tag"; exit 1; }
+            grep -q 'linux/amd64' <<<"$inspect" || { echo "missing amd64 in $tag"; exit 1; }
+            grep -q 'linux/arm64' <<<"$inspect" || { echo "missing arm64 in $tag"; exit 1; }
             echo "$tag points at a two-platform manifest."
           done
           {
