@@ -706,7 +706,7 @@ Resolve each item by the listed phase. Run probes before the decisions they info
 
 | Item | Phase |
 | --- | --- |
-| Whether `include_file` sizes are acceptable in MCP clients other than Claude Desktop (ChatGPT and Gemini web cannot reach a LAN-only server; retest through a public HTTPS endpoint or Gemini CLI) | Phase 7 |
+| Verify `include_file` response sizes in additional MCP clients over public HTTPS or with Gemini CLI. Claude Desktop passed in Phase 7 (§12.4). CHIT-39 deferred broader testing until production readiness. | Phase 17 |
 | Cover-letter front-matter format (JSON or `key: value` lines) | Phase 12 |
 | Ollama metadata source for the model digest (`/api/show` or `/api/tags`) | Phase 15 |
 | How per-requirement scores and keyword ranks combine in matching | Phase 15 |
