@@ -589,6 +589,8 @@ The release workflow runs on a pushed tag matching `v*.*.*`, including `-rc.N`.
 1. Each architecture job builds its image, pushes it by digest only, and runs the smoke test against `<repo>@sha256:<digest>`. The amd64 job also runs the Playwright suite.
 2. The merge job first checks the GHCR package is public and fails closed with make-public instructions when it is not; the maintainer makes it public and re-runs the job. It then creates the multi-arch manifest and tags it `:sha-<commit>`, `:vX.Y.Z` (or `:vX.Y.Z-rc.N`) and `:edge`. From v1.0.0, final releases also move `:stable`.
 
+The release workflow scopes Docker login to each digest push and pull step and the manifest publishing step. Those steps pass the token from their environment to Docker over standard input and log out when the shell exits. Smoke tests and Playwright use the already-pulled digest after logout. The pull request CI workflow needs only read access to the repository and runs against locally built images.
+
 ### 12.4 Smoke test (staged)
 
 * From Phase 1: `/health` returns 200; a mismatched `Host` is rejected on a non-health route; the image's Typst compiles a tiny fixture with the bundled fonts and a fixed timestamp.

@@ -36,13 +36,16 @@ jobs:
         run: docker buildx create --driver docker-container --use
       - name: Resolve lowercase image name
         run: echo "IMAGE_LOWER=$(printf '%s' "$REGISTRY/$IMAGE_NAME" | tr '[:upper:]' '[:lower:]')" >>"$GITHUB_ENV"
-      - name: Log in to GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
-      - name: Build and push by digest
+      - name: Build, push, and pull by digest
         id: build
+        shell: bash
         env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ github.ref_name }}
         run: |
+          trap 'docker logout "$REGISTRY"' EXIT
+          printf '%s\n' "$GHCR_TOKEN" | docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
           image="$IMAGE_LOWER"
           docker buildx build \
             --platform linux/amd64 \
@@ -52,9 +55,8 @@ jobs:
             .
           digest=$(jq -r '.["containerimage.digest"]' /tmp/metadata.json)
           [ -n "$digest" ] && [ "$digest" != null ] || { echo 'no digest in build metadata'; exit 1; }
+          docker pull "$image@$digest"
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
-      - name: Pull the pushed digest
-        run: docker pull "$IMAGE_LOWER@${{ steps.build.outputs.digest }}"
       - name: Smoke test
         run: scripts/smoke.sh "$IMAGE_LOWER@${{ steps.build.outputs.digest }}"
       - name: Linked modules are listed in THIRD_PARTY_NOTICES
@@ -114,13 +116,16 @@ jobs:
         run: docker buildx create --driver docker-container --use
       - name: Resolve lowercase image name
         run: echo "IMAGE_LOWER=$(printf '%s' "$REGISTRY/$IMAGE_NAME" | tr '[:upper:]' '[:lower:]')" >>"$GITHUB_ENV"
-      - name: Log in to GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
-      - name: Build and push by digest
+      - name: Build, push, and pull by digest
         id: build
+        shell: bash
         env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ github.ref_name }}
         run: |
+          trap 'docker logout "$REGISTRY"' EXIT
+          printf '%s\n' "$GHCR_TOKEN" | docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
           image="$IMAGE_LOWER"
           docker buildx build \
             --platform linux/arm64 \
@@ -130,9 +135,8 @@ jobs:
             .
           digest=$(jq -r '.["containerimage.digest"]' /tmp/metadata.json)
           [ -n "$digest" ] && [ "$digest" != null ] || { echo 'no digest in build metadata'; exit 1; }
+          docker pull "$image@$digest"
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
-      - name: Pull the pushed digest
-        run: docker pull "$IMAGE_LOWER@${{ steps.build.outputs.digest }}"
       - name: Smoke test
         run: scripts/smoke.sh "$IMAGE_LOWER@${{ steps.build.outputs.digest }}"
       - name: Linked modules are listed in THIRD_PARTY_NOTICES
@@ -154,8 +158,6 @@ jobs:
     steps:
       - name: Resolve lowercase image name
         run: echo "IMAGE_LOWER=$(printf '%s' "$REGISTRY/$IMAGE_NAME" | tr '[:upper:]' '[:lower:]')" >>"$GITHUB_ENV"
-      - name: Log in to GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login "$REGISTRY" -u "${{ github.actor }}" --password-stdin
       - name: Check the GHCR package is public
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -171,9 +173,14 @@ jobs:
           fi
           echo "GHCR package $owner/$pkg is public."
       - name: Tag the multi-arch manifest
+        shell: bash
         env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ github.ref_name }}
         run: |
+          trap 'docker logout "$REGISTRY"' EXIT
+          printf '%s\n' "$GHCR_TOKEN" | docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
           image="$IMAGE_LOWER"
           amd="$image@${{ needs.build-amd64.outputs.digest }}"
           arm="$image@${{ needs.build-arm64.outputs.digest }}"
