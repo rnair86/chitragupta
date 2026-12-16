@@ -217,6 +217,8 @@ for (const outcome of ['success', 'failure'] as const) {
     const arrived = new Promise<void>((resolve) => (intercepted = resolve));
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
+    let delivered: () => void = () => {};
+    const replied = new Promise<void>((resolve) => (delivered = resolve));
     let dlRequests = 0;
     page.on('request', (r) => {
       if (new URL(r.url()).pathname.startsWith('/dl/')) dlRequests += 1;
@@ -235,6 +237,7 @@ for (const outcome of ['success', 'failure'] as const) {
           json: { code: 'busy', message: 'x', details: [{ retry_after_s: 3 }] }
         });
       }
+      delivered();
     });
 
     await button.click();
@@ -246,6 +249,14 @@ for (const outcome of ['success', 'failure'] as const) {
     await expect(button).toBeEnabled();
 
     release();
+    await replied;
+    // Two frames give the page time to act on the late reply before asserting it did nothing.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
+    );
     await expect(button).toBeEnabled();
     await expect(page.getByTestId('export-error')).toHaveCount(0);
     expect(page.url()).toBe(pageURL);

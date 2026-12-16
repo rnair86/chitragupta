@@ -151,8 +151,15 @@
     </div>
     {#if exportError}
       <div class="error-box export-error" role="alert" data-testid="export-error">
-        <p class="export-error-title">PDF download failed</p>
-        <p data-testid="export-error-message">{exportError}</p>
+        <svg class="export-error-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <circle cx="10" cy="10" r="7.25" />
+          <path d="M10 6.5v4" />
+          <path d="M10 13.25v.01" />
+        </svg>
+        <div class="export-error-text">
+          <p class="export-error-title">PDF download failed</p>
+          <p data-testid="export-error-message">{exportError}</p>
+        </div>
       </div>
     {/if}
   </header>
@@ -307,7 +314,10 @@
   }
 
   .export-error {
-    gap: var(--space-1);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
     margin-top: var(--space-4);
     padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-md);
@@ -315,6 +325,16 @@
 
   .export-error p {
     max-width: none;
+  }
+
+  .export-error-icon {
+    inline-size: 20px;
+    block-size: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .export-error-title {
