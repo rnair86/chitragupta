@@ -1,0 +1,3 @@
+PASS probe rejected mutation: no logout trap
+PASS probe rejected mutation: token forwarded after login
+PASS probe rejected mutation: ignore logout failure

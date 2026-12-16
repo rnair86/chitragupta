@@ -1,0 +1,18 @@
+PASS amd64 digest: successful path
+PASS amd64 digest: login path
+PASS amd64 digest: build path
+PASS amd64 digest: digest path
+PASS amd64 digest: pull path
+PASS amd64 digest: logout path
+PASS arm64 digest: successful path
+PASS arm64 digest: login path
+PASS arm64 digest: build path
+PASS arm64 digest: digest path
+PASS arm64 digest: pull path
+PASS arm64 digest: logout path
+PASS manifest: successful path
+PASS manifest: login path
+PASS manifest: create path
+PASS manifest: inspect path
+PASS manifest: logout path
+PASS release token isolation and unauthenticated CI
