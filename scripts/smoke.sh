@@ -155,7 +155,7 @@ tool_call() { # <id> <tool> <arguments-json>
 	jq -cn --argjson id "$1" --arg name "$2" --argjson args "$3" '{jsonrpc:"2.0",id:$id,method:"tools/call",params:{name:$name,arguments:$args}}'
 }
 
-summary_id=$(jq -r '.result.structuredContent.basics.summary_variants[0].id // empty' <<<"$profile_out_json") || true
+summary_id=$(jq -r '.result.structuredContent.basics.summary_variants[0].id // empty' <<<"$profile_out_json")
 section_json=$(jq -c '[.result.structuredContent.sections[] | select((.entries | length) > 0)][0] // empty' <<<"$profile_out_json")
 [ -n "$section_json" ] || fail "get_profile returned no section with entries"
 save_args=$(jq -c --arg summary "$summary_id" '{
@@ -175,6 +175,7 @@ download_url=$(jq -r '.result.structuredContent.download_url' <<<"$render_out")
 [[ $download_url == "$base"/dl/* ]] || fail "download_url is not a signed link on the base URL: $download_url"
 # Redirects instead of -o/-D: with path conversion off, Windows curl cannot open a /tmp path.
 curl -sS "$download_url" >"$work/dl.pdf" || fail "fetching the signed link failed"
+# awk stops reading at the end of the headers, which can make curl exit non-zero; the checks below assert the result.
 curl -sS -i "$download_url" | awk '{ print } /^\r?$/ { exit }' >"$work/dl.headers" || true
 head -n 1 "$work/dl.headers" | grep -q ' 200' || fail "the signed link did not return 200: $(head -n 1 "$work/dl.headers")"
 [ "$(head -c 4 "$work/dl.pdf")" = '%PDF' ] || fail "the signed link did not serve a PDF"
@@ -182,7 +183,10 @@ grep -qi '^content-type: application/pdf' "$work/dl.headers" || fail "the signed
 grep -qi '^content-disposition: inline' "$work/dl.headers" || fail "the signed link is not served inline"
 expected_sha=$(jq -r '.result.structuredContent.sha256' <<<"$render_out")
 [ "$(sha256sum "$work/dl.pdf" | cut -d' ' -f1)" = "$expected_sha" ] || fail "the served PDF does not match the reported sha256"
-tampered=${download_url%?}x
+# Change the first payload character: the last signature character holds padding bits that a decoder may ignore.
+link_token=${download_url##*/dl/}
+[ "${link_token:0:1}" = A ] && swap=B || swap=A
+tampered=$base/dl/$swap${link_token:1}
 [ "$(status "$tampered")" = 404 ] || fail "a tampered signed link was not rejected with 404"
 pdf_bytes=$(wc -c <"$work/dl.pdf" | tr -d ' ')
 
