@@ -12,9 +12,17 @@ import (
 	"github.com/rnair86/chitragupta/backend/templates"
 )
 
-type fakeRenderer struct{}
+type fakeRenderer struct {
+	// err, when set, fails every compile.
+	err   error
+	calls int
+}
 
-func (*fakeRenderer) RenderPDF(context.Context, domain.RenderInput) ([]byte, error) {
+func (r *fakeRenderer) RenderPDF(context.Context, domain.RenderInput) ([]byte, error) {
+	r.calls++
+	if r.err != nil {
+		return nil, r.err
+	}
 	return []byte("%PDF-1.7 stored bytes"), nil
 }
 

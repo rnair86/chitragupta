@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { invalidateAll } from '$app/navigation';
+  import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
   import {
     parseResumeContent,
     type CustomValue,
     type ViewLink
   } from '#lib/documents/resume-view.ts';
+  import { apiClient, isPasswordChangeGate } from '#lib/api/client.ts';
+  import { formatExportError } from '#lib/documents/export.ts';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -20,6 +22,53 @@
     dateStyle: 'medium',
     timeStyle: 'short'
   });
+
+  let exporting = $state(false);
+  let exportError = $state<string | null>(null);
+  // Bumped whenever the page shows another revision or is left, so a late reply is ignored.
+  let attempt = 0;
+
+  $effect(() => {
+    void view?.revision.id;
+    exporting = false;
+    exportError = null;
+    return () => {
+      attempt += 1;
+    };
+  });
+
+  // The flag is set before the first await, so a second click in the same tick sends nothing.
+  async function downloadPdf() {
+    if (exporting || !view) return;
+    const mine = ++attempt;
+    exporting = true;
+    exportError = null;
+    try {
+      const { data, error, response } = await apiClient.POST(
+        '/api/v1/documents/{document_id}/export',
+        {
+          params: { path: { document_id: view.document.id } },
+          body: { version: view.revision.version }
+        }
+      );
+      if (mine !== attempt) return;
+      if (isPasswordChangeGate(response.status, error)) {
+        await goto(resolve('/change-password'));
+        return;
+      }
+      if (!response.ok || !data) {
+        exportError = formatExportError(response.status, error);
+        return;
+      }
+      window.location.assign(data.download_url);
+    } catch {
+      if (mine === attempt) {
+        exportError = 'Could not reach the server. Verify the service is running and try again.';
+      }
+    } finally {
+      if (mine === attempt) exporting = false;
+    }
+  }
 
   function formatTime(value: string): string {
     return dateTimeFormat.format(new Date(value));
@@ -78,14 +127,41 @@
   </section>
 {:else}
   <header class="page-header">
-    <h1>{title}</h1>
-    {#if target}<p class="lead">{target}</p>{/if}
-    <p class="provenance" data-testid="document-provenance">
-      <span>{savedBy(view.revision)}</span>
-      <span>Revision {view.revision.version}</span>
-      <span>Template: {view.document.template.name} v{view.revision.template.version}</span>
-      <time datetime={view.revision.created_at}>{formatTime(view.revision.created_at)}</time>
-    </p>
+    <div class="header-main">
+      <div class="header-text">
+        <h1>{title}</h1>
+        {#if target}<p class="lead">{target}</p>{/if}
+        <p class="provenance" data-testid="document-provenance">
+          <span>{savedBy(view.revision)}</span>
+          <span>Revision {view.revision.version}</span>
+          <span>Template: {view.document.template.name} v{view.revision.template.version}</span>
+          <time datetime={view.revision.created_at}>{formatTime(view.revision.created_at)}</time>
+        </p>
+      </div>
+      <button
+        type="button"
+        class="button button--primary download"
+        data-testid="download-pdf"
+        disabled={exporting}
+        aria-busy={exporting}
+        onclick={downloadPdf}
+      >
+        {exporting ? 'Preparing PDF…' : 'Download PDF'}
+      </button>
+    </div>
+    {#if exportError}
+      <div class="error-box export-error" role="alert" data-testid="export-error">
+        <svg class="export-error-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <circle cx="10" cy="10" r="7.25" />
+          <path d="M10 6.5v4" />
+          <path d="M10 13.25v.01" />
+        </svg>
+        <div class="export-error-text">
+          <p class="export-error-title">PDF download failed</p>
+          <p data-testid="export-error-message">{exportError}</p>
+        </div>
+      </div>
+    {/if}
   </header>
 
   {#if view.revision.version !== latest}
@@ -218,6 +294,51 @@
     stroke-width: 1.75;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+
+  .header-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .header-text {
+    flex: 1 1 20rem;
+    min-width: 0;
+  }
+
+  .download {
+    flex: 0 0 auto;
+  }
+
+  .export-error {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+  }
+
+  .export-error p {
+    max-width: none;
+  }
+
+  .export-error-icon {
+    inline-size: 20px;
+    block-size: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .export-error-title {
+    font-weight: 600;
   }
 
   .page-header h1,
@@ -442,6 +563,10 @@
   }
 
   @media (max-width: 768px) {
+    .download {
+      flex: 1 1 100%;
+    }
+
     .document-layout {
       grid-template-columns: minmax(0, 1fr);
     }

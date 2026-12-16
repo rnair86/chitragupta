@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/rnair86/chitragupta/backend/internal/app"
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
@@ -35,6 +37,22 @@ type getDocumentOutput struct {
 		Document  domain.DocumentDetail `json:"document"`
 		Revision  domain.RevisionDetail `json:"revision"`
 		Revisions []domain.RevisionMeta `json:"revisions" nullable:"false"`
+	}
+}
+
+type exportDocumentInput struct {
+	DocumentID string `path:"document_id"`
+	// The body is optional: an empty body or {} exports the latest saved revision.
+	Body *struct {
+		Version *int `json:"version,omitempty" minimum:"1" doc:"Saved revision to export; omitted exports the latest"`
+	} `required:"false"`
+}
+
+type exportDocumentOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         struct {
+		DownloadURL string `json:"download_url" doc:"Time-limited signed link to the stored PDF"`
+		ExpiresAt   string `json:"expires_at" format:"date-time"`
 	}
 }
 
@@ -94,6 +112,41 @@ func registerDocumentRoutes(api huma.API, deps apiDeps) {
 		}
 		out := &getDocumentOutput{}
 		out.Body.Document, out.Body.Revision, out.Body.Revisions = view.Document, view.Revision, view.Revisions
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "export-document",
+		Method:      http.MethodPost,
+		Path:        apiBasePath + "/documents/{document_id}/export",
+		Summary:     "Render a saved revision to a PDF and return a signed download link",
+		Tags:        []string{"documents"},
+		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
+			http.StatusNotFound, http.StatusTooManyRequests, http.StatusInternalServerError,
+			http.StatusServiceUnavailable},
+		Middlewares: memberOnly,
+	}, func(ctx context.Context, in *exportDocumentInput) (*exportDocumentOutput, error) {
+		userID, err := member(ctx)
+		if err != nil {
+			return nil, err
+		}
+		req := app.ExportRequest{UserID: userID, DocumentID: in.DocumentID, RequestID: requestIDFromContext(ctx)}
+		if in.Body != nil && in.Body.Version != nil {
+			req.Version = *in.Body.Version
+		}
+		// Export spends the member's RENDER_RATE token, shared with MCP render_document, after Huma
+		// has already rejected invalid input.
+		result, err := deps.cfg.App.Export(ctx, req)
+		if errors.Is(err, domain.ErrNotFound) {
+			// The bare sentinel: a REST 404 carries no details (errors.v1 section 2).
+			err = domain.ErrNotFound
+		}
+		if err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		out := &exportDocumentOutput{CacheControl: "no-store"}
+		out.Body.DownloadURL = result.DownloadURL
+		out.Body.ExpiresAt = result.ExpiresAt.UTC().Format(time.RFC3339)
 		return out, nil
 	})
 }
