@@ -186,7 +186,8 @@ head -c "$header_bytes" "$work/dl.raw" >"$work/dl.headers"
 tail -c +"$((header_bytes + 1))" "$work/dl.raw" >"$work/dl.pdf"
 head -n 1 "$work/dl.headers" | grep -q ' 200' || fail "the signed link did not return 200: $(head -n 1 "$work/dl.headers")"
 [ "$(head -c 4 "$work/dl.pdf")" = '%PDF' ] || fail "the signed link did not serve a PDF"
-tail -c 64 "$work/dl.pdf" | grep -aq '%%EOF' || fail "the served PDF has no %%EOF trailer (truncated?)"
+# A complete PDF ends with startxref, the cross-reference offset and %%EOF; a truncated body does not.
+tail -c 64 "$work/dl.pdf" | tr '\r\n' '  ' | grep -aqE 'startxref +[0-9]+ +%%EOF *$' || fail "the served PDF does not end with startxref and %%EOF (truncated?)"
 grep -qiE '^content-type: application/pdf[[:space:]]*(;.*)?$' "$work/dl.headers" || fail "the signed link is not served as application/pdf"
 grep -qiE '^content-disposition: inline[[:space:]]*(;.*)?$' "$work/dl.headers" || fail "the signed link is not served inline"
 expected_sha=$(jq -r '.result.structuredContent.sha256' <<<"$render_out")
