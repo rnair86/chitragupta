@@ -595,7 +595,7 @@ The release workflow runs on a pushed tag matching `v*.*.*`, including `-rc.N`.
 * Typst 0.15.1 timestamp probe (Phase 1): `--creation-timestamp <unix seconds>` gives byte-identical PDFs for one value and different bytes for another, and `SOURCE_DATE_EPOCH` gives the same bytes as the flag. Use the flag (§7.4).
 * From Phase 5, `seed` runs before any `admin create-user`, because `seed` refuses once another non-admin user exists.
 * From Phase 5: unauthenticated POST `/mcp` returns 401; bad `Origin` returns 403; missing `Origin` is not rejected; a user and token created with `chitragupta admin create-user` and `create-token --scopes … --print` can run `initialize` and `tools/list`.
-* From Phase 7: a sample PDF compiles inside the container, and the full journey runs on both native images: `seed` creates `demo`, a `read,documents:write` token calls `get_profile`, its live IDs go to `save_resume`, `render_document` returns a signed link, and `GET /dl/<token>` returns 200, a `%PDF` body matching the reported `sha256`, `application/pdf` and `Content-Disposition: inline`, while a tampered link returns 404. The job summary also records idle RAM and RAM after the render (§11.4).
+* From Phase 7: a sample PDF compiles inside the container, and the full journey runs on both native images: `seed` creates `demo`, a `read,documents:write` token calls `get_profile`, its live IDs go to `save_resume`, `render_document` returns a signed link, and `GET /dl/<token>` returns 200, a `%PDF` body matching the reported `sha256`, `application/pdf` and `Content-Disposition: inline`, while a tampered link returns 404. The job summary also records idle RAM and RAM after the render (§11.4). Manual viewer check (2026-12-16, plain HTTP via Caddy, fictional `demo` resume): Safari, Firefox and Chrome each displayed the PDF inline under the download CSP `default-src 'none'`, so the `frame-ancestors 'none'` fallback is not needed.
 * From Phase 12: a sample cover letter compiles.
 
 ## 13. Dependencies and License
@@ -704,7 +704,6 @@ Resolve each item by the listed phase. Run probes before the decisions they info
 
 | Item | Phase |
 | --- | --- |
-| Built-in PDF viewers display an inline PDF under the download CSP `default-src 'none'` (manual check; fallback: send only `frame-ancestors 'none'`) | Phase 7 |
 | Whether `include_file` sizes are acceptable in common MCP clients | Phase 7 |
 | Cover-letter front-matter format (JSON or `key: value` lines) | Phase 12 |
 | Ollama metadata source for the model digest (`/api/show` or `/api/tags`) | Phase 15 |
