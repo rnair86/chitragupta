@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { invalidateAll } from '$app/navigation';
+  import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
   import {
     parseResumeContent,
     type CustomValue,
     type ViewLink
   } from '#lib/documents/resume-view.ts';
-  import { apiClient } from '#lib/api/client.ts';
+  import { apiClient, isPasswordChangeGate } from '#lib/api/client.ts';
   import { formatExportError } from '#lib/documents/export.ts';
   import type { PageData } from './$types';
 
@@ -25,10 +25,22 @@
 
   let exporting = $state(false);
   let exportError = $state<string | null>(null);
+  // Bumped whenever the page shows another revision or is left, so a late reply is ignored.
+  let attempt = 0;
+
+  $effect(() => {
+    void view?.revision.id;
+    exporting = false;
+    exportError = null;
+    return () => {
+      attempt += 1;
+    };
+  });
 
   // The flag is set before the first await, so a second click in the same tick sends nothing.
   async function downloadPdf() {
     if (exporting || !view) return;
+    const mine = ++attempt;
     exporting = true;
     exportError = null;
     try {
@@ -39,15 +51,22 @@
           body: { version: view.revision.version }
         }
       );
+      if (mine !== attempt) return;
+      if (isPasswordChangeGate(response.status, error)) {
+        await goto(resolve('/change-password'));
+        return;
+      }
       if (!response.ok || !data) {
         exportError = formatExportError(response.status, error);
         return;
       }
       window.location.assign(data.download_url);
     } catch {
-      exportError = 'Could not reach the server. Verify the service is running and try again.';
+      if (mine === attempt) {
+        exportError = 'Could not reach the server. Verify the service is running and try again.';
+      }
     } finally {
-      exporting = false;
+      if (mine === attempt) exporting = false;
     }
   }
 
@@ -132,7 +151,8 @@
     </div>
     {#if exportError}
       <div class="error-box export-error" role="alert" data-testid="export-error">
-        <p>{exportError}</p>
+        <p class="export-error-title">PDF download failed</p>
+        <p data-testid="export-error-message">{exportError}</p>
       </div>
     {/if}
   </header>
@@ -287,11 +307,18 @@
   }
 
   .export-error {
+    gap: var(--space-1);
     margin-top: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
   }
 
   .export-error p {
     max-width: none;
+  }
+
+  .export-error-title {
+    font-weight: 600;
   }
 
   .page-header h1,

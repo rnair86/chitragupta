@@ -32,8 +32,23 @@ describe('formatExportError', () => {
       'too long'
     );
     expect(formatExportError(500, err('render_failed', [{ category: 'brand_new' }]))).toBe(
-      'The PDF could not be built for this revision.'
+      'The PDF could not be built for this revision. Try a different saved revision.'
     );
+  });
+
+  it('words every named render failure category', () => {
+    for (const category of [
+      'timeout',
+      'memory_limit',
+      'output_too_large',
+      'template_error',
+      'missing_binary'
+    ]) {
+      const message = formatExportError(500, err('render_failed', [{ category }]));
+      expect(message, category).not.toBe(
+        'The PDF could not be built for this revision. Try a different saved revision.'
+      );
+    }
   });
 
   it('never shows server text for other failures', () => {
