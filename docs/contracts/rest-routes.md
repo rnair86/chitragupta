@@ -420,7 +420,7 @@ Revokes one active API token owned by the signed-in member by setting `revoked_a
 
 ## 6. Phase 6 routes
 
-Read-only routes for the Documents list and the read-only document page. Documents are saved over MCP (`save_resume`) in Phase 6; browser save and export routes arrive in Phases 7 and 10.
+Read-only routes for the Documents list and the read-only document page. Documents are saved over MCP (`save_resume`) in Phase 6; browser export is in section 7 (Phase 7) and browser save arrives in Phase 10.
 
 | Method and path | Auth | Role | Gate exempt | Success | Failures |
 | --- | --- | --- | --- | --- | --- |

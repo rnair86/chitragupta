@@ -6,6 +6,8 @@
     type CustomValue,
     type ViewLink
   } from '#lib/documents/resume-view.ts';
+  import { apiClient } from '#lib/api/client.ts';
+  import { formatExportError } from '#lib/documents/export.ts';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -20,6 +22,34 @@
     dateStyle: 'medium',
     timeStyle: 'short'
   });
+
+  let exporting = $state(false);
+  let exportError = $state<string | null>(null);
+
+  // The flag is set before the first await, so a second click in the same tick sends nothing.
+  async function downloadPdf() {
+    if (exporting || !view) return;
+    exporting = true;
+    exportError = null;
+    try {
+      const { data, error, response } = await apiClient.POST(
+        '/api/v1/documents/{document_id}/export',
+        {
+          params: { path: { document_id: view.document.id } },
+          body: { version: view.revision.version }
+        }
+      );
+      if (!response.ok || !data) {
+        exportError = formatExportError(response.status, error);
+        return;
+      }
+      window.location.assign(data.download_url);
+    } catch {
+      exportError = 'Could not reach the server. Verify the service is running and try again.';
+    } finally {
+      exporting = false;
+    }
+  }
 
   function formatTime(value: string): string {
     return dateTimeFormat.format(new Date(value));
@@ -78,14 +108,33 @@
   </section>
 {:else}
   <header class="page-header">
-    <h1>{title}</h1>
-    {#if target}<p class="lead">{target}</p>{/if}
-    <p class="provenance" data-testid="document-provenance">
-      <span>{savedBy(view.revision)}</span>
-      <span>Revision {view.revision.version}</span>
-      <span>Template: {view.document.template.name} v{view.revision.template.version}</span>
-      <time datetime={view.revision.created_at}>{formatTime(view.revision.created_at)}</time>
-    </p>
+    <div class="header-main">
+      <div class="header-text">
+        <h1>{title}</h1>
+        {#if target}<p class="lead">{target}</p>{/if}
+        <p class="provenance" data-testid="document-provenance">
+          <span>{savedBy(view.revision)}</span>
+          <span>Revision {view.revision.version}</span>
+          <span>Template: {view.document.template.name} v{view.revision.template.version}</span>
+          <time datetime={view.revision.created_at}>{formatTime(view.revision.created_at)}</time>
+        </p>
+      </div>
+      <button
+        type="button"
+        class="button button--primary download"
+        data-testid="download-pdf"
+        disabled={exporting}
+        aria-busy={exporting}
+        onclick={downloadPdf}
+      >
+        {exporting ? 'Preparing PDF…' : 'Download PDF'}
+      </button>
+    </div>
+    {#if exportError}
+      <div class="error-box export-error" role="alert" data-testid="export-error">
+        <p>{exportError}</p>
+      </div>
+    {/if}
   </header>
 
   {#if view.revision.version !== latest}
@@ -218,6 +267,31 @@
     stroke-width: 1.75;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+
+  .header-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .header-text {
+    flex: 1 1 20rem;
+    min-width: 0;
+  }
+
+  .download {
+    flex: 0 0 auto;
+  }
+
+  .export-error {
+    margin-top: var(--space-4);
+  }
+
+  .export-error p {
+    max-width: none;
   }
 
   .page-header h1,
@@ -442,6 +516,10 @@
   }
 
   @media (max-width: 768px) {
+    .download {
+      flex: 1 1 100%;
+    }
+
     .document-layout {
       grid-template-columns: minmax(0, 1fr);
     }
