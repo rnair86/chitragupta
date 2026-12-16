@@ -1,0 +1,17 @@
+### Smoke test: linux/amd64
+
+| Check | Result |
+| --- | --- |
+| HEALTHCHECK and `/health` | healthy, 200 |
+| Mismatched `Host` | 421 |
+| Server UID:GID | 65532:65532 |
+| Typst | typst 0.15.1 (9dfd3a08) |
+| PDF from bundled fonts | ok, 5 families in 4 styles |
+| `--creation-timestamp` | byte-identical for one value, differs between values |
+| `SOURCE_DATE_EPOCH` | supported (same bytes as the flag) |
+| MCP HTTP gates | 401 unauth, 403 bad Origin, 405 GET, 421 bad Host |
+| MCP `initialize`, `tools/list`, `get_profile` | 200 with `get_profile` full view (CLI token, no Origin) |
+| MCP `save_resume` then `render_document` | signed link, 21144-byte PDF, sha256 matches |
+| Signed link `/dl/<token>` | 200, `%PDF`, `application/pdf`, inline; tampered link 404 |
+| Idle RAM (`docker stats`) | 28.18MiB |
+| RAM after one render (`docker stats`) | 30.92MiB |

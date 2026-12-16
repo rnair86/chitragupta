@@ -1,4 +1,3 @@
-
 from pathlib import Path
 import os, re, subprocess
 release = Path(".github/workflows/release.yml").read_text()
@@ -37,7 +36,10 @@ docker() {
         "buildx build "*) phase=build ;;
         "pull "*) phase=pull ;;
         "buildx imagetools create "*) phase=create ;;
-        *) phase=inspect; printf '%s\n' linux/amd64 linux/arm64 ;;
+        *) phase=inspect
+           printf '%s\n' linux/amd64
+           printf '%020000d\n' 0
+           if [[ "$FAIL" != missing ]]; then printf '%s\n' linux/arm64; fi ;;
       esac
       printf '%s\n' "$phase" >&2
       [[ "$FAIL" != "$phase" ]] || return 15
@@ -50,7 +52,7 @@ jq() { if [[ "$FAIL" == digest ]]; then printf '%s\n' null; else printf '%s\n' s
 for i, block in enumerate(blocks):
     body = "\n".join(line[10:] for line in block.splitlines())
     body = re.sub(r"\$\{\{[^}]+\}\}", "fixture", body)
-    phases = ["build", "digest", "pull"] if i < 2 else ["create", "inspect"]
+    phases = ["build", "digest", "pull"] if i < 2 else ["create", "inspect", "missing"]
     for fail in ["", "login", *phases, "logout"]:
         result = subprocess.run([r"C:\Program Files\Git\bin\bash.exe", "--noprofile", "--norc", "-eo", "pipefail"], input=preamble + "\nFAIL=" + fail + "\n" + body + "\n", text=True, capture_output=True)
         markers = [line for line in result.stderr.splitlines() if line in {"login","logout","build","pull","create","inspect"}]

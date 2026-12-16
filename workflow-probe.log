@@ -14,5 +14,6 @@ PASS manifest: successful path
 PASS manifest: login path
 PASS manifest: create path
 PASS manifest: inspect path
+PASS manifest: missing path
 PASS manifest: logout path
 PASS release token isolation and unauthenticated CI
