@@ -122,9 +122,9 @@ else
 fi
 
 # Phase 5 MCP smoke checks (design §12.4): seed must run before any admin create-user.
+# seed creates the fictional user demo and loads the fictional profile; the token below belongs to that user.
 docker exec "$name" /usr/local/bin/chitragupta seed >/dev/null || fail "seed command failed"
-docker exec -i "$name" /usr/local/bin/chitragupta admin create-user smokeuser <<<'smoke-user-password-123' >/dev/null || fail "admin create-user failed"
-mcp_token=$(docker exec "$name" /usr/local/bin/chitragupta admin create-token smokeuser --scopes read,documents:write --print) || fail "admin create-token failed"
+mcp_token=$(docker exec "$name" /usr/local/bin/chitragupta admin create-token demo --scopes read,documents:write --print) || fail "admin create-token failed"
 [[ $mcp_token == cgt_* ]] || fail "admin create-token did not emit a cgt_ token"
 
 mcp_init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1.0"}}}'
@@ -144,6 +144,51 @@ grep -q '"get_profile"' <<<"$list_out" || fail "MCP tools/list missing get_profi
 
 profile_out=$(curl -fsS -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H "Authorization: Bearer $mcp_token" -d "$mcp_get_profile" "$base/mcp") || fail "MCP get_profile failed"
 grep -q '"view":"full"' <<<"$profile_out" || fail "MCP get_profile missing full view"
+profile_out_json=$(awk '/^data: /{sub(/^data: /,""); print; next} /^\{/{print}' <<<"$profile_out")
+
+# Phase 7 journey: live IDs from get_profile feed save_resume, render_document renders it, and the signed link serves a PDF.
+# An MCP reply is plain JSON or one SSE event; keep the JSON either way.
+mcp_call() {
+	curl -fsS -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H "Authorization: Bearer $mcp_token" -d "$1" "$base/mcp" | awk '/^data: /{sub(/^data: /,""); print; next} /^\{/{print}'
+}
+tool_call() { # <id> <tool> <arguments-json>
+	jq -cn --argjson id "$1" --arg name "$2" --argjson args "$3" '{jsonrpc:"2.0",id:$id,method:"tools/call",params:{name:$name,arguments:$args}}'
+}
+
+summary_id=$(jq -r '.result.structuredContent.basics.summary_variants[0].id // empty' <<<"$profile_out_json") || true
+section_json=$(jq -c '[.result.structuredContent.sections[] | select((.entries | length) > 0)][0] // empty' <<<"$profile_out_json")
+[ -n "$section_json" ] || fail "get_profile returned no section with entries"
+save_args=$(jq -c --arg summary "$summary_id" '{
+	schema_version: 1,
+	title: "Smoke resume",
+	content: ({sections: [{section_id: .id, entries: [{entry_id: .entries[0].id}]}]}
+		+ (if $summary == "" then {} else {summary_variant_id: $summary} end))
+}' <<<"$section_json")
+save_out=$(mcp_call "$(tool_call 4 save_resume "$save_args")") || fail "MCP save_resume failed"
+[ "$(jq -r '.result.isError // false' <<<"$save_out")" = false ] || fail "save_resume returned an error: $(jq -c '.result.structuredContent' <<<"$save_out")"
+document_id=$(jq -r '.result.structuredContent.document.id' <<<"$save_out")
+[ -n "$document_id" ] && [ "$document_id" != null ] || fail "save_resume returned no document_id"
+
+render_out=$(mcp_call "$(tool_call 5 render_document "$(jq -cn --arg d "$document_id" '{document_id:$d}')")") || fail "MCP render_document failed"
+[ "$(jq -r '.result.isError // false' <<<"$render_out")" = false ] || fail "render_document returned an error: $(jq -c '.result.structuredContent' <<<"$render_out")"
+download_url=$(jq -r '.result.structuredContent.download_url' <<<"$render_out")
+[[ $download_url == "$base"/dl/* ]] || fail "download_url is not a signed link on the base URL: $download_url"
+# Redirects instead of -o/-D: with path conversion off, Windows curl cannot open a /tmp path.
+curl -sS "$download_url" >"$work/dl.pdf" || fail "fetching the signed link failed"
+curl -sS -i "$download_url" | awk '{ print } /^\r?$/ { exit }' >"$work/dl.headers" || true
+head -n 1 "$work/dl.headers" | grep -q ' 200' || fail "the signed link did not return 200: $(head -n 1 "$work/dl.headers")"
+[ "$(head -c 4 "$work/dl.pdf")" = '%PDF' ] || fail "the signed link did not serve a PDF"
+grep -qi '^content-type: application/pdf' "$work/dl.headers" || fail "the signed link is not served as application/pdf"
+grep -qi '^content-disposition: inline' "$work/dl.headers" || fail "the signed link is not served inline"
+expected_sha=$(jq -r '.result.structuredContent.sha256' <<<"$render_out")
+[ "$(sha256sum "$work/dl.pdf" | cut -d' ' -f1)" = "$expected_sha" ] || fail "the served PDF does not match the reported sha256"
+tampered=${download_url%?}x
+[ "$(status "$tampered")" = 404 ] || fail "a tampered signed link was not rejected with 404"
+pdf_bytes=$(wc -c <"$work/dl.pdf" | tr -d ' ')
+
+# Measured after the render, so it shows what one compile leaves behind (the idle figure above excludes it).
+sleep 2
+after_ram=$(docker stats --no-stream --format '{{.MemUsage}}' "$name" | cut -d/ -f1 | tr -d ' ')
 
 report="### Smoke test: linux/$arch
 
@@ -158,7 +203,10 @@ report="### Smoke test: linux/$arch
 | \`SOURCE_DATE_EPOCH\` | $source_date_epoch |
 | MCP HTTP gates | 401 unauth, 403 bad Origin, 405 GET, 421 bad Host |
 | MCP \`initialize\`, \`tools/list\`, \`get_profile\` | 200 with \`get_profile\` full view (CLI token, no Origin) |
-| Idle RAM (\`docker stats\`) | $idle_ram |"
+| MCP \`save_resume\` then \`render_document\` | signed link, $pdf_bytes-byte PDF, sha256 matches |
+| Signed link \`/dl/<token>\` | 200, \`%PDF\`, \`application/pdf\`, inline; tampered link 404 |
+| Idle RAM (\`docker stats\`) | $idle_ram |
+| RAM after one render (\`docker stats\`) | $after_ram |"
 echo "$report"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
 	echo "$report" >>"$GITHUB_STEP_SUMMARY"
