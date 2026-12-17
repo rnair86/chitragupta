@@ -164,10 +164,10 @@ The [web UX guidelines](DESIGN.md) specify the palette, type scale, layout and i
 ### 5.2 Profile
 
 * `profile_basics` (`user_id`, `name`, `title`, `email`, `phone`, `location_json`, `links_json`, `summary_variants_json`, `custom_json`, `version`). Phase 4. `summary_variants_json` holds `[{ id, name, headline?, summary }]`; `title` is the default headline.
-* `profile_sections` (`id`, `user_id`, `slug`, `title`, `entry_type`, `sort_order`, `is_hidden`, `is_custom`, `deleted_at`). Phase 4.
+* `profile_sections` (`id`, `user_id`, `slug`, `title`, `entry_type`, `sort_order`, `is_hidden`, `is_custom`, `deleted_at`, `version`). Phase 4; `version` (not null, default 1) is added in Phase 8.
 * `profile_entries` (`id`, `user_id`, `section_id`, `entry_type`, `data_json`, `display_style`, `is_featured`, `sort_order`, `version`, `deleted_at`, `updated_at`). Phase 4. Deletes are soft (§6.4).
 * `profile_revisions` (`id`, `user_id`, `version`, `snapshot_json`, `snapshot_schema_version`, `content_hash`, `created_by` (`user` / `agent` / `system`), `api_token_id`, `change_summary`, `created_at`). Append-only. Phase 4. `snapshot_json` holds the canonical snapshot bytes and `content_hash` is their SHA-256 in lowercase hex (`docs/contracts/profile-snapshot.v1.md`).
-* `profile_checkpoints` (`revision_id`, `name`, `created_at`). Phase 8.
+* `profile_checkpoints` (`revision_id`, `name`, `created_at`). Phase 8. No `user_id`: ownership comes from the revision. `revision_id` is a foreign key to `profile_revisions(id)` with no cascade, so hard delete removes checkpoints before revisions.
 
 ### 5.3 Documents, templates and artifacts
 
@@ -192,7 +192,7 @@ The [web UX guidelines](DESIGN.md) specify the palette, type scale, layout and i
 
 Default sections are inserted when a non-admin user is created, and by the Phase 4 migration for existing non-admin users: Work, Education, Projects, Skills, Certificates, Awards, Publications, Volunteer, Languages, Interests.
 
-* `slug` is a stable machine name; `title` is the renamable heading.
+* `slug` is a stable machine name; `title` is the renamable heading. Reserved section slugs are never reused (enforced in Phase 9).
 * Standard sections can be renamed, reordered and hidden, not deleted.
 * Custom sections (Phase 9) use the `generic` entry type and can be deleted only when empty.
 * Hidden sections are left out of new resumes by default; `get_profile` returns them only when asked.
@@ -234,16 +234,18 @@ Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (
 * Every explicit save (form submit or agent call) appends one `profile_revisions` row in the same transaction. There is no autosave of the Master Profile.
 * Snapshots follow `docs/contracts/profile-snapshot.v1.md`: canonical JSON per RFC 8785 holding basics and every live section (hidden ones included), each with its live entries. They exclude `version`, `updated_at` and `deleted_at`, and, inside basics and each entry's data (but not inside `custom`), omit every key whose value is absent, null or empty, so adding an optional field leaves existing hashes unchanged. Section and entry arrays are ordered by `sort_order`, then `id`; highlights and other lists keep the user's order. `content_hash` is the SHA-256 of those bytes. A save whose `content_hash` equals the latest revision's is skipped.
 * `batch_upsert_profile_entries` produces exactly one revision.
-* **Restore** is forward-only and appends a new revision ("Restored from vN"):
+* **Starting profile:** before a member's first changing profile write (no revisions yet), the same transaction stores the untouched profile as revision 1 (`created_by: system`, no token, "Starting profile"), and the write appends revision 2. A write that leaves `content_hash` unchanged appends neither. No backfill for 0.x databases.
+* **Restore** (Phase 8, `rest-routes.md` section 8.4) restores the whole profile in one transaction and is forward-only: it appends a new revision ("Restored from vN") unless the resulting `content_hash` equals the latest revision's. The request names the latest revision the user previewed; a stale one is a conflict.
   * entries absent from the snapshot are soft-deleted;
   * entries in the snapshot but deleted since are un-deleted with their original IDs;
-  * sections that did not exist in the snapshot are hidden, not deleted;
-  * every touched entry and section gets a higher version.
+  * sections that did not exist in the snapshot are hidden, not deleted, and their entries soft-deleted;
+  * a basics, entry or section row gets a higher version only if a stored value changes.
+* **Restore modes:** `restore_only` applies the snapshot as above. `restore_and_merge` also takes explicit one-to-one section and entry pairs of the same entry type, a choice (`restored` or `current`) for every conflict, and newer entries to keep, appended after the restored ones. Conflicts and row changes are decided by canonical (RFC 8785, pruned) equality. A manual pair keeps the current entry's ID and leaves the restored entry's ID soft-deleted. Everything is validated before any write.
 * Snapshots carry `snapshot_schema_version`; pure upgrade functions in `internal/domain` read older snapshots.
 
 ### 6.4 Concurrent edits and deletion
 
-* Entries, basics and documents carry a `version`. Updates must send `expected_version`; a mismatch returns `ErrConflict` (HTTP 409, MCP `conflict`). Versions only increase for an ID and never reset.
+* Entries, basics, sections and documents carry a `version`. Updates must send `expected_version`; a mismatch returns `ErrConflict` (HTTP 409, MCP `conflict`). Versions only increase for an ID and never reset.
 * Deleting an entry sets `deleted_at`, bumps its version and removes its chunks. Repositories filter deleted rows everywhere.
 
 ## 7. Documents, Templates and Rendering
@@ -373,6 +375,7 @@ Tokens hold a set of scopes. Write scopes imply `read`.
 * `render_document` may store an artifact under a `read` token; the per-user render rate applies.
 * `batch_upsert_profile_entries` accepts optional `basics` and `sections` (create or rename) in the same revision.
 * Agent writes record `api_token_id`; the history shows the token name.
+* Profile history, restore and checkpoints are browser-only: no scope, tool or resource exposes them.
 
 ### 9.2 Contract rules
 
@@ -434,7 +437,8 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 * **Tokens:** session and API tokens are random, shown once, stored as SHA-256 hashes. API tokens use the recognizable prefix `cgt_` (followed by 32 random bytes in base64url) for secret scanning.
 * **Cookies:** `HttpOnly`, `SameSite=Lax`, `Secure` from `COOKIE_SECURE` (plain-HTTP LAN deployments are supported).
 * **Cross-site protection:** Go's `net/http.CrossOriginProtection` wraps every state-changing `/api/v1` route and `/mcp`, with `APP_BASE_URL` trusted. Requests with neither `Origin` nor `Sec-Fetch-Site` (non-browser clients) are allowed. Over plain HTTP the check relies on `Origin` vs `Host`.
-* **Host check:** `Host` must match `APP_BASE_URL`, except `/health` and `/ready`; a mismatch gets 421 Misdirected Request. Middleware order: Host, cross-origin, auth. Rejections are logged without cookies or tokens.
+* **Host check:** `Host` must match `APP_BASE_URL`, except `/health` and `/ready`; a mismatch gets 421 Misdirected Request. Middleware order: Host, cross-origin, auth, member check, password gate, role. Rejections are logged without cookies or tokens.
+* **Member check:** every `session` route except `GET /auth/me` and `POST /auth/logout` requires `X-Chitragupta-Member: <user_id>` to match the session's user, so a page holding one member's data cannot read or write as another who has since signed in. A missing or different value is 409 `conflict` on `field: member`. `POST /auth/login`, `/dl/` and `/mcp` are unaffected (`rest-routes.md` section 1).
 * **Client IP:** if the direct peer is in `TRUSTED_PROXIES`, the client IP is the rightmost `X-Forwarded-For` address not in that list; otherwise it is the socket address.
 * **`/mcp`:** Bearer tokens only; never session cookies. Every method other than `POST` on `/mcp` returns 405 with `Allow: POST` (stateless mode offers no stream or session).
 * **Content Security Policy:** `default-src 'self'`; `script-src 'self' 'sha256-…'` (computed at startup from the inline bootstrap script in the embedded `index.html`); `style-src 'self' 'unsafe-inline'` (retained after the Phase 1 Playwright probe confirmed SvelteKit injects an inline style that `style-src 'self'` blocks in Chromium and WebKit); `img-src 'self' blob:`; `base-uri 'none'`; `form-action 'self'`; `frame-ancestors 'none'`.

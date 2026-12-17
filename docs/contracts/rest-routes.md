@@ -3,7 +3,7 @@
 * **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (core rules), §9.2 and §9.3 (contract rules and files), §10 (security), §11.5 (limits) and §11.6 (user lifecycle). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** every failure uses the body in `errors.v1.md`. This file says which status and code a route returns; that file defines the shape.
-* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6 and Phase 7 routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
+* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7 and Phase 8 routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
 
 ## 1. Conventions
 
@@ -21,9 +21,16 @@
 
 * **Gate:** while the user's `must_change_password` is true, every `session` route returns the 403 in `errors.v1.md` section 4, except `POST /auth/change-password`, `POST /auth/logout` and `GET /auth/me`. `POST /auth/login` is `none` and is never gated: it ignores any session cookie the request carries, gated or not.
 * **Roles:** a `session` route with no role named is open to both `admin` and `user`. `none` routes have no role.
+* **Member check:** after the page knows the active member, the SPA sends `X-Chitragupta-Member: <user_id>` on every request. It applies to every `session` route, reads and writes, in every phase (including `POST /auth/change-password`), so any such route can return this 409 although the tables below do not all list it. The only exempt `session` routes are `GET /auth/me` and `POST /auth/logout`; `POST /auth/login` is exempt too. `GET /dl/{token}` and `POST /mcp` are unaffected. The exemption is its own middleware flag, separate from the gate. A missing or different value is 409 `conflict` on `field: member` (`errors.v1.md` section 5.16). Authentication runs first and may renew the session cookie; nothing else is written or returned.
+
+```http
+X-Chitragupta-Member: 01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e60
+```
+
+* **Member check in the SPA:** the client keeps the `id` from `GET /auth/me` (or login) and sends it on all later calls. A refused read puts nothing into page state or local drafts and shows the account-confirmation notice. A layout reload that finds a different member clears page state.
 * **Cross-origin:** every state-changing route (`POST`, `PUT`, `PATCH`, `DELETE`) is wrapped by `net/http.CrossOriginProtection`; a failure is 403 `forbidden`. Requests with neither `Origin` nor `Sec-Fetch-Site` are allowed.
 * **Host:** `Host` must match `APP_BASE_URL` on every route here; a mismatch is 421 `misdirected_request`.
-* **Order of rejection:** Host, cross-origin, authentication, gate, role, body and validation, business rules (`errors.v1.md` section 3).
+* **Order of rejection:** Host, cross-origin, authentication, member check, gate, role, body and validation, business rules (`errors.v1.md` section 3).
 * **Caching:** responses carry `Cache-Control: no-store`. Responses that contain a credential (login, create user) are never cached or logged.
 * **Unmatched paths:** an unmatched `/api/*` path is 404 `not_found`; a known path with the wrong method is 405 `method_not_allowed` with `Allow`.
 * **IDs** are UUIDv7 strings. **Timestamps** are RFC 3339 UTC strings.
@@ -268,6 +275,7 @@ Browser clients parse `custom` as JavaScript numbers, so a save from the web for
 * **Validation.** A failed rule is 400 `invalid_input` with `field` set to the dotted path and `index` for a list item, for example `{ "field": "links.url", "index": 1, "message": ... }`. Unknown fields are rejected (section 2).
 * **Version check.** `expected_version` must equal the stored version (`0` when no basics row exists). A mismatch is 409 `conflict` with `details: [{ "field": "expected_version", "message": "basics changed since you loaded them" }]` and writes nothing. The client recovers by reading `GET /profile` again.
 * **One transaction.** The basics write, the snapshot and the revision append run in one transaction (design §3.4). If any step fails, nothing is committed.
+* **Starting profile revision (from Phase 8).** When the member has no `profile_revisions` rows, a changing profile write first captures the untouched profile in the same transaction as `version: 1`, `created_by: system`, `api_token_id` null, `change_summary: "Starting profile"`, and then appends its own revision as `version: 2`. This applies to every profile write (basics and entries). A write whose snapshot `content_hash` equals the pre-write one, such as an all-empty first basics save (which still writes basics `version: 1`), appends no revision at all. Existing 0.x databases are not backfilled.
 * **Save, no-op and revisions.**
   * If a basics row exists and the validated input equals it field by field, the basics row is not written and the response reports the unchanged `version`. The revision rule below still runs, so an identical save appends no revision unless the latest revision's snapshot differs, which happens after a snapshot schema bump (`profile-snapshot.v1.md` section 3).
   * Otherwise the basics row is written with `version` incremented by one (the first save writes `version: 1`).
@@ -481,23 +489,296 @@ Serves stored PDF bytes for a valid signed link `<payload>.<signature>` without 
 * **Verification and uniform 404:** token format (`u, d, v, f, exp`), HMAC-SHA256 verification before JSON decode or DB access, expiry check, enabled-user check, current ownership check and uniform `404 not_found` response follow `render_document.v1.md` section 4.
 * **PDF headers and CSP probe:** `200 OK` response headers (`Content-Type: application/pdf`, `Content-Disposition: inline; filename="..."`, `X-Content-Type-Options: nosniff`, initial `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`), filename sanitization and the probe-gated CSP fallback follow `render_document.v1.md` section 5.
 
-## 8. Test-only route
+## 8. Phase 8 routes
+
+Profile history, restore and checkpoints. All four routes require the member header (section 1) and return `Cache-Control: no-store`. MCP scopes are unchanged: no tool or resource exposes profile history, and there is no standalone single-entry restore.
+
+| Method and path | Auth | Role | Gate exempt | Success | Failures |
+| --- | --- | --- | --- | --- | --- |
+| `GET /profile/revisions` | `session` | user | no | 200 | 400, 401, 403, 409 |
+| `GET /profile/revisions/{revision_id}` | `session` | user | no | 200 | 401, 403, 404, 409 |
+| `POST /profile/revisions/{revision_id}/restore` | `session` | user | no | 200 | 400, 401, 403, 404, 409 |
+| `POST /profile/revisions/{revision_id}/checkpoints` | `session` | user | no | 201 | 400, 401, 403, 404, 409 |
+
+Every route can also return 413, 421, 500 and, for `POST` routes, a cross-origin 403. A signed-in `admin` gets 403 `forbidden`. An unknown, malformed or another member's `revision_id` is 404 `not_found` with no `details`.
+
+### 8.1 Shared shapes
+
+A **checkpoint** is `{ "name", "created_at" }`:
+
+```json
+{ "name": "Before import", "created_at": "2026-12-17T18:00:00.123Z" }
+```
+
+A **revision summary**:
+
+```json
+{
+  "id": "01960a3e-c000-7e00-8000-000000000512",
+  "version": 12,
+  "created_at": "2026-12-17T17:55:12.450Z",
+  "created_by": "agent",
+  "api_token_id": "01960a3e-d000-7f00-8000-000000000601",
+  "token_name": "Resume Importer",
+  "change_summary": "Imported 8 entries",
+  "checkpoints": [{ "name": "Before import", "created_at": "2026-12-17T18:00:00.123Z" }]
+}
+```
+
+* `created_at`, on revisions and checkpoints, is RFC 3339 UTC with millisecond precision, so that burst grouping (gaps strictly under 10 minutes) is exact.
+* `created_by` is `user`, `agent` or `system`.
+* `api_token_id` and `token_name` are both `null` when no API token performed the write. A revoked token still shows its name.
+* `checkpoints` is always an array (`[]` when there are none), ordered by `created_at` ascending, then `name` ascending.
+
+### 8.2 `GET /profile/revisions?before_version=N`
+
+Returns up to 25 revision summaries of the signed-in member, ordered by `version` descending, without loading `snapshot_json`.
+
+* `before_version` is optional, an integer of at least 1, and is an exclusive upper bound: only revisions with `version < before_version` are returned. A non-integer or a value below 1 is 400 `invalid_input` on `field: before_version`:
+
+```json
+{ "code": "invalid_input", "message": "Some fields are not valid", "details": [{ "field": "before_version", "message": "Use a whole number of at least 1" }] }
+```
+
+* **Response.** 200. `next_before_version` is the `version` of the last returned revision when at least one older revision exists, otherwise `null`. A member with no revisions gets `{ "revisions": [], "next_before_version": null }`.
+
+```json
+{
+  "revisions": [
+    {
+      "id": "01960a3e-c000-7e00-8000-000000000512",
+      "version": 12,
+      "created_at": "2026-12-17T17:55:12.450Z",
+      "created_by": "agent",
+      "api_token_id": "01960a3e-d000-7f00-8000-000000000601",
+      "token_name": "Resume Importer",
+      "change_summary": "Imported 8 entries",
+      "checkpoints": []
+    },
+    {
+      "id": "01960a3e-c000-7e00-8000-000000000511",
+      "version": 11,
+      "created_at": "2026-12-16T09:12:03.007Z",
+      "created_by": "user",
+      "api_token_id": null,
+      "token_name": null,
+      "change_summary": "",
+      "checkpoints": [{ "name": "Before import", "created_at": "2026-12-17T18:00:00.123Z" }]
+    }
+  ],
+  "next_before_version": 11
+}
+```
+
+The example is shortened; a full page holds 25 items. The History drawer loads the newest page and appends older ones with **Load older** without resetting the active selection. Because the cursor is a version number, saves made while browsing neither skip nor duplicate older items.
+
+### 8.3 `GET /profile/revisions/{revision_id}`
+
+Returns 200 with every field of the revision summary plus `snapshot`, the decoded `profile-snapshot.v1` object (`snapshot_schema_version`, `basics`, `sections`).
+
+```json
+{
+  "id": "01960a3e-c000-7e00-8000-000000000511",
+  "version": 11,
+  "created_at": "2026-12-16T09:12:03.007Z",
+  "created_by": "user",
+  "api_token_id": null,
+  "token_name": null,
+  "change_summary": "",
+  "checkpoints": [{ "name": "Before import", "created_at": "2026-12-17T18:00:00.123Z" }],
+  "snapshot": {
+    "snapshot_schema_version": 1,
+    "basics": { "name": "Jordan Example", "title": "Data Engineer" },
+    "sections": [
+      {
+        "id": "01960a3e-8000-7a00-8000-000000000101",
+        "slug": "work",
+        "title": "Work",
+        "entry_type": "work",
+        "sort_order": 0,
+        "is_hidden": false,
+        "is_custom": false,
+        "entries": [
+          {
+            "id": "01960a3e-9000-7b00-8000-000000000201",
+            "data": { "name": "Example Robotics", "position": "Data Engineer", "startDate": "2022-03" },
+            "display_style": "full",
+            "is_featured": false,
+            "sort_order": 0
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Only `snapshot_schema_version: 1` exists. The stored column and the field inside `snapshot_json` must agree; a mismatch or an unknown version is 500 `internal_error`.
+
+### 8.4 `POST /profile/revisions/{revision_id}/restore`
+
+Restores the signed-in member's live profile to the target revision, either directly (`restore_only`) or with explicit section and entry merges (`restore_and_merge`), in one transaction. Restore is forward-only: it never edits or removes a revision. Request:
+
+```json
+{
+  "current_revision_id": "01960a3e-c000-7e00-8000-000000000512",
+  "mode": "restore_and_merge",
+  "merge": {
+    "section_pairs": [
+      {
+        "restored_section_id": "01960a3e-8000-7a00-8000-000000000103",
+        "current_section_id": "01960a3e-8000-7a00-8000-000000000199"
+      }
+    ],
+    "entry_pairs": [
+      {
+        "restored_entry_id": "01960a3e-9000-7b00-8000-000000000205",
+        "current_entry_id": "01960a3e-9000-7b00-8000-000000000288"
+      }
+    ],
+    "conflict_resolutions": [
+      { "entry_id": "01960a3e-9000-7b00-8000-000000000201", "keep": "restored" },
+      { "entry_id": "01960a3e-9000-7b00-8000-000000000288", "keep": "current" }
+    ],
+    "keep_current_entry_ids": ["01960a3e-9000-7b00-8000-000000000290"]
+  }
+}
+```
+
+A direct restore:
+
+```json
+{ "current_revision_id": "01960a3e-c000-7e00-8000-000000000512", "mode": "restore_only" }
+```
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `current_revision_id` | UUIDv7 string, required | The latest revision the user previewed against. |
+| `mode` | string, required | `restore_only` or `restore_and_merge`. |
+| `merge` | object | Omitted or `null` for `restore_only` (otherwise 400 on `field: merge`). Required for `restore_and_merge`. Each inner array is optional and defaults to `[]`. |
+| `merge.section_pairs` | array | `{ "restored_section_id", "current_section_id" }`. |
+| `merge.entry_pairs` | array | `{ "restored_entry_id", "current_entry_id" }`. |
+| `merge.conflict_resolutions` | array | `{ "entry_id", "keep" }`, `keep` is `restored` or `current`. |
+| `merge.keep_current_entry_ids` | array of strings | Current live entries to carry forward. |
+
+**Stale preview.** Inside the transaction, `current_revision_id` is compared with the member's latest revision ID before anything else that depends on live state. If it differs, the response is 409 and nothing is written:
+
+```json
+{ "code": "conflict", "message": "Your profile changed since this preview", "details": [{ "field": "current_revision_id", "message": "not the latest revision" }] }
+```
+
+**Validation.** Every rule is checked before any write. A violation is 400 `invalid_input` with `field` set to the dotted path (for example `merge.entry_pairs.current_entry_id`) and `index` for a list item, and writes nothing.
+
+1. **Target snapshot:** must decode and match `snapshot_schema_version: 1`; otherwise 500 `internal_error`.
+2. **`merge.section_pairs`:**
+   * `restored_section_id` exists in the target snapshot. `current_section_id` is a live section that is **not** in the target snapshot (a newer section).
+   * Both sections have the same `entry_type`.
+   * One-to-one: no section ID appears twice on either side.
+3. **`merge.entry_pairs`:**
+   * `restored_entry_id` exists in the target snapshot and is **not** live under that ID. `current_entry_id` is live and **not** in the target snapshot.
+   * Both entries are in sections of the same `entry_type` that either share a section ID or are paired in `section_pairs`.
+   * One-to-one: no entry ID appears twice on either side, and no `current_entry_id` is also in `keep_current_entry_ids`.
+4. **`merge.keep_current_entry_ids`:**
+   * No duplicates.
+   * Each ID is a live entry that is not in the target snapshot and not in `entry_pairs`.
+   * Its current section exists in the target snapshot or is the `current_section_id` of an item in `section_pairs`.
+5. **`merge.conflict_resolutions`:**
+   * A conflict is either an entry ID live both in the target snapshot and now (whichever section it sits in) whose canonical `data`, `display_style` or `is_featured` differs, or a manual pair in `entry_pairs`, identified by its `current_entry_id`.
+   * Every conflict appears exactly once. A missing, duplicate or non-conflicting `entry_id` is 400 on `field: merge.conflict_resolutions`.
+   * `restore_only` takes no resolutions: the restored side wins.
+
+```json
+{ "code": "invalid_input", "message": "Some fields are not valid", "details": [{ "field": "merge.conflict_resolutions", "message": "every conflict needs exactly one choice" }] }
+```
+
+**Canonical equality.** Both sides are compared in canonical snapshot form (`profile-snapshot.v1.md` section 2: RFC 8785 with absent values pruned), both to detect conflicts and to decide whether a row changed. Empty versus nil fields, or `1.0` versus `1`, never cause a conflict or a version bump.
+
+**Apply rules**, in one transaction:
+
+* **Basics:** overwritten or cleared to match the target snapshot. The row is never deleted. If neither side has basics, it is left alone.
+* **`restore_only`:**
+  * Sections in the target snapshot are un-deleted if needed and get its `title`, `sort_order` and `is_hidden`.
+  * Newer sections are hidden (`is_hidden: true`) and their entries soft-deleted. A newer section that is already hidden with no live entries is left alone.
+  * Entries in the target snapshot are un-deleted if needed (same entry and highlight IDs), moved back if they changed section, and get its `data`, `display_style`, `is_featured` and `sort_order`. Entries added since are soft-deleted.
+* **Additionally for `restore_and_merge`:**
+  * Paired newer sections are hidden and their entries that are not kept are soft-deleted.
+  * **Manual entry pairs:** the `current_entry_id` row stays live in the restored section at the restored entry's position, with the complete `data`, `display_style` and `is_featured` of the chosen side (`restored` or `current`). The `restored_entry_id` row stays soft-deleted.
+  * **Same-ID conflicts:** the row keeps the complete `data`, `display_style` and `is_featured` of the chosen side, in the restored position.
+  * **Ordering:** restored and paired entries keep the restored section's order. Kept newer entries are moved there if they come from a paired newer section, then appended after the restored entries in their current relative order (`sort_order`, then `id`), with contiguous `sort_order` values.
+* **Row versions:** a basics, section or entry row is written, and its `version` increases by 1, only if a stored column value changes. Sections gain `version` in migration `0008_profile_section_version.sql`.
+* **Revision:** the server builds the canonical snapshot of the post-restore state. If its `content_hash` equals the latest revision's, nothing is appended and the response is `restored: false` with the latest revision. Otherwise one revision is appended (`created_by: user`, `api_token_id` null, `change_summary: "Restored from v<target version>"`) and the response is `restored: true` with it.
+* Saved document revisions and PDF artifacts are never modified.
+
+**Response.** 200; `revision` is the revision summary of the member's latest revision:
+
+```json
+{
+  "restored": true,
+  "revision": {
+    "id": "01960a3e-c000-7e00-8000-000000000513",
+    "version": 13,
+    "created_at": "2026-12-17T18:05:40.210Z",
+    "created_by": "user",
+    "api_token_id": null,
+    "token_name": null,
+    "change_summary": "Restored from v11",
+    "checkpoints": []
+  }
+}
+```
+
+### 8.5 `POST /profile/revisions/{revision_id}/checkpoints`
+
+Adds a named checkpoint to any of the member's saved revisions. It changes no profile data and appends no revision. Request:
+
+```json
+{ "name": "Before import" }
+```
+
+* `name` is required and trimmed. It is 1 to 100 Unicode characters (runes) on a single line with no control characters; otherwise 400 `invalid_input` on `field: name`:
+
+```json
+{ "code": "invalid_input", "message": "Some fields are not valid", "details": [{ "field": "name", "message": "Use 1 to 100 characters on one line" }] }
+```
+
+* The same `name` (exact match after trimming) already on this revision is 409:
+
+```json
+{ "code": "conflict", "message": "That checkpoint name is already used on this revision", "details": [{ "field": "name", "message": "Choose a different name" }] }
+```
+
+* **Response.** 201:
+
+```json
+{ "name": "Before import", "created_at": "2026-12-17T18:00:00.123Z" }
+```
+
+* **Storage.** Migration `0009_profile_checkpoints.sql` adds `profile_checkpoints(revision_id, name, created_at)`: `STRICT`, primary key `(revision_id, name)`, a foreign key to `profile_revisions(id)` with no cascade, and no `user_id` column (design §5.0). Ownership is checked through `profile_revisions.user_id`. User hard delete removes that user's checkpoints (by subselect on `revision_id`) before their revisions.
+
+### 8.6 Required checks
+
+* Each route: anonymous (401), password-gated (403), admin (403), another member's `revision_id` (404), missing or mismatched member header (409 on `member`), cross-origin `POST` (403).
+* Snapshot version unknown or out of step with its column (500).
+* Restore: rollback on a failure mid-transaction, stale `current_revision_id` (409), repeat restore (`restored: false`), a manual pair keeps `current_entry_id` and leaves `restored_entry_id` inactive, incompatible pair (400), unresolved conflict (400), and saved documents byte-identical before and after.
+* Hard delete removes only the target member's checkpoints and revisions.
+
+## 9. Test-only route
 
 Phase 3's exit requires "admin gets 403 on a user-only test route". That route is registered only in test builds, is not part of this contract, and never appears in `openapi.json`.
 
-## 9. Later routes by phase (planned, not binding)
+## 10. Later routes by phase (planned, not binding)
 
 Paths are fixed by each phase's own contract. Every route here follows the conventions in section 1.
 
 | Phase | Area | Auth |
 | --- | --- | --- |
-| 4 | Profile basics, sections, entries and revisions (remaining write routes) | `session`, role `user` |
+| 4 | Profile basics, sections and entries (remaining write routes) | `session`, role `user` |
 | 13 | Admin: temporary password, disable, hard delete, export, backup, status | `session`, role `admin` |
 | 16 | Duplicates endpoint polled after a save (design §8.4); path and DTOs fixed by that phase's own contract | `session`, role `user` |
 
 `/mcp` is not a REST route: `POST` only, `bearer` only, every other method is 405 with `Allow: POST` (design §10). Its tools are defined in `mcp-tools.md` (Phase 5).
 
-## 10. Rules for implementers
+## 11. Rules for implementers
 
 * Handlers are registered with Huma; the OpenAPI document and the TypeScript client are generated from these types and a CI diff check fails when they drift.
 * Role checks and the gate run in middleware before handlers; no handler repeats them.
@@ -512,3 +793,4 @@ Approved together with `errors.v1.md`. Phase 3 implementation may begin. Any lat
 | --- | --- | --- |
 | rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/26 | 2026-12-10 |
 | rnair86 (maintainer) | pending (Phase 7 routes, together with `render_document.v1.md`) | |
+| rnair86 (maintainer) | pending (Phase 8 member check, starting profile revision and history routes) | |
