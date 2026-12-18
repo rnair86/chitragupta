@@ -1,0 +1,371 @@
+﻿
+> image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3887891Z ^[[36;1mecho "=== Initial ip addr 
+==="^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3888162Z ^[[36;1mip -br addr^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3888378Z ^[[36;1mrc=0^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3888580Z ^[[36;1mfor i in 1 2 3; do^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3889195Z ^[[36;1m  echo "=== E2E DIAGNOSTIC RUN 
+$i ($(date -u +%Y-%m-%dT%H:%M:%SZ)) ==="^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3889688Z ^[[36;1m  if ! pnpm exec playwright 
+test --retries=0 --project=chromium; then^[[0m
+> image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3891017Z ^[[36;1mecho "=== ip monitor log 
+==="^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3891332Z ^[[36;1mcat /tmp/ip-monitor.log || 
+true^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3891682Z ^[[36;1mexit "$rc"^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3933083Z shell: /usr/bin/bash -e {0}
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3933383Z env:
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3933587Z   GOTOOLCHAIN: local
+> image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.3991112Z === Initial ip addr ===
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.4001845Z lo               UNKNOWN        
+127.0.0.1/8 ::1/128 
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.4002321Z enp39s0          UP             
+10.0.136.218/20 metric 100 fe80::ff:ceff:fea1:688b/64 
+> image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.4002760Z docker0          DOWN           
+172.17.0.1/16 fe80::b4f5:59ff:fe46:330e/64 
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:50.4011427Z === E2E DIAGNOSTIC RUN 1 
+(2026-12-18T01:59:50Z) ===
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:51.1341492Z 
+chitragupta-e2e-data-9752-8090-1797559191122
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:54.9776273Z 
+8c1aaa482a5aae633524a49faf3e7c5222f5917ff993dcd21f103146f9a9b6a9
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:55.6307370Z 
+  image (amd64)	End-to-end tests against the image	2026-12-18T01:59:55.6308268Z Running 45 tests using 2 workers
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6704688Z === ip monitor log ===
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6712354Z [2026-12-18T01:59:55.027952] 16: 
+vetha093b7e@if2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6713112Z     link/ether 8e:61:96:e6:1e:28 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 1
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6713810Z [2026-12-18T01:59:55.028911] 16: 
+vetha093b7e@if2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6714362Z     link/ether 8e:61:96:e6:1e:28 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 1
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6714936Z [2026-12-18T01:59:55.028942] 16: 
+vetha093b7e@if2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6715450Z     link/ether 8e:61:96:e6:1e:28 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 1
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6715940Z [2026-12-18T01:59:55.028948] 16: 
+vetha093b7e@enp39s0: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6716435Z     link/ether 8e:61:96:e6:1e:28
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6717112Z [2026-12-18T01:59:55.028953] 3: 
+docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default event FEATURE CHANGE 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6717702Z     link/ether b6:f5:59:46:33:0e brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6718331Z [2026-12-18T01:59:55.028958] 16: 
+vetha093b7e@if2: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6719110Z     link/ether 8e:61:96:e6:1e:28 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 1
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6719794Z [2026-12-18T01:59:55.028964] 16: 
+vetha093b7e@enp39s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6720302Z     link/ether 8e:61:96:e6:1e:28
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6720817Z [2026-12-18T01:59:55.030434] multicast 
+ff00::/8 dev vetha093b7e table local proto kernel metric 256 pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6721334Z [2026-12-18T01:59:55.030499] fe80::/64 
+dev vetha093b7e proto kernel metric 256 pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6721900Z [2026-12-18T01:59:55.030504] 16: 
+vetha093b7e@enp39s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master docker0 state UP 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6722480Z     link/ether 8e:61:96:e6:1e:28
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6722932Z [2026-12-18T01:59:55.030511] 16: 
+vetha093b7e@enp39s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master docker0 state UP 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6723341Z     link/ether 8e:61:96:e6:1e:28
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6723868Z [2026-12-18T01:59:55.030515] 16: 
+vetha093b7e@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master docker0 state UP group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6724486Z     link/ether 8e:61:96:e6:1e:28 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 1
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6724997Z [2026-12-18T01:59:55.030522] 3: 
+docker0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6725453Z     link/ether b6:f5:59:46:33:0e brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6725999Z [2026-12-18T01:59:55.039795] 16: 
+vetha093b7e@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master docker0 state UP group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6726538Z     link/ether de:9d:9e:dc:94:71 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 1
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6727059Z [2026-12-18T01:59:55.039822] 16: 
+vetha093b7e@enp39s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master docker0 state UP 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6727462Z     link/ether de:9d:9e:dc:94:71
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6727830Z [2026-12-18T01:59:56.984922] 16: 
+vetha093b7e    inet6 fe80::8c61:96ff:fee6:1e28/64 scope link 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6728234Z        valid_lft forever preferred_lft 
+forever
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6729184Z [2026-12-18T01:59:56.985117] local 
+fe80::8c61:96ff:fee6:1e28 dev vetha093b7e table local proto kernel metric 0 pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6730178Z [2026-12-18T02:00:10.489014] 16: 
+vetha093b7e@enp39s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master docker0 state UP 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6730693Z     link/ether de:9d:9e:dc:94:71
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6731297Z [2026-12-18T02:00:15.592826] 16: 
+vetha093b7e@enp39s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6731825Z     link/ether de:9d:9e:dc:94:71
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6732365Z [2026-12-18T02:00:15.592876] 16: 
+vetha093b7e@if2: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6732910Z     link/ether de:9d:9e:dc:94:71 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 1
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6733438Z [2026-12-18T02:00:15.607006] 17: 
+veth80ac541@vetha093b7e: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6733902Z     link/ether d2:70:65:d2:5a:a7 brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6734428Z [2026-12-18T02:00:15.608003] 16: 
+vetha093b7e@NONE: <BROADCAST,MULTICAST> mtu 1500 qdisc noqueue master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6734914Z     link/ether de:9d:9e:dc:94:71 brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6735357Z [2026-12-18T02:00:15.608032] Deleted 
+fe80::/64 dev vetha093b7e proto kernel metric 256 linkdown pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6735958Z [2026-12-18T02:00:15.608042] Deleted 
+local fe80::8c61:96ff:fee6:1e28 dev vetha093b7e table local proto kernel metric 0 pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6736631Z [2026-12-18T02:00:15.608048] Deleted 
+multicast ff00::/8 dev vetha093b7e table local proto kernel metric 256 linkdown pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6737215Z [2026-12-18T02:00:15.608065] Deleted 
+16: vetha093b7e    inet6 fe80::8c61:96ff:fee6:1e28/64 scope link 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6737636Z        valid_lft forever preferred_lft 
+forever
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6738080Z [2026-12-18T02:00:15.608072] 16: 
+vetha093b7e@NONE: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6738810Z     link/ether de:9d:9e:dc:94:71
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6739384Z [2026-12-18T02:00:15.609354] Deleted 
+17: veth80ac541@NONE: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6739872Z     link/ether d2:70:65:d2:5a:a7 brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6740335Z [2026-12-18T02:00:15.609399] 16: 
+vetha093b7e@NONE: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6740721Z     link/ether de:9d:9e:dc:94:71
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6741317Z [2026-12-18T02:00:15.609404] Deleted 
+16: vetha093b7e@NONE: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6741717Z     link/ether de:9d:9e:dc:94:71
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6742211Z [2026-12-18T02:00:15.609720] 3: 
+docker0: <BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state UP group default event FEATURE CHANGE 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6742735Z     link/ether b6:f5:59:46:33:0e brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6743238Z [2026-12-18T02:00:15.609894] Deleted 
+16: vetha093b7e@NONE: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6743705Z     link/ether de:9d:9e:dc:94:71 brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6744176Z [2026-12-18T02:00:16.169230] 18: 
+vethe0fb2fb@if2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6744669Z     link/ether a2:1d:c7:c4:97:26 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6745212Z [2026-12-18T02:00:16.169632] 3: 
+docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6745681Z     link/ether b6:f5:59:46:33:0e brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6746198Z [2026-12-18T02:00:16.169886] 18: 
+vethe0fb2fb@if2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6746726Z     link/ether a2:1d:c7:c4:97:26 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6747274Z [2026-12-18T02:00:16.169910] 18: 
+vethe0fb2fb@if2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6747798Z     link/ether a2:1d:c7:c4:97:26 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6748290Z [2026-12-18T02:00:16.169916] 18: 
+vethe0fb2fb@enp39s0: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6748855Z     link/ether a2:1d:c7:c4:97:26
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6749403Z [2026-12-18T02:00:16.169921] 3: 
+docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default event FEATURE CHANGE 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6749922Z     link/ether b6:f5:59:46:33:0e brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6750437Z [2026-12-18T02:00:16.169927] 18: 
+vethe0fb2fb@if2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6750955Z     link/ether 3a:6d:ed:0e:10:2c brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6751436Z [2026-12-18T02:00:16.169934] 18: 
+vethe0fb2fb@enp39s0: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6751815Z     link/ether 3a:6d:ed:0e:10:2c
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6752352Z [2026-12-18T02:00:16.170801] 18: 
+vethe0fb2fb@if2: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6752909Z     link/ether 3a:6d:ed:0e:10:2c brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6753439Z [2026-12-18T02:00:16.170834] 18: 
+vethe0fb2fb@enp39s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6753866Z     link/ether 3a:6d:ed:0e:10:2c
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6754289Z [2026-12-18T02:00:16.172571] multicast 
+ff00::/8 dev vethe0fb2fb table local proto kernel metric 256 pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6754801Z [2026-12-18T02:00:16.172601] fe80::/64 
+dev vethe0fb2fb proto kernel metric 256 pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6755363Z [2026-12-18T02:00:16.172606] 18: 
+vethe0fb2fb@enp39s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master docker0 state UP 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6755772Z     link/ether 3a:6d:ed:0e:10:2c
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6756220Z [2026-12-18T02:00:16.172614] 18: 
+vethe0fb2fb@enp39s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master docker0 state UP 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6756625Z     link/ether 3a:6d:ed:0e:10:2c
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6757139Z [2026-12-18T02:00:16.172619] 18: 
+vethe0fb2fb@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master docker0 state UP group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6757686Z     link/ether 3a:6d:ed:0e:10:2c brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6758268Z [2026-12-18T02:00:16.172629] 3: 
+docker0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6758849Z     link/ether b6:f5:59:46:33:0e brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6759272Z [2026-12-18T02:00:18.233062] 18: 
+vethe0fb2fb    inet6 fe80::386d:edff:fe0e:102c/64 scope link 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6759669Z        valid_lft forever preferred_lft 
+forever
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6760272Z [2026-12-18T02:00:18.233106] local 
+fe80::386d:edff:fe0e:102c dev vethe0fb2fb table local proto kernel metric 0 pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6760931Z [2026-12-18T02:00:31.481044] 18: 
+vethe0fb2fb@enp39s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master docker0 state UP 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6761362Z     link/ether 3a:6d:ed:0e:10:2c
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6761845Z [2026-12-18T02:00:37.145770] 18: 
+vethe0fb2fb@enp39s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6762297Z     link/ether 3a:6d:ed:0e:10:2c
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6762848Z [2026-12-18T02:00:37.146084] 18: 
+vethe0fb2fb@if2: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6763427Z     link/ether 3a:6d:ed:0e:10:2c brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6763993Z [2026-12-18T02:00:37.152010] 19: 
+veth71797d3@vethe0fb2fb: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6764476Z     link/ether 22:95:df:3f:61:98 brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6765024Z [2026-12-18T02:00:37.153803] 18: 
+vethe0fb2fb@NONE: <BROADCAST,MULTICAST> mtu 1500 qdisc noqueue master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6765540Z     link/ether 3a:6d:ed:0e:10:2c brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6766002Z [2026-12-18T02:00:37.153835] Deleted 
+fe80::/64 dev vethe0fb2fb proto kernel metric 256 linkdown pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6766651Z [2026-12-18T02:00:37.153846] Deleted 
+local fe80::386d:edff:fe0e:102c dev vethe0fb2fb table local proto kernel metric 0 pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6767407Z [2026-12-18T02:00:37.153852] Deleted 
+multicast ff00::/8 dev vethe0fb2fb table local proto kernel metric 256 linkdown pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6768022Z [2026-12-18T02:00:37.153855] Deleted 
+18: vethe0fb2fb    inet6 fe80::386d:edff:fe0e:102c/64 scope link 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6768463Z        valid_lft forever preferred_lft 
+forever
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6769045Z [2026-12-18T02:00:37.153883] 18: 
+vethe0fb2fb@NONE: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6769454Z     link/ether 3a:6d:ed:0e:10:2c
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6769954Z [2026-12-18T02:00:37.153908] Deleted 
+19: veth71797d3@NONE: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6770460Z     link/ether 22:95:df:3f:61:98 brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6770924Z [2026-12-18T02:00:37.154027] 18: 
+vethe0fb2fb@NONE: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6771331Z     link/ether 3a:6d:ed:0e:10:2c
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6771786Z [2026-12-18T02:00:37.154032] Deleted 
+18: vethe0fb2fb@NONE: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6772199Z     link/ether 3a:6d:ed:0e:10:2c
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6772712Z [2026-12-18T02:00:37.154257] 3: 
+docker0: <BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state UP group default event FEATURE CHANGE 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6773230Z     link/ether b6:f5:59:46:33:0e brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6773752Z [2026-12-18T02:00:37.154266] Deleted 
+18: vethe0fb2fb@NONE: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6774244Z     link/ether 3a:6d:ed:0e:10:2c brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6774734Z [2026-12-18T02:00:37.737430] 20: 
+veth0f21d91@if2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6775252Z     link/ether ae:98:ae:a5:00:36 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6775800Z [2026-12-18T02:00:37.737476] 3: 
+docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6776329Z     link/ether b6:f5:59:46:33:0e brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6776866Z [2026-12-18T02:00:37.737701] 20: 
+veth0f21d91@if2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6777396Z     link/ether ae:98:ae:a5:00:36 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6778052Z [2026-12-18T02:00:37.737715] 20: 
+veth0f21d91@if2: <BROADCAST,MULTICAST> mtu 1500 qdisc noop master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6778836Z     link/ether ae:98:ae:a5:00:36 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6779363Z [2026-12-18T02:00:37.737721] 20: 
+veth0f21d91@enp39s0: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6779784Z     link/ether ae:98:ae:a5:00:36
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6780363Z [2026-12-18T02:00:37.737725] 3: 
+docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default event FEATURE CHANGE 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6780951Z     link/ether b6:f5:59:46:33:0e brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6781527Z [2026-12-18T02:00:37.737795] 20: 
+veth0f21d91@if2: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6782089Z     link/ether ae:98:ae:a5:00:36 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6782629Z [2026-12-18T02:00:37.737802] 20: 
+veth0f21d91@enp39s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6783059Z     link/ether ae:98:ae:a5:00:36
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6783582Z [2026-12-18T02:00:37.738108] 20: 
+veth0f21d91@if2: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6784133Z     link/ether ae:3f:d2:b0:4d:f7 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6784678Z [2026-12-18T02:00:37.738257] 20: 
+veth0f21d91@enp39s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6785107Z     link/ether ae:3f:d2:b0:4d:f7
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6785598Z [2026-12-18T02:00:37.739633] multicast 
+ff00::/8 dev veth0f21d91 table local proto kernel metric 256 pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6786120Z [2026-12-18T02:00:37.739659] fe80::/64 
+dev veth0f21d91 proto kernel metric 256 pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6786667Z [2026-12-18T02:00:37.739662] 20: 
+veth0f21d91@enp39s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master docker0 state UP 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6787084Z     link/ether ae:3f:d2:b0:4d:f7
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6787528Z [2026-12-18T02:00:37.739669] 20: 
+veth0f21d91@enp39s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master docker0 state UP 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6787937Z     link/ether ae:3f:d2:b0:4d:f7
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6788452Z [2026-12-18T02:00:37.739672] 20: 
+veth0f21d91@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master docker0 state UP group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6789358Z     link/ether ae:3f:d2:b0:4d:f7 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6789868Z [2026-12-18T02:00:37.739680] 3: 
+docker0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6790320Z     link/ether b6:f5:59:46:33:0e brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6790741Z [2026-12-18T02:00:39.161029] 20: 
+veth0f21d91    inet6 fe80::ac3f:d2ff:feb0:4df7/64 scope link 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6791176Z        valid_lft forever preferred_lft 
+forever
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6791663Z [2026-12-18T02:00:39.161584] local 
+fe80::ac3f:d2ff:feb0:4df7 dev veth0f21d91 table local proto kernel metric 0 pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6792289Z [2026-12-18T02:00:52.987011] 20: 
+veth0f21d91@enp39s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master docker0 state UP 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6792700Z     link/ether ae:3f:d2:b0:4d:f7
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6793169Z [2026-12-18T02:00:58.547772] 20: 
+veth0f21d91@enp39s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6793594Z     link/ether ae:3f:d2:b0:4d:f7
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6794191Z [2026-12-18T02:00:58.547811] 20: 
+veth0f21d91@if2: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6794751Z     link/ether ae:3f:d2:b0:4d:f7 brd 
+ff:ff:ff:ff:ff:ff link-netnsid 0
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6795278Z [2026-12-18T02:00:58.561986] 21: 
+veth7a055a9@veth0f21d91: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6795773Z     link/ether 86:87:70:33:41:62 brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6796307Z [2026-12-18T02:00:58.564458] 20: 
+veth0f21d91@NONE: <BROADCAST,MULTICAST> mtu 1500 qdisc noqueue master docker0 state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6796791Z     link/ether ae:3f:d2:b0:4d:f7 brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6797231Z [2026-12-18T02:00:58.564594] Deleted 
+fe80::/64 dev veth0f21d91 proto kernel metric 256 linkdown pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6797862Z [2026-12-18T02:00:58.564606] Deleted 
+local fe80::ac3f:d2ff:feb0:4df7 dev veth0f21d91 table local proto kernel metric 0 pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6798537Z [2026-12-18T02:00:58.564611] Deleted 
+multicast ff00::/8 dev veth0f21d91 table local proto kernel metric 256 linkdown pref medium
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6799339Z [2026-12-18T02:00:58.564614] Deleted 
+20: veth0f21d91    inet6 fe80::ac3f:d2ff:feb0:4df7/64 scope link 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6799762Z        valid_lft forever preferred_lft 
+forever
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6800211Z [2026-12-18T02:00:58.564621] 20: 
+veth0f21d91@NONE: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6800605Z     link/ether ae:3f:d2:b0:4d:f7
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6801069Z [2026-12-18T02:00:58.564821] Deleted 
+21: veth7a055a9@NONE: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6801586Z     link/ether 86:87:70:33:41:62 brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6802061Z [2026-12-18T02:00:58.564828] 20: 
+veth0f21d91@NONE: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6802459Z     link/ether ae:3f:d2:b0:4d:f7
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6802905Z [2026-12-18T02:00:58.564832] Deleted 
+20: veth0f21d91@NONE: <BROADCAST,MULTICAST> mtu 1500 master docker0 state DOWN 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6803327Z     link/ether ae:3f:d2:b0:4d:f7
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6803831Z [2026-12-18T02:00:58.564953] 3: 
+docker0: <BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state UP group default event FEATURE CHANGE 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6804333Z     link/ether b6:f5:59:46:33:0e brd 
+ff:ff:ff:ff:ff:ff
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6804854Z [2026-12-18T02:00:58.564976] Deleted 
+20: veth0f21d91@NONE: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN group default 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:00:58.6805323Z     link/ether ae:3f:d2:b0:4d:f7 brd 
+ff:ff:ff:ff:ff:ff
+  image (amd64)	Post Run actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce	﻿2026-12-18T02:00:58.6879796Z 
+Post job cleanup.
+  image (amd64)	Post Run actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce	2026-12-18T02:00:58.7704094Z 
+Cache hit occurred on the primary key 
+node-cache-Linux-x64-pnpm-894e1c5270017d590faa1edeabe359ac34cbd9c4b54990cadd7a3a7f4a8561fc, not saving cache.
+  image (amd64)	Post Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115	﻿2026-12-18T02:00:58.7781467Z Post 
+job cleanup.
+  image (amd64)	Post Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115	2026-12-18T02:00:58.8824754Z 
+Pruning is unnecessary.
+
+

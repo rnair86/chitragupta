@@ -1,0 +1,62 @@
+﻿
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:56:05.7880640Z 
+73d25239d187f8c656de9a5659ce0c2bef064ca5e3e082f8a42ee4c811577551
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:56:06.4459300Z 
+> image (amd64)	End-to-end tests against the image	2026-12-18T00:56:06.4460077Z Running 90 tests using 2 workers
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:56:09.9818516Z ···×··±
+> image (amd64)	End-to-end tests against the image	2026-12-18T00:56:09.9866998Z ##[error]  1) [chromium] › 
+e2e/documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) 
+  image (amd64)	End-to-end tests against the image	    Error: expect(received).toEqual(expected) // deep equality
+  image (amd64)	End-to-end tests against the image	
+  image (amd64)	End-to-end tests against the image	    - Array []
+  image (amd64)	End-to-end tests against the image	    + Array [
+> image (amd64)	End-to-end tests against the image	    +   "error: Failed to load resource: net::ERR_NETWORK_CHANGED",
+> image (amd64)	End-to-end tests against the image	    +   "error: Failed to load resource: net::ERR_NETWORK_CHANGED",
+  image (amd64)	End-to-end tests against the image	    + ]
+  image (amd64)	End-to-end tests against the image	
+  image (amd64)	End-to-end tests against the image	      144 |       expect(externalRequests).toEqual([]);
+  image (amd64)	End-to-end tests against the image	        at Object.assertClean 
+(/home/runner/work/chitragupta/chitragupta/frontend/e2e/helpers.ts:141:29)
+> image (amd64)	End-to-end tests against the image	        at 
+/home/runner/work/chitragupta/chitragupta/frontend/e2e/documents.spec.ts:100:12
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:37.2772918Z 
+······················································°··················
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6484737Z ···········
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6487779Z 
+> image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6494066Z   1) [chromium] › 
+e2e/documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) 
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6494470Z 
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6494724Z     Error: 
+expect(received).toEqual(expected) // deep equality
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6495524Z     - Array []
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6495693Z     + Array [
+> image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6496026Z     +   "error: Failed to load 
+resource: net::ERR_NETWORK_CHANGED",
+> image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6496460Z     +   "error: Failed to load 
+resource: net::ERR_NETWORK_CHANGED",
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6496753Z     + ]
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6496838Z 
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6499073Z       144 |       
+expect(externalRequests).toEqual([]);
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6499803Z         at Object.assertClean 
+(/home/runner/work/chitragupta/chitragupta/frontend/e2e/helpers.ts:141:29)
+> image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6500382Z         at 
+/home/runner/work/chitragupta/chitragupta/frontend/e2e/documents.spec.ts:100:12
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6500626Z 
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6500999Z     attachment #1: screenshot 
+(image/png) ──────────────────────────────────────────────────────────
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6502901Z     Error Context: 
+test-results/documents-seeded-member-fi-28c44-eads-its-revisions-desktop--chromium/error-context.md
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6503245Z 
+> image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6503321Z   1 flaky
+> image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6503797Z     [chromium] › 
+e2e/documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) 
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6504167Z   1 skipped
+  image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6504380Z   88 passed (1.7m)
+> image (amd64)	End-to-end tests against the image	2026-12-18T00:57:45.6510418Z ##[notice]  1 flaky
+> image (amd64)	End-to-end tests against the image	    [chromium] › e2e/documents.spec.ts:41:3 › seeded member finds a 
+saved resume and reads its revisions (desktop) 
+  image (amd64)	End-to-end tests against the image	  1 skipped
+  image (amd64)	End-to-end tests against the image	  88 passed (1.7m)
+
+

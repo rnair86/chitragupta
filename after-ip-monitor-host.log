@@ -1,0 +1,72 @@
+﻿
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1750446Z ^[[36;1mecho "=== Initial ip addr 
+==="^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1750687Z ^[[36;1mip -br addr^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1750867Z ^[[36;1mrc=0^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1751041Z ^[[36;1mfor i in 1 2; do^[[0m
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1751335Z ^[[36;1m  echo "=== E2E DIAGNOSTIC RUN 
+$i ($(date -u +%Y-%m-%dT%H:%M:%SZ)) ==="^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1751755Z ^[[36;1m  if ! pnpm exec playwright 
+test --retries=0 --project=chromium; then^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1752069Z ^[[36;1m    rc=1^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1752243Z ^[[36;1m    break^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1752417Z ^[[36;1m  fi^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1752590Z ^[[36;1mdone^[[0m
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1752996Z ^[[36;1mecho "=== ip monitor log 
+==="^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1753237Z ^[[36;1mcat /tmp/ip-monitor.log || 
+true^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1753505Z ^[[36;1mexit "$rc"^[[0m
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1778503Z shell: /usr/bin/bash -e {0}
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1778745Z env:
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1779061Z   GOTOOLCHAIN: local
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1820728Z === Initial ip addr ===
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1830433Z lo               UNKNOWN        
+127.0.0.1/8 ::1/128 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1831106Z eth0             UP             
+10.1.0.67/20 metric 100 fe80::72a8:a5ff:fe1b:d1a1/64 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1831618Z ens1             UP             
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1832110Z docker0          DOWN           
+172.17.0.1/16 fe80::8402:92ff:fe36:cf9a/64 
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:11:17.1840804Z === E2E DIAGNOSTIC RUN 1 
+(2026-12-18T02:11:17Z) ===
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:18.0794441Z 
+chitragupta-e2e-data-9810-8090-1797559878065
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:23.7972406Z 
+3ea508617fb33c2aa1c6b8b0abad440ceba46ef85415c9ba46d14ee561a8c593
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:24.5478682Z 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:24.5479638Z Running 45 tests using 2 workers
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:27.5701105Z [DIAG requestfailed] 
+2026-12-18T02:11:27.569Z GET http://chitragupta.test:8090/dl/eyJ1IjoiMDFhMjg2ZWItMTliYi03MWUwLTgzOTMtOGY0NDIwMTEyZmY0Ii
+wiZCI6IjAxYTI4NmViLTFhMDAtNzRkNy05Y2MwLTEwZGIyNTU3NzkwNSIsInYiOjEsImYiOiJwZGYiLCJleHAiOjE3OTc1NjA3ODd9.WJypF_i8uiBHiqjp
+JsNhIaLVrl9dP7YLHXQOWSZ9CFQ -> net::ERR_ABORTED
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:11:47.0727040Z   45 passed (29.4s)
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:11:47.0752102Z ##[notice]  45 passed (29.4s)
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:11:47.1278829Z === E2E DIAGNOSTIC RUN 2 
+(2026-12-18T02:11:47Z) ===
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:47.5925129Z 
+chitragupta-e2e-data-10841-8090-1797559907579
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:47.6209907Z 
+4e890eb7d7dc9d6769b9b630771ac7716833921d4a7fc0e733c508fed2f5b272
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:48.1319683Z 
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:48.1320355Z Running 45 tests using 2 workers
+  image (amd64)	End-to-end tests against the image	2026-12-18T02:11:51.2335315Z [DIAG requestfailed] 
+2026-12-18T02:11:51.231Z GET http://chitragupta.test:8090/dl/eyJ1IjoiMDFhMjg2ZWItNzZhMS03YjllLWFmNDYtYzhkYTg0YjEwYTkzIi
+wiZCI6IjAxYTI4NmViLTc2ZTYtN2I0Zi05MGRmLWIwMDM0MDg0MmE0MCIsInYiOjEsImYiOiJwZGYiLCJleHAiOjE3OTc1NjA4MTF9.k96We5DESiFplqJe
+YZuDtwz7cr1D3NlHhji0WIFyHKU -> net::ERR_ABORTED
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:12:10.5031451Z   45 passed (23.0s)
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:12:10.5039502Z ##[notice]  45 passed (23.0s)
+> image (amd64)	End-to-end tests against the image	2026-12-18T02:12:10.5752246Z === ip monitor log ===
+  image (amd64)	Post Run actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce	﻿2026-12-18T02:12:10.5880065Z 
+Post job cleanup.
+  image (amd64)	Post Run actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce	2026-12-18T02:12:10.6809784Z 
+Cache hit occurred on the primary key 
+node-cache-Linux-x64-pnpm-894e1c5270017d590faa1edeabe359ac34cbd9c4b54990cadd7a3a7f4a8561fc, not saving cache.
+  image (amd64)	Post Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115	﻿2026-12-18T02:12:10.6889602Z Post 
+job cleanup.
+  image (amd64)	Post Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115	2026-12-18T02:12:10.8115704Z 
+Pruning is unnecessary.
+  image (amd64)	Post Run actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5	﻿2026-12-18T02:12:10.8215422Z Post 
+job cleanup.
+
+

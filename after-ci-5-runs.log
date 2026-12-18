@@ -1,0 +1,45 @@
+﻿=== Job 154843713003 ===
+image (amd64)	Build the image (not pushed)	2026-12-18T02:31:44.9562463Z #19 3.069 · Lockfile is up to date, resolution step is skipped
+image (amd64)	Install Playwright browsers	2026-12-18T02:32:47.1810804Z · Lockfile is up to date, resolution step is skipped
+image (amd64)	End-to-end tests against the image	2026-12-18T02:33:44.4047341Z ^[[36;1mecho 'Playwright (Chromium, WebKit) with CSP checks against the image: passed' >>"$GITHUB_STEP_SUMMARY"^[[0m
+image (amd64)	End-to-end tests against the image	2026-12-18T02:33:49.7153915Z Running 90 tests using 2 workers
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0661107Z   1 skipped
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0661381Z   89 passed (1.7m)
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0683503Z ##[notice]  1 skipped
+image (amd64)	End-to-end tests against the image	  89 passed (1.7m)
+=== Job 154845963944 ===
+image (amd64)	Build the image (not pushed)	2026-12-18T02:31:44.9562463Z #19 3.069 · Lockfile is up to date, resolution step is skipped
+image (amd64)	Install Playwright browsers	2026-12-18T02:32:47.1810804Z · Lockfile is up to date, resolution step is skipped
+image (amd64)	End-to-end tests against the image	2026-12-18T02:33:44.4047341Z ^[[36;1mecho 'Playwright (Chromium, WebKit) with CSP checks against the image: passed' >>"$GITHUB_STEP_SUMMARY"^[[0m
+image (amd64)	End-to-end tests against the image	2026-12-18T02:33:49.7153915Z Running 90 tests using 2 workers
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0661107Z   1 skipped
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0661381Z   89 passed (1.7m)
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0683503Z ##[notice]  1 skipped
+image (amd64)	End-to-end tests against the image	  89 passed (1.7m)
+=== Job 154847894842 ===
+image (amd64)	Build the image (not pushed)	2026-12-18T02:31:44.9562463Z #19 3.069 · Lockfile is up to date, resolution step is skipped
+image (amd64)	Install Playwright browsers	2026-12-18T02:32:47.1810804Z · Lockfile is up to date, resolution step is skipped
+image (amd64)	End-to-end tests against the image	2026-12-18T02:33:44.4047341Z ^[[36;1mecho 'Playwright (Chromium, WebKit) with CSP checks against the image: passed' >>"$GITHUB_STEP_SUMMARY"^[[0m
+image (amd64)	End-to-end tests against the image	2026-12-18T02:33:49.7153915Z Running 90 tests using 2 workers
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0661107Z   1 skipped
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0661381Z   89 passed (1.7m)
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0683503Z ##[notice]  1 skipped
+image (amd64)	End-to-end tests against the image	  89 passed (1.7m)
+=== Job 154849648055 ===
+image (amd64)	Build the image (not pushed)	2026-12-18T02:31:44.9562463Z #19 3.069 · Lockfile is up to date, resolution step is skipped
+image (amd64)	Install Playwright browsers	2026-12-18T02:32:47.1810804Z · Lockfile is up to date, resolution step is skipped
+image (amd64)	End-to-end tests against the image	2026-12-18T02:33:44.4047341Z ^[[36;1mecho 'Playwright (Chromium, WebKit) with CSP checks against the image: passed' >>"$GITHUB_STEP_SUMMARY"^[[0m
+image (amd64)	End-to-end tests against the image	2026-12-18T02:33:49.7153915Z Running 90 tests using 2 workers
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0661107Z   1 skipped
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0661381Z   89 passed (1.7m)
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0683503Z ##[notice]  1 skipped
+image (amd64)	End-to-end tests against the image	  89 passed (1.7m)
+=== Job 154852007908 ===
+image (amd64)	Build the image (not pushed)	2026-12-18T02:31:44.9562463Z #19 3.069 · Lockfile is up to date, resolution step is skipped
+image (amd64)	Install Playwright browsers	2026-12-18T02:32:47.1810804Z · Lockfile is up to date, resolution step is skipped
+image (amd64)	End-to-end tests against the image	2026-12-18T02:33:44.4047341Z ^[[36;1mecho 'Playwright (Chromium, WebKit) with CSP checks against the image: passed' >>"$GITHUB_STEP_SUMMARY"^[[0m
+image (amd64)	End-to-end tests against the image	2026-12-18T02:33:49.7153915Z Running 90 tests using 2 workers
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0661107Z   1 skipped
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0661381Z   89 passed (1.7m)
+image (amd64)	End-to-end tests against the image	2026-12-18T02:35:29.0683503Z ##[notice]  1 skipped
+image (amd64)	End-to-end tests against the image	  89 passed (1.7m)
