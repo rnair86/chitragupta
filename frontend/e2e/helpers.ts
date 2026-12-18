@@ -104,11 +104,6 @@ export async function attachBrowserGuards(
   page.on('pageerror', (err) => {
     pageErrors.push(err.message);
   });
-  page.on('requestfailed', (req) => {
-    console.error(
-      `[DIAG requestfailed] ${new Date().toISOString()} ${req.method()} ${req.url()} -> ${req.failure()?.errorText ?? 'unknown'}`
-    );
-  });
   page.on('request', (req) => {
     const reqURL = req.url();
     if (/^(https?|wss?):\/\//i.test(reqURL)) {

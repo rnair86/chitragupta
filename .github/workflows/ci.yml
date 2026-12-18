@@ -142,22 +142,8 @@ jobs:
       - name: End-to-end tests against the image
         if: matrix.arch == 'amd64'
         run: |
-          ip -ts monitor link addr route > /tmp/ip-monitor.log 2>&1 &
-          MON_PID=$!
-          echo "=== Initial ip addr ==="
-          ip -br addr
-          rc=0
-          for i in 1 2; do
-            echo "=== E2E DIAGNOSTIC RUN $i ($(date -u +%Y-%m-%dT%H:%M:%SZ)) ==="
-            if ! pnpm exec playwright test --retries=0 --project=chromium; then
-              rc=1
-              break
-            fi
-          done
-          kill "$MON_PID" || true
-          echo "=== ip monitor log ==="
-          cat /tmp/ip-monitor.log || true
-          exit "$rc"
+          pnpm test:e2e
+          echo 'Playwright (Chromium, WebKit) with CSP checks against the image: passed' >>"$GITHUB_STEP_SUMMARY"
         working-directory: frontend
         env:
           E2E_IMAGE: chitragupta:ci
