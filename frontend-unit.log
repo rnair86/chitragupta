@@ -1,0 +1,10 @@
+$ vitest run
+
+ RUN  v5.1.2 frontend
+
+
+ Test Files  13 passed (13)
+      Tests  103 passed (103)
+   Start at  16:12:53
+   Duration  1.49s (transform 65%, import 29%, tests 4%, worker 3%)
+
