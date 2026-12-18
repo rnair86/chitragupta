@@ -56,7 +56,9 @@
         createError = formatCreateUserError(response.status, error);
         return;
       }
-      issued = { username: body.user.username, password: body.temporary_password };
+      if (!data.memberConflict) {
+        issued = { username: body.user.username, password: body.temporary_password };
+      }
       username = '';
       canEditTemplates = false;
       await invalidateAll();
@@ -130,7 +132,7 @@
     </button>
   </form>
 
-  {#if issued}
+  {#if issued && !data.memberConflict}
     <div class="secret-box" role="status" data-testid="temporary-password-box">
       <h3>Temporary password for {issued.username}</h3>
       <p class="lead">

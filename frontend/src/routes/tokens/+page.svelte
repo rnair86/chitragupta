@@ -188,11 +188,14 @@
       }
 
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      issued = {
-        token: body.token,
-        plaintext: body.plaintext,
-        mcpConfig: buildMcpConfigSnippet(origin, body.plaintext)
-      };
+      // The read is refused, so the account is unconfirmed; never surface the one-time secret.
+      if (!data.memberConflict) {
+        issued = {
+          token: body.token,
+          plaintext: body.plaintext,
+          mcpConfig: buildMcpConfigSnippet(origin, body.plaintext)
+        };
+      }
       tokenName = '';
       preset = 'tailoring';
       useAdvanced = false;
@@ -274,7 +277,7 @@
   </p>
 </section>
 
-{#if issued}
+{#if issued && !data.memberConflict}
   <section
     class="token-callout"
     aria-labelledby="created-token-heading"

@@ -247,6 +247,57 @@ test.describe('member-mismatch refusals on loads', () => {
     await expect(page.locator('textarea')).toHaveCount(0);
     guards.assertClean();
   });
+
+  test('a create that succeeds while the read is already refused never shows the token', async ({
+    page
+  }) => {
+    await mockApi(
+      page,
+      () => user(A, 'alice'),
+      (route, path, method) => {
+        if (path.endsWith('/tokens') && method === 'GET') return json(route, 409, memberErr);
+        if (path.endsWith('/tokens') && method === 'POST') {
+          return json(route, 201, { plaintext: 'chp_late_secret', token: token });
+        }
+      }
+    );
+    const guards = await open(page, '/tokens');
+    await expectReload(page.locator('.error-box').first());
+    await page.getByLabel('Token Name').fill('laptop');
+    await page.getByRole('button', { name: 'Create Token' }).click();
+    await expect(page.getByRole('button', { name: 'Create Token' })).toBeEnabled();
+    await expect(page.locator('body')).not.toContainText('chp_late_secret');
+    await expect(page.locator('textarea')).toHaveCount(0);
+    guards.assertClean();
+  });
+
+  test('an admin create that succeeds while the read is already refused never shows the password', async ({
+    page
+  }) => {
+    await mockApi(
+      page,
+      () => user(A, 'root', 'admin'),
+      (route, path, method) => {
+        if (path.endsWith('/admin/users') && method === 'GET') {
+          return json(route, 409, memberErr);
+        }
+        if (path.endsWith('/admin/users') && method === 'POST') {
+          return json(route, 201, {
+            user: { id: B, username: 'newuser' },
+            temporary_password: 'late-temp-secret'
+          });
+        }
+      }
+    );
+    const guards = await open(page, '/admin');
+    await expectReload(page.locator('.error-box').first());
+    await page.getByLabel('Username').fill('newuser');
+    await page.getByRole('button', { name: 'Create User' }).click();
+    await expect(page.getByRole('button', { name: 'Create User' })).toBeEnabled();
+    await expect(page.locator('body')).not.toContainText('late-temp-secret');
+    await expect(page.locator('textarea')).toHaveCount(0);
+    guards.assertClean();
+  });
 });
 
 test.describe('member-mismatch refusals on writes', () => {
