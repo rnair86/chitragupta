@@ -40,7 +40,7 @@ func toAPITokenResponse(t domain.APIToken) apiTokenResponse {
 	return resp
 }
 
-type listAPITokensInput struct{}
+type listAPITokensInput struct{ memberCheckHeader }
 
 type listAPITokensOutput struct {
 	Body struct {
@@ -50,6 +50,7 @@ type listAPITokensOutput struct {
 }
 
 type createAPITokenInput struct {
+	memberCheckHeader
 	Body struct {
 		Name             string   `json:"name"`
 		Scopes           []string `json:"scopes" nullable:"false"`
@@ -65,11 +66,12 @@ type createAPITokenOutput struct {
 }
 
 type revokeAPITokenInput struct {
+	memberCheckHeader
 	TokenID string `path:"token_id"`
 }
 
 func registerTokenRoutes(api huma.API, deps apiDeps) {
-	memberOnly := huma.Middlewares{deps.guards.requireSession(false, domain.RoleUser)}
+	memberOnly := huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleUser)}
 	member := func(ctx context.Context) (string, error) {
 		auth, ok := authSessionFromContext(ctx)
 		if !ok {
@@ -84,7 +86,7 @@ func registerTokenRoutes(api huma.API, deps apiDeps) {
 		Path:        apiBasePath + "/tokens",
 		Summary:     "List the signed-in member's active API tokens",
 		Tags:        []string{"tokens"},
-		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden},
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict},
 		Middlewares: memberOnly,
 	}, func(ctx context.Context, _ *listAPITokensInput) (*listAPITokensOutput, error) {
 		userID, err := member(ctx)
@@ -111,7 +113,7 @@ func registerTokenRoutes(api huma.API, deps apiDeps) {
 		Summary:       "Create a scoped API token and return its plaintext value once",
 		Tags:          []string{"tokens"},
 		DefaultStatus: http.StatusCreated,
-		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden},
+		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict},
 		Middlewares:   memberOnly,
 	}, func(ctx context.Context, in *createAPITokenInput) (*createAPITokenOutput, error) {
 		userID, err := member(ctx)
@@ -157,7 +159,7 @@ func registerTokenRoutes(api huma.API, deps apiDeps) {
 		Summary:       "Revoke one of the signed-in member's active API tokens",
 		Tags:          []string{"tokens"},
 		DefaultStatus: http.StatusNoContent,
-		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
 		Middlewares:   memberOnly,
 	}, func(ctx context.Context, in *revokeAPITokenInput) (*struct{}, error) {
 		userID, err := member(ctx)

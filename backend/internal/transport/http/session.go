@@ -15,6 +15,16 @@ import (
 
 const sessionCookieName = "chitragupta_session"
 
+// memberHeaderName carries the member ID the SPA believes is signed in; requireSession compares it
+// with the authenticated session.
+const memberHeaderName = "X-Chitragupta-Member"
+
+// memberCheckHeader declares the optional member header on checked operations. It has no format or
+// pattern so a malformed value reaches requireSession and is refused with 409, not 400.
+type memberCheckHeader struct {
+	Member string `header:"X-Chitragupta-Member" required:"false" doc:"ID of the member the client believes is signed in; a missing or different value is refused with 409"`
+}
+
 type authSessionContextKey struct{}
 
 func withAuthSession(ctx context.Context, auth app.AuthSession) context.Context {
@@ -64,7 +74,7 @@ type sessionGuards struct {
 	logger       *slog.Logger
 }
 
-func (g *sessionGuards) requireSession(gateExempt bool, requiredRole domain.Role) func(huma.Context, func(huma.Context)) {
+func (g *sessionGuards) requireSession(gateExempt, memberExempt bool, requiredRole domain.Role) func(huma.Context, func(huma.Context)) {
 	return func(hctx huma.Context, next func(huma.Context)) {
 		if g.app == nil {
 			writeHumaError(hctx, http.StatusUnauthorized, "unauthorized", "Sign in to continue")
@@ -93,6 +103,17 @@ func (g *sessionGuards) requireSession(gateExempt bool, requiredRole domain.Role
 
 		if auth.Renewed {
 			hctx.AppendHeader("Set-Cookie", buildSessionCookie(token, auth.Session.ExpiresAt, g.app.SessionTTL(), g.cookieSecure).String())
+		}
+
+		// The shared cookie may have switched accounts since this tab loaded, so the tab states which
+		// member it believes it is. The check runs before every other gate so a mismatched tab learns
+		// nothing about the signed-in account.
+		if !memberExempt && hctx.Header(memberHeaderName) != auth.User.ID {
+			writeHumaError(hctx, http.StatusConflict, "conflict", "The active account could not be confirmed. Reload and try again.", domain.Detail{
+				Field:   "member",
+				Message: "request member does not match the signed-in session",
+			})
+			return
 		}
 
 		if !gateExempt && auth.User.MustChangePassword {

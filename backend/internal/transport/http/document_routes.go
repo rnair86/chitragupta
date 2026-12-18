@@ -12,6 +12,8 @@ import (
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
+type listDocumentsInput struct{ memberCheckHeader }
+
 type listDocumentsOutput struct {
 	Body struct {
 		Documents []domain.DocumentHead `json:"documents" nullable:"false"`
@@ -19,6 +21,7 @@ type listDocumentsOutput struct {
 }
 
 type getDocumentInput struct {
+	memberCheckHeader
 	DocumentID string `path:"document_id"`
 	Version    int    `query:"version" minimum:"1" doc:"Revision to read; omitted reads the latest"`
 }
@@ -41,6 +44,7 @@ type getDocumentOutput struct {
 }
 
 type exportDocumentInput struct {
+	memberCheckHeader
 	DocumentID string `path:"document_id"`
 	// The body is optional: an empty body or {} exports the latest saved revision.
 	Body *struct {
@@ -57,7 +61,7 @@ type exportDocumentOutput struct {
 }
 
 func registerDocumentRoutes(api huma.API, deps apiDeps) {
-	memberOnly := huma.Middlewares{deps.guards.requireSession(false, domain.RoleUser)}
+	memberOnly := huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleUser)}
 	member := func(ctx context.Context) (string, error) {
 		auth, ok := authSessionFromContext(ctx)
 		if !ok {
@@ -72,9 +76,9 @@ func registerDocumentRoutes(api huma.API, deps apiDeps) {
 		Path:        apiBasePath + "/documents",
 		Summary:     "List the signed-in member's saved documents",
 		Tags:        []string{"documents"},
-		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden},
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict},
 		Middlewares: memberOnly,
-	}, func(ctx context.Context, _ *struct{}) (*listDocumentsOutput, error) {
+	}, func(ctx context.Context, _ *listDocumentsInput) (*listDocumentsOutput, error) {
 		userID, err := member(ctx)
 		if err != nil {
 			return nil, err
@@ -95,7 +99,7 @@ func registerDocumentRoutes(api huma.API, deps apiDeps) {
 		Summary:     "Read a saved document, one revision's frozen content and its revision list",
 		Tags:        []string{"documents"},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
-			http.StatusNotFound},
+			http.StatusNotFound, http.StatusConflict},
 		Middlewares: memberOnly,
 	}, func(ctx context.Context, in *getDocumentInput) (*getDocumentOutput, error) {
 		userID, err := member(ctx)
@@ -122,7 +126,7 @@ func registerDocumentRoutes(api huma.API, deps apiDeps) {
 		Summary:     "Render a saved revision to a PDF and return a signed download link",
 		Tags:        []string{"documents"},
 		Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
-			http.StatusNotFound, http.StatusTooManyRequests, http.StatusInternalServerError,
+			http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests, http.StatusInternalServerError,
 			http.StatusServiceUnavailable},
 		Middlewares: memberOnly,
 	}, func(ctx context.Context, in *exportDocumentInput) (*exportDocumentOutput, error) {

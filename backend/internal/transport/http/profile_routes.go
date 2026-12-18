@@ -78,7 +78,7 @@ type entryTypeDefinitionResponse struct {
 	Fields    []fieldDefinitionResponse `json:"fields" nullable:"false"`
 }
 
-type getProfileInput struct{}
+type getProfileInput struct{ memberCheckHeader }
 
 type getProfileOutput struct {
 	Body struct {
@@ -173,7 +173,7 @@ func toProfileSectionResponse(s domain.ProfileSection) profileSectionResponse {
 }
 
 func registerProfileRoutes(api huma.API, deps apiDeps) {
-	memberOnly := huma.Middlewares{deps.guards.requireSession(false, domain.RoleUser)}
+	memberOnly := huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleUser)}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "get-profile",
@@ -181,7 +181,7 @@ func registerProfileRoutes(api huma.API, deps apiDeps) {
 		Path:        apiBasePath + "/profile",
 		Summary:     "Read the signed-in member's Master Profile",
 		Tags:        []string{"profile"},
-		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden},
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict},
 		Middlewares: memberOnly,
 	}, func(ctx context.Context, _ *getProfileInput) (*getProfileOutput, error) {
 		auth, ok := authSessionFromContext(ctx)
@@ -229,6 +229,7 @@ type basicsSummaryVariantRequest struct {
 }
 
 type putBasicsInput struct {
+	memberCheckHeader
 	Body struct {
 		ExpectedVersion int                           `json:"expected_version" minimum:"0"`
 		Name            string                        `json:"name"`
@@ -254,7 +255,7 @@ func registerProfileBasicsRoutes(api huma.API, deps apiDeps) {
 		Summary:     "Save the signed-in member's basics and record a revision when the profile changed",
 		Tags:        []string{"profile"},
 		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict},
-		Middlewares: huma.Middlewares{deps.guards.requireSession(false, domain.RoleUser)},
+		Middlewares: huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleUser)},
 	}, func(ctx context.Context, in *putBasicsInput) (*putBasicsOutput, error) {
 		auth, ok := authSessionFromContext(ctx)
 		if !ok {
@@ -291,6 +292,7 @@ func registerProfileBasicsRoutes(api huma.API, deps apiDeps) {
 }
 
 type createEntryInput struct {
+	memberCheckHeader
 	SectionID string `path:"section_id"`
 	Body      struct {
 		Data rawJSONObject `json:"data"`
@@ -298,6 +300,7 @@ type createEntryInput struct {
 }
 
 type updateEntryInput struct {
+	memberCheckHeader
 	EntryID string `path:"entry_id"`
 	Body    struct {
 		ExpectedVersion int           `json:"expected_version" minimum:"1"`
@@ -306,6 +309,7 @@ type updateEntryInput struct {
 }
 
 type deleteEntryInput struct {
+	memberCheckHeader
 	EntryID         string `path:"entry_id"`
 	ExpectedVersion int    `query:"expected_version" minimum:"1" required:"true"`
 }
@@ -315,7 +319,7 @@ type entryOutput struct {
 }
 
 func registerProfileEntryRoutes(api huma.API, deps apiDeps) {
-	memberOnly := huma.Middlewares{deps.guards.requireSession(false, domain.RoleUser)}
+	memberOnly := huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleUser)}
 	member := func(ctx context.Context) (string, error) {
 		auth, ok := authSessionFromContext(ctx)
 		if !ok {
@@ -331,7 +335,7 @@ func registerProfileEntryRoutes(api huma.API, deps apiDeps) {
 		Summary:       "Add an entry to one of the signed-in member's sections and record a revision",
 		Tags:          []string{"profile"},
 		DefaultStatus: http.StatusCreated,
-		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
 		Middlewares:   memberOnly,
 	}, func(ctx context.Context, in *createEntryInput) (*entryOutput, error) {
 		userID, err := member(ctx)

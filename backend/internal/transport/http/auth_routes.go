@@ -35,6 +35,7 @@ type logoutOutput struct {
 }
 
 type changePasswordInput struct {
+	memberCheckHeader
 	Body struct {
 		CurrentPassword string `json:"current_password"`
 		NewPassword     string `json:"new_password"`
@@ -89,7 +90,7 @@ func registerAuthRoutes(api huma.API, deps apiDeps) {
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{http.StatusUnauthorized},
-		Middlewares:   huma.Middlewares{deps.guards.requireSession(true, "")},
+		Middlewares:   huma.Middlewares{deps.guards.requireSession(true, true, "")},
 	}, func(ctx context.Context, _ *logoutInput) (*logoutOutput, error) {
 		auth, ok := authSessionFromContext(ctx)
 		if !ok {
@@ -109,7 +110,7 @@ func registerAuthRoutes(api huma.API, deps apiDeps) {
 		Summary:     "Return the authenticated user",
 		Tags:        []string{"auth"},
 		Errors:      []int{http.StatusUnauthorized},
-		Middlewares: huma.Middlewares{deps.guards.requireSession(true, "")},
+		Middlewares: huma.Middlewares{deps.guards.requireSession(true, true, "")},
 	}, func(ctx context.Context, _ *meInput) (*meOutput, error) {
 		auth, ok := authSessionFromContext(ctx)
 		if !ok {
@@ -125,8 +126,8 @@ func registerAuthRoutes(api huma.API, deps apiDeps) {
 		Summary:       "Change the signed-in user's password",
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusNoContent,
-		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized},
-		Middlewares:   huma.Middlewares{deps.guards.requireSession(true, "")},
+		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusConflict},
+		Middlewares:   huma.Middlewares{deps.guards.requireSession(true, false, "")},
 	}, func(ctx context.Context, input *changePasswordInput) (*changePasswordOutput, error) {
 		auth, ok := authSessionFromContext(ctx)
 		if !ok {
