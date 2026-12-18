@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { apiClient, formatChangePasswordError } from '#lib/api/client.ts';
+  import { createApiClient, formatChangePasswordError } from '#lib/api/client.ts';
   import type { LayoutData } from '../+layout.ts';
 
   let { data }: { data: { user: LayoutData['user'] } } = $props();
@@ -30,9 +30,12 @@
     }
     submitting = true;
     try {
-      const { error, response } = await apiClient.POST('/api/v1/auth/change-password', {
-        body: { current_password: currentPassword, new_password: newPassword }
-      });
+      const { error, response } = await createApiClient(undefined, data.user?.id).POST(
+        '/api/v1/auth/change-password',
+        {
+          body: { current_password: currentPassword, new_password: newPassword }
+        }
+      );
       if (!response.ok) {
         errorMessage = formatChangePasswordError(response.status, error);
         return;

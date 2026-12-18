@@ -3,10 +3,12 @@ import type { ApiError, ProfileData } from '#lib/api/client.ts';
 
 let getImpl: () => unknown = () => undefined;
 const get = () => getImpl();
+const createApiClient = vi.fn<(...args: unknown[]) => unknown>(() => ({ GET: get }));
+const memberId = '01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e61';
 
 vi.mock('#lib/api/client.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/api/client.ts')>()),
-  createApiClient: () => ({ GET: get })
+  createApiClient: (...args: unknown[]) => createApiClient(...args)
 }));
 
 const { load } = await import('./+page.ts');
@@ -14,7 +16,7 @@ type LoadEvent = Parameters<typeof load>[0];
 
 const loadEvent = {
   fetch: vi.fn(),
-  parent: vi.fn().mockResolvedValue({ user: null })
+  parent: vi.fn().mockResolvedValue({ user: { id: memberId } })
 } as unknown as LoadEvent;
 
 function reply(status: number, body: { data?: unknown; error?: ApiError }) {
@@ -24,6 +26,7 @@ function reply(status: number, body: { data?: unknown; error?: ApiError }) {
 
 beforeEach(() => {
   getImpl = () => undefined;
+  createApiClient.mockClear();
 });
 
 describe('profile page load', () => {
@@ -55,7 +58,8 @@ describe('profile page load', () => {
       ]
     };
     reply(200, { data: profile });
-    expect(await load(loadEvent)).toEqual({ profile, error: null });
+    expect(await load(loadEvent)).toEqual({ memberId, profile, error: null });
+    expect(createApiClient).toHaveBeenCalledWith(loadEvent.fetch, memberId);
   });
 
   it('redirects to /change-password on the password gate', async () => {
@@ -75,6 +79,7 @@ describe('profile page load', () => {
   it('reports non-gate HTTP failures without redirecting', async () => {
     reply(500, { error: { code: 'internal_error', message: 'x' } });
     expect(await load(loadEvent)).toEqual({
+      memberId,
       profile: null,
       error: 'Could not load your profile (HTTP 500).'
     });
@@ -85,8 +90,18 @@ describe('profile page load', () => {
       throw new TypeError('network');
     };
     expect(await load(loadEvent)).toEqual({
+      memberId,
       profile: null,
       error: 'Could not reach the server. Verify the service is running and try again.'
     });
+  });
+
+  it('redirects to /login without a request when signed out', async () => {
+    const signedOut = { fetch: vi.fn(), parent: vi.fn().mockResolvedValue({ user: null }) };
+    await expect(load(signedOut as unknown as LoadEvent)).rejects.toMatchObject({
+      status: 302,
+      location: '/login'
+    });
+    expect(createApiClient).not.toHaveBeenCalled();
   });
 });

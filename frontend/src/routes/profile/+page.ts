@@ -3,18 +3,22 @@ import { createApiClient, isPasswordChangeGate, type ProfileData } from '#lib/ap
 import type { PageLoad } from './$types';
 
 export interface ProfilePageData {
+  memberId: string;
   profile: ProfileData | null;
   error: string | null;
 }
 
 export const load: PageLoad = async ({ fetch, parent }): Promise<ProfilePageData> => {
   // Layout and page loads run in parallel; wait so a redirected admin never fires the request.
-  await parent();
+  const { user } = await parent();
+  if (!user) redirect(302, '/login');
+  const memberId = user.id;
   let result: Awaited<ReturnType<typeof fetchProfile>>;
   try {
-    result = await fetchProfile(fetch);
+    result = await fetchProfile(fetch, memberId);
   } catch {
     return {
+      memberId,
       profile: null,
       error: 'Could not reach the server. Verify the service is running and try again.'
     };
@@ -25,13 +29,14 @@ export const load: PageLoad = async ({ fetch, parent }): Promise<ProfilePageData
   }
   if (!result.response.ok || !result.data) {
     return {
+      memberId,
       profile: null,
       error: `Could not load your profile (HTTP ${result.response.status}).`
     };
   }
-  return { profile: result.data, error: null };
+  return { memberId, profile: result.data, error: null };
 };
 
-function fetchProfile(fetchFn: typeof fetch) {
-  return createApiClient(fetchFn).GET('/api/v1/profile');
+function fetchProfile(fetchFn: typeof fetch, memberId: string) {
+  return createApiClient(fetchFn, memberId).GET('/api/v1/profile');
 }

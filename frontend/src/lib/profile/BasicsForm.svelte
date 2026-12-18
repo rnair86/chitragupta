@@ -2,7 +2,7 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { tick, untrack } from 'svelte';
-  import { apiClient, isPasswordChangeGate, type ProfileBasics } from '#lib/api/client.ts';
+  import { createApiClient, isPasswordChangeGate, type ProfileBasics } from '#lib/api/client.ts';
   import {
     MAX_LINKS,
     constraintMessage,
@@ -22,11 +22,13 @@
 
   let {
     basics,
+    memberId,
     onSaved,
     onCancel,
     onReloadLatest
   }: {
     basics: ProfileBasics;
+    memberId: string;
     onSaved: (saved: ProfileBasics) => Promise<void> | void;
     onCancel: () => void;
     onReloadLatest: () => Promise<void>;
@@ -127,9 +129,12 @@
     errors = {};
     formError = null;
     try {
-      const { data, error, response } = await apiClient.PUT('/api/v1/profile/basics', {
-        body: toPutBody(draft, base)
-      });
+      const { data, error, response } = await createApiClient(undefined, memberId).PUT(
+        '/api/v1/profile/basics',
+        {
+          body: toPutBody(draft, base)
+        }
+      );
       if (isPasswordChangeGate(response.status, error)) {
         await goto(resolve('/change-password'));
         return;

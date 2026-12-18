@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiError } from '#lib/api/client.ts';
 
 const get = vi.fn();
+const createApiClient = vi.fn<(...args: unknown[]) => unknown>(() => ({ GET: get }));
+const memberId = '01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e61';
 
 vi.mock('#lib/api/client.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/api/client.ts')>()),
-  createApiClient: () => ({ GET: get })
+  createApiClient: (...args: unknown[]) => createApiClient(...args)
 }));
 
 const list = await import('./+page.ts');
@@ -15,7 +17,7 @@ function reply(status: number, body: { data?: unknown; error?: ApiError }) {
   get.mockResolvedValue({ ...body, response: { status, ok: status >= 200 && status < 300 } });
 }
 
-const base = { fetch: vi.fn(), parent: vi.fn().mockResolvedValue({ user: null }) };
+const base = { fetch: vi.fn(), parent: vi.fn().mockResolvedValue({ user: { id: memberId } }) };
 const listEvent = base as unknown as Parameters<typeof list.load>[0];
 const detailEvent = (query = '') =>
   ({
@@ -32,12 +34,18 @@ const gate: ApiError = {
 
 beforeEach(() => {
   get.mockReset();
+  createApiClient.mockClear();
 });
 
 describe('/documents page load', () => {
   it('returns the saved documents', async () => {
     reply(200, { data: { documents: [{ id: 'doc-1' }] } });
-    expect(await list.load(listEvent)).toEqual({ documents: [{ id: 'doc-1' }], error: null });
+    expect(await list.load(listEvent)).toEqual({
+      memberId,
+      documents: [{ id: 'doc-1' }],
+      error: null
+    });
+    expect(createApiClient).toHaveBeenCalledWith(base.fetch, memberId);
   });
 
   it('redirects on the password change gate', async () => {
@@ -62,10 +70,12 @@ describe('/documents/[id] page load', () => {
   it('reads the latest revision when none is asked for', async () => {
     reply(200, { data: { document: { id: 'doc-1' } } });
     expect(await detail.load(detailEvent())).toEqual({
+      memberId,
       view: { document: { id: 'doc-1' } },
       notFound: false,
       error: null
     });
+    expect(createApiClient).toHaveBeenCalledWith(base.fetch, memberId);
     expect(get).toHaveBeenCalledWith('/api/v1/documents/{document_id}', {
       params: { path: { document_id: 'doc-1' }, query: {} }
     });
@@ -81,7 +91,12 @@ describe('/documents/[id] page load', () => {
 
   it('treats an unknown document, revision or version as not found', async () => {
     reply(404, {});
-    expect(await detail.load(detailEvent())).toEqual({ view: null, notFound: true, error: null });
+    expect(await detail.load(detailEvent())).toEqual({
+      memberId,
+      view: null,
+      notFound: true,
+      error: null
+    });
     for (const query of ['?version=0', '?version=abc', '?version=1.5', '?version=']) {
       get.mockClear();
       expect(await detail.load(detailEvent(query))).toMatchObject({ notFound: true });
@@ -100,5 +115,18 @@ describe('/documents/[id] page load', () => {
       notFound: false,
       error: 'Could not load this document (HTTP 500).'
     });
+  });
+});
+
+describe('signed out', () => {
+  it('redirects to /login without a request', async () => {
+    const parent = vi.fn().mockResolvedValue({ user: null });
+    for (const run of [
+      () => list.load({ ...listEvent, parent }),
+      () => detail.load({ ...detailEvent(), parent })
+    ]) {
+      await expect(run()).rejects.toMatchObject({ status: 302, location: '/login' });
+    }
+    expect(createApiClient).not.toHaveBeenCalled();
   });
 });

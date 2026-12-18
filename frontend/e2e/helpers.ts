@@ -60,6 +60,16 @@ export function getBaseURL(): string {
   return url;
 }
 
+// The signed-in member, for direct API calls that the SPA client does not make.
+export async function memberHeaders(page: Page): Promise<Record<string, string>> {
+  const response = await page.request.get(`${getBaseURL()}/api/v1/auth/me`);
+  expect(response.status()).toBe(200);
+  const { id } = (await response.json()) as { id: string };
+  return { 'X-Chitragupta-Member': id };
+}
+
+const memberExempt = new Set(['/api/v1/auth/me', '/api/v1/auth/login', '/api/v1/auth/logout']);
+
 export interface BrowserGuards {
   assertClean: () => void;
 }
@@ -77,6 +87,7 @@ export async function attachBrowserGuards(
   const pageErrors: string[] = [];
   const cspViolations: string[] = [];
   const externalRequests: string[] = [];
+  const requestsWithoutMember: string[] = [];
   const allowedConsoleErrors = options.allowedConsoleErrors ?? [];
 
   page.on('console', (msg) => {
@@ -99,6 +110,14 @@ export async function attachBrowserGuards(
       const origin = new URL(reqURL).origin;
       if (origin !== expectedOrigin) {
         externalRequests.push(`${req.method()} ${reqURL}`);
+      }
+      const { pathname } = new URL(reqURL);
+      if (
+        pathname.startsWith('/api/v1/') &&
+        !memberExempt.has(pathname) &&
+        !req.headers()['x-chitragupta-member']
+      ) {
+        requestsWithoutMember.push(`${req.method()} ${pathname}`);
       }
     }
   });
@@ -123,6 +142,7 @@ export async function attachBrowserGuards(
       expect(pageErrors).toEqual([]);
       expect(cspViolations).toEqual([]);
       expect(externalRequests).toEqual([]);
+      expect(requestsWithoutMember).toEqual([]);
     }
   };
 }
