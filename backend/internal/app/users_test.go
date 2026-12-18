@@ -408,6 +408,47 @@ func (s *fakeStore) LatestProfileRevision(_ context.Context, userID string) (dom
 	return latest, nil
 }
 
+func (s *fakeStore) ListProfileRevisions(_ context.Context, userID string, beforeVersion *int, limit int) ([]domain.ProfileRevisionSummary, error) {
+	var rows []domain.ProfileRevision
+	for _, r := range s.profileRevisions {
+		if r.UserID == userID && (beforeVersion == nil || r.Version < *beforeVersion) {
+			rows = append(rows, r)
+		}
+	}
+	slices.SortFunc(rows, func(a, b domain.ProfileRevision) int { return cmp.Compare(b.Version, a.Version) })
+	if len(rows) > limit {
+		rows = rows[:limit]
+	}
+	out := make([]domain.ProfileRevisionSummary, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, s.revisionSummary(r))
+	}
+	return out, nil
+}
+
+func (s *fakeStore) GetProfileRevision(_ context.Context, userID, revisionID string) (domain.ProfileRevisionDetail, error) {
+	r, ok := s.profileRevisions[revisionID]
+	if !ok || r.UserID != userID {
+		return domain.ProfileRevisionDetail{}, domain.ErrNotFound
+	}
+	return domain.ProfileRevisionDetail{
+		ProfileRevisionSummary: s.revisionSummary(r), SnapshotJSON: r.SnapshotJSON, SnapshotSchemaVersion: r.SnapshotSchemaVersion,
+	}, nil
+}
+
+func (s *fakeStore) revisionSummary(r domain.ProfileRevision) domain.ProfileRevisionSummary {
+	sum := domain.ProfileRevisionSummary{
+		ID: r.ID, Version: r.Version, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, APITokenID: r.APITokenID, ChangeSummary: r.ChangeSummary,
+	}
+	// Like the SQLite left join: a missing or another member's token leaves the name null.
+	if r.APITokenID != nil {
+		if tok, ok := s.apiTokens[*r.APITokenID]; ok && tok.UserID == r.UserID {
+			sum.TokenName = &tok.Name
+		}
+	}
+	return sum
+}
+
 func (s *fakeStore) CreateProfileRevision(_ context.Context, rev domain.ProfileRevision) error {
 	s.profileRevisions[rev.ID] = rev
 	return nil

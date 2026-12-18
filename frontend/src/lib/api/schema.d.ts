@@ -193,6 +193,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/profile/revisions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the signed-in member's profile revisions, newest first, 25 per page */
+    get: operations['list-profile-revisions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/profile/revisions/{revision_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read one of the signed-in member's profile revisions with its snapshot */
+    get: operations['get-profile-revision'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/profile/sections/{section_id}/entries': {
     parameters: {
       query?: never;
@@ -396,6 +430,14 @@ export interface components {
     ListDocumentsOutputBody: {
       documents: components['schemas']['DocumentHead'][];
     };
+    ListRevisionsOutputBody: {
+      /**
+       * Format: int64
+       * @description Pass as before_version for the next page; null on the last page
+       */
+      next_before_version: number | null;
+      revisions: components['schemas']['RevisionSummaryResponse'][];
+    };
     ListUsersOutputBody: {
       users: components['schemas']['AdminUserResponse'][];
     };
@@ -453,6 +495,15 @@ export interface components {
       sort_order: number;
       title: string;
     };
+    ProfileSnapshotResponse: {
+      basics: components['schemas']['SnapshotBasicsResponse'];
+      sections: components['schemas']['SnapshotSectionResponse'][];
+      /**
+       * Format: int64
+       * @enum {integer}
+       */
+      snapshot_schema_version: 1;
+    };
     ProfileSummaryVariantResponse: {
       headline?: string;
       id: string;
@@ -473,6 +524,11 @@ export interface components {
       summary_variants: components['schemas']['BasicsSummaryVariantRequest'][];
       title: string;
     };
+    RevisionCheckpointResponse: {
+      /** Format: date-time */
+      created_at: string;
+      name: string;
+    };
     RevisionDetail: {
       api_token_id: string | null;
       api_token_name: string | null;
@@ -485,6 +541,20 @@ export interface components {
       source_profile_revision_id: string | null;
       template: components['schemas']['RevisionTemplateRef'];
       theme: unknown;
+      /** Format: int64 */
+      version: number;
+    };
+    RevisionDetailResponse: {
+      api_token_id: string | null;
+      change_summary: string;
+      checkpoints: components['schemas']['RevisionCheckpointResponse'][];
+      /** Format: date-time */
+      created_at: string;
+      /** @enum {string} */
+      created_by: 'user' | 'agent' | 'system';
+      id: string;
+      snapshot: components['schemas']['ProfileSnapshotResponse'];
+      token_name: string | null;
       /** Format: int64 */
       version: number;
     };
@@ -501,10 +571,56 @@ export interface components {
       /** Format: int64 */
       version: number;
     };
+    RevisionSummaryResponse: {
+      api_token_id: string | null;
+      change_summary: string;
+      checkpoints: components['schemas']['RevisionCheckpointResponse'][];
+      /** Format: date-time */
+      created_at: string;
+      /** @enum {string} */
+      created_by: 'user' | 'agent' | 'system';
+      id: string;
+      token_name: string | null;
+      /** Format: int64 */
+      version: number;
+    };
     RevisionTemplateRef: {
       id: string;
       /** Format: int64 */
       version: number;
+    };
+    SnapshotBasicsResponse: {
+      custom: {
+        [key: string]: unknown;
+      };
+      email?: string;
+      links: components['schemas']['ProfileLinkResponse'][];
+      location?: components['schemas']['ProfileLocationResponse'];
+      name?: string;
+      phone?: string;
+      summary_variants: components['schemas']['ProfileSummaryVariantResponse'][];
+      title?: string;
+    };
+    SnapshotEntryResponse: {
+      data: {
+        [key: string]: unknown;
+      };
+      display_style: string;
+      id: string;
+      is_featured: boolean;
+      /** Format: int64 */
+      sort_order: number;
+    };
+    SnapshotSectionResponse: {
+      entries: components['schemas']['SnapshotEntryResponse'][];
+      entry_type: string;
+      id: string;
+      is_custom: boolean;
+      is_hidden: boolean;
+      slug: string;
+      /** Format: int64 */
+      sort_order: number;
+      title: string;
     };
     TemplateRef: {
       builtin_key: string | null;
@@ -1434,6 +1550,165 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+    };
+  };
+  'list-profile-revisions': {
+    parameters: {
+      query?: {
+        /** @description Exclusive upper bound: only revisions with a lower version are returned */
+        before_version?: number;
+      };
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListRevisionsOutputBody'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+    };
+  };
+  'get-profile-revision': {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
+      path: {
+        revision_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevisionDetailResponse'];
         };
       };
       /** @description Unauthorized */

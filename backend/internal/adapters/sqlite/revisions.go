@@ -75,3 +75,94 @@ func (w writer) DeleteUserProfileRevisions(ctx context.Context, userID string) e
 	}
 	return nil
 }
+
+// Two fixed statements, not one with a nullable bound: "? IS NULL OR version < ?" keeps SQLite from
+// seeking the (user_id, version) index range, so deep pages would scan past every newer revision.
+const (
+	listRevisionsSelect = `
+		SELECT pr.id, pr.version, pr.created_at, pr.created_by, pr.api_token_id, t.name, pr.change_summary
+		FROM profile_revisions pr
+		LEFT JOIN api_tokens t ON t.id = pr.api_token_id AND t.user_id = pr.user_id`
+	listRevisionsFirstPage = listRevisionsSelect + `
+		WHERE pr.user_id = ?
+		ORDER BY pr.version DESC
+		LIMIT ?`
+	listRevisionsBefore = listRevisionsSelect + `
+		WHERE pr.user_id = ? AND pr.version < ?
+		ORDER BY pr.version DESC
+		LIMIT ?`
+)
+
+func (r reader) ListProfileRevisions(ctx context.Context, userID string, beforeVersion *int, limit int) ([]domain.ProfileRevisionSummary, error) {
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if beforeVersion == nil {
+		rows, err = r.q.QueryContext(ctx, listRevisionsFirstPage, userID, limit)
+	} else {
+		rows, err = r.q.QueryContext(ctx, listRevisionsBefore, userID, *beforeVersion, limit)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("listing profile revisions for user %s: %w", userID, err)
+	}
+	defer rows.Close()
+
+	out := []domain.ProfileRevisionSummary{}
+	for rows.Next() {
+		s, err := scanProfileRevisionSummary(rows)
+		if err != nil {
+			return nil, fmt.Errorf("listing profile revisions for user %s: %w", userID, err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing profile revisions for user %s: %w", userID, err)
+	}
+	return out, nil
+}
+
+func (r reader) GetProfileRevision(ctx context.Context, userID, revisionID string) (domain.ProfileRevisionDetail, error) {
+	row := r.q.QueryRowContext(ctx, `
+		SELECT pr.id, pr.version, pr.created_at, pr.created_by, pr.api_token_id, t.name, pr.change_summary,
+		       pr.snapshot_json, pr.snapshot_schema_version
+		FROM profile_revisions pr
+		LEFT JOIN api_tokens t ON t.id = pr.api_token_id AND t.user_id = pr.user_id
+		WHERE pr.user_id = ? AND pr.id = ?`, userID, revisionID)
+	var d domain.ProfileRevisionDetail
+	err := scanProfileRevision(row, &d.ProfileRevisionSummary, &d.SnapshotJSON, &d.SnapshotSchemaVersion)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ProfileRevisionDetail{}, fmt.Errorf("reading profile revision %s: %w", revisionID, domain.ErrNotFound)
+	}
+	if err != nil {
+		return domain.ProfileRevisionDetail{}, fmt.Errorf("reading profile revision %s: %w", revisionID, err)
+	}
+	return d, nil
+}
+
+func scanProfileRevisionSummary(row rowScanner) (domain.ProfileRevisionSummary, error) {
+	var s domain.ProfileRevisionSummary
+	err := scanProfileRevision(row, &s)
+	return s, err
+}
+
+// scanProfileRevision scans the seven summary columns, then any extra destinations.
+func scanProfileRevision(row rowScanner, s *domain.ProfileRevisionSummary, extra ...any) error {
+	var (
+		createdMs  int64
+		apiTokenID sql.NullString
+		tokenName  sql.NullString
+	)
+	dest := append([]any{&s.ID, &s.Version, &createdMs, &s.CreatedBy, &apiTokenID, &tokenName, &s.ChangeSummary}, extra...)
+	if err := row.Scan(dest...); err != nil {
+		return err
+	}
+	if apiTokenID.Valid {
+		s.APITokenID = &apiTokenID.String
+	}
+	if tokenName.Valid {
+		s.TokenName = &tokenName.String
+	}
+	s.CreatedAt = time.UnixMilli(createdMs).UTC()
+	return nil
+}

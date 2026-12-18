@@ -1,11 +1,13 @@
 package domain
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"reflect"
 	"slices"
@@ -313,4 +315,109 @@ func (b ProfileBasics) SameContent(o ProfileBasics) bool {
 	b.UserID, o.UserID = "", ""
 	b.Version, o.Version = 0, 0
 	return reflect.DeepEqual(b, o)
+}
+
+// SnapshotBasics is the decoded basics object of a stored snapshot. Absent keys stay empty.
+type SnapshotBasics struct {
+	Name            string           `json:"name"`
+	Title           string           `json:"title"`
+	Email           string           `json:"email"`
+	Phone           string           `json:"phone"`
+	Location        Location         `json:"location"`
+	Links           []Link           `json:"links"`
+	SummaryVariants []SummaryVariant `json:"summary_variants"`
+	Custom          map[string]any   `json:"custom"`
+}
+
+// SnapshotEntry is a decoded snapshot entry. Numbers inside Data are json.Number tokens.
+type SnapshotEntry struct {
+	ID           string         `json:"id"`
+	Data         map[string]any `json:"data"`
+	DisplayStyle string         `json:"display_style"`
+	IsFeatured   bool           `json:"is_featured"`
+	SortOrder    int            `json:"sort_order"`
+}
+
+// SnapshotSection is a decoded snapshot section with its entries.
+type SnapshotSection struct {
+	ID        string          `json:"id"`
+	Slug      string          `json:"slug"`
+	Title     string          `json:"title"`
+	EntryType EntryType       `json:"entry_type"`
+	SortOrder int             `json:"sort_order"`
+	IsHidden  bool            `json:"is_hidden"`
+	IsCustom  bool            `json:"is_custom"`
+	Entries   []SnapshotEntry `json:"entries"`
+}
+
+// SnapshotContent is a stored profile snapshot read back into typed form.
+type SnapshotContent struct {
+	SchemaVersion int
+	Basics        SnapshotBasics
+	Sections      []SnapshotSection
+}
+
+// DecodeProfileSnapshot reads stored snapshot bytes. expectedSchemaVersion is the revision's
+// snapshot_schema_version column; it must be 1 and must equal the field inside the JSON, otherwise
+// the stored row is corrupt and the error is internal_error. Keys the encoder omits (links,
+// summary_variants, custom, entries) come back as empty non-nil values.
+func DecodeProfileSnapshot(raw []byte, expectedSchemaVersion int) (SnapshotContent, error) {
+	// The coded error is what API clients see, so it names no version or JSON detail. The cause category
+	// is for logs only and never carries decoder text or snapshot bytes.
+	bad := func(cause string) (SnapshotContent, error) {
+		return SnapshotContent{}, fmt.Errorf("decoding profile snapshot: %s: %w", cause,
+			&Error{Code: "internal_error", Message: "An unexpected error occurred"})
+	}
+	// Pointers tell an absent or null basics and sections apart from an empty one.
+	var doc struct {
+		SchemaVersion *int               `json:"snapshot_schema_version"`
+		Basics        *SnapshotBasics    `json:"basics"`
+		Sections      *[]SnapshotSection `json:"sections"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&doc); err != nil {
+		return bad("malformed json")
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return bad("trailing data")
+	}
+	switch {
+	case doc.SchemaVersion == nil:
+		return bad("schema version missing")
+	case *doc.SchemaVersion != expectedSchemaVersion:
+		return bad("schema version differs from the stored column")
+	case expectedSchemaVersion != SnapshotSchemaVersion:
+		return bad("unknown schema version")
+	case doc.Basics == nil:
+		return bad("basics missing")
+	case doc.Sections == nil:
+		return bad("sections missing")
+	}
+
+	out := SnapshotContent{SchemaVersion: SnapshotSchemaVersion, Basics: *doc.Basics, Sections: *doc.Sections}
+	if out.Basics.Links == nil {
+		out.Basics.Links = []Link{}
+	}
+	if out.Basics.SummaryVariants == nil {
+		out.Basics.SummaryVariants = []SummaryVariant{}
+	}
+	if out.Basics.Custom == nil {
+		out.Basics.Custom = map[string]any{}
+	}
+	if out.Sections == nil {
+		out.Sections = []SnapshotSection{}
+	}
+	for i := range out.Sections {
+		s := &out.Sections[i]
+		if s.Entries == nil {
+			s.Entries = []SnapshotEntry{}
+		}
+		for j := range s.Entries {
+			if s.Entries[j].Data == nil {
+				s.Entries[j].Data = map[string]any{}
+			}
+		}
+	}
+	return out, nil
 }

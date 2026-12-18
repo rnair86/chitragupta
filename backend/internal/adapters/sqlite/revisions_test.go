@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -158,4 +159,155 @@ func TestStartingProfileAndFirstChangeNumberSequentiallyAndRollBackTogether(t *t
 	if err := row.Scan(&system, &summary); err != nil || system != "system" || summary != "Starting profile" {
 		t.Errorf("starting revision = %q %q, %v", system, summary, err)
 	}
+}
+
+func TestListAndGetProfileRevisions(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "history.db"))
+	base := time.Date(2026, 12, 17, 17, 55, 12, 450_000_000, time.UTC)
+	userID, other, tokenID := domain.NewID(), domain.NewID(), domain.NewID()
+	hash := strings.Repeat("a", 64)
+	ids := map[int]string{}
+	err := store.InTx(ctx, func(tx domain.Tx) error {
+		for _, id := range []string{userID, other} {
+			if err := tx.CreateUser(ctx, domain.User{ID: id, Username: "u" + id[len(id)-6:], PasswordHash: "h", Role: domain.RoleUser, CreatedAt: base}); err != nil {
+				return err
+			}
+		}
+		if err := tx.CreateAPIToken(ctx, domain.APIToken{ID: tokenID, UserID: userID, Name: "Resume Importer", TokenHash: "th", Scopes: []domain.TokenScope{domain.ScopeRead}, CreatedAt: base}); err != nil {
+			return err
+		}
+		if err := tx.RevokeAPIToken(ctx, userID, tokenID, base); err != nil {
+			return err
+		}
+		for v := 1; v <= 30; v++ {
+			rev := domain.ProfileRevision{
+				ID: domain.NewID(), UserID: userID, Version: v, SnapshotJSON: `{"basics":{},"sections":[],"snapshot_schema_version":1}`,
+				SnapshotSchemaVersion: 1, ContentHash: hash, CreatedBy: "user", CreatedAt: base.Add(time.Duration(v) * time.Millisecond),
+			}
+			if v == 30 {
+				rev.CreatedBy, rev.APITokenID, rev.ChangeSummary = "agent", &tokenID, "Imported 8 entries"
+			}
+			ids[v] = rev.ID
+			if err := tx.CreateProfileRevision(ctx, rev); err != nil {
+				return err
+			}
+		}
+		// The other member's revision points at a token that is not theirs, and then at one that does not exist.
+		for v, id := range []string{tokenID, domain.NewID()} {
+			if err := tx.CreateProfileRevision(ctx, domain.ProfileRevision{
+				ID: domain.NewID(), UserID: other, Version: v + 1, SnapshotJSON: `{}`, SnapshotSchemaVersion: 1, ContentHash: hash,
+				CreatedBy: "agent", APITokenID: &id, CreatedAt: base,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	page1, err := store.ListProfileRevisions(ctx, userID, nil, 26)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := summaryVersions(page1); !slices.Equal(got, descending(30, 5)) {
+		t.Fatalf("page1 versions = %v, want 30 down to 5", got)
+	}
+	top := page1[0]
+	if top.CreatedBy != "agent" || top.APITokenID == nil || *top.APITokenID != tokenID || top.TokenName == nil || *top.TokenName != "Resume Importer" {
+		t.Errorf("agent row = %+v, want the revoked token's name", top)
+	}
+	if !top.CreatedAt.Equal(base.Add(30*time.Millisecond)) || top.CreatedAt.Nanosecond() != 480_000_000 {
+		t.Errorf("created_at = %v, want millisecond precision kept", top.CreatedAt)
+	}
+	if page1[1].APITokenID != nil || page1[1].TokenName != nil {
+		t.Errorf("user row = %+v, want null token fields", page1[1])
+	}
+
+	before := 6
+	page2, err := store.ListProfileRevisions(ctx, userID, &before, 26)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := summaryVersions(page2); !slices.Equal(got, descending(5, 1)) {
+		t.Errorf("page2 versions = %v, want 5 down to 1", got)
+	}
+	foreign, err := store.ListProfileRevisions(ctx, other, nil, 26)
+	if err != nil || len(foreign) != 2 || foreign[0].TokenName != nil || foreign[1].TokenName != nil || foreign[0].APITokenID == nil {
+		t.Errorf("another member's token or a missing one: %+v, err %v, want the id kept and the name null", foreign, err)
+	}
+	none, err := store.ListProfileRevisions(ctx, domain.NewID(), nil, 26)
+	if err != nil || none == nil || len(none) != 0 {
+		t.Errorf("unknown member: %v, %v, want empty non-nil", none, err)
+	}
+
+	got, err := store.GetProfileRevision(ctx, userID, ids[30])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != 30 || got.SnapshotSchemaVersion != 1 || got.SnapshotJSON == "" || got.TokenName == nil {
+		t.Errorf("detail = %+v", got)
+	}
+	if _, err := store.GetProfileRevision(ctx, other, ids[30]); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("another member's revision: err = %v, want ErrNotFound", err)
+	}
+	if _, err := store.GetProfileRevision(ctx, userID, "not-a-uuid"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("malformed id: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestListProfileRevisionsSeeksTheVersionRange(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "plan.db"))
+	for name, query := range map[string]string{"first page": listRevisionsFirstPage, "cursor page": listRevisionsBefore} {
+		args := []any{"user"}
+		if name == "cursor page" {
+			args = append(args, 10)
+		}
+		args = append(args, 26)
+		rows, err := store.readers.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var plan []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan = append(plan, detail)
+		}
+		rows.Close()
+		joined := strings.Join(plan, " | ")
+		if !strings.Contains(joined, "profile_revisions_user_version") && !strings.Contains(joined, "sqlite_autoindex_profile_revisions") {
+			t.Errorf("%s plan = %s, want an index on (user_id, version)", name, joined)
+		}
+		if strings.Contains(joined, "SCAN pr") || strings.Contains(joined, "USE TEMP B-TREE FOR ORDER BY") {
+			t.Errorf("%s plan = %s, want no full scan or sort", name, joined)
+		}
+		if name == "cursor page" && !strings.Contains(joined, "version<") {
+			t.Errorf("cursor plan = %s, want the version bound in the index seek", joined)
+		}
+		t.Logf("%s: %s", name, joined)
+	}
+}
+
+func summaryVersions(rows []domain.ProfileRevisionSummary) []int {
+	out := make([]int, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.Version)
+	}
+	return out
+}
+
+// descending returns from, from-1, ... to.
+func descending(from, to int) []int {
+	var out []int
+	for v := from; v >= to; v-- {
+		out = append(out, v)
+	}
+	return out
 }
