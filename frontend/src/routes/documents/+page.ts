@@ -3,17 +3,21 @@ import { createApiClient, isPasswordChangeGate, type DocumentHead } from '#lib/a
 import type { PageLoad } from './$types';
 
 export interface DocumentsPageData {
+  memberId: string;
   documents: DocumentHead[];
   error: string | null;
 }
 
 export const load: PageLoad = async ({ fetch, parent }): Promise<DocumentsPageData> => {
-  await parent();
+  const { user } = await parent();
+  if (!user) redirect(302, '/login');
+  const memberId = user.id;
   let result: Awaited<ReturnType<typeof fetchDocuments>>;
   try {
-    result = await fetchDocuments(fetch);
+    result = await fetchDocuments(fetch, memberId);
   } catch {
     return {
+      memberId,
       documents: [],
       error: 'Could not reach the server. Verify the service is running and try again.'
     };
@@ -23,13 +27,14 @@ export const load: PageLoad = async ({ fetch, parent }): Promise<DocumentsPageDa
   }
   if (!result.response.ok || !result.data) {
     return {
+      memberId,
       documents: [],
       error: `Could not load your documents (HTTP ${result.response.status}).`
     };
   }
-  return { documents: result.data.documents, error: null };
+  return { memberId, documents: result.data.documents, error: null };
 };
 
-function fetchDocuments(fetchFn: typeof fetch) {
-  return createApiClient(fetchFn).GET('/api/v1/documents');
+function fetchDocuments(fetchFn: typeof fetch, memberId: string) {
+  return createApiClient(fetchFn, memberId).GET('/api/v1/documents');
 }

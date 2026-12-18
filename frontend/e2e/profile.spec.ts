@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { attachBrowserGuards, expectBrandLogo, getBaseURL, waitForTransitions } from './helpers.ts';
+import {
+  attachBrowserGuards,
+  expectBrandLogo,
+  getBaseURL,
+  waitForTransitions,
+  memberHeaders
+} from './helpers.ts';
 
 const adminUsername = process.env.ADMIN_USERNAME || 'e2eadmin';
 const adminPassword = process.env.ADMIN_PASSWORD || 'e2e-test-password-123';
@@ -136,10 +142,13 @@ test('member opens Master Profile with Basics and ten default sections in order;
   await page.goto(`${baseURL}/profile`);
   await expect(page).toHaveURL(`${baseURL}/admin`);
 
-  const status = await page.evaluate(async () => {
-    const res = await fetch('/api/v1/profile', { credentials: 'same-origin' });
-    return res.status;
-  });
+  const status = await page.evaluate(
+    async (member) => {
+      const res = await fetch('/api/v1/profile', { credentials: 'same-origin', headers: member });
+      return res.status;
+    },
+    await memberHeaders(page)
+  );
   expect(status).toBe(403);
 
   guards.assertClean();
@@ -299,25 +308,28 @@ test('a stale save keeps the typed text, warns, and Reload Latest loads the save
 
   await page.getByRole('button', { name: 'Edit Basics' }).click();
   // Another tab saves first.
-  const status = await page.evaluate(async () => {
-    const res = await fetch('/api/v1/profile/basics', {
-      method: 'PUT',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        expected_version: 0,
-        name: 'Saved Elsewhere',
-        title: '',
-        email: '',
-        phone: '',
-        location: {},
-        links: [],
-        summary_variants: [],
-        custom: {}
-      })
-    });
-    return res.status;
-  });
+  const status = await page.evaluate(
+    async (member) => {
+      const res = await fetch('/api/v1/profile/basics', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { ...member, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          expected_version: 0,
+          name: 'Saved Elsewhere',
+          title: '',
+          email: '',
+          phone: '',
+          location: {},
+          links: [],
+          summary_variants: [],
+          custom: {}
+        })
+      });
+      return res.status;
+    },
+    await memberHeaders(page)
+  );
   expect(status).toBe(200);
 
   await page.getByLabel('Name').fill('My Unsaved Name');
@@ -474,11 +486,14 @@ test('member adds a work entry, reorders and edits highlights, then deletes it',
   await expect(row).toContainText('Data Engineer');
   await expect(row.getByTestId('entry-version')).toHaveText('v1');
 
-  const idsBefore = await page.evaluate(async () => {
-    const profile = await (await fetch('/api/v1/profile')).json();
-    const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
-    return entry.data.highlights.map((h: { id: string }) => h.id) as string[];
-  });
+  const idsBefore = await page.evaluate(
+    async (member) => {
+      const profile = await (await fetch('/api/v1/profile', { headers: member })).json();
+      const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
+      return entry.data.highlights.map((h: { id: string }) => h.id) as string[];
+    },
+    await memberHeaders(page)
+  );
   expect(idsBefore).toHaveLength(2);
 
   await row.getByRole('button', { name: 'Edit Data Engineer' }).click();
@@ -497,11 +512,14 @@ test('member adds a work entry, reorders and edits highlights, then deletes it',
   await expect(row.getByRole('button', { name: 'Edit Data Engineer' })).toBeFocused();
 
   await page.reload();
-  const afterReload = await page.evaluate(async () => {
-    const profile = await (await fetch('/api/v1/profile')).json();
-    const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
-    return entry.data.highlights as { id: string; text: string }[];
-  });
+  const afterReload = await page.evaluate(
+    async (member) => {
+      const profile = await (await fetch('/api/v1/profile', { headers: member })).json();
+      const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
+      return entry.data.highlights as { id: string; text: string }[];
+    },
+    await memberHeaders(page)
+  );
   expect(afterReload.map((h) => h.text)).toEqual([
     'Mentored two engineers.',
     'Cut batch time by 80%.',
@@ -545,19 +563,22 @@ test('a stale entry save keeps the typed text, warns, and Reload Latest discards
 
   await work.getByRole('button', { name: 'Edit Data Engineer' }).click();
   // Another tab saves first.
-  const status = await page.evaluate(async () => {
-    const profile = await (await fetch('/api/v1/profile')).json();
-    const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
-    const res = await fetch(`/api/v1/profile/entries/${entry.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        expected_version: entry.version,
-        data: { ...entry.data, position: 'Saved Elsewhere' }
-      })
-    });
-    return res.status;
-  });
+  const status = await page.evaluate(
+    async (member) => {
+      const profile = await (await fetch('/api/v1/profile', { headers: member })).json();
+      const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
+      const res = await fetch(`/api/v1/profile/entries/${entry.id}`, {
+        method: 'PUT',
+        headers: { ...member, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          expected_version: entry.version,
+          data: { ...entry.data, position: 'Saved Elsewhere' }
+        })
+      });
+      return res.status;
+    },
+    await memberHeaders(page)
+  );
   expect(status).toBe(200);
 
   const form = work.getByTestId('entry-form');
@@ -621,18 +642,21 @@ test('meets 44x44 CSS px touch targets in the mobile entry editor and conflict s
   await expectTarget(form.getByLabel('Highlight 1', { exact: true }));
   await expectTarget(form.getByLabel('Employment Type'));
 
-  await page.evaluate(async () => {
-    const profile = await (await fetch('/api/v1/profile')).json();
-    const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
-    await fetch(`/api/v1/profile/entries/${entry.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        expected_version: entry.version,
-        data: { ...entry.data, position: 'Elsewhere' }
-      })
-    });
-  });
+  await page.evaluate(
+    async (member) => {
+      const profile = await (await fetch('/api/v1/profile', { headers: member })).json();
+      const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
+      await fetch(`/api/v1/profile/entries/${entry.id}`, {
+        method: 'PUT',
+        headers: { ...member, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          expected_version: entry.version,
+          data: { ...entry.data, position: 'Elsewhere' }
+        })
+      });
+    },
+    await memberHeaders(page)
+  );
   await form.getByRole('button', { name: 'Save Entry' }).click();
   await expect(form.getByTestId('entry-conflict')).toBeVisible();
   await expectTarget(form.getByRole('button', { name: 'Reload Latest' }));
@@ -660,17 +684,20 @@ test('an open edit keeps its draft when the entry is deleted elsewhere and the p
   await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'entry-member-4');
   const work = await addWorkEntry(page);
   // A second entry gives the member something else to delete while editing the first.
-  await page.evaluate(async () => {
-    const profile = await (await fetch('/api/v1/profile')).json();
-    const section = profile.sections.find((s: { slug: string }) => s.slug === 'work');
-    await fetch(`/api/v1/profile/sections/${section.id}/entries`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        data: { name: 'Fictional Freight', position: 'Analyst', startDate: '2019' }
-      })
-    });
-  });
+  await page.evaluate(
+    async (member) => {
+      const profile = await (await fetch('/api/v1/profile', { headers: member })).json();
+      const section = profile.sections.find((s: { slug: string }) => s.slug === 'work');
+      await fetch(`/api/v1/profile/sections/${section.id}/entries`, {
+        method: 'POST',
+        headers: { ...member, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          data: { name: 'Fictional Freight', position: 'Analyst', startDate: '2019' }
+        })
+      });
+    },
+    await memberHeaders(page)
+  );
   await page.reload();
   await expect(work.getByTestId('entry-row')).toHaveCount(2);
 
@@ -678,15 +705,19 @@ test('an open edit keeps its draft when the entry is deleted elsewhere and the p
   const form = work.getByTestId('entry-form');
   await form.getByLabel('Position').fill('Draft Title');
   // Another tab deletes the entry being edited.
-  await page.evaluate(async () => {
-    const profile = await (await fetch('/api/v1/profile')).json();
-    const entry = profile.sections
-      .find((s: { slug: string }) => s.slug === 'work')
-      .entries.find((e: { data: { position: string } }) => e.data.position === 'Data Engineer');
-    await fetch(`/api/v1/profile/entries/${entry.id}?expected_version=${entry.version}`, {
-      method: 'DELETE'
-    });
-  });
+  await page.evaluate(
+    async (member) => {
+      const profile = await (await fetch('/api/v1/profile', { headers: member })).json();
+      const entry = profile.sections
+        .find((s: { slug: string }) => s.slug === 'work')
+        .entries.find((e: { data: { position: string } }) => e.data.position === 'Data Engineer');
+      await fetch(`/api/v1/profile/entries/${entry.id}?expected_version=${entry.version}`, {
+        method: 'DELETE',
+        headers: member
+      });
+    },
+    await memberHeaders(page)
+  );
 
   // Deleting the other entry refreshes the page data; the open draft must survive it.
   await work.getByRole('button', { name: 'Delete Analyst' }).click();
@@ -715,18 +746,21 @@ test('a failed Reload Latest keeps the unsaved draft and says so', async ({ page
   const work = await addWorkEntry(page);
 
   await work.getByRole('button', { name: 'Edit Data Engineer' }).click();
-  await page.evaluate(async () => {
-    const profile = await (await fetch('/api/v1/profile')).json();
-    const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
-    await fetch(`/api/v1/profile/entries/${entry.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        expected_version: entry.version,
-        data: { ...entry.data, position: 'Saved Elsewhere' }
-      })
-    });
-  });
+  await page.evaluate(
+    async (member) => {
+      const profile = await (await fetch('/api/v1/profile', { headers: member })).json();
+      const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
+      await fetch(`/api/v1/profile/entries/${entry.id}`, {
+        method: 'PUT',
+        headers: { ...member, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          expected_version: entry.version,
+          data: { ...entry.data, position: 'Saved Elsewhere' }
+        })
+      });
+    },
+    await memberHeaders(page)
+  );
   const form = work.getByTestId('entry-form');
   await form.getByLabel('Position').fill('Keep This Draft');
   await form.getByRole('button', { name: 'Save Entry' }).click();
@@ -765,18 +799,21 @@ test('a stale delete moves focus to Reload Latest inside the dialog', async ({
   });
   await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'entry-member-6');
   const work = await addWorkEntry(page);
-  await page.evaluate(async () => {
-    const profile = await (await fetch('/api/v1/profile')).json();
-    const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
-    await fetch(`/api/v1/profile/entries/${entry.id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        expected_version: entry.version,
-        data: { ...entry.data, location: 'Elsewhere' }
-      })
-    });
-  });
+  await page.evaluate(
+    async (member) => {
+      const profile = await (await fetch('/api/v1/profile', { headers: member })).json();
+      const entry = profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0];
+      await fetch(`/api/v1/profile/entries/${entry.id}`, {
+        method: 'PUT',
+        headers: { ...member, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          expected_version: entry.version,
+          data: { ...entry.data, location: 'Elsewhere' }
+        })
+      });
+    },
+    await memberHeaders(page)
+  );
 
   await work.getByRole('button', { name: 'Delete Data Engineer' }).click();
   const dialog = page.getByTestId('delete-dialog');
@@ -799,17 +836,20 @@ test('editing an entry keeps a large custom number it was created with', async (
     allowedConsoleErrors: [/status of 401/]
   });
   await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'entry-member-7');
-  const created = await page.evaluate(async () => {
-    const profile = await (await fetch('/api/v1/profile')).json();
-    const section = profile.sections.find((s: { slug: string }) => s.slug === 'work');
-    const res = await fetch(`/api/v1/profile/sections/${section.id}/entries`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      // Sent as raw text so the 1e20 token reaches the server exactly as an API client wrote it.
-      body: '{"data":{"name":"Acme","position":"Engineer","startDate":"2020","custom":{"big":1e20}}}'
-    });
-    return res.status;
-  });
+  const created = await page.evaluate(
+    async (member) => {
+      const profile = await (await fetch('/api/v1/profile', { headers: member })).json();
+      const section = profile.sections.find((s: { slug: string }) => s.slug === 'work');
+      const res = await fetch(`/api/v1/profile/sections/${section.id}/entries`, {
+        method: 'POST',
+        headers: { ...member, 'Content-Type': 'application/json' },
+        // Sent as raw text so the 1e20 token reaches the server exactly as an API client wrote it.
+        body: '{"data":{"name":"Acme","position":"Engineer","startDate":"2020","custom":{"big":1e20}}}'
+      });
+      return res.status;
+    },
+    await memberHeaders(page)
+  );
   expect(created).toBe(201);
   await page.reload();
 
@@ -821,11 +861,14 @@ test('editing an entry keeps a large custom number it was created with', async (
   await expect(work.getByTestId('section-status')).toHaveText('Entry saved.');
   await expect(work.getByTestId('entry-version')).toHaveText('v2');
 
-  const big = await page.evaluate(async () => {
-    const profile = await (await fetch('/api/v1/profile')).json();
-    return profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0].data.custom
-      .big;
-  });
+  const big = await page.evaluate(
+    async (member) => {
+      const profile = await (await fetch('/api/v1/profile', { headers: member })).json();
+      return profile.sections.find((s: { slug: string }) => s.slug === 'work').entries[0].data
+        .custom.big;
+    },
+    await memberHeaders(page)
+  );
   expect(big).toBe(1e20);
 
   guards.assertClean();
@@ -849,10 +892,13 @@ test('two quick submits of a new entry create it once', async ({ page }, testInf
   });
   await expect(work.getByTestId('section-status')).toHaveText('Entry added.');
 
-  const count = await page.evaluate(async () => {
-    const profile = await (await fetch('/api/v1/profile')).json();
-    return profile.sections.find((s: { slug: string }) => s.slug === 'work').entries.length;
-  });
+  const count = await page.evaluate(
+    async (member) => {
+      const profile = await (await fetch('/api/v1/profile', { headers: member })).json();
+      return profile.sections.find((s: { slug: string }) => s.slug === 'work').entries.length;
+    },
+    await memberHeaders(page)
+  );
   expect(count).toBe(1);
 
   guards.assertClean();

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
-    apiClient,
+    createApiClient,
     isPasswordChangeGate,
     type ProfileBasics,
     type ProfileData,
@@ -35,8 +35,13 @@
   // A failed refresh keeps the last loaded profile on screen, so open forms and their unsaved input
   // survive it; only a failed first load shows the error screen.
   let lastProfile = $state<ProfileData | null>(null);
+  // Belongs to the profile on screen, which a failed refresh can leave older than `data`.
+  let memberId = $state(untrack(() => data.memberId));
   $effect.pre(() => {
-    if (data.profile) lastProfile = data.profile;
+    if (data.profile) {
+      lastProfile = data.profile;
+      memberId = data.memberId;
+    }
   });
   const profile = $derived(data.profile ?? lastProfile);
   const refreshError = $derived(data.profile ? null : data.error);
@@ -181,9 +186,12 @@
     deleting = true;
     deleteProblem = null;
     try {
-      const { error, response } = await apiClient.DELETE('/api/v1/profile/entries/{entry_id}', {
-        params: { path: { entry_id: entry.id }, query: { expected_version: entry.version } }
-      });
+      const { error, response } = await createApiClient(undefined, memberId).DELETE(
+        '/api/v1/profile/entries/{entry_id}',
+        {
+          params: { path: { entry_id: entry.id }, query: { expected_version: entry.version } }
+        }
+      );
       if (isPasswordChangeGate(response.status, error)) {
         await goto(resolve('/change-password'));
         return;
@@ -411,6 +419,7 @@
         {#if editingBasics}
           <BasicsForm
             {basics}
+            {memberId}
             onSaved={handleBasicsSaved}
             onCancel={() => stopEditing('')}
             onReloadLatest={() => invalidateAll()}
@@ -522,6 +531,7 @@
             <div class="entry-editor" data-editor={`new-${section.slug}`}>
               <DefinitionForm
                 {definition}
+                {memberId}
                 sectionId={section.id}
                 sectionTitle={section.title}
                 idPrefix={`new-${section.slug}`}
@@ -551,6 +561,7 @@
                     <div class="entry-editor" data-editor={`entry-${entry.id}`}>
                       <DefinitionForm
                         {definition}
+                        {memberId}
                         sectionId={section.id}
                         sectionTitle={section.title}
                         entry={editedEntry}

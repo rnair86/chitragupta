@@ -58,9 +58,10 @@ export async function seedResume(baseURL: string, password: string): Promise<See
     .getSetCookie()
     .map((value) => value.split(';')[0])
     .join('; ');
+  const { id } = (await login.json()) as { id: string };
   const created = await postJSON(
     `${baseURL}/api/v1/tokens`,
-    { ...origin, Cookie: cookie },
+    { ...origin, Cookie: cookie, 'X-Chitragupta-Member': id },
     { name: 'E2E Tailoring', scopes: ['documents:write'] }
   );
   const { plaintext } = (await created.json()) as { plaintext: string };

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { attachBrowserGuards, getBaseURL } from './helpers.ts';
+import { attachBrowserGuards, getBaseURL, memberHeaders } from './helpers.ts';
 import { seededJobText, type SeededResume } from './seed-resume.ts';
 
 const adminUsername = process.env.ADMIN_USERNAME || 'e2eadmin';
@@ -113,7 +113,9 @@ test('another member and the admin cannot read the saved resume', async ({ page 
   await signIn(page, baseURL, adminUsername, adminPassword);
   await expect(page.getByRole('link', { name: 'Documents' })).toHaveCount(0);
   for (const path of ['/api/v1/documents', `/api/v1/documents/${resume.id}`]) {
-    const response = await page.request.get(`${baseURL}${path}`);
+    const response = await page.request.get(`${baseURL}${path}`, {
+      headers: await memberHeaders(page)
+    });
     expect(response.status()).toBe(403);
     expect(await response.text()).not.toContain('Acme');
   }
@@ -137,7 +139,9 @@ test('another member and the admin cannot read the saved resume', async ({ page 
   await expect(page.getByTestId('documents-empty')).toContainText('No saved resumes yet.');
   await expectHitArea(page.getByTestId('documents-empty').getByRole('link'));
 
-  const response = await page.request.get(`${baseURL}/api/v1/documents/${resume.id}`);
+  const response = await page.request.get(`${baseURL}/api/v1/documents/${resume.id}`, {
+    headers: await memberHeaders(page)
+  });
   expect(response.status()).toBe(404);
   expect(await response.text()).not.toContain('Acme');
   await page.goto(`${baseURL}/documents/${resume.id}`);

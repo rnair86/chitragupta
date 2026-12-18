@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { attachBrowserGuards, getBaseURL } from './helpers.ts';
+import { attachBrowserGuards, getBaseURL, memberHeaders } from './helpers.ts';
 import type { SeededResume } from './seed-resume.ts';
 
 const expectedErrors = [
@@ -78,7 +78,7 @@ test('Download PDF exports the displayed revision through a main-frame navigatio
 
   // The button handed out the stored artifact of revision 1, the same as an explicit export.
   const again = await page.request.post(`${baseURL}${exportURL}`, {
-    headers: { Origin: new URL(baseURL).origin },
+    headers: { Origin: new URL(baseURL).origin, ...(await memberHeaders(page)) },
     data: { version: 1 }
   });
   expect(again.status()).toBe(200);
@@ -196,7 +196,11 @@ test('a cross-origin export POST is refused and renders nothing', async ({ page 
   const baseURL = getBaseURL();
   const { resume } = await openResume(page, baseURL);
   const response = await page.request.post(`${baseURL}/api/v1/documents/${resume.id}/export`, {
-    headers: { Origin: 'http://evil.test', 'Sec-Fetch-Site': 'cross-site' },
+    headers: {
+      Origin: 'http://evil.test',
+      'Sec-Fetch-Site': 'cross-site',
+      ...(await memberHeaders(page))
+    },
     data: {}
   });
   expect(response.status()).toBe(403);

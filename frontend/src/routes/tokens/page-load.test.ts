@@ -3,10 +3,12 @@ import type { ApiError, ListTokensData } from '#lib/api/client.ts';
 
 let getImpl: () => unknown = () => undefined;
 const get = () => getImpl();
+const createApiClient = vi.fn<(...args: unknown[]) => unknown>(() => ({ GET: get }));
+const memberId = '01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e61';
 
 vi.mock('#lib/api/client.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('#lib/api/client.ts')>()),
-  createApiClient: () => ({ GET: get })
+  createApiClient: (...args: unknown[]) => createApiClient(...args)
 }));
 
 const { load } = await import('./+page.ts');
@@ -14,7 +16,7 @@ type LoadEvent = Parameters<typeof load>[0];
 
 const loadEvent = {
   fetch: vi.fn(),
-  parent: vi.fn().mockResolvedValue({ user: null })
+  parent: vi.fn().mockResolvedValue({ user: { id: memberId } })
 } as unknown as LoadEvent;
 
 function reply(status: number, body: { data?: unknown; error?: ApiError }) {
@@ -24,6 +26,7 @@ function reply(status: number, body: { data?: unknown; error?: ApiError }) {
 
 beforeEach(() => {
   getImpl = () => undefined;
+  createApiClient.mockClear();
 });
 
 describe('/tokens page load', () => {
@@ -43,10 +46,12 @@ describe('/tokens page load', () => {
     };
     reply(200, { data: body });
     expect(await load(loadEvent)).toEqual({
+      memberId,
       tokens: body.tokens,
       profileTokenTTLSeconds: 43200,
       error: null
     });
+    expect(createApiClient).toHaveBeenCalledWith(loadEvent.fetch, memberId);
   });
 
   it('redirects to /change-password on the password change gate', async () => {
@@ -70,5 +75,15 @@ describe('/tokens page load', () => {
     const data = await load(loadEvent);
     expect(data?.error).toContain('Could not reach the server');
     expect(data?.tokens).toEqual([]);
+    expect(data?.memberId).toBe(memberId);
+  });
+
+  it('redirects to /login without a request when signed out', async () => {
+    const signedOut = { fetch: vi.fn(), parent: vi.fn().mockResolvedValue({ user: null }) };
+    await expect(load(signedOut as unknown as LoadEvent)).rejects.toMatchObject({
+      status: 302,
+      location: '/login'
+    });
+    expect(createApiClient).not.toHaveBeenCalled();
   });
 });

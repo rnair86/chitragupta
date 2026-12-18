@@ -6,7 +6,7 @@
     type CustomValue,
     type ViewLink
   } from '#lib/documents/resume-view.ts';
-  import { apiClient, isPasswordChangeGate } from '#lib/api/client.ts';
+  import { createApiClient, isPasswordChangeGate } from '#lib/api/client.ts';
   import { formatExportError } from '#lib/documents/export.ts';
   import type { PageData } from './$types';
 
@@ -43,24 +43,26 @@
     const mine = ++attempt;
     exporting = true;
     exportError = null;
+    const client = createApiClient(undefined, data.memberId);
     try {
-      const { data, error, response } = await apiClient.POST(
-        '/api/v1/documents/{document_id}/export',
-        {
-          params: { path: { document_id: view.document.id } },
-          body: { version: view.revision.version }
-        }
-      );
+      const {
+        data: link,
+        error,
+        response
+      } = await client.POST('/api/v1/documents/{document_id}/export', {
+        params: { path: { document_id: view.document.id } },
+        body: { version: view.revision.version }
+      });
       if (mine !== attempt) return;
       if (isPasswordChangeGate(response.status, error)) {
         await goto(resolve('/change-password'));
         return;
       }
-      if (!response.ok || !data) {
+      if (!response.ok || !link) {
         exportError = formatExportError(response.status, error);
         return;
       }
-      window.location.assign(data.download_url);
+      window.location.assign(link.download_url);
     } catch {
       if (mine === attempt) {
         exportError = 'Could not reach the server. Verify the service is running and try again.';

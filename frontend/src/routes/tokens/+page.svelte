@@ -2,7 +2,7 @@
   import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
   import {
-    apiClient,
+    createApiClient,
     formatCreateTokenError,
     isPasswordChangeGate,
     type ApiToken
@@ -160,7 +160,7 @@
         data: body,
         error,
         response
-      } = await apiClient.POST('/api/v1/tokens', {
+      } = await createApiClient(undefined, data.memberId).POST('/api/v1/tokens', {
         body: {
           name: trimmedName,
           scopes: effectiveScopes,
@@ -226,9 +226,12 @@
     revoking = true;
     revokeError = null;
     try {
-      const { error, response } = await apiClient.DELETE('/api/v1/tokens/{token_id}', {
-        params: { path: { token_id: target.id } }
-      });
+      const { error, response } = await createApiClient(undefined, data.memberId).DELETE(
+        '/api/v1/tokens/{token_id}',
+        {
+          params: { path: { token_id: target.id } }
+        }
+      );
       if (isPasswordChangeGate(response.status, error)) {
         await goto(resolve('/change-password'));
         return;

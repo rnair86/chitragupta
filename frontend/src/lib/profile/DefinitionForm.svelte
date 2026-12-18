@@ -3,7 +3,7 @@
   import { resolve } from '$app/paths';
   import { tick, untrack } from 'svelte';
   import {
-    apiClient,
+    createApiClient,
     isPasswordChangeGate,
     type ApiError,
     type EntryTypeDefinition,
@@ -27,6 +27,7 @@
 
   let {
     definition,
+    memberId,
     sectionId,
     sectionTitle,
     entry,
@@ -36,6 +37,7 @@
     onReloadLatest
   }: {
     definition: EntryTypeDefinition;
+    memberId: string;
     sectionId: string;
     sectionTitle: string;
     // Absent for a new entry.
@@ -133,14 +135,15 @@
 
   async function send() {
     const data = toEntryData(definition, draft, base);
+    const client = createApiClient(undefined, memberId);
     if (base === undefined) {
-      return apiClient.POST('/api/v1/profile/sections/{section_id}/entries', {
+      return client.POST('/api/v1/profile/sections/{section_id}/entries', {
         params: { path: { section_id: sectionId } },
         body: { data },
         bodySerializer: serializeEntryBody
       });
     }
-    return apiClient.PUT('/api/v1/profile/entries/{entry_id}', {
+    return client.PUT('/api/v1/profile/entries/{entry_id}', {
       params: { path: { entry_id: base.id } },
       body: { expected_version: base.version, data },
       bodySerializer: serializeEntryBody

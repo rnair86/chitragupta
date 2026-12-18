@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { apiClient, formatCreateUserError, isPasswordChangeGate } from '#lib/api/client.ts';
+  import { createApiClient, formatCreateUserError, isPasswordChangeGate } from '#lib/api/client.ts';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -36,7 +36,7 @@
         data: body,
         error,
         response
-      } = await apiClient.POST('/api/v1/admin/users', {
+      } = await createApiClient(undefined, data.memberId).POST('/api/v1/admin/users', {
         body: { username, can_edit_templates: canEditTemplates }
       });
       if (isPasswordChangeGate(response.status, error)) {

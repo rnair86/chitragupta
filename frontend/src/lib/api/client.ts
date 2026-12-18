@@ -22,15 +22,22 @@ export type ApiErrorDetail = components['schemas']['Detail'];
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
-export function createApiClient(customFetch?: typeof fetch) {
+// memberId is the member the calling page's data was loaded for. It stays per client and is never
+// held at module level, so a page cannot read or write as someone who has since signed in.
+export function createApiClient(customFetch?: typeof fetch, memberId?: string) {
   return createClient<paths>({
     baseUrl: '',
     credentials: 'same-origin',
-    ...(customFetch ? { fetch: customFetch } : {})
+    ...(customFetch ? { fetch: customFetch } : {}),
+    ...(memberId ? { headers: { 'X-Chitragupta-Member': memberId } } : {})
   });
 }
 
-export const apiClient = createApiClient();
+// Only for the calls the member check exempts; everything else needs a member-bound client.
+export const apiClient = createClient<Pick<paths, '/api/v1/auth/login' | '/api/v1/auth/logout'>>({
+  baseUrl: '',
+  credentials: 'same-origin'
+});
 
 export function formatLoginError(status: number, error: ApiError | undefined): string {
   if (status === 429) {

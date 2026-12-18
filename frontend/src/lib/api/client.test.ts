@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeRouteRedirect,
+  createApiClient,
   formatChangePasswordError,
   formatCreateTokenError,
   formatCreateUserError,
@@ -184,5 +185,26 @@ describe('isPasswordChangeGate', () => {
     expect(isPasswordChangeGate(401, gate)).toBe(false);
     expect(isPasswordChangeGate(403, { ...gate, code: 'unauthorized' })).toBe(false);
     expect(isPasswordChangeGate(403, undefined)).toBe(false);
+  });
+});
+
+describe('createApiClient member header', () => {
+  async function sentHeader(memberId?: string): Promise<string | null> {
+    let sent: Request | undefined;
+    const client = createApiClient(async (input) => {
+      sent = input as Request;
+      return new Response(null, { status: 204 });
+    }, memberId);
+    // Node cannot build a Request from a relative URL.
+    await client.GET('/api/v1/profile', { baseUrl: 'http://app.test' });
+    return sent!.headers.get('X-Chitragupta-Member');
+  }
+
+  it('sends the member the page data was loaded for', async () => {
+    expect(await sentHeader(memberUser.id)).toBe(memberUser.id);
+  });
+
+  it('sends no member header when none is given', async () => {
+    expect(await sentHeader()).toBeNull();
   });
 });
