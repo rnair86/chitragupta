@@ -46,7 +46,7 @@ The body has no other fields. A response never sets `details` to an object, a st
 | `forbidden` | 403 | Not allowed: a failed cross-origin check (made before credentials are checked), the `must_change_password` gate, or the wrong role; or on `/mcp` `tools/call`, a registered tool outside the token's scopes (returned as an MCP tool error with `isError: true`, not HTTP 403). | | see section 4 for the gate |
 | `not_found` | 404 | Unknown ID, another user's ID, or an unmatched `/api/*` path. Unknown and foreign IDs are indistinguishable. | | none for REST. An MCP call that rejects bad IDs (design §9.2 rule 1) lists each one as `{ "field": "<input name>", "message": "<id> not found" }`, with `index` for list input, worded the same for unknown and foreign IDs |
 | `method_not_allowed` | 405 | Known path, wrong method. | `Allow` | none |
-| `conflict` | 409 | Version mismatch (`expected_version`) or a uniqueness clash such as a duplicate username. | | `field` and `message` when one field is at fault |
+| `conflict` | 409 | Version mismatch (`expected_version`), a stale restore preview, a uniqueness clash such as a duplicate username, or a member header that does not match the session (section 5.16). | | `field` and `message` when one field is at fault |
 | `idempotency_key_reused` | 409 | Phase 6 and later. Same key, different payload. | | none |
 | `misdirected_request` | 421 | `Host` does not match `APP_BASE_URL` (except `/health` and `/ready`). | | none |
 | `rate_limited` | 429 | A throttle refused the request. | `Retry-After` | `[{ "retry_after_s": N }]` |
@@ -68,12 +68,13 @@ The first check that fails decides the response.
 1. Host mismatch: 421 `misdirected_request`.
 2. Cross-origin check (`net/http.CrossOriginProtection`, state-changing methods): 403 `forbidden`.
 3. Authentication: 401 `unauthorized`.
-4. `must_change_password` gate: 403 `forbidden`.
-5. Role check: 403 `forbidden`.
-6. Body size and validation. The shared body limiter rejects a declared `Content-Length` over 1 MB with 413 before any handler runs, so that case can precede authentication. A body that overflows while being read (no or wrong `Content-Length`) is detected at read time, after authentication. Then validation: 400.
-7. Business rules: 404, 409, 429 and the rest.
+4. Member check (`X-Chitragupta-Member`, `session` routes other than `GET /auth/me` and `POST /auth/logout`): 409 `conflict`.
+5. `must_change_password` gate: 403 `forbidden`.
+6. Role check: 403 `forbidden`.
+7. Body size and validation. The shared body limiter rejects a declared `Content-Length` over 1 MB with 413 before any handler runs, so that case can precede authentication. A body that overflows while being read (no or wrong `Content-Length`) is detected at read time, after authentication. Then validation: 400.
+8. Business rules: 404, 409, 429 and the rest.
 
-Rejections in steps 1 to 5 are written by one shared helper. Huma's generated OpenAPI error schema and its own validation errors use the same body (`huma.NewError` is overridden once at setup).
+Rejections in steps 1 to 6 are written by one shared helper. Huma's generated OpenAPI error schema and its own validation errors use the same body (`huma.NewError` is overridden once at setup).
 
 On `/mcp`, the pre-MCP HTTP order is: Host (421), cross-origin on unsafe methods (403), declared `Content-Length` over 1 MB (413), method other than `POST` (405 with `Allow: POST`), Bearer token authentication (401), and streaming body overflow over 1 MB (413). The `must_change_password` gate does not apply to `/mcp`. Once inside `tools/call`, the scope interceptor runs before the tool handler and returns `isError: true` with `code: "forbidden"` for disallowed tools (`mcp-tools.md` sections 2 and 3).
 
@@ -280,6 +281,22 @@ An authenticated token invoking a registered tool outside its scopes is intercep
 }
 ```
 
+### 5.16 Member mismatch: any `session` route with a missing or different `X-Chitragupta-Member`
+
+```http
+409 Conflict
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "code": "conflict",
+  "message": "The active account could not be confirmed. Reload and try again.",
+  "details": [{ "field": "member", "message": "request member does not match the signed-in session" }]
+}
+```
+
+The SPA recognizes this refusal by `code: conflict` plus `details[0].field == "member"`. No other 409 uses that field. It is checked before the gate and the role, so a gated user or an `admin` with a wrong header gets this response rather than 403; with no valid session the response is 401.
+
 ## 6. Rules for implementers
 
 * Build `details` from `domain.Detail`. Numbers are pointers so a real `0` survives `omitempty`.
@@ -295,3 +312,4 @@ Phase 3 baseline approved together with `rest-routes.md`. Phase 5 MCP extension 
 | --- | --- | --- |
 | rnair86 (maintainer) | approved (Phase 3 baseline), by merging https://github.com/rnair86/chitragupta/pull/26 | 2026-12-10 |
 | rnair86 (maintainer) | approved (Phase 5 MCP extension), by merging https://github.com/rnair86/chitragupta/pull/45 | 2026-12-12 |
+| rnair86 (maintainer) | pending (Phase 8 member check and rejection order) | |
