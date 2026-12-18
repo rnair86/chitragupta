@@ -49,7 +49,7 @@ func basicsInput(expected int, name string) BasicsInput {
 	}
 }
 
-func TestSaveBasicsFirstSaveWritesVersionOneAndOneRevision(t *testing.T) {
+func TestSaveBasicsFirstSaveWritesVersionOneAndTheStartingProfilePlusOneRevision(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
 
@@ -70,12 +70,17 @@ func TestSaveBasicsFirstSaveWritesVersionOneAndOneRevision(t *testing.T) {
 	}
 
 	revs := store.revisionsFor(userID)
-	if len(revs) != 1 {
-		t.Fatalf("revisions = %d, want 1", len(revs))
+	if len(revs) != 2 {
+		t.Fatalf("revisions = %d, want 2 (starting profile and the change)", len(revs))
 	}
-	r := revs[0]
+	start := revs[0]
+	if start.Version != 1 || start.CreatedBy != "system" || start.ChangeSummary != "Starting profile" || start.APITokenID != nil ||
+		strings.Contains(start.SnapshotJSON, "Jordan Example") || !strings.Contains(start.SnapshotJSON, `"slug":"work"`) {
+		t.Errorf("starting revision = %+v", start)
+	}
+	r := revs[1]
 	sum := sha256.Sum256([]byte(r.SnapshotJSON))
-	if r.Version != 1 || r.CreatedBy != "user" || r.SnapshotSchemaVersion != 1 || r.APITokenID != nil ||
+	if r.Version != 2 || r.CreatedBy != "user" || r.ChangeSummary != "" || r.SnapshotSchemaVersion != 1 || r.APITokenID != nil ||
 		r.ContentHash != hex.EncodeToString(sum[:]) || r.ID == "" || r.CreatedAt.IsZero() {
 		t.Errorf("revision = %+v", r)
 	}
@@ -101,8 +106,8 @@ func TestSaveBasicsEqualContentIsANoOp(t *testing.T) {
 	if got := store.profileBasics[userID].Version; got != 1 {
 		t.Errorf("stored version = %d, want 1", got)
 	}
-	if n := len(store.revisionsFor(userID)); n != 1 {
-		t.Errorf("revisions = %d, want 1", n)
+	if n := len(store.revisionsFor(userID)); n != 2 {
+		t.Errorf("revisions = %d, want 2", n)
 	}
 }
 
@@ -119,15 +124,15 @@ func TestSaveBasicsChangeAppendsTheNextRevision(t *testing.T) {
 		}
 	}
 	revs := store.revisionsFor(userID)
-	if len(revs) != 3 {
-		t.Fatalf("revisions = %d, want 3 (changing back is a change)", len(revs))
+	if len(revs) != 4 {
+		t.Fatalf("revisions = %d, want 4 (starting profile and three changes)", len(revs))
 	}
 	for i, r := range revs {
 		if r.Version != i+1 {
 			t.Errorf("revision %d version = %d", i, r.Version)
 		}
 	}
-	if revs[0].ContentHash != revs[2].ContentHash || revs[0].ContentHash == revs[1].ContentHash {
+	if revs[1].ContentHash != revs[3].ContentHash || revs[1].ContentHash == revs[2].ContentHash || revs[0].ContentHash == revs[1].ContentHash {
 		t.Error("revision hashes do not follow the content")
 	}
 }
@@ -152,8 +157,8 @@ func TestSaveBasicsStaleVersionConflictsAndWritesNothing(t *testing.T) {
 	if b := store.profileBasics[userID]; b.Name != "Jordan Example" || b.Version != 1 {
 		t.Errorf("basics changed: %+v", b)
 	}
-	if n := len(store.revisionsFor(userID)); n != 1 {
-		t.Errorf("revisions = %d, want 1", n)
+	if n := len(store.revisionsFor(userID)); n != 2 {
+		t.Errorf("revisions = %d, want 2", n)
 	}
 }
 
@@ -334,7 +339,7 @@ func TestSaveBasicsNoOpStillAppendsARevisionWhenTheLatestSnapshotDiffers(t *test
 	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example")); err != nil {
 		t.Fatal(err)
 	}
-	old := store.revisionsFor(userID)[0]
+	old := store.revisionsFor(userID)[1]
 	old.SnapshotSchemaVersion = 0
 	old.ContentHash = strings.Repeat("0", 64)
 	store.profileRevisions[old.ID] = old
@@ -347,8 +352,8 @@ func TestSaveBasicsNoOpStillAppendsARevisionWhenTheLatestSnapshotDiffers(t *test
 		t.Errorf("identical save bumped basics: reported %d, stored %d", again.Version, store.profileBasics[userID].Version)
 	}
 	revs := store.revisionsFor(userID)
-	if len(revs) != 2 || revs[1].Version != 2 || revs[1].SnapshotSchemaVersion != 1 {
-		t.Fatalf("revisions = %+v, want a second revision at schema 1", revs)
+	if len(revs) != 3 || revs[2].Version != 3 || revs[2].SnapshotSchemaVersion != 1 {
+		t.Fatalf("revisions = %+v, want a third revision at schema 1", revs)
 	}
 }
 
@@ -417,7 +422,75 @@ func TestSaveBasicsKeepsRewrittenNumberTokens(t *testing.T) {
 	if saved.Version != 2 || store.profileBasics[userID].Custom["n"] != json.Number("1.0") {
 		t.Errorf("rewritten token not stored: version %d, custom %v", saved.Version, store.profileBasics[userID].Custom)
 	}
-	if n := len(store.revisionsFor(userID)); n != 1 {
-		t.Errorf("revisions = %d, want 1 (canonical snapshot unchanged)", n)
+	if n := len(store.revisionsFor(userID)); n != 2 {
+		t.Errorf("revisions = %d, want 2 (canonical snapshot unchanged)", n)
+	}
+}
+
+func TestSaveBasicsAllEmptyFirstSaveAppendsNoRevisionThenTheNextChangeAppendsBoth(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+
+	saved, err := svc.SaveProfileBasics(ctx, userID, BasicsInput{ExpectedVersion: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Version != 1 || store.profileBasics[userID].Version != 1 {
+		t.Errorf("all-empty first save version = %d, want 1", saved.Version)
+	}
+	if n := len(store.revisionsFor(userID)); n != 0 {
+		t.Fatalf("revisions = %d, want 0", n)
+	}
+
+	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(1, "Jordan Example")); err != nil {
+		t.Fatal(err)
+	}
+	revs := store.revisionsFor(userID)
+	if len(revs) != 2 || revs[0].Version != 1 || revs[0].CreatedBy != "system" || revs[0].ChangeSummary != "Starting profile" ||
+		revs[1].Version != 2 || revs[1].CreatedBy != "user" {
+		t.Fatalf("revisions = %+v, want the starting profile then the change", revs)
+	}
+}
+
+// failingSecondRevision lets the first revision append succeed and fails the second.
+type failingSecondRevision struct {
+	*fakeStore
+	creates int
+}
+
+func (f *failingSecondRevision) InTx(ctx context.Context, fn func(domain.Tx) error) error {
+	return f.fakeStore.InTx(ctx, func(tx domain.Tx) error { return fn(&secondFailsTx{Tx: tx, owner: f}) })
+}
+
+type secondFailsTx struct {
+	domain.Tx
+	owner *failingSecondRevision
+}
+
+func (t *secondFailsTx) CreateProfileRevision(ctx context.Context, r domain.ProfileRevision) error {
+	t.owner.creates++
+	if t.owner.creates == 2 {
+		return errors.New("disk full")
+	}
+	return t.Tx.CreateProfileRevision(ctx, r)
+}
+
+func TestSaveBasicsFailureAfterTheStartingRevisionStoresNeitherRevision(t *testing.T) {
+	ctx := t.Context()
+	_, store, userID := newMember(t)
+	failing := &failingSecondRevision{fakeStore: store}
+	svc := New(failing, &fakeHasher{})
+
+	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example")); err == nil {
+		t.Fatal("save succeeded although the second revision append failed")
+	}
+	if failing.creates != 2 {
+		t.Fatalf("revision appends attempted = %d, want 2", failing.creates)
+	}
+	if _, ok := store.profileBasics[userID]; ok {
+		t.Error("basics were committed")
+	}
+	if n := len(store.revisionsFor(userID)); n != 0 {
+		t.Errorf("revisions = %d, want 0", n)
 	}
 }

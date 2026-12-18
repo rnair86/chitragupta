@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
@@ -52,7 +53,7 @@ func wantCode(t *testing.T, err error, code, field string) {
 const workData = `{"name":"Example Robotics","position":"Data Engineer","employment_type":"full_time","startDate":"2022-03",
 	"highlights":[{"text":"Cut nightly batch time."},{"text":"Mentored two engineers."}]}`
 
-func TestCreateEntryAssignsIDsVersionAndRevision(t *testing.T) {
+func TestCreateEntryAssignsIDsVersionAndRevisions(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
 	work := sectionID(t, svc, userID, "work")
@@ -69,8 +70,12 @@ func TestCreateEntryAssignsIDsVersionAndRevision(t *testing.T) {
 	if len(hl) != 2 || hl[0]["id"] == "" || hl[1]["id"] == "" || hl[0]["id"] == hl[1]["id"] {
 		t.Errorf("highlights = %#v, want two distinct new IDs", hl)
 	}
-	if got := len(store.revisionsFor(userID)); got != 1 {
-		t.Errorf("revisions = %d, want 1", got)
+	revs := store.revisionsFor(userID)
+	if len(revs) != 2 || revs[0].Version != 1 || revs[0].CreatedBy != "system" || revs[0].ChangeSummary != "Starting profile" ||
+		strings.Contains(revs[0].SnapshotJSON, "Example Robotics") ||
+		revs[1].Version != 2 || revs[1].CreatedBy != "user" || revs[1].ChangeSummary != "" ||
+		!strings.Contains(revs[1].SnapshotJSON, "Example Robotics") {
+		t.Errorf("revisions = %+v, want the starting profile then the entry", revs)
 	}
 
 	second, err := svc.CreateProfileEntry(ctx, userID, work, json.RawMessage(`{"name":"B","position":"C","startDate":"2020"}`))
@@ -84,8 +89,8 @@ func TestCreateEntryAssignsIDsVersionAndRevision(t *testing.T) {
 	if got := len(p.Sections[0].Entries); got != 2 {
 		t.Errorf("work entries = %d, want 2", got)
 	}
-	if got := len(store.revisionsFor(userID)); got != 2 {
-		t.Errorf("revisions = %d, want 2", got)
+	if got := len(store.revisionsFor(userID)); got != 3 {
+		t.Errorf("revisions = %d, want 3", got)
 	}
 }
 
@@ -179,8 +184,8 @@ func TestUpdateEntryKeepsHighlightIDs(t *testing.T) {
 	if stored.Version != 2 || stored.Data["position"] != "Senior Data Engineer" {
 		t.Errorf("stored = %+v", stored)
 	}
-	if n := len(store.revisionsFor(userID)); n != 2 {
-		t.Errorf("revisions = %d, want 2", n)
+	if n := len(store.revisionsFor(userID)); n != 3 {
+		t.Errorf("revisions = %d, want 3", n)
 	}
 }
 
@@ -203,8 +208,8 @@ func TestUpdateEntryIdenticalKeepsVersionAndAddsNoRevision(t *testing.T) {
 	if same.Version != 1 {
 		t.Errorf("version = %d, want 1", same.Version)
 	}
-	if n := len(store.revisionsFor(userID)); n != 1 {
-		t.Errorf("revisions = %d, want 1", n)
+	if n := len(store.revisionsFor(userID)); n != 2 {
+		t.Errorf("revisions = %d, want 2", n)
 	}
 }
 
@@ -336,4 +341,22 @@ func newMemberNamed(t *testing.T, svc *App, store *fakeStore, username string) (
 		t.Fatal(err)
 	}
 	return svc, store, user.ID
+}
+
+func TestEntryFailureAfterTheStartingRevisionStoresNeitherRevision(t *testing.T) {
+	ctx := t.Context()
+	_, store, userID := newMember(t)
+	failing := &failingSecondRevision{fakeStore: store}
+	svc := New(failing, &fakeHasher{})
+	work := sectionID(t, svc, userID, "work")
+
+	if _, err := svc.CreateProfileEntry(ctx, userID, work, json.RawMessage(workData)); err == nil {
+		t.Fatal("create succeeded although the second revision append failed")
+	}
+	if n := len(store.revisionsFor(userID)); n != 0 {
+		t.Errorf("revisions = %d, want 0", n)
+	}
+	if len(store.profileEntries) != 0 {
+		t.Errorf("entries = %d, want 0", len(store.profileEntries))
+	}
 }

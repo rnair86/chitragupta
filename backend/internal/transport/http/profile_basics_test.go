@@ -54,7 +54,7 @@ func decodeBasics(t *testing.T, body []byte) profileDTO {
 	return wrapper
 }
 
-func TestPutBasicsSavesReloadsAndRecordsOneRevision(t *testing.T) {
+func TestPutBasicsSavesReloadsAndRecordsTheStartingProfileAndOneRevision(t *testing.T) {
 	env := newAuthTestEnv(t, false, 50, nil)
 	user, cookie := activeMember(t, env, "basicsput")
 
@@ -84,8 +84,8 @@ func TestPutBasicsSavesReloadsAndRecordsOneRevision(t *testing.T) {
 		t.Fatalf("reload = %+v", reloaded.Basics)
 	}
 	first, err := env.store.LatestProfileRevision(t.Context(), user.ID)
-	if err != nil || first.Version != 1 || first.CreatedBy != "user" {
-		t.Fatalf("revision after first save = %+v, %v", first, err)
+	if err != nil || first.Version != 2 || first.CreatedBy != "user" {
+		t.Fatalf("revision after first save = %+v, %v (version 1 is the starting profile)", first, err)
 	}
 
 	// Saving the same content again (with the variant id the server assigned) appends nothing.
