@@ -40,7 +40,7 @@ func toAPITokenResponse(t domain.APIToken) apiTokenResponse {
 	return resp
 }
 
-type listAPITokensInput struct{ memberCheckHeader }
+type listAPITokensInput struct{ MemberCheckHeader }
 
 type listAPITokensOutput struct {
 	Body struct {
@@ -50,7 +50,7 @@ type listAPITokensOutput struct {
 }
 
 type createAPITokenInput struct {
-	memberCheckHeader
+	MemberCheckHeader
 	Body struct {
 		Name             string   `json:"name"`
 		Scopes           []string `json:"scopes" nullable:"false"`
@@ -66,7 +66,7 @@ type createAPITokenOutput struct {
 }
 
 type revokeAPITokenInput struct {
-	memberCheckHeader
+	MemberCheckHeader
 	TokenID string `path:"token_id"`
 }
 

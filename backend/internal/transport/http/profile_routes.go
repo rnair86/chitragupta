@@ -78,7 +78,7 @@ type entryTypeDefinitionResponse struct {
 	Fields    []fieldDefinitionResponse `json:"fields" nullable:"false"`
 }
 
-type getProfileInput struct{ memberCheckHeader }
+type getProfileInput struct{ MemberCheckHeader }
 
 type getProfileOutput struct {
 	Body struct {
@@ -229,7 +229,7 @@ type basicsSummaryVariantRequest struct {
 }
 
 type putBasicsInput struct {
-	memberCheckHeader
+	MemberCheckHeader
 	Body struct {
 		ExpectedVersion int                           `json:"expected_version" minimum:"0"`
 		Name            string                        `json:"name"`
@@ -292,7 +292,7 @@ func registerProfileBasicsRoutes(api huma.API, deps apiDeps) {
 }
 
 type createEntryInput struct {
-	memberCheckHeader
+	MemberCheckHeader
 	SectionID string `path:"section_id"`
 	Body      struct {
 		Data rawJSONObject `json:"data"`
@@ -300,7 +300,7 @@ type createEntryInput struct {
 }
 
 type updateEntryInput struct {
-	memberCheckHeader
+	MemberCheckHeader
 	EntryID string `path:"entry_id"`
 	Body    struct {
 		ExpectedVersion int           `json:"expected_version" minimum:"1"`
@@ -309,7 +309,7 @@ type updateEntryInput struct {
 }
 
 type deleteEntryInput struct {
-	memberCheckHeader
+	MemberCheckHeader
 	EntryID         string `path:"entry_id"`
 	ExpectedVersion int    `query:"expected_version" minimum:"1" required:"true"`
 }

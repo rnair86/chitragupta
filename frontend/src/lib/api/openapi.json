@@ -898,6 +898,17 @@
     "/api/v1/admin/users": {
       "get": {
         "operationId": "admin-list-users",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -929,6 +940,26 @@
             },
             "description": "Forbidden"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
           "500": {
             "content": {
               "application/json": {
@@ -945,6 +976,17 @@
       },
       "post": {
         "operationId": "admin-create-user",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1034,6 +1076,17 @@
     "/api/v1/auth/change-password": {
       "post": {
         "operationId": "auth-change-password",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1067,6 +1120,16 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -1260,6 +1323,17 @@
     "/api/v1/documents": {
       "get": {
         "operationId": "list-documents",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -1291,6 +1365,26 @@
             },
             "description": "Forbidden"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
           "500": {
             "content": {
               "application/json": {
@@ -1310,6 +1404,15 @@
       "get": {
         "operationId": "get-document",
         "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "document_id",
@@ -1382,6 +1485,16 @@
             },
             "description": "Not Found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -1411,6 +1524,15 @@
       "post": {
         "operationId": "export-document",
         "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "document_id",
@@ -1487,6 +1609,16 @@
             },
             "description": "Not Found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -1535,6 +1667,17 @@
     "/api/v1/profile": {
       "get": {
         "operationId": "get-profile",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -1566,6 +1709,26 @@
             },
             "description": "Forbidden"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
           "500": {
             "content": {
               "application/json": {
@@ -1584,6 +1747,17 @@
     "/api/v1/profile/basics": {
       "put": {
         "operationId": "put-profile-basics",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1674,6 +1848,15 @@
       "delete": {
         "operationId": "delete-profile-entry",
         "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "entry_id",
@@ -1775,6 +1958,15 @@
       "put": {
         "operationId": "update-profile-entry",
         "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "entry_id",
@@ -1885,6 +2077,15 @@
         "operationId": "create-profile-entry",
         "parameters": [
           {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          },
+          {
             "in": "path",
             "name": "section_id",
             "required": true,
@@ -1954,6 +2155,16 @@
             },
             "description": "Not Found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -1982,6 +2193,17 @@
     "/api/v1/tokens": {
       "get": {
         "operationId": "list-api-tokens",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -2013,6 +2235,26 @@
             },
             "description": "Forbidden"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
           "500": {
             "content": {
               "application/json": {
@@ -2029,6 +2271,17 @@
       },
       "post": {
         "operationId": "create-api-token",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2080,6 +2333,16 @@
             },
             "description": "Forbidden"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -2109,6 +2372,15 @@
       "delete": {
         "operationId": "revoke-api-token",
         "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "token_id",
@@ -2151,6 +2423,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {

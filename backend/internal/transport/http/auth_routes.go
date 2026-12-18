@@ -35,7 +35,7 @@ type logoutOutput struct {
 }
 
 type changePasswordInput struct {
-	memberCheckHeader
+	MemberCheckHeader
 	Body struct {
 		CurrentPassword string `json:"current_password"`
 		NewPassword     string `json:"new_password"`

@@ -19,9 +19,9 @@ const sessionCookieName = "chitragupta_session"
 // with the authenticated session.
 const memberHeaderName = "X-Chitragupta-Member"
 
-// memberCheckHeader declares the optional member header on checked operations. It has no format or
+// MemberCheckHeader declares the optional member header on checked operations. It has no format or
 // pattern so a malformed value reaches requireSession and is refused with 409, not 400.
-type memberCheckHeader struct {
+type MemberCheckHeader struct {
 	Member string `header:"X-Chitragupta-Member" required:"false" doc:"ID of the member the client believes is signed in; a missing or different value is refused with 409"`
 }
 

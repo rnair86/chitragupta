@@ -36,7 +36,7 @@ func toAdminUserResponse(u domain.User) adminUserResponse {
 	return resp
 }
 
-type listUsersInput struct{ memberCheckHeader }
+type listUsersInput struct{ MemberCheckHeader }
 
 type listUsersOutput struct {
 	Body struct {
@@ -45,7 +45,7 @@ type listUsersOutput struct {
 }
 
 type createUserInput struct {
-	memberCheckHeader
+	MemberCheckHeader
 	Body struct {
 		Username         string `json:"username" pattern:"^[a-z0-9_.-]{3,32}$" minLength:"3" maxLength:"32"`
 		CanEditTemplates bool   `json:"can_edit_templates,omitempty"`

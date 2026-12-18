@@ -12,7 +12,7 @@ import (
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
-type listDocumentsInput struct{ memberCheckHeader }
+type listDocumentsInput struct{ MemberCheckHeader }
 
 type listDocumentsOutput struct {
 	Body struct {
@@ -21,7 +21,7 @@ type listDocumentsOutput struct {
 }
 
 type getDocumentInput struct {
-	memberCheckHeader
+	MemberCheckHeader
 	DocumentID string `path:"document_id"`
 	Version    int    `query:"version" minimum:"1" doc:"Revision to read; omitted reads the latest"`
 }
@@ -44,7 +44,7 @@ type getDocumentOutput struct {
 }
 
 type exportDocumentInput struct {
-	memberCheckHeader
+	MemberCheckHeader
 	DocumentID string `path:"document_id"`
 	// The body is optional: an empty body or {} exports the latest saved revision.
 	Body *struct {
