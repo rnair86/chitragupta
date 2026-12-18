@@ -76,19 +76,33 @@ func (w writer) DeleteUserProfileRevisions(ctx context.Context, userID string) e
 	return nil
 }
 
-func (r reader) ListProfileRevisions(ctx context.Context, userID string, beforeVersion *int, limit int) ([]domain.ProfileRevisionSummary, error) {
-	// version < ? with a NULL-safe bound: an absent cursor matches every version.
-	var before any
-	if beforeVersion != nil {
-		before = *beforeVersion
-	}
-	rows, err := r.q.QueryContext(ctx, `
+// Two fixed statements, not one with a nullable bound: "? IS NULL OR version < ?" keeps SQLite from
+// seeking the (user_id, version) index range, so deep pages would scan past every newer revision.
+const (
+	listRevisionsSelect = `
 		SELECT pr.id, pr.version, pr.created_at, pr.created_by, pr.api_token_id, t.name, pr.change_summary
 		FROM profile_revisions pr
-		LEFT JOIN api_tokens t ON t.id = pr.api_token_id AND t.user_id = pr.user_id
-		WHERE pr.user_id = ? AND (? IS NULL OR pr.version < ?)
+		LEFT JOIN api_tokens t ON t.id = pr.api_token_id AND t.user_id = pr.user_id`
+	listRevisionsFirstPage = listRevisionsSelect + `
+		WHERE pr.user_id = ?
 		ORDER BY pr.version DESC
-		LIMIT ?`, userID, before, before, limit)
+		LIMIT ?`
+	listRevisionsBefore = listRevisionsSelect + `
+		WHERE pr.user_id = ? AND pr.version < ?
+		ORDER BY pr.version DESC
+		LIMIT ?`
+)
+
+func (r reader) ListProfileRevisions(ctx context.Context, userID string, beforeVersion *int, limit int) ([]domain.ProfileRevisionSummary, error) {
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if beforeVersion == nil {
+		rows, err = r.q.QueryContext(ctx, listRevisionsFirstPage, userID, limit)
+	} else {
+		rows, err = r.q.QueryContext(ctx, listRevisionsBefore, userID, *beforeVersion, limit)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("listing profile revisions for user %s: %w", userID, err)
 	}

@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"slices"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -204,8 +205,8 @@ func TestListAndGetProfileRevisions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page1) != 26 || page1[0].Version != 30 || page1[25].Version != 5 {
-		t.Fatalf("page1 = %d rows, first %d, last %d", len(page1), page1[0].Version, page1[len(page1)-1].Version)
+	if got := summaryVersions(page1); !slices.Equal(got, descending(30, 5)) {
+		t.Fatalf("page1 versions = %v, want 30 down to 5", got)
 	}
 	top := page1[0]
 	if top.CreatedBy != "agent" || top.APITokenID == nil || *top.APITokenID != tokenID || top.TokenName == nil || *top.TokenName != "Resume Importer" {
@@ -223,8 +224,8 @@ func TestListAndGetProfileRevisions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page2) != 5 || page2[0].Version != 5 || page2[4].Version != 1 {
-		t.Errorf("page2 versions = %v", len(page2))
+	if got := summaryVersions(page2); !slices.Equal(got, descending(5, 1)) {
+		t.Errorf("page2 versions = %v, want 5 down to 1", got)
 	}
 	none, err := store.ListProfileRevisions(ctx, domain.NewID(), nil, 26)
 	if err != nil || none == nil || len(none) != 0 {
@@ -244,4 +245,58 @@ func TestListAndGetProfileRevisions(t *testing.T) {
 	if _, err := store.GetProfileRevision(ctx, userID, "not-a-uuid"); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("malformed id: err = %v, want ErrNotFound", err)
 	}
+}
+
+func TestListProfileRevisionsSeeksTheVersionRange(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "plan.db"))
+	for name, query := range map[string]string{"first page": listRevisionsFirstPage, "cursor page": listRevisionsBefore} {
+		args := []any{"user"}
+		if name == "cursor page" {
+			args = append(args, 10)
+		}
+		args = append(args, 26)
+		rows, err := store.readers.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var plan []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan = append(plan, detail)
+		}
+		rows.Close()
+		joined := strings.Join(plan, " | ")
+		if !strings.Contains(joined, "profile_revisions_user_version") && !strings.Contains(joined, "sqlite_autoindex_profile_revisions") {
+			t.Errorf("%s plan = %s, want an index on (user_id, version)", name, joined)
+		}
+		if strings.Contains(joined, "SCAN pr") || strings.Contains(joined, "USE TEMP B-TREE FOR ORDER BY") {
+			t.Errorf("%s plan = %s, want no full scan or sort", name, joined)
+		}
+		if name == "cursor page" && !strings.Contains(joined, "version<") {
+			t.Errorf("cursor plan = %s, want the version bound in the index seek", joined)
+		}
+		t.Logf("%s: %s", name, joined)
+	}
+}
+
+func summaryVersions(rows []domain.ProfileRevisionSummary) []int {
+	out := make([]int, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.Version)
+	}
+	return out
+}
+
+// descending returns from, from-1, ... to.
+func descending(from, to int) []int {
+	var out []int
+	for v := from; v >= to; v-- {
+		out = append(out, v)
+	}
+	return out
 }
