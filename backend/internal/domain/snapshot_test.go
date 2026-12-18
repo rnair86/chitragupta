@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"math"
 	"strings"
 	"testing"
@@ -226,5 +227,82 @@ func TestSnapshotCanonicalStringsKeysAndNumbers(t *testing.T) {
 		`"sections":[],"snapshot_schema_version":1}`
 	if got != want {
 		t.Errorf("\n got: %q\nwant: %q", got, want)
+	}
+}
+
+func TestDecodeProfileSnapshotReadsVector(t *testing.T) {
+	got, err := DecodeProfileSnapshot([]byte(vector51Bytes), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SchemaVersion != 1 || got.Basics.Name != "Jordan Example" || got.Basics.Location.City != "Springfield" {
+		t.Errorf("basics = %+v", got.Basics)
+	}
+	if len(got.Basics.Links) != 1 || len(got.Basics.SummaryVariants) != 1 {
+		t.Errorf("links/variants = %+v", got.Basics)
+	}
+	if got.Basics.Custom == nil || len(got.Basics.Custom) != 0 {
+		t.Errorf("custom = %#v, want empty non-nil", got.Basics.Custom)
+	}
+	if len(got.Sections) != 2 || len(got.Sections[0].Entries) != 1 || got.Sections[1].Entries == nil || len(got.Sections[1].Entries) != 0 {
+		t.Fatalf("sections = %+v", got.Sections)
+	}
+	if hs, _ := got.Sections[0].Entries[0].Data["highlights"].([]any); len(hs) != 2 {
+		t.Errorf("highlights = %#v", got.Sections[0].Entries[0].Data["highlights"])
+	}
+}
+
+func TestDecodeProfileSnapshotFillsAbsentKeys(t *testing.T) {
+	got, err := DecodeProfileSnapshot([]byte(`{"basics":{},"sections":[{"id":"s","entries":[{"id":"e"}]}],"snapshot_schema_version":1}`), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := got.Basics
+	if b.Links == nil || b.SummaryVariants == nil || b.Custom == nil {
+		t.Errorf("basics not normalized: %#v", b)
+	}
+	if got.Sections[0].Entries[0].Data == nil {
+		t.Error("entry data is nil")
+	}
+	empty, err := DecodeProfileSnapshot([]byte(`{"basics":{},"snapshot_schema_version":1}`), 1)
+	if err != nil || empty.Sections == nil {
+		t.Errorf("sections = %#v, err = %v, want empty non-nil", empty.Sections, err)
+	}
+}
+
+func TestDecodeProfileSnapshotKeepsNumberTokens(t *testing.T) {
+	got, err := DecodeProfileSnapshot([]byte(`{"basics":{"custom":{"big":9007199254740993,"f":1.50}},"sections":[],"snapshot_schema_version":1}`), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := got.Basics.Custom["big"].(json.Number); !ok || n.String() != "9007199254740993" {
+		t.Errorf("big = %#v", got.Basics.Custom["big"])
+	}
+	if n, ok := got.Basics.Custom["f"].(json.Number); !ok || n.String() != "1.50" {
+		t.Errorf("f = %#v", got.Basics.Custom["f"])
+	}
+}
+
+func TestDecodeProfileSnapshotRejectsBadRows(t *testing.T) {
+	cases := map[string]struct {
+		raw      string
+		expected int
+	}{
+		"column disagrees with json": {`{"basics":{},"sections":[],"snapshot_schema_version":1}`, 2},
+		"json field disagrees":       {`{"basics":{},"sections":[],"snapshot_schema_version":2}`, 1},
+		"unknown version both":       {`{"basics":{},"sections":[],"snapshot_schema_version":2}`, 2},
+		"missing version":            {`{"basics":{},"sections":[]}`, 1},
+		"not json":                   {`not json`, 1},
+		"trailing data":              {`{"basics":{},"snapshot_schema_version":1} {}`, 1},
+		"wrong shape":                {`{"basics":[],"snapshot_schema_version":1}`, 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := DecodeProfileSnapshot([]byte(tc.raw), tc.expected)
+			var de *Error
+			if !errors.As(err, &de) || de.Code != "internal_error" {
+				t.Fatalf("err = %v, want internal_error", err)
+			}
+		})
 	}
 }

@@ -159,3 +159,89 @@ func TestStartingProfileAndFirstChangeNumberSequentiallyAndRollBackTogether(t *t
 		t.Errorf("starting revision = %q %q, %v", system, summary, err)
 	}
 }
+
+func TestListAndGetProfileRevisions(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "history.db"))
+	base := time.Date(2026, 12, 17, 17, 55, 12, 450_000_000, time.UTC)
+	userID, other, tokenID := domain.NewID(), domain.NewID(), domain.NewID()
+	hash := strings.Repeat("a", 64)
+	ids := map[int]string{}
+	err := store.InTx(ctx, func(tx domain.Tx) error {
+		for _, id := range []string{userID, other} {
+			if err := tx.CreateUser(ctx, domain.User{ID: id, Username: "u" + id[len(id)-6:], PasswordHash: "h", Role: domain.RoleUser, CreatedAt: base}); err != nil {
+				return err
+			}
+		}
+		if err := tx.CreateAPIToken(ctx, domain.APIToken{ID: tokenID, UserID: userID, Name: "Resume Importer", TokenHash: "th", Scopes: []domain.TokenScope{domain.ScopeRead}, CreatedAt: base}); err != nil {
+			return err
+		}
+		if err := tx.RevokeAPIToken(ctx, userID, tokenID, base); err != nil {
+			return err
+		}
+		for v := 1; v <= 30; v++ {
+			rev := domain.ProfileRevision{
+				ID: domain.NewID(), UserID: userID, Version: v, SnapshotJSON: `{"basics":{},"sections":[],"snapshot_schema_version":1}`,
+				SnapshotSchemaVersion: 1, ContentHash: hash, CreatedBy: "user", CreatedAt: base.Add(time.Duration(v) * time.Millisecond),
+			}
+			if v == 30 {
+				rev.CreatedBy, rev.APITokenID, rev.ChangeSummary = "agent", &tokenID, "Imported 8 entries"
+			}
+			ids[v] = rev.ID
+			if err := tx.CreateProfileRevision(ctx, rev); err != nil {
+				return err
+			}
+		}
+		return tx.CreateProfileRevision(ctx, domain.ProfileRevision{
+			ID: domain.NewID(), UserID: other, Version: 1, SnapshotJSON: `{}`, SnapshotSchemaVersion: 1, ContentHash: hash, CreatedBy: "user", CreatedAt: base,
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	page1, err := store.ListProfileRevisions(ctx, userID, nil, 26)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page1) != 26 || page1[0].Version != 30 || page1[25].Version != 5 {
+		t.Fatalf("page1 = %d rows, first %d, last %d", len(page1), page1[0].Version, page1[len(page1)-1].Version)
+	}
+	top := page1[0]
+	if top.CreatedBy != "agent" || top.APITokenID == nil || *top.APITokenID != tokenID || top.TokenName == nil || *top.TokenName != "Resume Importer" {
+		t.Errorf("agent row = %+v, want the revoked token's name", top)
+	}
+	if !top.CreatedAt.Equal(base.Add(30*time.Millisecond)) || top.CreatedAt.Nanosecond() != 480_000_000 {
+		t.Errorf("created_at = %v, want millisecond precision kept", top.CreatedAt)
+	}
+	if page1[1].APITokenID != nil || page1[1].TokenName != nil {
+		t.Errorf("user row = %+v, want null token fields", page1[1])
+	}
+
+	before := 6
+	page2, err := store.ListProfileRevisions(ctx, userID, &before, 26)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page2) != 5 || page2[0].Version != 5 || page2[4].Version != 1 {
+		t.Errorf("page2 versions = %v", len(page2))
+	}
+	none, err := store.ListProfileRevisions(ctx, domain.NewID(), nil, 26)
+	if err != nil || none == nil || len(none) != 0 {
+		t.Errorf("unknown member: %v, %v, want empty non-nil", none, err)
+	}
+
+	got, err := store.GetProfileRevision(ctx, userID, ids[30])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != 30 || got.SnapshotSchemaVersion != 1 || got.SnapshotJSON == "" || got.TokenName == nil {
+		t.Errorf("detail = %+v", got)
+	}
+	if _, err := store.GetProfileRevision(ctx, other, ids[30]); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("another member's revision: err = %v, want ErrNotFound", err)
+	}
+	if _, err := store.GetProfileRevision(ctx, userID, "not-a-uuid"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("malformed id: err = %v, want ErrNotFound", err)
+	}
+}

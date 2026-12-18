@@ -1,11 +1,13 @@
 package domain
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"reflect"
 	"slices"
@@ -313,4 +315,100 @@ func (b ProfileBasics) SameContent(o ProfileBasics) bool {
 	b.UserID, o.UserID = "", ""
 	b.Version, o.Version = 0, 0
 	return reflect.DeepEqual(b, o)
+}
+
+// SnapshotBasics is the decoded basics object of a stored snapshot. Absent keys stay empty.
+type SnapshotBasics struct {
+	Name            string           `json:"name"`
+	Title           string           `json:"title"`
+	Email           string           `json:"email"`
+	Phone           string           `json:"phone"`
+	Location        Location         `json:"location"`
+	Links           []Link           `json:"links"`
+	SummaryVariants []SummaryVariant `json:"summary_variants"`
+	Custom          map[string]any   `json:"custom"`
+}
+
+// SnapshotEntry is a decoded snapshot entry. Numbers inside Data are json.Number tokens.
+type SnapshotEntry struct {
+	ID           string         `json:"id"`
+	Data         map[string]any `json:"data"`
+	DisplayStyle string         `json:"display_style"`
+	IsFeatured   bool           `json:"is_featured"`
+	SortOrder    int            `json:"sort_order"`
+}
+
+// SnapshotSection is a decoded snapshot section with its entries.
+type SnapshotSection struct {
+	ID        string          `json:"id"`
+	Slug      string          `json:"slug"`
+	Title     string          `json:"title"`
+	EntryType EntryType       `json:"entry_type"`
+	SortOrder int             `json:"sort_order"`
+	IsHidden  bool            `json:"is_hidden"`
+	IsCustom  bool            `json:"is_custom"`
+	Entries   []SnapshotEntry `json:"entries"`
+}
+
+// SnapshotContent is a stored profile snapshot read back into typed form.
+type SnapshotContent struct {
+	SchemaVersion int
+	Basics        SnapshotBasics
+	Sections      []SnapshotSection
+}
+
+// DecodeProfileSnapshot reads stored snapshot bytes. expectedSchemaVersion is the revision's
+// snapshot_schema_version column; it must be 1 and must equal the field inside the JSON, otherwise
+// the stored row is corrupt and the error is internal_error. Keys the encoder omits (links,
+// summary_variants, custom, entries) come back as empty non-nil values.
+func DecodeProfileSnapshot(raw []byte, expectedSchemaVersion int) (SnapshotContent, error) {
+	// The message reaches API clients, so it names no version or JSON detail.
+	bad := func(string) (SnapshotContent, error) {
+		return SnapshotContent{}, &Error{Code: "internal_error", Message: "An unexpected error occurred"}
+	}
+	var doc struct {
+		SchemaVersion *int              `json:"snapshot_schema_version"`
+		Basics        SnapshotBasics    `json:"basics"`
+		Sections      []SnapshotSection `json:"sections"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&doc); err != nil {
+		return bad(fmt.Sprintf("decoding profile snapshot: %v", err))
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return bad("profile snapshot has trailing data")
+	}
+	if doc.SchemaVersion == nil || *doc.SchemaVersion != expectedSchemaVersion {
+		return bad("profile snapshot schema version disagrees with its stored column")
+	}
+	if expectedSchemaVersion != SnapshotSchemaVersion {
+		return bad(fmt.Sprintf("unknown profile snapshot schema version %d", expectedSchemaVersion))
+	}
+
+	out := SnapshotContent{SchemaVersion: SnapshotSchemaVersion, Basics: doc.Basics, Sections: doc.Sections}
+	if out.Basics.Links == nil {
+		out.Basics.Links = []Link{}
+	}
+	if out.Basics.SummaryVariants == nil {
+		out.Basics.SummaryVariants = []SummaryVariant{}
+	}
+	if out.Basics.Custom == nil {
+		out.Basics.Custom = map[string]any{}
+	}
+	if out.Sections == nil {
+		out.Sections = []SnapshotSection{}
+	}
+	for i := range out.Sections {
+		s := &out.Sections[i]
+		if s.Entries == nil {
+			s.Entries = []SnapshotEntry{}
+		}
+		for j := range s.Entries {
+			if s.Entries[j].Data == nil {
+				s.Entries[j].Data = map[string]any{}
+			}
+		}
+	}
+	return out, nil
 }

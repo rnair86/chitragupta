@@ -36,11 +36,35 @@ type APITokenReader interface {
 	ListAPITokens(ctx context.Context, userID string) ([]APIToken, error)
 }
 
+// ProfileRevisionSummary is a revision's metadata without its snapshot. TokenName is the name of the
+// API token that wrote it, kept after the token is revoked.
+type ProfileRevisionSummary struct {
+	ID            string
+	Version       int
+	CreatedAt     time.Time
+	CreatedBy     string
+	APITokenID    *string
+	TokenName     *string
+	ChangeSummary string
+}
+
+// ProfileRevisionDetail is a revision summary with its stored snapshot bytes and schema version column.
+type ProfileRevisionDetail struct {
+	ProfileRevisionSummary
+	SnapshotJSON          string
+	SnapshotSchemaVersion int
+}
+
 // ProfileReader reads a member's Master Profile rows.
 // ProfileBasicsByUser and LatestProfileRevision return ErrNotFound when there is no row yet.
 type ProfileReader interface {
 	ProfileBasicsByUser(ctx context.Context, userID string) (ProfileBasics, error)
 	LatestProfileRevision(ctx context.Context, userID string) (ProfileRevision, error)
+	// ListProfileRevisions returns userID's revision metadata, newest version first, never reading
+	// snapshot_json. beforeVersion, when set, is an exclusive upper bound. It returns at most limit rows.
+	ListProfileRevisions(ctx context.Context, userID string, beforeVersion *int, limit int) ([]ProfileRevisionSummary, error)
+	// GetProfileRevision returns ErrNotFound unless the revision exists and is owned by userID.
+	GetProfileRevision(ctx context.Context, userID, revisionID string) (ProfileRevisionDetail, error)
 	ListProfileSections(ctx context.Context, userID string) ([]ProfileSection, error)
 	ListProfileEntries(ctx context.Context, userID string) ([]ProfileEntry, error)
 	// ProfileSectionByID and ProfileEntryByID return ErrNotFound unless the row is live and owned by userID.
