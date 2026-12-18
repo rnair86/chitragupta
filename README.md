@@ -75,6 +75,8 @@ pwsh -File scripts/check-dev-tools.ps1
 
 It names each failed check and exits nonzero. Bundled fonts are fetched into the gitignored `build/.cache/` by `build/fetch.sh fonts build/.cache/fonts`. It is a shell script, so run it from Git Bash or WSL, not directly from PowerShell.
 
+Local `pnpm test:e2e` uses the fetched `build/.cache/fonts` directory for PDF export. Set `BUNDLED_FONTS_DIR` to an absolute path if you keep the bundled fonts elsewhere.
+
 `go test -race` needs CGO and a C compiler. If none is installed, run `go test ./...` locally and rely on CI, which always runs `-race`.
 
 Work happens in a git worktree under `.worktrees/`, never on `main`. Read [`AGENTS.md`](AGENTS.md) for the coding rules, and fill in the pull request template with your CI and manual checks.
