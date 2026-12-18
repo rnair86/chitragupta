@@ -48,7 +48,7 @@
       lastProfile = null;
     }
   });
-  const profile = $derived(data.profile ?? (data.memberConflict ? null : lastProfile));
+  const profile = $derived(data.profile ?? lastProfile);
   const refreshError = $derived(data.profile ? null : data.error);
   let retrying = $state(false);
   let activeAnchor = $state('basics');
