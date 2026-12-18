@@ -257,7 +257,7 @@ test.describe('member-mismatch refusals on loads', () => {
     await mockApi(
       page,
       () => user(A, 'alice'),
-      (route, path, method) => {
+      async (route, path, method) => {
         if (path.endsWith('/tokens') && method === 'GET') {
           // Hold the follow-up refresh so the window before invalidation settles is observable.
           if (posted) await release;
@@ -290,7 +290,7 @@ test.describe('member-mismatch refusals on loads', () => {
     await mockApi(
       page,
       () => user(A, 'root', 'admin'),
-      (route, path, method) => {
+      async (route, path, method) => {
         if (path.endsWith('/admin/users') && method === 'GET') {
           if (posted) await release;
           return json(route, 409, memberErr);
