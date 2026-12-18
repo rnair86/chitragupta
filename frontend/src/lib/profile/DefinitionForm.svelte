@@ -4,6 +4,8 @@
   import { tick, untrack } from 'svelte';
   import {
     createApiClient,
+    MEMBER_CONFLICT_NOTICE,
+    isMemberConflict,
     isPasswordChangeGate,
     type ApiError,
     type EntryTypeDefinition,
@@ -56,6 +58,8 @@
   let errors = $state<Record<string, string>>({});
   let formError = $state<string | null>(null);
   let conflict = $state<'changed' | 'deleted' | null>(null);
+  let memberConflict = $state(false);
+  let memberConflictBox = $state<HTMLDivElement | null>(null);
   let saving = $state(false);
   let reloading = $state(false);
   let conflictBox = $state<HTMLDivElement | null>(null);
@@ -183,6 +187,7 @@
     saving = true;
     errors = {};
     formError = null;
+    memberConflict = false;
     try {
       const { data, error, response } = await send();
       if (isPasswordChangeGate(response.status, error as ApiError | undefined)) {
@@ -191,6 +196,12 @@
       }
       const ok = response.status === 200 || response.status === 201;
       if (!ok || !data) await releaseForm();
+      if (isMemberConflict(response.status, error as ApiError | undefined)) {
+        memberConflict = true;
+        await tick();
+        memberConflictBox?.focus();
+        return;
+      }
       if (response.status === 409) {
         await showConflict('changed');
         return;
@@ -382,6 +393,29 @@
         disabled={reloading}
       >
         {reloading ? 'Reloading' : 'Reload Latest'}
+      </button>
+    </div>
+  {/if}
+
+  {#if memberConflict}
+    <div
+      class="notice notice--error"
+      role="alert"
+      tabindex="-1"
+      bind:this={memberConflictBox}
+      data-testid="entry-member-conflict"
+    >
+      <svg class="notice-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+        <circle cx="10" cy="10" r="7.25" />
+        <path d="M10 6.5v4" />
+        <path d="M10 13.25v.01" />
+      </svg>
+      <div class="notice-body">
+        <p>{MEMBER_CONFLICT_NOTICE}</p>
+        <p>Your edits are still in the form but were not saved.</p>
+      </div>
+      <button type="button" class="button notice-action" onclick={() => window.location.reload()}>
+        Reload
       </button>
     </div>
   {/if}

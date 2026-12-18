@@ -6,6 +6,7 @@ import {
   formatCreateTokenError,
   formatCreateUserError,
   formatLoginError,
+  isMemberConflict,
   isPasswordChangeGate,
   resolvePostAuthPath,
   type AuthUser
@@ -206,5 +207,49 @@ describe('createApiClient member header', () => {
 
   it('sends no member header when none is given', async () => {
     expect(await sentHeader()).toBeNull();
+  });
+});
+
+describe('isMemberConflict', () => {
+  const detail = (field: string) => ({
+    code: 'conflict',
+    message: 'conflict',
+    details: [{ field, message: 'x' }]
+  });
+
+  it('matches a 409 whose first detail is the member field', () => {
+    expect(isMemberConflict(409, detail('member') as never)).toBe(true);
+  });
+
+  it('rejects other 409 fields', () => {
+    expect(isMemberConflict(409, detail('expected_version') as never)).toBe(false);
+    expect(isMemberConflict(409, detail('username') as never)).toBe(false);
+    expect(isMemberConflict(409, undefined)).toBe(false);
+  });
+
+  it('rejects non-409 statuses', () => {
+    expect(isMemberConflict(403, detail('member') as never)).toBe(false);
+    expect(isMemberConflict(400, detail('member') as never)).toBe(false);
+  });
+});
+
+describe('member conflict precedence in 409 formatters', () => {
+  const member = {
+    code: 'conflict',
+    message: 'x',
+    details: [{ field: 'member', message: 'x' }]
+  } as never;
+  const notice = 'The active account could not be confirmed. Reload and try again.';
+
+  it('shows the account notice instead of the duplicate-username copy', () => {
+    expect(formatCreateUserError(409, member)).toBe(notice);
+    expect(formatCreateUserError(409, undefined)).toBe(
+      'That username is already taken. Choose a different one.'
+    );
+  });
+
+  it('shows the account notice for password and token writes', () => {
+    expect(formatChangePasswordError(409, member)).toBe(notice);
+    expect(formatCreateTokenError(409, member)).toBe(notice);
   });
 });

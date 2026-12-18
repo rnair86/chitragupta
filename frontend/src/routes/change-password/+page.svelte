@@ -1,7 +1,11 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { createApiClient, formatChangePasswordError } from '#lib/api/client.ts';
+  import {
+    MEMBER_CONFLICT_NOTICE,
+    createApiClient,
+    formatChangePasswordError
+  } from '#lib/api/client.ts';
   import type { LayoutData } from '../+layout.ts';
 
   let { data }: { data: { user: LayoutData['user'] } } = $props();
@@ -70,6 +74,11 @@
     {#if errorMessage}
       <div class="error-box" role="alert" data-testid="change-password-error">
         <p>{errorMessage}</p>
+        {#if errorMessage === MEMBER_CONFLICT_NOTICE}
+          <button type="button" class="button" onclick={() => window.location.reload()}>
+            Reload
+          </button>
+        {/if}
       </div>
     {/if}
 

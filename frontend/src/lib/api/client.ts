@@ -113,10 +113,20 @@ export function isPasswordChangeGate(status: number, error: ApiError | undefined
   );
 }
 
+export const MEMBER_CONFLICT_NOTICE =
+  'The active account could not be confirmed. Reload and try again.';
+
+// A 409 whose first detail field is `member` means the request was refused because the signed-in
+// account differs from the one the page was loaded for. It must be checked before any other 409.
+export function isMemberConflict(status: number, error: ApiError | undefined): boolean {
+  return status === 409 && error?.details?.[0]?.field === 'member';
+}
+
 const USERNAME_RULE =
   'Username must be 3 to 32 characters using lowercase letters, numbers, underscores, dots, or hyphens.';
 
 export function formatChangePasswordError(status: number, error: ApiError | undefined): string {
+  if (isMemberConflict(status, error)) return MEMBER_CONFLICT_NOTICE;
   if (status === 400) {
     const field = error?.details?.[0]?.field;
     if (field === 'current_password') return 'Current password is not correct.';
@@ -131,6 +141,7 @@ export function formatChangePasswordError(status: number, error: ApiError | unde
 }
 
 export function formatCreateUserError(status: number, error: ApiError | undefined): string {
+  if (isMemberConflict(status, error)) return MEMBER_CONFLICT_NOTICE;
   if (status === 409) return 'That username is already taken. Choose a different one.';
   if (status === 400) {
     return error?.details?.[0]?.field === 'username'
@@ -143,6 +154,7 @@ export function formatCreateUserError(status: number, error: ApiError | undefine
 }
 
 export function formatCreateTokenError(status: number, error: ApiError | undefined): string {
+  if (isMemberConflict(status, error)) return MEMBER_CONFLICT_NOTICE;
   if (status === 400) {
     const detail = error?.details?.[0];
     if (detail?.message) return detail.message;

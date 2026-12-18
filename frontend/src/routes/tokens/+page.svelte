@@ -4,6 +4,8 @@
   import {
     createApiClient,
     formatCreateTokenError,
+    MEMBER_CONFLICT_NOTICE,
+    isMemberConflict,
     isPasswordChangeGate,
     type ApiToken
   } from '#lib/api/client.ts';
@@ -244,7 +246,9 @@
         await invalidateAll();
         return;
       }
-      revokeError = error?.message || 'Could not revoke that token. Try again.';
+      revokeError = isMemberConflict(response.status, error)
+        ? MEMBER_CONFLICT_NOTICE
+        : error?.message || 'Could not revoke that token. Try again.';
     } catch {
       revokeError = 'Could not reach the server to revoke the token. Try again.';
     } finally {
@@ -361,6 +365,11 @@
   {#if createError}
     <div class="error-box form-error" role="alert" data-testid="create-token-error">
       <p>{createError}</p>
+      {#if createError === MEMBER_CONFLICT_NOTICE}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {/if}
     </div>
   {/if}
 
@@ -510,13 +519,24 @@
   {#if revokeError}
     <div class="error-box form-error" role="alert" data-testid="revoke-error">
       <p>{revokeError}</p>
+      {#if revokeError === MEMBER_CONFLICT_NOTICE}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {/if}
     </div>
   {/if}
 
   {#if data.error}
     <div class="error-box" role="alert">
       <p>{data.error}</p>
-      <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+      {#if data.memberConflict}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {:else}
+        <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+      {/if}
     </div>
   {:else if data.tokens.length === 0}
     <p class="lead empty-state" data-testid="tokens-empty">

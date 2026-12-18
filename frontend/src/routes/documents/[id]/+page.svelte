@@ -6,7 +6,11 @@
     type CustomValue,
     type ViewLink
   } from '#lib/documents/resume-view.ts';
-  import { createApiClient, isPasswordChangeGate } from '#lib/api/client.ts';
+  import {
+    MEMBER_CONFLICT_NOTICE,
+    createApiClient,
+    isPasswordChangeGate
+  } from '#lib/api/client.ts';
   import { formatExportError } from '#lib/documents/export.ts';
   import type { PageData } from './$types';
 
@@ -124,7 +128,13 @@
     <h1>Document</h1>
     <div class="error-box" role="alert">
       <p>{data.error}</p>
-      <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+      {#if data.memberConflict}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {:else}
+        <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+      {/if}
     </div>
   </section>
 {:else}
@@ -161,6 +171,11 @@
         <div class="export-error-text">
           <p class="export-error-title">PDF download failed</p>
           <p data-testid="export-error-message">{exportError}</p>
+          {#if exportError === MEMBER_CONFLICT_NOTICE}
+            <button type="button" class="button" onclick={() => window.location.reload()}>
+              Reload
+            </button>
+          {/if}
         </div>
       </div>
     {/if}

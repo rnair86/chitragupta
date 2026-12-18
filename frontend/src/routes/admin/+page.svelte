@@ -1,7 +1,12 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { createApiClient, formatCreateUserError, isPasswordChangeGate } from '#lib/api/client.ts';
+  import {
+    MEMBER_CONFLICT_NOTICE,
+    createApiClient,
+    formatCreateUserError,
+    isPasswordChangeGate
+  } from '#lib/api/client.ts';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -88,6 +93,11 @@
   {#if createError}
     <div class="error-box" role="alert" data-testid="create-error">
       <p>{createError}</p>
+      {#if createError === MEMBER_CONFLICT_NOTICE}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {/if}
     </div>
   {/if}
 
@@ -155,7 +165,13 @@
   {#if data.error}
     <div class="error-box" role="alert">
       <p>{data.error}</p>
-      <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+      {#if data.memberConflict}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {:else}
+        <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+      {/if}
     </div>
   {:else}
     <div class="table-wrap">

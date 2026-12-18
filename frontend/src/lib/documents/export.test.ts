@@ -57,3 +57,16 @@ describe('formatExportError', () => {
     }
   });
 });
+
+describe('formatExportError member conflict', () => {
+  it('shows the account notice for a member-mismatch 409', () => {
+    const error = {
+      code: 'conflict',
+      message: 'x',
+      details: [{ field: 'member', message: 'x' }]
+    } as ApiError;
+    expect(formatExportError(409, error)).toBe(
+      'The active account could not be confirmed. Reload and try again.'
+    );
+  });
+});
