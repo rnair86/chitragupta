@@ -99,7 +99,7 @@ describe('/documents/[id] page load', () => {
     });
     for (const query of ['?version=0', '?version=abc', '?version=1.5', '?version=']) {
       get.mockClear();
-      expect(await detail.load(detailEvent(query))).toMatchObject({ notFound: true });
+      expect(await detail.load(detailEvent(query))).toMatchObject({ memberId, notFound: true });
       expect(get).not.toHaveBeenCalled();
     }
   });
