@@ -264,7 +264,7 @@ func TestDecodeProfileSnapshotFillsAbsentKeys(t *testing.T) {
 	if got.Sections[0].Entries[0].Data == nil {
 		t.Error("entry data is nil")
 	}
-	empty, err := DecodeProfileSnapshot([]byte(`{"basics":{},"snapshot_schema_version":1}`), 1)
+	empty, err := DecodeProfileSnapshot([]byte(`{"basics":{},"sections":[],"snapshot_schema_version":1}`), 1)
 	if err != nil || empty.Sections == nil {
 		t.Errorf("sections = %#v, err = %v, want empty non-nil", empty.Sections, err)
 	}
@@ -287,14 +287,19 @@ func TestDecodeProfileSnapshotRejectsBadRows(t *testing.T) {
 	cases := map[string]struct {
 		raw      string
 		expected int
+		cause    string
 	}{
-		"column disagrees with json": {`{"basics":{},"sections":[],"snapshot_schema_version":1}`, 2},
-		"json field disagrees":       {`{"basics":{},"sections":[],"snapshot_schema_version":2}`, 1},
-		"unknown version both":       {`{"basics":{},"sections":[],"snapshot_schema_version":2}`, 2},
-		"missing version":            {`{"basics":{},"sections":[]}`, 1},
-		"not json":                   {`not json`, 1},
-		"trailing data":              {`{"basics":{},"snapshot_schema_version":1} {}`, 1},
-		"wrong shape":                {`{"basics":[],"snapshot_schema_version":1}`, 1},
+		"column disagrees with json": {`{"basics":{},"sections":[],"snapshot_schema_version":1}`, 2, "differs from the stored column"},
+		"json field disagrees":       {`{"basics":{},"sections":[],"snapshot_schema_version":2}`, 1, "differs from the stored column"},
+		"unknown version both":       {`{"basics":{},"sections":[],"snapshot_schema_version":2}`, 2, "unknown schema version"},
+		"missing version":            {`{"basics":{},"sections":[]}`, 1, "schema version missing"},
+		"not json":                   {`not json`, 1, "malformed json"},
+		"trailing data":              {`{"basics":{},"sections":[],"snapshot_schema_version":1} {}`, 1, "trailing data"},
+		"wrong shape":                {`{"basics":[],"sections":[],"snapshot_schema_version":1}`, 1, "malformed json"},
+		"basics missing":             {`{"sections":[],"snapshot_schema_version":1}`, 1, "basics missing"},
+		"basics null":                {`{"basics":null,"sections":[],"snapshot_schema_version":1}`, 1, "basics missing"},
+		"sections missing":           {`{"basics":{},"snapshot_schema_version":1}`, 1, "sections missing"},
+		"sections null":              {`{"basics":{},"sections":null,"snapshot_schema_version":1}`, 1, "sections missing"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -302,6 +307,15 @@ func TestDecodeProfileSnapshotRejectsBadRows(t *testing.T) {
 			var de *Error
 			if !errors.As(err, &de) || de.Code != "internal_error" {
 				t.Fatalf("err = %v, want internal_error", err)
+			}
+			if de.Message != "An unexpected error occurred" {
+				t.Errorf("public message = %q, want the generic one", de.Message)
+			}
+			if !strings.Contains(err.Error(), tc.cause) {
+				t.Errorf("err = %q, want cause %q for the logs", err, tc.cause)
+			}
+			if strings.Contains(err.Error(), tc.raw) {
+				t.Errorf("err = %q carries the snapshot bytes", err)
 			}
 		})
 	}
