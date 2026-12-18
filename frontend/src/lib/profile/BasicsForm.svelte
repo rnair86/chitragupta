@@ -150,6 +150,7 @@
       }
       if (response.status !== 200 || !data) await releaseForm();
       if (isMemberConflict(response.status, error)) {
+        conflict = false;
         memberConflict = true;
         await tick();
         memberConflictBox?.focus();

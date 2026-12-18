@@ -197,6 +197,7 @@
       const ok = response.status === 200 || response.status === 201;
       if (!ok || !data) await releaseForm();
       if (isMemberConflict(response.status, error as ApiError | undefined)) {
+        conflict = null;
         memberConflict = true;
         await tick();
         memberConflictBox?.focus();

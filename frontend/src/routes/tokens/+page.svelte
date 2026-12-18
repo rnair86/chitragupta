@@ -38,6 +38,10 @@
 
   // Held strictly in transient page state so reload or navigation discards the credential.
   let issued = $state<{ token: ApiToken; plaintext: string; mcpConfig: string } | null>(null);
+  // A refused read means the account on screen is unconfirmed; never keep its one-time secret visible.
+  $effect(() => {
+    if (data.memberConflict) issued = null;
+  });
   let rawCopyField = $state<CopyField | null>(null);
   let configCopyField = $state<CopyField | null>(null);
 

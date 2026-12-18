@@ -17,6 +17,10 @@
   let createError = $state<string | null>(null);
   // Held in page state only; it is never stored, so a reload makes it unrecoverable by design.
   let issued = $state<{ username: string; password: string } | null>(null);
+  // A refused read means the account on screen is unconfirmed; never keep its one-time secret visible.
+  $effect(() => {
+    if (data.memberConflict) issued = null;
+  });
   let passwordField = $state<HTMLTextAreaElement | null>(null);
 
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
