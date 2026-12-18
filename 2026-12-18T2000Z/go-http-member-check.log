@@ -1,0 +1,116 @@
+=== RUN   TestAdminRoutesAreAdminOnlyAndGated
+--- PASS: TestAdminRoutesAreAdminOnlyAndGated (0.94s)
+=== RUN   TestGateExemptRoutesWorkForTemporaryPasswordSession
+--- PASS: TestGateExemptRoutesWorkForTemporaryPasswordSession (0.74s)
+=== RUN   TestChangePasswordRevokesOtherSessionsKeepsCurrent
+--- PASS: TestChangePasswordRevokesOtherSessionsKeepsCurrent (0.96s)
+=== RUN   TestChangePasswordValidation
+=== RUN   TestChangePasswordValidation/wrong_current
+=== RUN   TestChangePasswordValidation/short_new
+=== RUN   TestChangePasswordValidation/same
+--- PASS: TestChangePasswordValidation (0.76s)
+    --- PASS: TestChangePasswordValidation/wrong_current (0.15s)
+    --- PASS: TestChangePasswordValidation/short_new (0.05s)
+    --- PASS: TestChangePasswordValidation/same (0.05s)
+=== RUN   TestAuthLoginMeLogoutAndCookieFlags
+=== RUN   TestAuthLoginMeLogoutAndCookieFlags/cookie_secure=false
+=== RUN   TestAuthLoginMeLogoutAndCookieFlags/cookie_secure=true
+--- PASS: TestAuthLoginMeLogoutAndCookieFlags (0.87s)
+    --- PASS: TestAuthLoginMeLogoutAndCookieFlags/cookie_secure=false (0.44s)
+    --- PASS: TestAuthLoginMeLogoutAndCookieFlags/cookie_secure=true (0.44s)
+=== RUN   TestUserOnlyRouteAndMustChangePasswordGate
+--- PASS: TestUserOnlyRouteAndMustChangePasswordGate (0.75s)
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/change_password/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/change_password/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/change_password/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/get_profile/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/get_profile/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/get_profile/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/put_basics/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/put_basics/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/put_basics/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/create_entry/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/create_entry/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/create_entry/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/update_entry/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/update_entry/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/update_entry/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/delete_entry/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/delete_entry/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/delete_entry/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/list_tokens/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/list_tokens/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/list_tokens/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/create_token/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/create_token/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/create_token/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/revoke_token/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/revoke_token/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/revoke_token/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/list_documents/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/list_documents/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/list_documents/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/get_document/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/get_document/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/get_document/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/export_document/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/export_document/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/export_document/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/admin_list_users/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/admin_list_users/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/admin_list_users/wrong
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/admin_create_user/missing
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/admin_create_user/empty
+=== RUN   TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/admin_create_user/wrong
+--- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes (3.28s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/change_password/missing (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/change_password/empty (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/change_password/wrong (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/get_profile/missing (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/get_profile/empty (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/get_profile/wrong (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/put_basics/missing (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/put_basics/empty (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/put_basics/wrong (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/create_entry/missing (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/create_entry/empty (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/create_entry/wrong (0.07s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/update_entry/missing (0.07s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/update_entry/empty (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/update_entry/wrong (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/delete_entry/missing (0.07s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/delete_entry/empty (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/delete_entry/wrong (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/list_tokens/missing (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/list_tokens/empty (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/list_tokens/wrong (0.07s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/create_token/missing (0.07s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/create_token/empty (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/create_token/wrong (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/revoke_token/missing (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/revoke_token/empty (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/revoke_token/wrong (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/list_documents/missing (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/list_documents/empty (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/list_documents/wrong (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/get_document/missing (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/get_document/empty (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/get_document/wrong (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/export_document/missing (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/export_document/empty (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/export_document/wrong (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/admin_list_users/missing (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/admin_list_users/empty (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/admin_list_users/wrong (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/admin_create_user/missing (0.06s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/admin_create_user/empty (0.05s)
+    --- PASS: TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes/admin_create_user/wrong (0.05s)
+=== RUN   TestMemberCheckExemptRoutesWorkWithoutTheHeader
+--- PASS: TestMemberCheckExemptRoutesWorkWithoutTheHeader (0.48s)
+=== RUN   TestMemberCheckRunsAheadOfThePasswordGateAndRole
+--- PASS: TestMemberCheckRunsAheadOfThePasswordGateAndRole (0.69s)
+=== RUN   TestMemberCheckStillRenewsTheSessionOnARefusedRequest
+--- PASS: TestMemberCheckStillRenewsTheSessionOnARefusedRequest (0.79s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	14.286s
