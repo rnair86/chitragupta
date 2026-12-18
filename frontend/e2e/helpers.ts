@@ -162,3 +162,42 @@ export function assertCSPHeader(header: string | undefined): void {
   expect(directives.get('script-src')).not.toContain("'unsafe-inline'");
   expect(directives.get('script-src')).not.toContain("'unsafe-eval'");
 }
+
+export const adminUsername = process.env.ADMIN_USERNAME || 'e2eadmin';
+export const adminPassword = process.env.ADMIN_PASSWORD || 'e2e-test-password-123';
+
+export async function signIn(page: Page, baseURL: string, username: string, password: string) {
+  await page.goto(`${baseURL}/login`);
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign In' }).click();
+}
+
+export async function enrollActiveMember(
+  page: Page,
+  baseURL: string,
+  username: string,
+  newPassword: string
+) {
+  await signIn(page, baseURL, adminUsername, adminPassword);
+  await expect(page).toHaveURL(`${baseURL}/admin`);
+
+  await page.getByLabel('Username').fill(username);
+  await page.getByRole('button', { name: 'Create User' }).click();
+  const field = page.getByLabel('Temporary password');
+  await expect(field).toBeVisible();
+  const tempPassword = await field.inputValue();
+
+  await page.getByTestId('user-menu-button').click();
+  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
+  await expect(page).toHaveURL(`${baseURL}/login`);
+
+  await signIn(page, baseURL, username, tempPassword);
+  await expect(page).toHaveURL(`${baseURL}/change-password`);
+  await page.getByLabel('Current Password', { exact: true }).fill(tempPassword);
+  await page.getByLabel('New Password', { exact: true }).fill(newPassword);
+  await page.getByLabel('Confirm New Password').fill(newPassword);
+  await page.getByRole('button', { name: 'Change Password' }).click();
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await expectBrandLogo(page);
+}
