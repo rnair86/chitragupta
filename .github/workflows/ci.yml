@@ -147,10 +147,11 @@ jobs:
           echo "=== Initial ip addr ==="
           ip -br addr
           rc=0
-          for i in 1 2 3; do
+          for i in 1 2 3 4 5 6 7 8; do
             echo "=== E2E DIAGNOSTIC RUN $i ($(date -u +%Y-%m-%dT%H:%M:%SZ)) ==="
             if ! pnpm exec playwright test --retries=0 --project=chromium; then
               rc=1
+              break
             fi
           done
           kill "$MON_PID" || true
