@@ -348,6 +348,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         COOKIE_SECURE: 'false',
         LOGIN_RATE: process.env.LOGIN_RATE || '60',
         DATA_DIR: dataDir,
+        BUNDLED_FONTS_DIR:
+          process.env.BUNDLED_FONTS_DIR || path.join(repoRoot, 'build', '.cache', 'fonts'),
         ADMIN_USERNAME: process.env.ADMIN_USERNAME || 'e2eadmin',
         ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || 'e2e-test-password-123'
       },
