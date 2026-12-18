@@ -11,6 +11,17 @@ vi.mock('#lib/api/client.ts', async (importOriginal) => ({
   createApiClient: (...args: unknown[]) => createApiClient(...args)
 }));
 
+const memberConflict: ApiError = {
+  code: 'conflict',
+  message: 'Active account mismatch',
+  details: [{ field: 'member', message: 'The active account could not be confirmed' }]
+};
+const staleVersion: ApiError = {
+  code: 'conflict',
+  message: 'Version mismatch',
+  details: [{ field: 'expected_version', message: 'stale' }]
+};
+
 const { load } = await import('./+page.ts');
 type LoadEvent = Parameters<typeof load>[0];
 
@@ -49,7 +60,8 @@ describe('/tokens page load', () => {
       memberId,
       tokens: body.tokens,
       profileTokenTTLSeconds: 43200,
-      error: null
+      error: null,
+      memberConflict: false
     });
     expect(createApiClient).toHaveBeenCalledWith(loadEvent.fetch, memberId);
   });
@@ -85,5 +97,23 @@ describe('/tokens page load', () => {
       location: '/login'
     });
     expect(createApiClient).not.toHaveBeenCalled();
+  });
+});
+
+describe('tokens member conflict', () => {
+  it('refuses a member-mismatch read with the notice and no entity data', async () => {
+    reply(409, { error: memberConflict });
+    expect(await load(loadEvent)).toEqual({
+      memberId,
+      tokens: [],
+      profileTokenTTLSeconds: 86400,
+      error: 'The active account could not be confirmed. Reload and try again.',
+      memberConflict: true
+    });
+  });
+
+  it('does not treat other 409s as a member conflict', async () => {
+    reply(409, { error: staleVersion });
+    expect(await load(loadEvent)).toMatchObject({ memberConflict: false });
   });
 });

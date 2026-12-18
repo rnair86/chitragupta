@@ -19,7 +19,13 @@
   {#if data.error}
     <div class="error-box" role="alert">
       <p>{data.error}</p>
-      <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+      {#if data.memberConflict}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {:else}
+        <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+      {/if}
     </div>
   {:else if data.documents.length === 0}
     <div class="empty" data-testid="documents-empty">

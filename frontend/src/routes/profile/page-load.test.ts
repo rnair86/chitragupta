@@ -11,6 +11,17 @@ vi.mock('#lib/api/client.ts', async (importOriginal) => ({
   createApiClient: (...args: unknown[]) => createApiClient(...args)
 }));
 
+const memberConflict: ApiError = {
+  code: 'conflict',
+  message: 'Active account mismatch',
+  details: [{ field: 'member', message: 'The active account could not be confirmed' }]
+};
+const staleVersion: ApiError = {
+  code: 'conflict',
+  message: 'Version mismatch',
+  details: [{ field: 'expected_version', message: 'stale' }]
+};
+
 const { load } = await import('./+page.ts');
 type LoadEvent = Parameters<typeof load>[0];
 
@@ -58,7 +69,12 @@ describe('profile page load', () => {
       ]
     };
     reply(200, { data: profile });
-    expect(await load(loadEvent)).toEqual({ memberId, profile, error: null });
+    expect(await load(loadEvent)).toEqual({
+      memberId,
+      profile,
+      error: null,
+      memberConflict: false
+    });
     expect(createApiClient).toHaveBeenCalledWith(loadEvent.fetch, memberId);
   });
 
@@ -81,7 +97,8 @@ describe('profile page load', () => {
     expect(await load(loadEvent)).toEqual({
       memberId,
       profile: null,
-      error: 'Could not load your profile (HTTP 500).'
+      error: 'Could not load your profile (HTTP 500).',
+      memberConflict: false
     });
   });
 
@@ -92,7 +109,8 @@ describe('profile page load', () => {
     expect(await load(loadEvent)).toEqual({
       memberId,
       profile: null,
-      error: 'Could not reach the server. Verify the service is running and try again.'
+      error: 'Could not reach the server. Verify the service is running and try again.',
+      memberConflict: false
     });
   });
 
@@ -103,5 +121,22 @@ describe('profile page load', () => {
       location: '/login'
     });
     expect(createApiClient).not.toHaveBeenCalled();
+  });
+});
+
+describe('profile member conflict', () => {
+  it('refuses a member-mismatch read with the notice and no entity data', async () => {
+    reply(409, { error: memberConflict });
+    expect(await load(loadEvent)).toEqual({
+      memberId,
+      profile: null,
+      error: 'The active account could not be confirmed. Reload and try again.',
+      memberConflict: true
+    });
+  });
+
+  it('does not treat other 409s as a member conflict', async () => {
+    reply(409, { error: staleVersion });
+    expect(await load(loadEvent)).toMatchObject({ memberConflict: false });
   });
 });

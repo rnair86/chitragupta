@@ -379,6 +379,9 @@
         </button>
       </div>
     {/if}
-    {@render children()}
+    <!-- A different member must never inherit the previous page's state, drafts or one-time secrets. -->
+    {#key data.user?.id}
+      {@render children()}
+    {/key}
   </main>
 </div>

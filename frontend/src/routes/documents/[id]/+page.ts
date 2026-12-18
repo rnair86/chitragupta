@@ -1,5 +1,11 @@
 import { redirect } from '@sveltejs/kit';
-import { createApiClient, isPasswordChangeGate, type DocumentView } from '#lib/api/client.ts';
+import {
+  MEMBER_CONFLICT_NOTICE,
+  createApiClient,
+  isMemberConflict,
+  isPasswordChangeGate,
+  type DocumentView
+} from '#lib/api/client.ts';
 import type { PageLoad } from './$types';
 
 export interface DocumentPageData {
@@ -7,6 +13,7 @@ export interface DocumentPageData {
   view: DocumentView | null;
   notFound: boolean;
   error: string | null;
+  memberConflict: boolean;
 }
 
 const notFound = { view: null, notFound: true, error: null };
@@ -16,7 +23,8 @@ export const load: PageLoad = async ({ fetch, parent, params, url }): Promise<Do
   if (!user) redirect(302, '/login');
   const memberId = user.id;
   const requested = url.searchParams.get('version');
-  if (requested !== null && !/^[1-9]\d{0,8}$/.test(requested)) return { memberId, ...notFound };
+  if (requested !== null && !/^[1-9]\d{0,8}$/.test(requested))
+    return { memberId, ...notFound, memberConflict: false };
 
   let result: Awaited<ReturnType<typeof fetchDocument>>;
   try {
@@ -26,22 +34,33 @@ export const load: PageLoad = async ({ fetch, parent, params, url }): Promise<Do
       memberId,
       view: null,
       notFound: false,
-      error: 'Could not reach the server. Verify the service is running and try again.'
+      error: 'Could not reach the server. Verify the service is running and try again.',
+      memberConflict: false
     };
   }
   if (isPasswordChangeGate(result.response.status, result.error)) {
     redirect(302, '/change-password');
   }
-  if (result.response.status === 404) return { memberId, ...notFound };
+  if (isMemberConflict(result.response.status, result.error)) {
+    return {
+      memberId,
+      view: null,
+      notFound: false,
+      error: MEMBER_CONFLICT_NOTICE,
+      memberConflict: true
+    };
+  }
+  if (result.response.status === 404) return { memberId, ...notFound, memberConflict: false };
   if (!result.response.ok || !result.data) {
     return {
       memberId,
       view: null,
       notFound: false,
-      error: `Could not load this document (HTTP ${result.response.status}).`
+      error: `Could not load this document (HTTP ${result.response.status}).`,
+      memberConflict: false
     };
   }
-  return { memberId, view: result.data, notFound: false, error: null };
+  return { memberId, view: result.data, notFound: false, error: null, memberConflict: false };
 };
 
 function fetchDocument(

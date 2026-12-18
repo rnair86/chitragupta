@@ -3,7 +3,9 @@
   import { resolve } from '$app/paths';
   import { tick, untrack } from 'svelte';
   import {
+    MEMBER_CONFLICT_NOTICE,
     createApiClient,
+    isMemberConflict,
     isPasswordChangeGate,
     type ProfileBasics,
     type ProfileData,
@@ -41,6 +43,9 @@
     if (data.profile) {
       lastProfile = data.profile;
       memberId = data.memberId;
+    } else if (data.memberConflict) {
+      // A refused read means the held copy may belong to another account; drop it.
+      lastProfile = null;
     }
   });
   const profile = $derived(data.profile ?? lastProfile);
@@ -163,7 +168,7 @@
   let deleteReloadButton = $state<HTMLButtonElement | null>(null);
   let pendingDelete = $state<{ section: ProfileSection; entry: ProfileEntry } | null>(null);
   let deleting = $state(false);
-  let deleteProblem = $state<'conflict' | 'error' | null>(null);
+  let deleteProblem = $state<'conflict' | 'member' | 'error' | null>(null);
 
   async function askDelete(section: ProfileSection, entry: ProfileEntry) {
     pendingDelete = { section, entry };
@@ -194,6 +199,12 @@
       );
       if (isPasswordChangeGate(response.status, error)) {
         await goto(resolve('/change-password'));
+        return;
+      }
+      if (isMemberConflict(response.status, error)) {
+        deleteProblem = 'member';
+        await tick();
+        deleteReloadButton?.focus();
         return;
       }
       if (response.status === 409) {
@@ -314,9 +325,15 @@
     <div class="error-box" role="alert" data-testid="profile-error">
       <h2 id="profile-error-heading" class="visually-hidden">Profile load error</h2>
       <p>{data.error}</p>
-      <button type="button" class="button" onclick={retryLoad} disabled={retrying}>
-        {retrying ? 'Loading' : 'Try Again'}
-      </button>
+      {#if data.memberConflict}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {:else}
+        <button type="button" class="button" onclick={retryLoad} disabled={retrying}>
+          {retrying ? 'Loading' : 'Try Again'}
+        </button>
+      {/if}
     </div>
   </section>
 {:else}
@@ -683,6 +700,22 @@
             Reload Latest
           </button>
         </div>
+      {:else if deleteProblem === 'member'}
+        <div
+          class="confirm-notice confirm-notice--warning"
+          role="alert"
+          data-testid="delete-member-conflict"
+        >
+          <p>{MEMBER_CONFLICT_NOTICE}</p>
+          <button
+            type="button"
+            class="button"
+            onclick={() => window.location.reload()}
+            bind:this={deleteReloadButton}
+          >
+            Reload
+          </button>
+        </div>
       {:else if deleteProblem === 'error'}
         <p class="confirm-notice confirm-notice--error" role="alert">
           Could not delete this entry. Try again.
@@ -693,7 +726,7 @@
           type="button"
           class="button button--danger-solid"
           onclick={confirmDelete}
-          disabled={deleting || deleteProblem === 'conflict'}
+          disabled={deleting || deleteProblem === 'conflict' || deleteProblem === 'member'}
         >
           {deleting ? 'Deleting' : 'Delete Entry'}
         </button>

@@ -17,6 +17,17 @@ function reply(status: number, body: { data?: unknown; error?: ApiError }) {
   get.mockResolvedValue({ ...body, response: { status, ok: status >= 200 && status < 300 } });
 }
 
+const memberConflict: ApiError = {
+  code: 'conflict',
+  message: 'Active account mismatch',
+  details: [{ field: 'member', message: 'The active account could not be confirmed' }]
+};
+const staleVersion: ApiError = {
+  code: 'conflict',
+  message: 'Version mismatch',
+  details: [{ field: 'expected_version', message: 'stale' }]
+};
+
 const base = { fetch: vi.fn(), parent: vi.fn().mockResolvedValue({ user: { id: memberId } }) };
 const listEvent = base as unknown as Parameters<typeof list.load>[0];
 const detailEvent = (query = '') =>
@@ -43,7 +54,8 @@ describe('/documents page load', () => {
     expect(await list.load(listEvent)).toEqual({
       memberId,
       documents: [{ id: 'doc-1' }],
-      error: null
+      error: null,
+      memberConflict: false
     });
     expect(createApiClient).toHaveBeenCalledWith(base.fetch, memberId);
   });
@@ -57,11 +69,13 @@ describe('/documents page load', () => {
     reply(500, {});
     expect(await list.load(listEvent)).toMatchObject({
       documents: [],
-      error: 'Could not load your documents (HTTP 500).'
+      error: 'Could not load your documents (HTTP 500).',
+      memberConflict: false
     });
     get.mockRejectedValue(new TypeError('offline'));
     expect(await list.load(listEvent)).toMatchObject({
-      error: 'Could not reach the server. Verify the service is running and try again.'
+      error: 'Could not reach the server. Verify the service is running and try again.',
+      memberConflict: false
     });
   });
 });
@@ -73,7 +87,8 @@ describe('/documents/[id] page load', () => {
       memberId,
       view: { document: { id: 'doc-1' } },
       notFound: false,
-      error: null
+      error: null,
+      memberConflict: false
     });
     expect(createApiClient).toHaveBeenCalledWith(base.fetch, memberId);
     expect(get).toHaveBeenCalledWith('/api/v1/documents/{document_id}', {
@@ -95,7 +110,8 @@ describe('/documents/[id] page load', () => {
       memberId,
       view: null,
       notFound: true,
-      error: null
+      error: null,
+      memberConflict: false
     });
     for (const query of ['?version=0', '?version=abc', '?version=1.5', '?version=']) {
       get.mockClear();
@@ -113,7 +129,8 @@ describe('/documents/[id] page load', () => {
     expect(await detail.load(detailEvent())).toMatchObject({
       view: null,
       notFound: false,
-      error: 'Could not load this document (HTTP 500).'
+      error: 'Could not load this document (HTTP 500).',
+      memberConflict: false
     });
   });
 });
@@ -128,5 +145,33 @@ describe('signed out', () => {
       await expect(run()).rejects.toMatchObject({ status: 302, location: '/login' });
     }
     expect(createApiClient).not.toHaveBeenCalled();
+  });
+});
+
+describe('documents member conflict', () => {
+  it('refuses a list read with the notice and no documents', async () => {
+    reply(409, { error: memberConflict });
+    expect(await list.load(listEvent)).toEqual({
+      memberId,
+      documents: [],
+      error: 'The active account could not be confirmed. Reload and try again.',
+      memberConflict: true
+    });
+  });
+
+  it('refuses a document read with the notice and no view', async () => {
+    reply(409, { error: memberConflict });
+    expect(await detail.load(detailEvent())).toEqual({
+      memberId,
+      view: null,
+      notFound: false,
+      error: 'The active account could not be confirmed. Reload and try again.',
+      memberConflict: true
+    });
+  });
+
+  it('does not treat other 409s as a member conflict', async () => {
+    reply(409, { error: staleVersion });
+    expect(await list.load(listEvent)).toMatchObject({ memberConflict: false });
   });
 });

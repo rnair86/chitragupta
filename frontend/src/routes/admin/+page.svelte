@@ -1,7 +1,12 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { createApiClient, formatCreateUserError, isPasswordChangeGate } from '#lib/api/client.ts';
+  import {
+    MEMBER_CONFLICT_NOTICE,
+    createApiClient,
+    formatCreateUserError,
+    isPasswordChangeGate
+  } from '#lib/api/client.ts';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -12,6 +17,10 @@
   let createError = $state<string | null>(null);
   // Held in page state only; it is never stored, so a reload makes it unrecoverable by design.
   let issued = $state<{ username: string; password: string } | null>(null);
+  // A refused read means the account on screen is unconfirmed; never keep its one-time secret visible.
+  $effect(() => {
+    if (data.memberConflict) issued = null;
+  });
   let passwordField = $state<HTMLTextAreaElement | null>(null);
 
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -47,7 +56,9 @@
         createError = formatCreateUserError(response.status, error);
         return;
       }
-      issued = { username: body.user.username, password: body.temporary_password };
+      if (!data.memberConflict) {
+        issued = { username: body.user.username, password: body.temporary_password };
+      }
       username = '';
       canEditTemplates = false;
       await invalidateAll();
@@ -88,6 +99,11 @@
   {#if createError}
     <div class="error-box" role="alert" data-testid="create-error">
       <p>{createError}</p>
+      {#if createError === MEMBER_CONFLICT_NOTICE}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {/if}
     </div>
   {/if}
 
@@ -116,7 +132,7 @@
     </button>
   </form>
 
-  {#if issued}
+  {#if issued && !data.memberConflict}
     <div class="secret-box" role="status" data-testid="temporary-password-box">
       <h3>Temporary password for {issued.username}</h3>
       <p class="lead">
@@ -155,7 +171,13 @@
   {#if data.error}
     <div class="error-box" role="alert">
       <p>{data.error}</p>
-      <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+      {#if data.memberConflict}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {:else}
+        <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+      {/if}
     </div>
   {:else}
     <div class="table-wrap">

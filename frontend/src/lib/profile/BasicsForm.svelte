@@ -2,7 +2,13 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { tick, untrack } from 'svelte';
-  import { createApiClient, isPasswordChangeGate, type ProfileBasics } from '#lib/api/client.ts';
+  import {
+    MEMBER_CONFLICT_NOTICE,
+    createApiClient,
+    isMemberConflict,
+    isPasswordChangeGate,
+    type ProfileBasics
+  } from '#lib/api/client.ts';
   import {
     MAX_LINKS,
     constraintMessage,
@@ -40,9 +46,11 @@
   let errors = $state<Record<string, string>>({});
   let formError = $state<string | null>(null);
   let conflict = $state(false);
+  let memberConflict = $state(false);
   let saving = $state(false);
   let reloading = $state(false);
   let conflictBox = $state<HTMLDivElement | null>(null);
+  let memberConflictBox = $state<HTMLDivElement | null>(null);
   let formErrorBox = $state<HTMLDivElement | null>(null);
   let formEl = $state<HTMLFormElement | null>(null);
 
@@ -128,6 +136,7 @@
     saving = true;
     errors = {};
     formError = null;
+    memberConflict = false;
     try {
       const { data, error, response } = await createApiClient(undefined, memberId).PUT(
         '/api/v1/profile/basics',
@@ -140,6 +149,13 @@
         return;
       }
       if (response.status !== 200 || !data) await releaseForm();
+      if (isMemberConflict(response.status, error)) {
+        conflict = false;
+        memberConflict = true;
+        await tick();
+        memberConflictBox?.focus();
+        return;
+      }
       if (response.status === 409) {
         conflict = true;
         await tick();
@@ -284,6 +300,25 @@
         disabled={reloading}
       >
         {reloading ? 'Reloading' : 'Reload Latest'}
+      </button>
+    </div>
+  {/if}
+
+  {#if memberConflict}
+    <div
+      class="notice notice--error"
+      role="alert"
+      tabindex="-1"
+      bind:this={memberConflictBox}
+      data-testid="basics-member-conflict"
+    >
+      {@render noticeIcon('error')}
+      <div class="notice-body">
+        <p>{MEMBER_CONFLICT_NOTICE}</p>
+        <p>Your edits are still in the form but were not saved.</p>
+      </div>
+      <button type="button" class="button notice-action" onclick={() => window.location.reload()}>
+        Reload
       </button>
     </div>
   {/if}

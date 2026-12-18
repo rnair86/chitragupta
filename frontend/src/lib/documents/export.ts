@@ -1,4 +1,4 @@
-import type { ApiError } from '#lib/api/client.ts';
+import { MEMBER_CONFLICT_NOTICE, isMemberConflict, type ApiError } from '#lib/api/client.ts';
 
 const categoryMessages: Record<string, string> = {
   timeout: 'The PDF took too long to build. Try again in a moment.',
@@ -18,6 +18,7 @@ function retryText(seconds: number | undefined): string {
 
 /** Plain-language message for a failed export request. Never echoes server text for 5xx. */
 export function formatExportError(status: number, error: ApiError | undefined): string {
+  if (isMemberConflict(status, error)) return MEMBER_CONFLICT_NOTICE;
   const detail = error?.details?.[0];
   switch (status) {
     case 401:

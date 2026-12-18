@@ -4,6 +4,8 @@
   import {
     createApiClient,
     formatCreateTokenError,
+    MEMBER_CONFLICT_NOTICE,
+    isMemberConflict,
     isPasswordChangeGate,
     type ApiToken
   } from '#lib/api/client.ts';
@@ -36,6 +38,10 @@
 
   // Held strictly in transient page state so reload or navigation discards the credential.
   let issued = $state<{ token: ApiToken; plaintext: string; mcpConfig: string } | null>(null);
+  // A refused read means the account on screen is unconfirmed; never keep its one-time secret visible.
+  $effect(() => {
+    if (data.memberConflict) issued = null;
+  });
   let rawCopyField = $state<CopyField | null>(null);
   let configCopyField = $state<CopyField | null>(null);
 
@@ -182,11 +188,14 @@
       }
 
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      issued = {
-        token: body.token,
-        plaintext: body.plaintext,
-        mcpConfig: buildMcpConfigSnippet(origin, body.plaintext)
-      };
+      // The read is refused, so the account is unconfirmed; never surface the one-time secret.
+      if (!data.memberConflict) {
+        issued = {
+          token: body.token,
+          plaintext: body.plaintext,
+          mcpConfig: buildMcpConfigSnippet(origin, body.plaintext)
+        };
+      }
       tokenName = '';
       preset = 'tailoring';
       useAdvanced = false;
@@ -244,7 +253,9 @@
         await invalidateAll();
         return;
       }
-      revokeError = error?.message || 'Could not revoke that token. Try again.';
+      revokeError = isMemberConflict(response.status, error)
+        ? MEMBER_CONFLICT_NOTICE
+        : error?.message || 'Could not revoke that token. Try again.';
     } catch {
       revokeError = 'Could not reach the server to revoke the token. Try again.';
     } finally {
@@ -266,7 +277,7 @@
   </p>
 </section>
 
-{#if issued}
+{#if issued && !data.memberConflict}
   <section
     class="token-callout"
     aria-labelledby="created-token-heading"
@@ -361,6 +372,11 @@
   {#if createError}
     <div class="error-box form-error" role="alert" data-testid="create-token-error">
       <p>{createError}</p>
+      {#if createError === MEMBER_CONFLICT_NOTICE}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {/if}
     </div>
   {/if}
 
@@ -510,13 +526,24 @@
   {#if revokeError}
     <div class="error-box form-error" role="alert" data-testid="revoke-error">
       <p>{revokeError}</p>
+      {#if revokeError === MEMBER_CONFLICT_NOTICE}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {/if}
     </div>
   {/if}
 
   {#if data.error}
     <div class="error-box" role="alert">
       <p>{data.error}</p>
-      <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+      {#if data.memberConflict}
+        <button type="button" class="button" onclick={() => window.location.reload()}>
+          Reload
+        </button>
+      {:else}
+        <button type="button" class="button" onclick={() => invalidateAll()}>Try Again</button>
+      {/if}
     </div>
   {:else if data.tokens.length === 0}
     <p class="lead empty-state" data-testid="tokens-empty">
