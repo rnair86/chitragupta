@@ -211,6 +211,17 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
   const e2eImage = process.env.E2E_IMAGE?.trim();
   if (e2eImage) {
+    // On Linux, bridge networking creates a veth pair whose delayed IPv6 DAD and link-state
+    // events trigger Chromium's NetworkChangeNotifierLinux (net::ERR_NETWORK_CHANGED).
+    // Host networking shares loopback directly without creating or tearing down host interfaces.
+    const useHostNetwork = process.platform === 'linux';
+    if (useHostNetwork) {
+      await verifyResolvesToLoopback(target.hostname);
+    }
+    const networkArgs = useHostNetwork
+      ? ['--network', 'host', '-e', `LISTEN_ADDR=127.0.0.1:${target.port}`]
+      : ['-p', `${target.port}:8080`];
+
     const suffix = `${process.pid}-${target.port}-${Date.now()}`;
     const containerName = `chitragupta-e2e-${suffix}`;
     const volumeName = `chitragupta-e2e-data-${suffix}`;
@@ -237,8 +248,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
           containerName,
           '-v',
           `${volumeName}:/data`,
-          '-p',
-          `${target.port}:8080`,
+          ...networkArgs,
           '-e',
           `APP_BASE_URL=${baseURL}`,
           '-e',
