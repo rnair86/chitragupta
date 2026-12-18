@@ -440,9 +440,11 @@ func (s *fakeStore) revisionSummary(r domain.ProfileRevision) domain.ProfileRevi
 	sum := domain.ProfileRevisionSummary{
 		ID: r.ID, Version: r.Version, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, APITokenID: r.APITokenID, ChangeSummary: r.ChangeSummary,
 	}
+	// Like the SQLite left join: a missing or another member's token leaves the name null.
 	if r.APITokenID != nil {
-		name := s.apiTokens[*r.APITokenID].Name
-		sum.TokenName = &name
+		if tok, ok := s.apiTokens[*r.APITokenID]; ok && tok.UserID == r.UserID {
+			sum.TokenName = &tok.Name
+		}
 	}
 	return sum
 }

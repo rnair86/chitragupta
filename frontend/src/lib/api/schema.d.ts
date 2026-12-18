@@ -545,7 +545,18 @@ export interface components {
       version: number;
     };
     RevisionDetailResponse: {
+      api_token_id: string | null;
+      change_summary: string;
+      checkpoints: components['schemas']['RevisionCheckpointResponse'][];
+      /** Format: date-time */
+      created_at: string;
+      /** @enum {string} */
+      created_by: 'user' | 'agent' | 'system';
+      id: string;
       snapshot: components['schemas']['ProfileSnapshotResponse'];
+      token_name: string | null;
+      /** Format: int64 */
+      version: number;
     };
     RevisionMeta: {
       api_token_id: string | null;
@@ -584,7 +595,7 @@ export interface components {
       };
       email?: string;
       links: components['schemas']['ProfileLinkResponse'][];
-      location: components['schemas']['ProfileLocationResponse'];
+      location?: components['schemas']['ProfileLocationResponse'];
       name?: string;
       phone?: string;
       summary_variants: components['schemas']['ProfileSummaryVariantResponse'][];

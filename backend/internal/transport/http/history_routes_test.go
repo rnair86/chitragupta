@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +64,23 @@ func (e *authTestEnv) seedRevisions(t *testing.T, userID string, count int) (tok
 	return tokenID, ids
 }
 
+func (p revisionListDTO) versions() []int {
+	out := make([]int, 0, len(p.Revisions))
+	for _, r := range p.Revisions {
+		out = append(out, r.Version)
+	}
+	return out
+}
+
+// descending returns from, from-1, ... to.
+func descending(from, to int) []int {
+	var out []int
+	for v := from; v >= to; v-- {
+		out = append(out, v)
+	}
+	return out
+}
+
 func TestListProfileRevisionsPagesWithoutGapsWhileSaving(t *testing.T) {
 	env := newAuthTestEnv(t, false, 50, nil)
 	userID, cookie := env.activeMember(t, "maya")
@@ -80,9 +98,8 @@ func TestListProfileRevisionsPagesWithoutGapsWhileSaving(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &page1); err != nil {
 		t.Fatal(err)
 	}
-	if len(page1.Revisions) != 25 || page1.Revisions[0].Version != 30 || page1.Revisions[24].Version != 6 ||
-		page1.NextBeforeVersion == nil || *page1.NextBeforeVersion != 6 {
-		t.Fatalf("page 1: %d rows, next %v", len(page1.Revisions), page1.NextBeforeVersion)
+	if got := page1.versions(); !slices.Equal(got, descending(30, 6)) || page1.NextBeforeVersion == nil || *page1.NextBeforeVersion != 6 {
+		t.Fatalf("page 1 versions = %v, next %v, want 30 down to 6 and 6", got, page1.NextBeforeVersion)
 	}
 	agent := page1.Revisions[0]
 	if agent.CreatedBy != "agent" || agent.APITokenID == nil || *agent.APITokenID != tokenID ||
@@ -95,9 +112,17 @@ func TestListProfileRevisionsPagesWithoutGapsWhileSaving(t *testing.T) {
 	if user := page1.Revisions[1]; user.APITokenID != nil || user.TokenName != nil || user.Checkpoints == nil || len(user.Checkpoints) != 0 {
 		t.Errorf("user row = %+v", user)
 	}
-	// Null token fields are written out, not omitted.
-	if !strings.Contains(w.Body.String(), `"api_token_id":null,"token_name":null`) {
-		t.Errorf("null token fields missing from %.300s", w.Body)
+	// Null token fields are written out, not omitted, whatever the property order.
+	var raw struct {
+		Revisions []map[string]json.RawMessage `json:"revisions"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"api_token_id", "token_name"} {
+		if got, ok := raw.Revisions[1][key]; !ok || string(got) != "null" {
+			t.Errorf("user row %s = %s (present %v), want an explicit null", key, got, ok)
+		}
 	}
 
 	// A save lands between the two calls.
@@ -107,12 +132,10 @@ func TestListProfileRevisionsPagesWithoutGapsWhileSaving(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &page2); err != nil {
 		t.Fatal(err)
 	}
-	if len(page2.Revisions) != 5 || page2.Revisions[0].Version != 5 || page2.Revisions[4].Version != 1 || page2.NextBeforeVersion != nil {
-		t.Errorf("page 2: %d rows, next %v", len(page2.Revisions), page2.NextBeforeVersion)
+	if got := page2.versions(); !slices.Equal(got, descending(5, 1)) || page2.NextBeforeVersion != nil {
+		t.Errorf("page 2 versions = %v, next %v, want 5 down to 1 and null", got, page2.NextBeforeVersion)
 	}
-	if !strings.Contains(w.Body.String(), `"next_before_version":null`) {
-		t.Errorf("next_before_version not an explicit null: %s", w.Body)
-	}
+	assertExplicitNullCursor(t, w.Body.Bytes())
 }
 
 func (e *authTestEnv) seedRevisionsAfter(t *testing.T, userID string, version int) {
@@ -137,18 +160,32 @@ func TestListProfileRevisionsEmptyAndExactBoundary(t *testing.T) {
 	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"revisions":[],"next_before_version":null}` {
 		t.Errorf("empty = %d %s", w.Code, w.Body)
 	}
-	env.seedRevisions(t, userID, 25)
-	w = doJSON(env.handler, http.MethodGet, url, "", nil, cookie)
+	// A cursor of 1 is the oldest possible bound: nothing is older, and the cursor stays an explicit null.
+	env.seedRevisions(t, userID, 30)
+	w = doJSON(env.handler, http.MethodGet, url+"?before_version=1", "", nil, cookie)
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"revisions":[],"next_before_version":null}` {
+		t.Errorf("before_version=1 over 30 stored revisions = %d %s, want an empty page and a null cursor", w.Code, w.Body)
+	}
+	w = doJSON(env.handler, http.MethodGet, url+"?before_version=2", "", nil, cookie)
+	var oldest revisionListDTO
+	if err := json.Unmarshal(w.Body.Bytes(), &oldest); err != nil || !slices.Equal(oldest.versions(), []int{1}) || oldest.NextBeforeVersion != nil {
+		t.Errorf("before_version=2 = %d %s, want only version 1", w.Code, w.Body)
+	}
+	assertExplicitNullCursor(t, w.Body.Bytes())
+	_, exact := env.activeMember(t, "noor")
+	exactID, _ := memberByToken.Load(exact.Value)
+	env.seedRevisions(t, exactID.(string), 25)
+	w = doJSON(env.handler, http.MethodGet, url, "", nil, exact)
 	var page revisionListDTO
-	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || len(page.Revisions) != 25 || page.NextBeforeVersion != nil {
-		t.Errorf("exactly 25: %d rows, next %v, err %v", len(page.Revisions), page.NextBeforeVersion, err)
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || !slices.Equal(page.versions(), descending(25, 1)) || page.NextBeforeVersion != nil {
+		t.Errorf("exactly 25: versions %v, next %v, err %v", page.versions(), page.NextBeforeVersion, err)
 	}
 }
 
 func TestListProfileRevisionsRejectsBadCursor(t *testing.T) {
 	env := newAuthTestEnv(t, false, 50, nil)
 	_, cookie := env.activeMember(t, "maya")
-	for _, q := range []string{"?before_version=0", "?before_version=abc", "?before_version=-3", "?before_version=1.5", "?before_version="} {
+	for _, q := range []string{"?before_version=0", "?before_version=abc", "?before_version=-3", "?before_version=1.5", "?before_version=", "?before_version=99999999999999999999"} {
 		w := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/profile/revisions"+q, "", nil, cookie)
 		var body APIError
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
@@ -298,5 +335,127 @@ func TestGetProfileRevisionSchemaMismatchIsInternalError(t *testing.T) {
 	var page revisionListDTO
 	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || len(page.Revisions) != 2 {
 		t.Errorf("list = %d %s", w.Code, w.Body)
+	}
+}
+
+func assertExplicitNullCursor(t *testing.T, body []byte) {
+	t.Helper()
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := raw["next_before_version"]; !ok || string(got) != "null" {
+		t.Errorf("next_before_version = %s (present %v), want an explicit null", got, ok)
+	}
+}
+
+func TestHistoryRoutesRefusePasswordGatedMembers(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	user, temporary, err := env.app.CreateMemberWithTemporaryPassword(t.Context(), "gated", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ids := env.seedRevisions(t, user.ID, 1)
+	gated := env.login(t, "gated", temporary)
+	for _, target := range []string{"/profile/revisions", "/profile/revisions/" + ids[1]} {
+		// doJSON sends the matching X-Chitragupta-Member header for this session.
+		w := doJSON(env.handler, http.MethodGet, testBase+"/api/v1"+target, "", nil, gated)
+		assertError(t, w, http.StatusForbidden, "forbidden")
+		if !strings.Contains(w.Body.String(), `"must_change_password"`) || strings.Contains(w.Body.String(), "Jordan Example") {
+			t.Errorf("%s body = %s, want the must_change_password gate and no snapshot", target, w.Body)
+		}
+	}
+}
+
+func TestGetProfileRevisionOmitsAnUnsetLocation(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	ctx := t.Context()
+	userID, cookie := env.activeMember(t, "maya")
+	withLocation, without := domain.NewID(), domain.NewID()
+	snapshot := func(basics string) string {
+		return `{"basics":` + basics + `,"sections":[],"snapshot_schema_version":1}`
+	}
+	err := env.store.InTx(ctx, func(tx domain.Tx) error {
+		for i, row := range []struct{ id, basics string }{
+			{without, `{"name":"Jordan Example"}`},
+			{withLocation, `{"location":{"city":"Springfield","countryCode":"US"},"name":"Jordan Example"}`},
+		} {
+			if err := tx.CreateProfileRevision(ctx, domain.ProfileRevision{
+				ID: row.id, UserID: userID, Version: i + 1, SnapshotJSON: snapshot(row.basics), SnapshotSchemaVersion: 1,
+				ContentHash: strings.Repeat("a", 64), CreatedBy: "user", CreatedAt: time.Now().UTC(),
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	basicsOf := func(id string) map[string]json.RawMessage {
+		w := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/profile/revisions/"+id, "", nil, cookie)
+		var got struct {
+			Snapshot struct {
+				Basics map[string]json.RawMessage `json:"basics"`
+			} `json:"snapshot"`
+		}
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+			t.Fatalf("get %s = %d %s", id, w.Code, w.Body)
+		}
+		return got.Snapshot.Basics
+	}
+	if _, present := basicsOf(without)["location"]; present {
+		t.Error("an unset location was written as present")
+	}
+	if got := string(basicsOf(withLocation)["location"]); got != `{"city":"Springfield","countryCode":"US"}` {
+		t.Errorf("location = %s", got)
+	}
+}
+
+// The wire response must match the generated schema, or the typed client cannot read it.
+func TestRevisionResponsesMatchTheirDeclaredSchemas(t *testing.T) {
+	spec, err := OpenAPISpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]json.RawMessage `json:"properties"`
+				Required   []string                   `json:"required"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(spec, &doc); err != nil {
+		t.Fatal(err)
+	}
+
+	env := newAuthTestEnv(t, false, 50, nil)
+	userID, cookie := env.activeMember(t, "maya")
+	_, ids := env.seedRevisions(t, userID, 1)
+	w := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/profile/revisions/"+ids[1], "", nil, cookie)
+	var wire map[string]json.RawMessage
+	if err := json.Unmarshal(w.Body.Bytes(), &wire); err != nil {
+		t.Fatal(err)
+	}
+	declared := doc.Components.Schemas["RevisionDetailResponse"]
+	for key := range wire {
+		if _, ok := declared.Properties[key]; !ok && key != "$schema" {
+			t.Errorf("response field %q is not in the RevisionDetailResponse schema", key)
+		}
+	}
+	for _, key := range declared.Required {
+		if _, ok := wire[key]; !ok {
+			t.Errorf("schema requires %q but the response omits it", key)
+		}
+	}
+	if len(declared.Properties) < 9 {
+		t.Errorf("RevisionDetailResponse declares %d properties, want the 8 summary fields and snapshot", len(declared.Properties))
+	}
+	basics := doc.Components.Schemas["SnapshotBasicsResponse"]
+	for _, key := range basics.Required {
+		if key == "location" {
+			t.Error("location is required in the SnapshotBasicsResponse schema, want optional")
+		}
 	}
 }

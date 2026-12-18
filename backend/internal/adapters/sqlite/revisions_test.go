@@ -1,11 +1,11 @@
 package sqlite
 
 import (
-	"slices"
 	"encoding/json"
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -193,9 +193,16 @@ func TestListAndGetProfileRevisions(t *testing.T) {
 				return err
 			}
 		}
-		return tx.CreateProfileRevision(ctx, domain.ProfileRevision{
-			ID: domain.NewID(), UserID: other, Version: 1, SnapshotJSON: `{}`, SnapshotSchemaVersion: 1, ContentHash: hash, CreatedBy: "user", CreatedAt: base,
-		})
+		// The other member's revision points at a token that is not theirs, and then at one that does not exist.
+		for v, id := range []string{tokenID, domain.NewID()} {
+			if err := tx.CreateProfileRevision(ctx, domain.ProfileRevision{
+				ID: domain.NewID(), UserID: other, Version: v + 1, SnapshotJSON: `{}`, SnapshotSchemaVersion: 1, ContentHash: hash,
+				CreatedBy: "agent", APITokenID: &id, CreatedAt: base,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -226,6 +233,10 @@ func TestListAndGetProfileRevisions(t *testing.T) {
 	}
 	if got := summaryVersions(page2); !slices.Equal(got, descending(5, 1)) {
 		t.Errorf("page2 versions = %v, want 5 down to 1", got)
+	}
+	foreign, err := store.ListProfileRevisions(ctx, other, nil, 26)
+	if err != nil || len(foreign) != 2 || foreign[0].TokenName != nil || foreign[1].TokenName != nil || foreign[0].APITokenID == nil {
+		t.Errorf("another member's token or a missing one: %+v, err %v, want the id kept and the name null", foreign, err)
 	}
 	none, err := store.ListProfileRevisions(ctx, domain.NewID(), nil, 26)
 	if err != nil || none == nil || len(none) != 0 {

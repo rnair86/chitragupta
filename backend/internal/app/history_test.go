@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -38,8 +39,8 @@ func TestListProfileRevisionsPagesByVersionCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page1.Revisions) != RevisionPageSize || page1.Revisions[0].Version != 30 || page1.NextBeforeVersion == nil || *page1.NextBeforeVersion != 6 {
-		t.Fatalf("page1: %d rows, first %d, next %v", len(page1.Revisions), page1.Revisions[0].Version, page1.NextBeforeVersion)
+	if got := pageVersions(page1); !slices.Equal(got, descending(30, 6)) || page1.NextBeforeVersion == nil || *page1.NextBeforeVersion != 6 {
+		t.Fatalf("page1 versions = %v, next %v, want 30 down to 6 and 6", got, page1.NextBeforeVersion)
 	}
 	if page1.Revisions[0].Checkpoints == nil || len(page1.Revisions[0].Checkpoints) != 0 {
 		t.Errorf("checkpoints = %#v, want empty non-nil", page1.Revisions[0].Checkpoints)
@@ -51,8 +52,8 @@ func TestListProfileRevisionsPagesByVersionCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page2.Revisions) != 5 || page2.Revisions[0].Version != 5 || page2.Revisions[4].Version != 1 || page2.NextBeforeVersion != nil {
-		t.Errorf("page2: %d rows, next %v", len(page2.Revisions), page2.NextBeforeVersion)
+	if got := pageVersions(page2); !slices.Equal(got, descending(5, 1)) || page2.NextBeforeVersion != nil {
+		t.Errorf("page2 versions = %v, next %v, want 5 down to 1 and nil", got, page2.NextBeforeVersion)
 	}
 }
 
@@ -62,8 +63,8 @@ func TestListProfileRevisionsExactlyOnePageHasNoCursor(t *testing.T) {
 		addRevision(store, "member", v)
 	}
 	page, err := application.ListProfileRevisions(t.Context(), "member", nil)
-	if err != nil || len(page.Revisions) != RevisionPageSize || page.NextBeforeVersion != nil {
-		t.Errorf("page = %d rows, next %v, err %v", len(page.Revisions), page.NextBeforeVersion, err)
+	if got := pageVersions(page); err != nil || !slices.Equal(got, descending(RevisionPageSize, 1)) || page.NextBeforeVersion != nil {
+		t.Errorf("page versions = %v, next %v, err %v", got, page.NextBeforeVersion, err)
 	}
 	empty, err := application.ListProfileRevisions(t.Context(), "nobody", nil)
 	if err != nil || empty.Revisions == nil || len(empty.Revisions) != 0 || empty.NextBeforeVersion != nil {
@@ -108,5 +109,46 @@ func TestGetProfileRevisionRejectsSchemaMismatch(t *testing.T) {
 		if !errors.As(err, &de) || de.Code != "internal_error" {
 			t.Errorf("revision %s: err = %v, want internal_error", id, err)
 		}
+	}
+}
+
+func pageVersions(p RevisionPage) []int {
+	out := make([]int, 0, len(p.Revisions))
+	for _, r := range p.Revisions {
+		out = append(out, r.Version)
+	}
+	return out
+}
+
+// descending returns from, from-1, ... to.
+func descending(from, to int) []int {
+	var out []int
+	for v := from; v >= to; v-- {
+		out = append(out, v)
+	}
+	return out
+}
+
+func TestListProfileRevisionsNamesOnlyTheOwnersToken(t *testing.T) {
+	application, store := newFakeApp(t)
+	own, foreign := domain.NewID(), domain.NewID()
+	store.apiTokens[own] = domain.APIToken{ID: own, UserID: "member", Name: "Importer"}
+	store.apiTokens[foreign] = domain.APIToken{ID: foreign, UserID: "other", Name: "Not yours"}
+	missing := domain.NewID()
+	for v, id := range map[int]*string{1: &own, 2: &foreign, 3: &missing, 4: nil} {
+		rev := addRevision(store, "member", v)
+		rev.APITokenID = id
+		store.profileRevisions[rev.ID] = rev
+	}
+	page, err := application.ListProfileRevisions(t.Context(), "member", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[int]*string{}
+	for _, r := range page.Revisions {
+		got[r.Version] = r.TokenName
+	}
+	if got[1] == nil || *got[1] != "Importer" || got[2] != nil || got[3] != nil || got[4] != nil {
+		t.Errorf("token names by version = %v, want only version 1 named", got)
 	}
 }

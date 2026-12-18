@@ -847,11 +847,51 @@
       "RevisionDetailResponse": {
         "additionalProperties": false,
         "properties": {
+          "api_token_id": {
+            "type": ["string", "null"]
+          },
+          "change_summary": {
+            "type": "string"
+          },
+          "checkpoints": {
+            "items": {
+              "$ref": "#/components/schemas/RevisionCheckpointResponse"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "enum": ["user", "agent", "system"],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
           "snapshot": {
             "$ref": "#/components/schemas/ProfileSnapshotResponse"
+          },
+          "token_name": {
+            "type": ["string", "null"]
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
           }
         },
-        "required": ["snapshot"],
+        "required": [
+          "id",
+          "version",
+          "created_at",
+          "created_by",
+          "api_token_id",
+          "token_name",
+          "change_summary",
+          "checkpoints",
+          "snapshot"
+        ],
         "type": "object"
       },
       "RevisionMeta": {
@@ -995,7 +1035,7 @@
             "type": "string"
           }
         },
-        "required": ["location", "links", "summary_variants", "custom"],
+        "required": ["links", "summary_variants", "custom"],
         "type": "object"
       },
       "SnapshotEntryResponse": {

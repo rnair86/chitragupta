@@ -36,7 +36,7 @@ type snapshotBasicsResponse struct {
 	Title           string                          `json:"title,omitempty"`
 	Email           string                          `json:"email,omitempty"`
 	Phone           string                          `json:"phone,omitempty"`
-	Location        profileLocationResponse         `json:"location"`
+	Location        *profileLocationResponse        `json:"location,omitempty"`
 	Links           []profileLinkResponse           `json:"links" nullable:"false"`
 	SummaryVariants []profileSummaryVariantResponse `json:"summary_variants" nullable:"false"`
 	Custom          map[string]any                  `json:"custom" nullable:"false"`
@@ -67,9 +67,18 @@ type profileSnapshotResponse struct {
 	Sections      []snapshotSectionResponse `json:"sections" nullable:"false"`
 }
 
+// revisionDetailResponse repeats the summary fields instead of embedding the summary type, because
+// the schema generator does not flatten an embedded struct and the spec would then omit them.
 type revisionDetailResponse struct {
-	revisionSummaryResponse
-	Snapshot profileSnapshotResponse `json:"snapshot"`
+	ID            string                       `json:"id"`
+	Version       int                          `json:"version"`
+	CreatedAt     string                       `json:"created_at" format:"date-time"`
+	CreatedBy     string                       `json:"created_by" enum:"user,agent,system"`
+	APITokenID    *string                      `json:"api_token_id"`
+	TokenName     *string                      `json:"token_name"`
+	ChangeSummary string                       `json:"change_summary"`
+	Checkpoints   []revisionCheckpointResponse `json:"checkpoints" nullable:"false"`
+	Snapshot      profileSnapshotResponse      `json:"snapshot"`
 }
 
 type listRevisionsInput struct {
@@ -143,15 +152,19 @@ func toProfileSnapshotResponse(s domain.SnapshotContent) profileSnapshotResponse
 			IsHidden: sec.IsHidden, IsCustom: sec.IsCustom, Entries: entries,
 		})
 	}
-	loc := s.Basics.Location
+	// An unset location is left out, like any absent basics key (profile-snapshot.v1 section 2.3).
+	var location *profileLocationResponse
+	if loc := s.Basics.Location; loc != (domain.Location{}) {
+		location = &profileLocationResponse{
+			Address: loc.Address, PostalCode: loc.PostalCode, City: loc.City, CountryCode: loc.CountryCode, Region: loc.Region,
+		}
+	}
 	return profileSnapshotResponse{
 		SchemaVersion: s.SchemaVersion,
 		Basics: snapshotBasicsResponse{
 			Name: s.Basics.Name, Title: s.Basics.Title, Email: s.Basics.Email, Phone: s.Basics.Phone,
-			Location: profileLocationResponse{
-				Address: loc.Address, PostalCode: loc.PostalCode, City: loc.City, CountryCode: loc.CountryCode, Region: loc.Region,
-			},
-			Links: links, SummaryVariants: variants, Custom: s.Basics.Custom,
+			Location: location,
+			Links:    links, SummaryVariants: variants, Custom: s.Basics.Custom,
 		},
 		Sections: sections,
 	}
@@ -224,10 +237,11 @@ func registerHistoryRoutes(api huma.API, deps apiDeps) {
 		if err != nil {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
 		}
+		summary := toRevisionSummaryResponse(detail.RevisionSummary)
 		return &getRevisionOutput{Body: revisionDetailResponse{
-			revisionSummaryResponse: toRevisionSummaryResponse(detail.RevisionSummary),
-			Snapshot:                toProfileSnapshotResponse(detail.Snapshot),
+			ID: summary.ID, Version: summary.Version, CreatedAt: summary.CreatedAt, CreatedBy: summary.CreatedBy,
+			APITokenID: summary.APITokenID, TokenName: summary.TokenName, ChangeSummary: summary.ChangeSummary,
+			Checkpoints: summary.Checkpoints, Snapshot: toProfileSnapshotResponse(detail.Snapshot),
 		}}, nil
 	})
 }
-
