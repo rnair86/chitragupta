@@ -1,0 +1,15 @@
+--- PASS: TestSaveBasicsFirstSaveWritesVersionOneAndTheStartingProfilePlusOneRevision (0.00s)
+--- PASS: TestSaveBasicsEqualContentIsANoOp (0.00s)
+--- PASS: TestSaveBasicsAllEmptyFirstSaveAppendsNoRevisionThenTheNextChangeAppendsBoth (0.00s)
+--- PASS: TestSaveBasicsFailureAfterTheStartingRevisionStoresNeitherRevision (0.00s)
+--- PASS: TestCreateEntryAssignsIDsVersionAndRevisions (0.00s)
+--- PASS: TestUpdateEntryIdenticalKeepsVersionAndAddsNoRevision (0.00s)
+--- PASS: TestEntryFailureAfterTheStartingRevisionStoresNeitherRevision (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/app	2.678s
+--- PASS: TestStartingProfileAndFirstChangeNumberSequentiallyAndRollBackTogether (0.22s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	4.556s
+--- PASS: TestPutBasicsSavesReloadsAndRecordsTheStartingProfileAndOneRevision (1.27s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	7.269s
