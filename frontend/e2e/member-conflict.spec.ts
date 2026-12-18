@@ -251,12 +251,20 @@ test.describe('member-mismatch refusals on loads', () => {
   test('a create that succeeds while the read is already refused never shows the token', async ({
     page
   }) => {
+    let posted = false;
+    let releaseRefresh = () => {};
+    const release = new Promise<void>((resolve) => (releaseRefresh = resolve));
     await mockApi(
       page,
       () => user(A, 'alice'),
       (route, path, method) => {
-        if (path.endsWith('/tokens') && method === 'GET') return json(route, 409, memberErr);
+        if (path.endsWith('/tokens') && method === 'GET') {
+          // Hold the follow-up refresh so the window before invalidation settles is observable.
+          if (posted) await release;
+          return json(route, 409, memberErr);
+        }
         if (path.endsWith('/tokens') && method === 'POST') {
+          posted = true;
           return json(route, 201, { plaintext: 'chp_late_secret', token: token });
         }
       }
@@ -265,23 +273,30 @@ test.describe('member-mismatch refusals on loads', () => {
     await expectReload(page.locator('.error-box').first());
     await page.getByLabel('Token Name').fill('laptop');
     await page.getByRole('button', { name: 'Create Token' }).click();
-    await expect(page.getByRole('button', { name: 'Create Token' })).toBeEnabled();
+    await expect(page.getByLabel('Token Name')).toHaveValue('');
     await expect(page.locator('body')).not.toContainText('chp_late_secret');
     await expect(page.locator('textarea')).toHaveCount(0);
+    releaseRefresh();
+    await expect(page.locator('body')).not.toContainText('chp_late_secret');
     guards.assertClean();
   });
 
   test('an admin create that succeeds while the read is already refused never shows the password', async ({
     page
   }) => {
+    let posted = false;
+    let releaseRefresh = () => {};
+    const release = new Promise<void>((resolve) => (releaseRefresh = resolve));
     await mockApi(
       page,
       () => user(A, 'root', 'admin'),
       (route, path, method) => {
         if (path.endsWith('/admin/users') && method === 'GET') {
+          if (posted) await release;
           return json(route, 409, memberErr);
         }
         if (path.endsWith('/admin/users') && method === 'POST') {
+          posted = true;
           return json(route, 201, {
             user: { id: B, username: 'newuser' },
             temporary_password: 'late-temp-secret'
@@ -293,9 +308,11 @@ test.describe('member-mismatch refusals on loads', () => {
     await expectReload(page.locator('.error-box').first());
     await page.getByLabel('Username').fill('newuser');
     await page.getByRole('button', { name: 'Create User' }).click();
-    await expect(page.getByRole('button', { name: 'Create User' })).toBeEnabled();
+    await expect(page.getByLabel('Username')).toHaveValue('');
     await expect(page.locator('body')).not.toContainText('late-temp-secret');
     await expect(page.locator('textarea')).toHaveCount(0);
+    releaseRefresh();
+    await expect(page.locator('body')).not.toContainText('late-temp-secret');
     guards.assertClean();
   });
 });
