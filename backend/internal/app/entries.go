@@ -21,6 +21,10 @@ func (a *App) CreateProfileEntry(ctx context.Context, userID, sectionID string, 
 	}
 	var created domain.ProfileEntry
 	err = a.store.InTx(ctx, func(tx domain.Tx) error {
+		starting, err := a.startingSnapshot(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
 		section, err := tx.ProfileSectionByID(ctx, userID, sectionID)
 		if err != nil {
 			return fmt.Errorf("reading section for a new entry: %w", err)
@@ -50,7 +54,7 @@ func (a *App) CreateProfileEntry(ctx context.Context, userID, sectionID string, 
 		if err := tx.CreateProfileEntry(ctx, created); err != nil {
 			return fmt.Errorf("writing profile entry: %w", err)
 		}
-		return a.appendRevisionIfChanged(ctx, tx, userID)
+		return a.appendRevisionIfChanged(ctx, tx, userID, starting, "")
 	})
 	if err != nil {
 		return domain.ProfileEntry{}, err
@@ -66,6 +70,10 @@ func (a *App) UpdateProfileEntry(ctx context.Context, userID, entryID string, ex
 	}
 	var saved domain.ProfileEntry
 	err = a.store.InTx(ctx, func(tx domain.Tx) error {
+		starting, err := a.startingSnapshot(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
 		current, err := tx.ProfileEntryByID(ctx, userID, entryID)
 		if err != nil {
 			return fmt.Errorf("reading profile entry to update: %w", err)
@@ -90,7 +98,7 @@ func (a *App) UpdateProfileEntry(ctx context.Context, userID, entryID string, ex
 				return fmt.Errorf("writing profile entry: %w", err)
 			}
 		}
-		return a.appendRevisionIfChanged(ctx, tx, userID)
+		return a.appendRevisionIfChanged(ctx, tx, userID, starting, "")
 	})
 	if err != nil {
 		return domain.ProfileEntry{}, err
@@ -101,6 +109,10 @@ func (a *App) UpdateProfileEntry(ctx context.Context, userID, entryID string, ex
 // DeleteProfileEntry soft-deletes a live entry at expectedVersion (rest-routes 4.6).
 func (a *App) DeleteProfileEntry(ctx context.Context, userID, entryID string, expectedVersion int) error {
 	return a.store.InTx(ctx, func(tx domain.Tx) error {
+		starting, err := a.startingSnapshot(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
 		current, err := tx.ProfileEntryByID(ctx, userID, entryID)
 		if err != nil {
 			return fmt.Errorf("reading profile entry to delete: %w", err)
@@ -111,7 +123,7 @@ func (a *App) DeleteProfileEntry(ctx context.Context, userID, entryID string, ex
 		if err := tx.SoftDeleteProfileEntry(ctx, userID, entryID, current.Version+1, a.now()); err != nil {
 			return fmt.Errorf("deleting profile entry: %w", err)
 		}
-		return a.appendRevisionIfChanged(ctx, tx, userID)
+		return a.appendRevisionIfChanged(ctx, tx, userID, starting, "")
 	})
 }
 

@@ -32,6 +32,10 @@ func (a *App) SaveProfileBasics(ctx context.Context, userID string, in BasicsInp
 	}
 	var saved domain.ProfileBasics
 	err = a.store.InTx(ctx, func(tx domain.Tx) error {
+		starting, err := a.startingSnapshot(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
 		current, err := tx.ProfileBasicsByUser(ctx, userID)
 		if errors.Is(err, domain.ErrNotFound) {
 			current = domain.EmptyProfileBasics(userID)
@@ -57,7 +61,7 @@ func (a *App) SaveProfileBasics(ctx context.Context, userID string, in BasicsInp
 		} else if err := tx.UpsertProfileBasics(ctx, next); err != nil {
 			return fmt.Errorf("writing profile basics: %w", err)
 		}
-		return a.appendRevisionIfChanged(ctx, tx, userID)
+		return a.appendRevisionIfChanged(ctx, tx, userID, starting, "")
 	})
 	if err != nil {
 		return domain.ProfileBasics{}, err
@@ -65,9 +69,33 @@ func (a *App) SaveProfileBasics(ctx context.Context, userID string, in BasicsInp
 	return saved, nil
 }
 
+// startingSnapshot returns the member's untouched profile when they have no revision yet, and nil
+// otherwise. Call it before the transaction's first write so it captures the state before the change.
+func (a *App) startingSnapshot(ctx context.Context, tx domain.Tx, userID string) (*domain.ProfileSnapshot, error) {
+	_, err := tx.LatestProfileRevision(ctx, userID)
+	switch {
+	case err == nil:
+		return nil, nil
+	case !errors.Is(err, domain.ErrNotFound):
+		return nil, fmt.Errorf("reading the latest profile revision: %w", err)
+	}
+	profile, err := loadProfile(ctx, tx, userID)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := domain.NewProfileSnapshot(profile)
+	if err != nil {
+		return nil, err
+	}
+	return &snap, nil
+}
+
 // appendRevisionIfChanged snapshots the profile as the transaction sees it and appends a revision
 // unless the snapshot hashes the same as the member's latest revision (profile-snapshot.v1 section 3).
-func (a *App) appendRevisionIfChanged(ctx context.Context, tx domain.Tx, userID string) error {
+// starting is the pre-change snapshot from startingSnapshot (nil when the member already has
+// revisions). A member's first changing write appends it as version 1 ("Starting profile") before
+// the change; a first write that leaves the content as it was appends nothing.
+func (a *App) appendRevisionIfChanged(ctx context.Context, tx domain.Tx, userID string, starting *domain.ProfileSnapshot, changeSummary string) error {
 	profile, err := loadProfile(ctx, tx, userID)
 	if err != nil {
 		return err
@@ -77,24 +105,39 @@ func (a *App) appendRevisionIfChanged(ctx context.Context, tx domain.Tx, userID 
 		return err
 	}
 	nextVersion := 1
-	latest, err := tx.LatestProfileRevision(ctx, userID)
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-	case err != nil:
-		return fmt.Errorf("reading the latest profile revision: %w", err)
-	case latest.ContentHash == snap.ContentHash:
-		return nil
-	default:
-		nextVersion = latest.Version + 1
+	if starting != nil {
+		if starting.ContentHash == snap.ContentHash {
+			return nil
+		}
+		if err := a.createRevision(ctx, tx, userID, 1, *starting, "Starting profile", "system"); err != nil {
+			return err
+		}
+		nextVersion = 2
+	} else {
+		latest, err := tx.LatestProfileRevision(ctx, userID)
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+		case err != nil:
+			return fmt.Errorf("reading the latest profile revision: %w", err)
+		case latest.ContentHash == snap.ContentHash:
+			return nil
+		default:
+			nextVersion = latest.Version + 1
+		}
 	}
+	return a.createRevision(ctx, tx, userID, nextVersion, snap, changeSummary, "user")
+}
+
+func (a *App) createRevision(ctx context.Context, tx domain.Tx, userID string, version int, snap domain.ProfileSnapshot, changeSummary, createdBy string) error {
 	rev := domain.ProfileRevision{
 		ID:                    domain.NewID(),
 		UserID:                userID,
-		Version:               nextVersion,
+		Version:               version,
 		SnapshotJSON:          string(snap.JSON),
 		SnapshotSchemaVersion: snap.SchemaVersion,
 		ContentHash:           snap.ContentHash,
-		CreatedBy:             "user",
+		CreatedBy:             createdBy,
+		ChangeSummary:         changeSummary,
 		CreatedAt:             a.now(),
 	}
 	if err := tx.CreateProfileRevision(ctx, rev); err != nil {

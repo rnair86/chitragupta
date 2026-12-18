@@ -103,3 +103,59 @@ func TestBasicsCustomNumbersReloadAsWritten(t *testing.T) {
 		t.Errorf("custom reloaded as %#v, want %#v", got.Custom, custom)
 	}
 }
+
+func TestStartingProfileAndFirstChangeNumberSequentiallyAndRollBackTogether(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "starting.db"))
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	userID := domain.NewID()
+	rev := func(version int, hash, by, summary string) domain.ProfileRevision {
+		return domain.ProfileRevision{
+			ID: domain.NewID(), UserID: userID, Version: version, SnapshotJSON: `{"basics":{}}`,
+			SnapshotSchemaVersion: 1, ContentHash: hash, CreatedBy: by, ChangeSummary: summary, CreatedAt: now,
+		}
+	}
+	err := store.InTx(ctx, func(tx domain.Tx) error {
+		return tx.CreateUser(ctx, domain.User{ID: userID, Username: "starting", PasswordHash: "h", Role: domain.RoleUser, CreatedAt: now})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A failure after the starting revision is inserted leaves neither revision.
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		if err := tx.CreateProfileRevision(ctx, rev(1, strings.Repeat("a", 64), "system", "Starting profile")); err != nil {
+			return err
+		}
+		return errors.New("second append failed")
+	})
+	if err == nil {
+		t.Fatal("transaction succeeded")
+	}
+	if _, err := store.LatestProfileRevision(ctx, userID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("latest after rollback: err = %v, want ErrNotFound", err)
+	}
+
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		if err := tx.CreateProfileRevision(ctx, rev(1, strings.Repeat("a", 64), "system", "Starting profile")); err != nil {
+			return err
+		}
+		return tx.CreateProfileRevision(ctx, rev(2, strings.Repeat("b", 64), "user", ""))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := store.LatestProfileRevision(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.Version != 2 || latest.CreatedBy != "user" || latest.ChangeSummary != "" {
+		t.Errorf("latest = %+v, want version 2 by user", latest)
+	}
+	var system string
+	var summary string
+	row := store.readers.QueryRowContext(ctx, `SELECT created_by, change_summary FROM profile_revisions WHERE user_id = ? AND version = 1`, userID)
+	if err := row.Scan(&system, &summary); err != nil || system != "system" || summary != "Starting profile" {
+		t.Errorf("starting revision = %q %q, %v", system, summary, err)
+	}
+}
