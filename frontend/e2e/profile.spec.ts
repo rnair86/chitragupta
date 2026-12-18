@@ -1,14 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  adminPassword,
+  adminUsername,
   attachBrowserGuards,
-  expectBrandLogo,
+  enrollActiveMember,
   getBaseURL,
+  signIn,
   waitForTransitions,
   memberHeaders
 } from './helpers.ts';
 
-const adminUsername = process.env.ADMIN_USERNAME || 'e2eadmin';
-const adminPassword = process.env.ADMIN_PASSWORD || 'e2e-test-password-123';
 const uniqueName = (projectName: string) =>
   `p${projectName.slice(0, 3)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -63,42 +64,6 @@ const defaultSections = [
   { slug: 'languages', title: 'Languages' },
   { slug: 'interests', title: 'Interests' }
 ];
-
-async function signIn(page: Page, baseURL: string, username: string, password: string) {
-  await page.goto(`${baseURL}/login`);
-  await page.getByLabel('Username').fill(username);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign In' }).click();
-}
-
-async function enrollActiveMember(
-  page: Page,
-  baseURL: string,
-  username: string,
-  newPassword: string
-) {
-  await signIn(page, baseURL, adminUsername, adminPassword);
-  await expect(page).toHaveURL(`${baseURL}/admin`);
-
-  await page.getByLabel('Username').fill(username);
-  await page.getByRole('button', { name: 'Create User' }).click();
-  const field = page.getByLabel('Temporary password');
-  await expect(field).toBeVisible();
-  const tempPassword = await field.inputValue();
-
-  await page.getByTestId('user-menu-button').click();
-  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
-  await expect(page).toHaveURL(`${baseURL}/login`);
-
-  await signIn(page, baseURL, username, tempPassword);
-  await expect(page).toHaveURL(`${baseURL}/change-password`);
-  await page.getByLabel('Current Password', { exact: true }).fill(tempPassword);
-  await page.getByLabel('New Password', { exact: true }).fill(newPassword);
-  await page.getByLabel('Confirm New Password').fill(newPassword);
-  await page.getByRole('button', { name: 'Change Password' }).click();
-  await expect(page).toHaveURL(`${baseURL}/profile`);
-  await expectBrandLogo(page);
-}
 
 test('member opens Master Profile with Basics and ten default sections in order; admin gets 403', async ({
   page

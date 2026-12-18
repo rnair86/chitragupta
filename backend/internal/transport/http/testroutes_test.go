@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -91,7 +92,7 @@ func registerTestUserOnlyRoute(api huma.API, guards *sessionGuards) {
 		OperationID: "test-user-only",
 		Method:      http.MethodGet,
 		Path:        apiBasePath + "/_test/user-only",
-		Middlewares: huma.Middlewares{guards.requireSession(false, domain.RoleUser)},
+		Middlewares: huma.Middlewares{guards.requireSession(false, false, domain.RoleUser)},
 	}, func(ctx context.Context, _ *struct{}) (*userOnlyOutput, error) {
 		auth, _ := authSessionFromContext(ctx)
 		out := &userOnlyOutput{}
@@ -122,6 +123,15 @@ func (e *authTestEnv) createMember(t *testing.T, username, password string, must
 	}
 }
 
+// memberByToken maps a session token to the member ID its login returned, so doJSON can send the
+// X-Chitragupta-Member header the way the SPA does. Tokens are random per test, so a shared map is safe.
+var memberByToken sync.Map
+
+// omitMember, passed as the member header value, sends no X-Chitragupta-Member header at all.
+const omitMember = "-omit-"
+
+// doJSON sends the request with the member header of the first known session cookie unless headers
+// sets memberHeaderName itself (an empty or wrong value, or omitMember to send none).
 func doJSON(handler http.Handler, method, target, body string, headers map[string]string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	var rBody io.Reader
 	if body != "" {
@@ -131,11 +141,18 @@ func doJSON(handler http.Handler, method, target, body string, headers map[strin
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
 	for _, c := range cookies {
 		req.AddCookie(c)
+		if id, ok := memberByToken.Load(c.Value); ok && req.Header.Get(memberHeaderName) == "" {
+			req.Header.Set(memberHeaderName, id.(string))
+		}
+	}
+	for k, v := range headers {
+		if k == memberHeaderName && v == omitMember {
+			req.Header.Del(memberHeaderName)
+			continue
+		}
+		req.Header.Set(k, v)
 	}
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
@@ -145,6 +162,14 @@ func doJSON(handler http.Handler, method, target, body string, headers map[strin
 func findCookie(w *httptest.ResponseRecorder, name string) *http.Cookie {
 	for _, c := range w.Result().Cookies() {
 		if c.Name == name {
+			if name == sessionCookieName {
+				var body struct {
+					ID string `json:"id"`
+				}
+				if json.Unmarshal(w.Body.Bytes(), &body) == nil && body.ID != "" {
+					memberByToken.Store(c.Value, body.ID)
+				}
+			}
 			return c
 		}
 	}
@@ -395,5 +420,162 @@ func TestOpenAPISpecExcludesTestRoutes(t *testing.T) {
 	}
 	if strings.Contains(text, `"$schema"`) {
 		t.Errorf("OpenAPI spec must not advertise $schema links")
+	}
+}
+
+type memberRefusal struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Details []struct {
+		Field   string `json:"field"`
+		Message string `json:"message"`
+	} `json:"details"`
+}
+
+func assertMemberRefusal(t *testing.T, w *httptest.ResponseRecorder) {
+	t.Helper()
+	assertError(t, w, http.StatusConflict, "conflict")
+	var body memberRefusal
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Message != "The active account could not be confirmed. Reload and try again." {
+		t.Errorf("message = %q", body.Message)
+	}
+	if len(body.Details) != 1 || body.Details[0].Field != "member" ||
+		body.Details[0].Message != "request member does not match the signed-in session" {
+		t.Errorf("details = %+v, want one member detail", body.Details)
+	}
+}
+
+func TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes(t *testing.T) {
+	env := newAuthTestEnv(t, false, 10, nil)
+	_, member := env.activeMember(t, "maya")
+	other := domain.NewID()
+	admin := env.login(t, "admin", "admin-secret-password")
+
+	routes := []struct {
+		name, method, target, body string
+		cookie                     *http.Cookie
+	}{
+		{"change password", http.MethodPost, "/auth/change-password", `{"current_password":"member-new-password-1","new_password":"another-password-123"}`, member},
+		{"get profile", http.MethodGet, "/profile", "", member},
+		{"put basics", http.MethodPut, "/profile/basics", basicsBody(0, "Maya"), member},
+		{"create entry", http.MethodPost, "/profile/sections/" + domain.NewID() + "/entries", `{"data":{}}`, member},
+		{"update entry", http.MethodPut, "/profile/entries/" + domain.NewID(), `{"expected_version":1,"data":{}}`, member},
+		{"delete entry", http.MethodDelete, "/profile/entries/" + domain.NewID() + "?expected_version=1", "", member},
+		{"list tokens", http.MethodGet, "/tokens", "", member},
+		{"create token", http.MethodPost, "/tokens", `{"name":"Agent","scopes":["documents:write"]}`, member},
+		{"revoke token", http.MethodDelete, "/tokens/" + domain.NewID(), "", member},
+		{"list documents", http.MethodGet, "/documents", "", member},
+		{"get document", http.MethodGet, "/documents/" + domain.NewID(), "", member},
+		{"export document", http.MethodPost, "/documents/" + domain.NewID() + "/export", `{}`, member},
+		{"admin list users", http.MethodGet, "/admin/users", "", admin},
+		{"admin create user", http.MethodPost, "/admin/users", `{"username":"newcomer"}`, admin},
+	}
+	for _, rt := range routes {
+		for _, header := range []struct{ name, value string }{
+			{"missing", omitMember},
+			{"empty", ""},
+			{"wrong", other},
+		} {
+			t.Run(rt.name+"/"+header.name, func(t *testing.T) {
+				h := map[string]string{"Origin": testBase, memberHeaderName: header.value}
+				w := doJSON(env.handler, rt.method, testBase+"/api/v1"+rt.target, rt.body, h, rt.cookie)
+				assertMemberRefusal(t, w)
+			})
+		}
+	}
+
+	// Nothing was written: the profile is still untouched and the old password still signs in.
+	w := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/profile", "", nil, member)
+	if w.Code != http.StatusOK {
+		t.Fatalf("profile = %d %s", w.Code, w.Body)
+	}
+	var got struct {
+		Basics struct {
+			Version int `json:"version"`
+		} `json:"basics"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Basics.Version != 0 {
+		t.Errorf("basics version = %d after refused writes, want 0", got.Basics.Version)
+	}
+	env.login(t, "maya", "member-new-password-1")
+	users := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/admin/users", "", nil, admin)
+	if users.Code != http.StatusOK {
+		t.Fatalf("admin users = %d", users.Code)
+	}
+	if strings.Contains(users.Body.String(), "newcomer") {
+		t.Error("refused admin create wrote a user")
+	}
+}
+
+func TestMemberCheckExemptRoutesWorkWithoutTheHeader(t *testing.T) {
+	env := newAuthTestEnv(t, false, 10, nil)
+	env.createMember(t, "member", "member-secret-password", false)
+
+	login := doJSON(env.handler, http.MethodPost, testBase+"/api/v1/auth/login",
+		`{"username":"member","password":"member-secret-password"}`, sameOrigin)
+	if login.Code != http.StatusOK {
+		t.Fatalf("login without the header = %d %s", login.Code, login.Body)
+	}
+	cookie := findCookie(login, sessionCookieName)
+
+	noHeader := map[string]string{memberHeaderName: omitMember}
+	if w := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/auth/me", "", noHeader, cookie); w.Code != http.StatusOK {
+		t.Fatalf("me without the header = %d %s", w.Code, w.Body)
+	}
+	wrong := map[string]string{memberHeaderName: domain.NewID(), "Origin": testBase}
+	if w := doJSON(env.handler, http.MethodPost, testBase+"/api/v1/auth/logout", "", wrong, cookie); w.Code != http.StatusNoContent {
+		t.Fatalf("logout with a wrong header = %d %s", w.Code, w.Body)
+	}
+}
+
+func TestMemberCheckRunsAheadOfThePasswordGateAndRole(t *testing.T) {
+	env := newAuthTestEnv(t, false, 10, nil)
+	env.createMember(t, "gated", "gated-secret-password", true)
+	gated := env.login(t, "gated", "gated-secret-password")
+	admin := env.login(t, "admin", "admin-secret-password")
+	userOnly := testBase + "/api/v1/_test/user-only"
+
+	wrong := map[string]string{memberHeaderName: domain.NewID()}
+	assertMemberRefusal(t, doJSON(env.handler, http.MethodGet, userOnly, "", wrong, gated))
+	// A matching header reaches the gate, so the 403 is preserved.
+	w := doJSON(env.handler, http.MethodGet, userOnly, "", nil, gated)
+	assertError(t, w, http.StatusForbidden, "forbidden")
+	if !strings.Contains(w.Body.String(), "must_change_password") {
+		t.Errorf("body = %s, want the must_change_password gate", w.Body)
+	}
+
+	// The admin's wrong header is a 409; the matching header keeps the role 403.
+	assertMemberRefusal(t, doJSON(env.handler, http.MethodGet, userOnly, "", wrong, admin))
+	assertError(t, doJSON(env.handler, http.MethodGet, userOnly, "", nil, admin), http.StatusForbidden, "forbidden")
+}
+
+func TestMemberCheckStillRenewsTheSessionOnARefusedRequest(t *testing.T) {
+	env := newAuthTestEnv(t, false, 10, nil)
+	_, cookie := env.activeMember(t, "maya")
+	ctx := t.Context()
+
+	auth, err := env.app.AuthenticateSession(ctx, cookie.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	soon := time.Now().UTC().Add(time.Hour)
+	if err := env.store.InTx(ctx, func(tx domain.Tx) error {
+		return tx.UpdateSessionExpiry(ctx, auth.Session.ID, soon)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	w := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/profile", "",
+		map[string]string{memberHeaderName: domain.NewID()}, cookie)
+	assertMemberRefusal(t, w)
+	renewed := findCookie(w, sessionCookieName)
+	if renewed == nil || renewed.Value != cookie.Value || !renewed.Expires.After(soon.Add(24*time.Hour)) {
+		t.Errorf("refused request cookie = %+v, want the session renewed", renewed)
 	}
 }

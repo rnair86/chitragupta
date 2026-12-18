@@ -532,7 +532,10 @@ export interface operations {
   'admin-list-users': {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -565,6 +568,24 @@ export interface operations {
           'application/json': components['schemas']['APIError'];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
       /** @description Internal Server Error */
       500: {
         headers: {
@@ -579,7 +600,10 @@ export interface operations {
   'admin-create-user': {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -657,7 +681,10 @@ export interface operations {
   'auth-change-password': {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -685,6 +712,15 @@ export interface operations {
       };
       /** @description Unauthorized */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -860,7 +896,10 @@ export interface operations {
   'list-documents': {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -893,6 +932,24 @@ export interface operations {
           'application/json': components['schemas']['APIError'];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
       /** @description Internal Server Error */
       500: {
         headers: {
@@ -910,7 +967,10 @@ export interface operations {
         /** @description Revision to read; omitted reads the latest */
         version?: number;
       };
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path: {
         document_id: string;
       };
@@ -963,6 +1023,15 @@ export interface operations {
           'application/json': components['schemas']['APIError'];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
       /** @description Unprocessable Entity */
       422: {
         headers: {
@@ -986,7 +1055,10 @@ export interface operations {
   'export-document': {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path: {
         document_id: string;
       };
@@ -1044,6 +1116,15 @@ export interface operations {
           'application/json': components['schemas']['APIError'];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
       /** @description Unprocessable Entity */
       422: {
         headers: {
@@ -1085,7 +1166,10 @@ export interface operations {
   'get-profile': {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -1118,6 +1202,24 @@ export interface operations {
           'application/json': components['schemas']['APIError'];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
       /** @description Internal Server Error */
       500: {
         headers: {
@@ -1132,7 +1234,10 @@ export interface operations {
   'put-profile-basics': {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -1210,7 +1315,10 @@ export interface operations {
   'update-profile-entry': {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path: {
         entry_id: string;
       };
@@ -1301,7 +1409,10 @@ export interface operations {
       query: {
         expected_version: number;
       };
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path: {
         entry_id: string;
       };
@@ -1384,7 +1495,10 @@ export interface operations {
   'create-profile-entry': {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path: {
         section_id: string;
       };
@@ -1441,6 +1555,15 @@ export interface operations {
           'application/json': components['schemas']['APIError'];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
       /** @description Unprocessable Entity */
       422: {
         headers: {
@@ -1464,7 +1587,10 @@ export interface operations {
   'list-api-tokens': {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -1497,6 +1623,24 @@ export interface operations {
           'application/json': components['schemas']['APIError'];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
       /** @description Internal Server Error */
       500: {
         headers: {
@@ -1511,7 +1655,10 @@ export interface operations {
   'create-api-token': {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -1557,6 +1704,15 @@ export interface operations {
           'application/json': components['schemas']['APIError'];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
       /** @description Unprocessable Entity */
       422: {
         headers: {
@@ -1580,7 +1736,10 @@ export interface operations {
   'revoke-api-token': {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
       path: {
         token_id: string;
       };
@@ -1615,6 +1774,15 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

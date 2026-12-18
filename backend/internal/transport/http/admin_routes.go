@@ -36,7 +36,7 @@ func toAdminUserResponse(u domain.User) adminUserResponse {
 	return resp
 }
 
-type listUsersInput struct{}
+type listUsersInput struct{ MemberCheckHeader }
 
 type listUsersOutput struct {
 	Body struct {
@@ -45,6 +45,7 @@ type listUsersOutput struct {
 }
 
 type createUserInput struct {
+	MemberCheckHeader
 	Body struct {
 		Username         string `json:"username" pattern:"^[a-z0-9_.-]{3,32}$" minLength:"3" maxLength:"32"`
 		CanEditTemplates bool   `json:"can_edit_templates,omitempty"`
@@ -59,7 +60,7 @@ type createUserOutput struct {
 }
 
 func registerAdminRoutes(api huma.API, deps apiDeps) {
-	adminOnly := huma.Middlewares{deps.guards.requireSession(false, domain.RoleAdmin)}
+	adminOnly := huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleAdmin)}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "admin-list-users",
@@ -67,7 +68,7 @@ func registerAdminRoutes(api huma.API, deps apiDeps) {
 		Path:        apiBasePath + "/admin/users",
 		Summary:     "List every user",
 		Tags:        []string{"admin"},
-		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden},
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict},
 		Middlewares: adminOnly,
 	}, func(ctx context.Context, _ *listUsersInput) (*listUsersOutput, error) {
 		users, err := deps.cfg.App.ListUsers(ctx)
