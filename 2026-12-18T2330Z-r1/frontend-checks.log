@@ -1,0 +1,16 @@
+$ svelte-kit sync && svelte-check --tsconfig ./tsconfig.json
+1797634173928 START "d:\\Projects\\orca-workspace\\Chitragupta\\CHIT-55-profile-history\\frontend"
+1797634173931 COMPLETED 262 FILES 0 ERRORS 0 WARNINGS 0 FILES_WITH_PROBLEMS
+$ prettier --check . && eslint .
+Checking formatting...
+All matched files use Prettier code style!
+$ vitest run
+
+ RUN  v5.1.2 D:/Projects/orca-workspace/Chitragupta/CHIT-55-profile-history/frontend
+
+
+ Test Files  13 passed (13)
+      Tests  103 passed (103)
+   Start at  17:50:00
+   Duration  553ms (import 62%, transform 13%, tests 13%, worker 11%, environment 1%)
+
