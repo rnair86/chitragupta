@@ -593,6 +593,8 @@ func TestRestoreRouteRejectsABadRequestShape(t *testing.T) {
 	tests := map[string]struct{ body, field string }{
 		"merge mode":    {`{"current_revision_id":"` + cur + `","mode":"restore_and_merge","merge":{}}`, "mode"},
 		"merge object":  {`{"current_revision_id":"` + cur + `","mode":"restore_only","merge":{"section_pairs":[]}}`, "merge"},
+		"not a uuid":    {`{"current_revision_id":"nope","mode":"restore_only"}`, "current_revision_id"},
+		"uuid v4":       {`{"current_revision_id":"3f2b8c1e-5d4a-4b6f-9a1e-2c7d8e9f0a1b","mode":"restore_only"}`, "current_revision_id"},
 		"no current":    {`{"mode":"restore_only"}`, "current_revision_id"},
 		"empty current": {`{"current_revision_id":"","mode":"restore_only"}`, "current_revision_id"},
 		"no mode":       {`{"current_revision_id":"` + cur + `"}`, "mode"},
