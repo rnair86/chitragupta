@@ -171,6 +171,27 @@ function movedIds(olderIds: string[], newerIds: string[]): Set<string> {
   return new Set(seq.filter((id) => !stable.has(id)));
 }
 
+// 1-based positions of an id in the full lists, or null when it sits at the same index in both.
+// An item that never changed index is not reported as moved, whatever the run logic inferred.
+function positionChange(
+  olderIds: string[],
+  newerIds: string[],
+  id: string
+): { from: number; to: number } | null {
+  const from = olderIds.indexOf(id) + 1;
+  const to = newerIds.indexOf(id) + 1;
+  return from === to ? null : { from, to };
+}
+
+// True when the only difference in a list's numbering is the numbers themselves: the same members
+// in the same relative order. Numbers that shift because of a move, an insert or a removal are
+// explained by that change and not reported again.
+function isRenumbered(olderIds: string[], newerIds: string[], moved: Set<string>): boolean {
+  if (moved.size > 0 || olderIds.length !== newerIds.length) return false;
+  const members = new Set(olderIds);
+  return newerIds.every((id) => members.has(id));
+}
+
 // "Entry › Highlights" becomes the prefix "Entry › " and the singular item name "Highlight".
 function splitLabel(label: string): { prefix: string; item: string } {
   const cut = label.lastIndexOf(' › ');
@@ -298,21 +319,19 @@ function diffIdentified(
   const olderById = new Map(older.map((v) => [v.id, v]));
   const newerById = new Map(newer.map((v) => [v.id, v]));
   const ids = [...new Set([...older.map((v) => v.id), ...newer.map((v) => v.id)])];
-  const moved = movedIds(
-    older.map((v) => v.id),
-    newer.map((v) => v.id)
-  );
+  const olderIds = older.map((v) => v.id);
+  const newerIds = newer.map((v) => v.id);
+  const moved = movedIds(olderIds, newerIds);
   for (const id of ids) {
     const a = olderById.get(id);
     const b = newerById.get(id);
     diffValue(name, a && withoutId(a), b && withoutId(b), out, false);
-    if (a && b && moved.has(id)) {
-      const from = older.findIndex((v) => v.id === id) + 1;
-      const to = newer.findIndex((v) => v.id === id) + 1;
+    const shift = a && b && moved.has(id) ? positionChange(olderIds, newerIds, id) : null;
+    if (shift) {
       out.push({
         label: `${name} order`,
-        older: [{ text: `Position ${from}`, kind: 'removed' }],
-        newer: [{ text: `Position ${to}`, kind: 'added' }]
+        older: [{ text: `Position ${shift.from}`, kind: 'removed' }],
+        newer: [{ text: `Position ${shift.to}`, kind: 'added' }]
       });
     }
   }
@@ -391,10 +410,10 @@ function diffSections(older: Section[], newer: Section[]): ChangeGroup[] {
   const groups: ChangeGroup[] = [];
   const olderById = new Map(older.map((s) => [s.id, s]));
   const newerById = new Map(newer.map((s) => [s.id, s]));
-  const moved = movedIds(
-    older.map((s) => s.id),
-    newer.map((s) => s.id)
-  );
+  const olderIds = older.map((s) => s.id);
+  const newerIds = newer.map((s) => s.id);
+  const moved = movedIds(olderIds, newerIds);
+  const renumbered = isRenumbered(olderIds, newerIds, moved);
   const ordered = [...newer, ...older.filter((s) => !newerById.has(s.id))];
   for (const s of ordered) {
     const a = olderById.get(s.id);
@@ -420,12 +439,10 @@ function diffSections(older: Section[], newer: Section[]): ChangeGroup[] {
       });
     } else if (a && b) {
       const fields = sectionFields(a, b);
+      if (renumbered) pushLeaf('Sort order', a.sort_order, b.sort_order, fields);
       const notes: string[] = [];
-      if (moved.has(s.id)) {
-        notes.push(
-          `Moved from position ${older.findIndex((x) => x.id === s.id) + 1} to ${newer.findIndex((x) => x.id === s.id) + 1}`
-        );
-      }
+      const shift = moved.has(s.id) ? positionChange(olderIds, newerIds, s.id) : null;
+      if (shift) notes.push(`Moved from position ${shift.from} to ${shift.to}`);
       if (fields.length || notes.length) {
         groups.push({
           key,
@@ -456,6 +473,7 @@ function diffEntries(olderSections: Section[], newerSections: Section[]): Change
 
   // Within one section, only entries that stayed in it have an order to compare.
   const movedWithin = new Set<string>();
+  const renumbered = new Set<string>();
   for (const section of newerSections) {
     const before = olderSections.find((s) => s.id === section.id);
     if (!before) continue;
@@ -467,6 +485,9 @@ function diffEntries(olderSections: Section[], newerSections: Section[]): Change
       section.entries.filter(stay).map((e) => e.id)
     );
     ids.forEach((id) => movedWithin.add(id));
+    const olderIds = before.entries.map((e) => e.id);
+    const newerIds = section.entries.map((e) => e.id);
+    if (isRenumbered(olderIds, newerIds, ids)) newerIds.forEach((id) => renumbered.add(id));
   }
 
   const ordered = [...newerPlaced, ...olderPlaced.filter((p) => !newerById.has(p.entry.id))];
@@ -498,15 +519,23 @@ function diffEntries(olderSections: Section[], newerSections: Section[]): Change
       });
     } else if (a && b) {
       const fields = entryFields(a.entry, b.entry);
+      if (renumbered.has(entry.id)) {
+        pushLeaf('Sort order', a.entry.sort_order, b.entry.sort_order, fields);
+      }
       const notes: string[] = [];
       if (a.section.id !== b.section.id) {
         notes.push(
           `Moved from ${sortedLabel(olderSections, a.section.id)} to ${sortedLabel(newerSections, b.section.id)}`
         );
       } else if (movedWithin.has(entry.id)) {
-        notes.push(
-          `Moved from position ${a.section.entries.findIndex((e) => e.id === entry.id) + 1} to ${b.section.entries.findIndex((e) => e.id === entry.id) + 1} in ${b.section.title}`
+        const shift = positionChange(
+          a.section.entries.map((e) => e.id),
+          b.section.entries.map((e) => e.id),
+          entry.id
         );
+        if (shift) {
+          notes.push(`Moved from position ${shift.from} to ${shift.to} in ${b.section.title}`);
+        }
       }
       if (fields.length || notes.length) {
         groups.push({
