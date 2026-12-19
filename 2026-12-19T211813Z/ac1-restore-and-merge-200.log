@@ -1,0 +1,5 @@
+REQUEST: POST /api/v1/profile/revisions/01a2902b-83f1-7831-8464-dbd29b2f8502/restore
+PAYLOAD: {"merge":{"entry_pairs":[{"current_entry_id":"01a2902b-8401-762f-b176-469cacbbe13c","restored_entry_id":"01a2902b-83f0-7f95-ab25-c0c37047f33c"}],"keep_current_entry_ids":["01a2902b-8405-7fc7-93a4-46e252fc596a"],"conflict_resolutions":[{"keep":"current","entry_id":"01a2902b-83ec-778e-8dc7-f15799e7ac29"},{"keep":"restored","entry_id":"01a2902b-8401-762f-b176-469cacbbe13c"}]},"mode":"restore_and_merge","current_revision_id":"01a2902b-840b-7161-928f-2e6c5b6f4202"}
+STATUS: 200
+RESPONSE: {"restored":true,"revision":{"id":"01a2902b-8469-7d05-a70a-ad2f9b2ad632","version":9,"created_at":"2026-12-19T21:18:20.777Z","created_by":"user","api_token_id":null,"token_name":null,"change_summary":"Restored from v3","checkpoints":[]}}
+

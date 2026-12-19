@@ -1,0 +1,14 @@
+REQUEST: POST /api/v1/profile/revisions/01a2902b-83f1-7831-8464-dbd29b2f8502/restore
+PAYLOAD: {"merge":{"section_pairs":[{"current_section_id":"01960a3e-8000-7a00-8000-000000000999","restored_section_id":"01a2902b-8308-7297-9660-370c49642644"}]},"mode":"restore_and_merge","current_revision_id":"01a2902b-83f1-7831-8464-dbd29b2f8502"}
+STATUS: 409
+RESPONSE: 
+{
+  "code": "conflict",
+  "message": "Your profile changed since this preview",
+  "details": [
+    {
+      "field": "current_revision_id",
+      "message": "not the latest revision"
+    }
+  ]
+}

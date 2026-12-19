@@ -1,0 +1,15 @@
+REQUEST: POST /api/v1/profile/revisions/01a2902b-83f1-7831-8464-dbd29b2f8502/restore
+PAYLOAD: {"merge":{"conflict_resolutions":[{"keep":"current"}]},"mode":"restore_and_merge","current_revision_id":"01a2902b-840b-7161-928f-2e6c5b6f4202"}
+STATUS: 400
+RESPONSE: 
+{
+  "code": "invalid_input",
+  "message": "Some fields are not valid",
+  "details": [
+    {
+      "index": 0,
+      "field": "merge.conflict_resolutions",
+      "message": "entry_id is required"
+    }
+  ]
+}

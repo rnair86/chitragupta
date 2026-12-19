@@ -1,0 +1,15 @@
+REQUEST: POST /api/v1/profile/revisions/01a2902b-83f1-7831-8464-dbd29b2f8502/restore
+PAYLOAD: {"merge":{"entry_pairs":[{"current_entry_id":"01a2902b-838d-77c7-ab4a-a42e689dd688","restored_entry_id":"01a2902b-83f0-7f95-ab25-c0c37047f33c"}]},"mode":"restore_and_merge","current_revision_id":"01a2902b-840b-7161-928f-2e6c5b6f4202"}
+STATUS: 400
+RESPONSE: 
+{
+  "code": "invalid_input",
+  "message": "Some fields are not valid",
+  "details": [
+    {
+      "index": 0,
+      "field": "merge.entry_pairs.current_entry_id",
+      "message": "is not a live entry"
+    }
+  ]
+}

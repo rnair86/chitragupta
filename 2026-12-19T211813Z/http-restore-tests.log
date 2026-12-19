@@ -1,0 +1,16 @@
+=== RUN   TestRestoreRouteRestoresOnceThenReportsNothingToDo
+--- PASS: TestRestoreRouteRestoresOnceThenReportsNothingToDo (0.34s)
+=== RUN   TestRestoreRouteRefusals
+--- PASS: TestRestoreRouteRefusals (0.52s)
+=== RUN   TestRestoreRouteRejectsABadRequestShape
+--- PASS: TestRestoreRouteRejectsABadRequestShape (0.33s)
+=== RUN   TestRestoreRouteSchemaMismatchIsInternalError
+--- PASS: TestRestoreRouteSchemaMismatchIsInternalError (0.27s)
+=== RUN   TestRestoreRouteRefusesPasswordGatedMembers
+--- PASS: TestRestoreRouteRefusesPasswordGatedMembers (0.18s)
+=== RUN   TestRestoreMergeRouteAppliesPairsConflictsAndKeptEntries
+--- PASS: TestRestoreMergeRouteAppliesPairsConflictsAndKeptEntries (0.32s)
+=== RUN   TestRestoreMergeRouteErrorsAndOpenAPISchema
+--- PASS: TestRestoreMergeRouteErrorsAndOpenAPISchema (0.54s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	2.701s
