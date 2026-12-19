@@ -226,7 +226,7 @@
                 aria-expanded={!!expanded[burst.key]}
                 aria-controls={`burst-${burst.key}`}
                 onclick={() => toggle(burst)}
-                data-selected={burstContainsSelection(burst) || undefined}
+                data-selected={(burstContainsSelection(burst) && !expanded[burst.key]) || undefined}
               >
                 <span class="history-row-main">
                   <span class="history-row-title">
