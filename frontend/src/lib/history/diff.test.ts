@@ -240,7 +240,7 @@ describe('diffProfileSnapshots', () => {
     expect(fields.map((f) => `${f.label}|${text(f.older)}|${text(f.newer)}`)).toEqual([
       'Highlight|One|One edited',
       'Highlight|Two|null',
-      'Highlight order|Position 3|Position 1',
+      'Highlight order|The end, after \u201COne\u201D|The start, before \u201COne edited\u201D',
       'Highlight|null|Four'
     ]);
   });
@@ -269,9 +269,18 @@ describe('diffProfileSnapshots', () => {
       ]
     });
     const d = diffProfileSnapshots(a, b);
-    expect(d.groups).toHaveLength(1);
-    expect(d.groups[0]).toMatchObject({ key: 'entry:e1', kind: 'moved' });
-    expect(d.groups[0].notes[0]).toMatch(/position 1 to 3/);
+    // e1 moved; e2 and e3 only took new numbers (1 to 0, 2 to 1) because of it.
+    expect(d.groups.map((g) => `${g.key}:${g.kind}`)).toEqual([
+      'entry:e2:changed',
+      'entry:e3:changed',
+      'entry:e1:moved'
+    ]);
+    const e1 = d.groups[2];
+    expect(e1.notes).toEqual([
+      'Moved from the start, before \u201COrg e2 \u00B7 Engineer\u201D to the end, after \u201COrg e3 \u00B7 Engineer\u201D'
+    ]);
+    expect(d.groups.every((g) => g.fields.every((f) => f.label === 'Sort order'))).toBe(true);
+    expect(d.groups.slice(0, 2).every((g) => g.notes.length === 0)).toBe(true);
   });
 
   it('flags an entry moved to another section, separately from field edits', () => {
@@ -316,7 +325,15 @@ describe('diffProfileSnapshots', () => {
       ]
     });
     const d = diffProfileSnapshots(a, b);
-    expect(d.groups.map((g) => [g.key, g.kind])).toEqual([['section:s3', 'moved']]);
+    // s3 jumped to the front; s1 and s2 only took new numbers.
+    expect(d.groups.map((g) => [g.key, g.kind])).toEqual([
+      ['section:s3', 'moved'],
+      ['section:s1', 'changed'],
+      ['section:s2', 'changed']
+    ]);
+    expect(d.groups[0].notes).toEqual([
+      'Moved from the end, after \u201CSection s2\u201D to the start, before \u201CSection s1\u201D'
+    ]);
   });
 
   it('shows list fields one item per line and detects a changed item', () => {
@@ -447,14 +464,11 @@ describe('diffProfileSnapshots', () => {
     const keys = d.groups.map((g) => g.key).sort();
     expect(keys).toEqual(['entry:A', 'entry:C']);
     const notes = d.groups.flatMap((g) => g.notes);
+    const b = '\u201COrg B \u00B7 Engineer\u201D';
     expect(notes.sort()).toEqual([
-      'Moved from position 1 to 3 in Section s1',
-      'Moved from position 3 to 1 in Section s1'
+      `Moved from the end, after ${b} to the start, before ${b}`,
+      `Moved from the start, before ${b} to the end, after ${b}`
     ]);
-    for (const n of notes) {
-      const m = /position (\d+) to (\d+)/.exec(n);
-      expect(m?.[1]).not.toBe(m?.[2]);
-    }
   });
 
   it('applies the same fixed-position tie-break to sections and highlights', () => {
@@ -476,8 +490,8 @@ describe('diffProfileSnapshots', () => {
       });
     const fields = diffProfileSnapshots(hl(['A', 'B', 'C']), hl(['C', 'B', 'A'])).groups[0].fields;
     expect(fields.map((f) => `${f.label}|${text(f.older)}|${text(f.newer)}`).sort()).toEqual([
-      'Highlight order|Position 1|Position 3',
-      'Highlight order|Position 3|Position 1'
+      'Highlight order|The end, after \u201CB\u201D|The start, before \u201CB\u201D',
+      'Highlight order|The start, before \u201CB\u201D|The end, after \u201CB\u201D'
     ]);
   });
 
@@ -544,12 +558,14 @@ describe('diffProfileSnapshots', () => {
       for (const build of [secs, ents]) {
         const d = diffProfileSnapshots(build('ABCDE'), build(p));
         for (const note of d.groups.flatMap((g) => g.notes)) {
-          const m = /position (\d+) to (\d+)/.exec(note);
+          const m = /^Moved from (.+) to (.+)$/.exec(note);
           expect(m, `${p}: ${note}`).not.toBeNull();
           expect(m?.[1], `${p}: ${note}`).not.toBe(m?.[2]);
         }
-        // Nothing but moves can differ here: the numbers shift only with the order.
-        expect(d.groups.every((g) => g.fields.length === 0 && g.kind === 'moved')).toBe(true);
+        // Only moves and the sort_order numbers they shift can differ here.
+        for (const g of d.groups) {
+          expect(g.fields.every((f) => f.label === 'Sort order')).toBe(true);
+        }
       }
       const rows = diffProfileSnapshots(hls('ABCDE'), hls(p)).groups.flatMap((g) => g.fields);
       for (const f of rows) {
@@ -563,68 +579,178 @@ describe('diffProfileSnapshots', () => {
     const secs = (ids: string) =>
       snap({ sections: [...ids].map((id, i) => section(id, { sort_order: i })) });
     const d = diffProfileSnapshots(secs('ABCDE'), secs('DECAB'));
-    expect(d.groups.map((g) => g.key)).not.toContain('section:C');
-    expect(d.groups.flatMap((g) => g.notes).join('|')).not.toMatch(/position 3 to 3/);
-    expect(d.groups.length).toBeGreaterThan(0);
+    // C is still third, but it now sits between E and A, so it is a relative reorder.
+    const notes = d.groups.flatMap((g) => g.notes);
+    expect(notes.join('|')).not.toMatch(/position/);
+    for (const note of notes) {
+      const m = /^Moved from (.+) to (.+)$/.exec(note);
+      expect(m?.[1]).not.toBe(m?.[2]);
+    }
+    expect(notes.length).toBeGreaterThan(0);
   });
 
-  it('reports section sort_order renumbering as a number change, not a move', () => {
-    const a = snap({
-      sections: [section('s1', { sort_order: 0 }), section('s2', { sort_order: 1 })]
-    });
-    const b = snap({
-      sections: [section('s1', { sort_order: 5 }), section('s2', { sort_order: 9 })]
-    });
-    const d = diffProfileSnapshots(a, b);
-    expect(d.identical).toBe(false);
-    expect(d.groups.map((g) => [g.key, g.kind, g.notes])).toEqual([
-      ['section:s1', 'changed', []],
-      ['section:s2', 'changed', []]
-    ]);
-    const f = d.groups[0].fields[0];
-    expect([f.label, text(f.older), text(f.newer)]).toEqual(['Sort order', '0', '5']);
-  });
-
-  it('reports entry sort_order renumbering the same way', () => {
-    const mk = (n1: number, n2: number) =>
-      snap({
-        sections: [
-          section('s1', {
-            entries: [entry('e1', { sort_order: n1 }), entry('e2', { sort_order: n2 })]
-          })
-        ]
-      });
-    const d = diffProfileSnapshots(mk(0, 1), mk(5, 9));
-    expect(d.groups.map((g) => [g.key, g.kind, g.notes.length])).toEqual([
-      ['entry:e1', 'changed', 0],
-      ['entry:e2', 'changed', 0]
-    ]);
-    expect(d.groups[1].fields.map((f) => f.label)).toEqual(['Sort order']);
-  });
-
-  it('does not add sort_order rows when an order change or an add/remove explains the numbers', () => {
+  it('shows a relative reorder even when the item keeps its absolute index (A,B,C to X,Y,C,A,B)', () => {
     const secs = (ids: string[]) =>
       snap({ sections: ids.map((id, i) => section(id, { sort_order: i })) });
-    // B moves to the front: A and B get new numbers because of the move, and only B is reported.
-    const moved = diffProfileSnapshots(secs(['A', 'B', 'C']), secs(['B', 'A', 'C']));
-    expect(moved.groups.every((g) => g.fields.length === 0)).toBe(true);
-    // A new section at the front shifts every later number; those are not renumbering.
-    const inserted = diffProfileSnapshots(secs(['A', 'B']), secs(['N', 'A', 'B']));
-    expect(inserted.groups.map((g) => [g.key, g.kind])).toEqual([['section:N', 'added']]);
-    // Removing the first one shifts the rest down the same way.
-    const removed = diffProfileSnapshots(secs(['A', 'B', 'C']), secs(['B', 'C']));
-    expect(removed.groups.map((g) => [g.key, g.kind])).toEqual([['section:A', 'removed']]);
-    // Entries behave the same: removing one leaves the others' numbers unreported.
+    const sections = diffProfileSnapshots(secs(['A', 'B', 'C']), secs(['X', 'Y', 'C', 'A', 'B']));
+    const c = sections.groups.find((g) => g.key === 'section:C');
+    expect(c?.kind).toBe('moved');
+    expect(c?.notes).toEqual([
+      'Moved from the end, after \u201CSection B\u201D to the start, before \u201CSection A\u201D'
+    ]);
+    // A and B kept their order; only their numbers changed (0 to 3, 1 to 4), and X, Y are new.
+    expect(sections.groups.map((g) => `${g.key}:${g.kind}`).sort()).toEqual([
+      'section:A:changed',
+      'section:B:changed',
+      'section:C:moved',
+      'section:X:added',
+      'section:Y:added'
+    ]);
+
     const ents = (ids: string[]) =>
       snap({
         sections: [section('s1', { entries: ids.map((id, i) => entry(id, { sort_order: i })) })]
       });
-    expect(
-      diffProfileSnapshots(ents(['A', 'B', 'C']), ents(['B', 'C'])).groups.map((g) => [
-        g.key,
-        g.kind
+    const entries = diffProfileSnapshots(ents(['A', 'B', 'C']), ents(['X', 'Y', 'C', 'A', 'B']));
+    expect(entries.groups.find((g) => g.key === 'entry:C')).toMatchObject({
+      kind: 'moved',
+      notes: [
+        'Moved from the end, after \u201COrg B \u00B7 Engineer\u201D to the start, before \u201COrg A \u00B7 Engineer\u201D'
+      ]
+    });
+
+    const hl = (ids: string[]) =>
+      snap({
+        sections: [
+          section('s1', {
+            entries: [
+              entry('e1', { data: { highlights: ids.map((id) => ({ id, text: `Bullet ${id}` })) } })
+            ]
+          })
+        ]
+      });
+    const rows = diffProfileSnapshots(hl(['A', 'B', 'C']), hl(['X', 'Y', 'C', 'A', 'B']))
+      .groups.flatMap((g) => g.fields)
+      .filter((f) => f.label === 'Highlight order');
+    expect(rows.map((f) => [text(f.older), text(f.newer)])).toEqual([
+      ['The end, after \u201CBullet B\u201D', 'The start, before \u201CBullet A\u201D']
+    ]);
+  });
+
+  it('reports sort_order changes independently of an insertion (A0,B1 to A5,B9,N10)', () => {
+    const mk = (nums: [string, number][]) =>
+      snap({ sections: nums.map(([id, n]) => section(id, { sort_order: n })) });
+    const d = diffProfileSnapshots(
+      mk([
+        ['A', 0],
+        ['B', 1]
+      ]),
+      mk([
+        ['A', 5],
+        ['B', 9],
+        ['N', 10]
       ])
-    ).toEqual([['entry:A', 'removed']]);
+    );
+    expect(d.groups.map((g) => `${g.key}:${g.kind}`)).toEqual([
+      'section:A:changed',
+      'section:B:changed',
+      'section:N:added'
+    ]);
+    const rows = d.groups
+      .slice(0, 2)
+      .map((g) => [g.fields[0].label, text(g.fields[0].older), text(g.fields[0].newer)]);
+    expect(rows).toEqual([
+      ['Sort order', '0', '5'],
+      ['Sort order', '1', '9']
+    ]);
+    expect(d.groups.every((g) => g.notes.length === 0)).toBe(true);
+
+    const ents = (nums: [string, number][]) =>
+      snap({
+        sections: [section('s1', { entries: nums.map(([id, n]) => entry(id, { sort_order: n })) })]
+      });
+    const e = diffProfileSnapshots(
+      ents([
+        ['A', 0],
+        ['B', 1]
+      ]),
+      ents([
+        ['A', 5],
+        ['B', 9],
+        ['N', 10]
+      ])
+    );
+    expect(e.groups.map((g) => `${g.key}:${g.kind}`)).toEqual([
+      'entry:A:changed',
+      'entry:B:changed',
+      'entry:N:added'
+    ]);
+  });
+
+  it('reports surviving items\u2019 sort_order changes when a neighbour is removed', () => {
+    const secs = (ids: string[]) =>
+      snap({ sections: ids.map((id, i) => section(id, { sort_order: i })) });
+    const d = diffProfileSnapshots(secs(['A', 'B', 'C']), secs(['B', 'C']));
+    expect(d.groups.map((g) => `${g.key}:${g.kind}`)).toEqual([
+      'section:B:changed',
+      'section:C:changed',
+      'section:A:removed'
+    ]);
+    expect(d.groups[0].fields.map((f) => [f.label, text(f.older), text(f.newer)])).toEqual([
+      ['Sort order', '1', '0']
+    ]);
+  });
+
+  it('keeps edits, moves, renumbering, additions and removals separate when they combine', () => {
+    const named = (id: string, name: string, sort: number) =>
+      entry(id, { sort_order: sort, data: { name, position: 'Engineer' } });
+    const a = snap({
+      sections: [
+        section('s1', {
+          title: 'Work',
+          sort_order: 0,
+          entries: [
+            named('e1', 'Alpha', 0),
+            named('e2', 'Beta', 1),
+            named('e3', 'Gamma', 2),
+            named('e4', 'Delta', 3)
+          ]
+        }),
+        section('s2', { title: 'Projects', sort_order: 1 })
+      ]
+    });
+    const b = snap({
+      sections: [
+        section('s1', {
+          title: 'Work',
+          sort_order: 0,
+          entries: [named('e4', 'Delta', 0), named('n1', 'Nova', 1), named('e1', 'Alpha 2', 2)]
+        }),
+        section('s2', { title: 'Projects', sort_order: 1, entries: [named('e3', 'Gamma', 0)] })
+      ]
+    });
+    const byKey = Object.fromEntries(diffProfileSnapshots(a, b).groups.map((g) => [g.key, g]));
+    expect(Object.keys(byKey).sort()).toEqual([
+      'entry:e1',
+      'entry:e2',
+      'entry:e3',
+      'entry:e4',
+      'entry:n1'
+    ]);
+    expect(byKey['entry:n1'].kind).toBe('added');
+    expect(byKey['entry:e2'].kind).toBe('removed');
+    // Edited, renumbered 0 to 2, and no move note of its own.
+    expect(byKey['entry:e1'].kind).toBe('changed');
+    expect(byKey['entry:e1'].notes).toEqual([]);
+    expect(byKey['entry:e1'].fields.map((f) => f.label)).toEqual(['Name', 'Sort order']);
+    // Left Work for Projects and was renumbered 2 to 0.
+    expect(byKey['entry:e3'].kind).toBe('moved');
+    expect(byKey['entry:e3'].notes).toEqual(['Moved from Work to Projects']);
+    expect(byKey['entry:e3'].fields.map((f) => f.label)).toEqual(['Sort order']);
+    // Delta jumped ahead of Alpha within Work.
+    expect(byKey['entry:e4'].notes).toEqual([
+      'Moved from the end, after \u201CAlpha \u00B7 Engineer\u201D to the start, before \u201CAlpha 2 \u00B7 Engineer\u201D'
+    ]);
   });
 
   it('shows a whitespace-only edit instead of hiding it', () => {

@@ -171,25 +171,43 @@ function movedIds(olderIds: string[], newerIds: string[]): Set<string> {
   return new Set(seq.filter((id) => !stable.has(id)));
 }
 
-// 1-based positions of an id in the full lists, or null when it sits at the same index in both.
-// An item that never changed index is not reported as moved, whatever the run logic inferred.
-function positionChange(
+type Labeler = (id: string) => string;
+
+const quote = (text: string) => `\u201C${text}\u201D`;
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// Where an item sits among the items both lists hold, named by its neighbours. Absolute indexes
+// mislead once items are added or removed around it (C stays third in A,B,C to X,Y,C,A,B, yet it
+// now sits before A), so a move is described against the items that stayed.
+function describeMove(
   olderIds: string[],
   newerIds: string[],
-  id: string
-): { from: number; to: number } | null {
-  const from = olderIds.indexOf(id) + 1;
-  const to = newerIds.indexOf(id) + 1;
-  return from === to ? null : { from, to };
-}
-
-// True when the only difference in a list's numbering is the numbers themselves: the same members
-// in the same relative order. Numbers that shift because of a move, an insert or a removal are
-// explained by that change and not reported again.
-function isRenumbered(olderIds: string[], newerIds: string[], moved: Set<string>): boolean {
-  if (moved.size > 0 || olderIds.length !== newerIds.length) return false;
-  const members = new Set(olderIds);
-  return newerIds.every((id) => members.has(id));
+  id: string,
+  olderLabel: Labeler,
+  newerLabel: Labeler
+): { from: string; to: string } | null {
+  const inOlder = new Set(olderIds);
+  const inNewer = new Set(newerIds);
+  const olderShared = olderIds.filter((x) => inNewer.has(x));
+  const newerShared = newerIds.filter((x) => inOlder.has(x));
+  if (olderShared.length < 2) return null;
+  const at = (shared: string[]) => {
+    const i = shared.indexOf(id);
+    return { prev: shared[i - 1], next: shared[i + 1] };
+  };
+  const was = at(olderShared);
+  const now = at(newerShared);
+  // The same neighbours on both sides means nothing moved relative to the others.
+  if (was.prev === now.prev && was.next === now.next) return null;
+  const place = (n: { prev?: string; next?: string }, label: Labeler) => {
+    if (n.prev !== undefined && n.next !== undefined) {
+      return `between ${quote(label(n.prev))} and ${quote(label(n.next))}`;
+    }
+    return n.prev !== undefined
+      ? `the end, after ${quote(label(n.prev))}`
+      : `the start, before ${quote(label(n.next as string))}`;
+  };
+  return { from: place(was, olderLabel), to: place(now, newerLabel) };
 }
 
 // "Entry › Highlights" becomes the prefix "Entry › " and the singular item name "Highlight".
@@ -306,6 +324,14 @@ function pushLeaf(label: string, older: Json, newer: Json, out: FieldChange[]): 
   if (change) out.push(change);
 }
 
+// A short, single-line stand-in for a list item (a highlight's text) inside a move description.
+function snippet(item: Obj | undefined): string {
+  const raw =
+    typeof item?.text === 'string' ? item.text : typeof item?.name === 'string' ? item.name : '';
+  const text = raw.replace(/\s+/g, ' ').trim();
+  return text.length > 40 ? `${text.slice(0, 40)}\u2026` : text || 'item';
+}
+
 // Lists whose items carry an `id` (highlights, summary variants) pair by id, so an edit, an
 // insert and a reorder are told apart.
 function diffIdentified(
@@ -326,12 +352,21 @@ function diffIdentified(
     const a = olderById.get(id);
     const b = newerById.get(id);
     diffValue(name, a && withoutId(a), b && withoutId(b), out, false);
-    const shift = a && b && moved.has(id) ? positionChange(olderIds, newerIds, id) : null;
+    const shift =
+      a && b && moved.has(id)
+        ? describeMove(
+            olderIds,
+            newerIds,
+            id,
+            (x) => snippet(olderById.get(x)),
+            (x) => snippet(newerById.get(x))
+          )
+        : null;
     if (shift) {
       out.push({
         label: `${name} order`,
-        older: [{ text: `Position ${shift.from}`, kind: 'removed' }],
-        newer: [{ text: `Position ${shift.to}`, kind: 'added' }]
+        older: [{ text: capitalize(shift.from), kind: 'removed' }],
+        newer: [{ text: capitalize(shift.to), kind: 'added' }]
       });
     }
   }
@@ -413,7 +448,6 @@ function diffSections(older: Section[], newer: Section[]): ChangeGroup[] {
   const olderIds = older.map((s) => s.id);
   const newerIds = newer.map((s) => s.id);
   const moved = movedIds(olderIds, newerIds);
-  const renumbered = isRenumbered(olderIds, newerIds, moved);
   const ordered = [...newer, ...older.filter((s) => !newerById.has(s.id))];
   for (const s of ordered) {
     const a = olderById.get(s.id);
@@ -439,16 +473,24 @@ function diffSections(older: Section[], newer: Section[]): ChangeGroup[] {
       });
     } else if (a && b) {
       const fields = sectionFields(a, b);
-      if (renumbered) pushLeaf('Sort order', a.sort_order, b.sort_order, fields);
+      pushLeaf('Sort order', a.sort_order, b.sort_order, fields);
       const notes: string[] = [];
-      const shift = moved.has(s.id) ? positionChange(olderIds, newerIds, s.id) : null;
-      if (shift) notes.push(`Moved from position ${shift.from} to ${shift.to}`);
+      const shift = moved.has(s.id)
+        ? describeMove(
+            olderIds,
+            newerIds,
+            s.id,
+            (x) => olderById.get(x)?.title ?? '',
+            (x) => newerById.get(x)?.title ?? ''
+          )
+        : null;
+      if (shift) notes.push(`Moved from ${shift.from} to ${shift.to}`);
       if (fields.length || notes.length) {
         groups.push({
           key,
           scope: 'section',
           heading: `Section: ${b.title}`,
-          kind: fields.length ? 'changed' : 'moved',
+          kind: kindOf(fields, notes),
           notes,
           fields
         });
@@ -456,6 +498,12 @@ function diffSections(older: Section[], newer: Section[]): ChangeGroup[] {
     }
   }
   return groups;
+}
+
+// A group that only moved, or moved and had its sort_order number change with it, is a move.
+function kindOf(fields: FieldChange[], notes: string[]): 'changed' | 'moved' {
+  const edited = fields.some((f) => f.label !== 'Sort order');
+  return !edited && notes.length > 0 ? 'moved' : 'changed';
 }
 
 type Placed = { entry: Entry; section: Section };
@@ -473,21 +521,17 @@ function diffEntries(olderSections: Section[], newerSections: Section[]): Change
 
   // Within one section, only entries that stayed in it have an order to compare.
   const movedWithin = new Set<string>();
-  const renumbered = new Set<string>();
+  const staying = new Map<string, { older: string[]; newer: string[] }>();
   for (const section of newerSections) {
     const before = olderSections.find((s) => s.id === section.id);
     if (!before) continue;
     const stay = (e: Entry) =>
       olderById.get(e.id)?.section.id === section.id &&
       newerById.get(e.id)?.section.id === section.id;
-    const ids = movedIds(
-      before.entries.filter(stay).map((e) => e.id),
-      section.entries.filter(stay).map((e) => e.id)
-    );
-    ids.forEach((id) => movedWithin.add(id));
-    const olderIds = before.entries.map((e) => e.id);
-    const newerIds = section.entries.map((e) => e.id);
-    if (isRenumbered(olderIds, newerIds, ids)) newerIds.forEach((id) => renumbered.add(id));
+    const olderStay = before.entries.filter(stay).map((e) => e.id);
+    const newerStay = section.entries.filter(stay).map((e) => e.id);
+    movedIds(olderStay, newerStay).forEach((id) => movedWithin.add(id));
+    newerStay.forEach((id) => staying.set(id, { older: olderStay, newer: newerStay }));
   }
 
   const ordered = [...newerPlaced, ...olderPlaced.filter((p) => !newerById.has(p.entry.id))];
@@ -519,30 +563,31 @@ function diffEntries(olderSections: Section[], newerSections: Section[]): Change
       });
     } else if (a && b) {
       const fields = entryFields(a.entry, b.entry);
-      if (renumbered.has(entry.id)) {
-        pushLeaf('Sort order', a.entry.sort_order, b.entry.sort_order, fields);
-      }
+      pushLeaf('Sort order', a.entry.sort_order, b.entry.sort_order, fields);
       const notes: string[] = [];
       if (a.section.id !== b.section.id) {
         notes.push(
           `Moved from ${sortedLabel(olderSections, a.section.id)} to ${sortedLabel(newerSections, b.section.id)}`
         );
       } else if (movedWithin.has(entry.id)) {
-        const shift = positionChange(
-          a.section.entries.map((e) => e.id),
-          b.section.entries.map((e) => e.id),
-          entry.id
-        );
-        if (shift) {
-          notes.push(`Moved from position ${shift.from} to ${shift.to} in ${b.section.title}`);
-        }
+        const lists = staying.get(entry.id);
+        const shift = lists
+          ? describeMove(
+              lists.older,
+              lists.newer,
+              entry.id,
+              (x) => entryLabel(olderById.get(x)?.entry ?? entry),
+              (x) => entryLabel(newerById.get(x)?.entry ?? entry)
+            )
+          : null;
+        if (shift) notes.push(`Moved from ${shift.from} to ${shift.to}`);
       }
       if (fields.length || notes.length) {
         groups.push({
           key,
           scope: 'entry',
           heading: `${b.section.title}: ${entryLabel(b.entry)}`,
-          kind: fields.length ? 'changed' : 'moved',
+          kind: kindOf(fields, notes),
           notes,
           fields
         });
