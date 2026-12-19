@@ -611,3 +611,103 @@ func TestRestoreStoreMethodsSeeSoftDeletedRowsAndStayInsideTheMember(t *testing.
 		t.Errorf("basics = %+v, %v", b, err)
 	}
 }
+
+func TestProfileEntriesByIDsReadsEveryBatchAndStaysInsideTheMember(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "batches.db"))
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	gone := now
+	alice, bob := domain.NewID(), domain.NewID()
+	secA, secB := domain.NewID(), domain.NewID()
+	live, deleted, third, bobsLive, bobsDeleted := domain.NewID(), domain.NewID(), domain.NewID(), domain.NewID(), domain.NewID()
+
+	err := store.InTx(ctx, func(tx domain.Tx) error {
+		for _, u := range []domain.User{
+			{ID: alice, Username: "alice", PasswordHash: "h", Role: domain.RoleUser, CreatedAt: now},
+			{ID: bob, Username: "bob", PasswordHash: "h", Role: domain.RoleUser, CreatedAt: now},
+		} {
+			if err := tx.CreateUser(ctx, u); err != nil {
+				return err
+			}
+		}
+		for _, s := range []domain.ProfileSection{
+			{ID: secA, UserID: alice, Slug: "work", Title: "Work", EntryType: domain.EntryTypeWork},
+			{ID: secB, UserID: bob, Slug: "work", Title: "Work", EntryType: domain.EntryTypeWork},
+		} {
+			if err := tx.CreateProfileSection(ctx, s); err != nil {
+				return err
+			}
+		}
+		for _, e := range []domain.ProfileEntry{
+			{ID: live, UserID: alice, SectionID: secA, EntryType: domain.EntryTypeWork, Data: map[string]any{"name": "Live"}, DisplayStyle: "full", Version: 1, UpdatedAt: now},
+			{ID: deleted, UserID: alice, SectionID: secA, EntryType: domain.EntryTypeWork, Data: map[string]any{"name": "Gone"}, DisplayStyle: "full", Version: 2, DeletedAt: &gone, UpdatedAt: now},
+			{ID: third, UserID: alice, SectionID: secA, EntryType: domain.EntryTypeWork, Data: map[string]any{"name": "Third"}, DisplayStyle: "full", Version: 1, UpdatedAt: now},
+			{ID: bobsLive, UserID: bob, SectionID: secB, EntryType: domain.EntryTypeWork, Data: map[string]any{"name": "Bob"}, DisplayStyle: "full", Version: 1, UpdatedAt: now},
+			{ID: bobsDeleted, UserID: bob, SectionID: secB, EntryType: domain.EntryTypeWork, Data: map[string]any{"name": "Bob Gone"}, DisplayStyle: "full", Version: 2, DeletedAt: &gone, UpdatedAt: now},
+		} {
+			if err := tx.CreateProfileEntry(ctx, e); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// padded builds a list of n IDs with the given IDs at the given positions and unknown IDs elsewhere.
+	padded := func(n int, at map[int]string) []string {
+		ids := make([]string, n)
+		for i := range ids {
+			ids[i] = domain.NewID()
+		}
+		for i, id := range at {
+			ids[i] = id
+		}
+		return ids
+	}
+	idsOf := func(entries []domain.ProfileEntry) []string {
+		out := make([]string, len(entries))
+		for i, e := range entries {
+			out[i] = e.ID
+		}
+		slices.Sort(out)
+		return out
+	}
+	sorted := func(ids ...string) []string { slices.Sort(ids); return ids }
+
+	tests := []struct {
+		name string
+		user string
+		ids  []string
+		want []string
+	}{
+		{"one deleted ID alone", alice, []string{deleted}, sorted(deleted)},
+		{"one live ID alone", alice, []string{live}, sorted(live)},
+		{"501 IDs, live first and deleted alone in the last batch", alice, padded(501, map[int]string{0: live, 500: deleted}), sorted(live, deleted)},
+		{"501 IDs, only the last batch matches", alice, padded(501, map[int]string{500: deleted}), sorted(deleted)},
+		{"500 IDs fill one batch exactly", alice, padded(500, map[int]string{0: live, 499: deleted}), sorted(live, deleted)},
+		{"1001 IDs, a match in each of three batches", alice, padded(1001, map[int]string{0: live, 700: deleted, 1000: third}), sorted(live, deleted, third)},
+		{"another member's ID alone", alice, []string{bobsDeleted}, []string{}},
+		{"another member's IDs in the first and last batch", alice, padded(501, map[int]string{0: bobsLive, 500: bobsDeleted}), []string{}},
+		{"bob reads only his own across batches", bob, padded(501, map[int]string{0: live, 250: bobsLive, 500: bobsDeleted}), sorted(bobsLive, bobsDeleted)},
+	}
+	for _, tc := range tests {
+		got, err := store.ProfileEntriesByIDs(ctx, tc.user, tc.ids)
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if !slices.Equal(idsOf(got), tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, idsOf(got), tc.want)
+		}
+		for _, e := range got {
+			if e.UserID != tc.user {
+				t.Errorf("%s: returned %s's entry", tc.name, e.UserID)
+			}
+			if (e.ID == deleted || e.ID == bobsDeleted) != (e.DeletedAt != nil) {
+				t.Errorf("%s: entry %s deleted_at = %v", tc.name, e.ID, e.DeletedAt)
+			}
+		}
+	}
+}
