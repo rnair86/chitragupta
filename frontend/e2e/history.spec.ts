@@ -1,11 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import {
-  attachBrowserGuards,
-  enrollActiveMember,
-  getBaseURL,
-  memberHeaders,
-  waitForTransitions
-} from './helpers.ts';
+import { attachBrowserGuards, enrollActiveMember, getBaseURL, memberHeaders } from './helpers.ts';
 
 const uniqueName = (projectName: string) =>
   `h${projectName.slice(0, 3)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -20,7 +14,12 @@ const viewports = [
 async function proofShot(page: Page, testInfo: TestInfo, label: string, name: string) {
   const dir = process.env.HISTORY_PROOF_DIR;
   if (!dir) return;
-  await waitForTransitions(page.getByTestId('history-drawer'));
+  // A cancelled animation rejects `finished`; the screenshot only needs them all settled.
+  await page
+    .getByTestId('history-drawer')
+    .evaluate((el) =>
+      Promise.allSettled(el.getAnimations({ subtree: true }).map((animation) => animation.finished))
+    );
   await page.screenshot({
     path: `${dir}/${testInfo.project.name}-${label}-${name}.png`,
     animations: 'disabled'
