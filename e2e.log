@@ -1,0 +1,253 @@
+$ playwright test --workers=2 --reporter=line
+$ vite build
+[36mvite v8.4.2 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+✓ 189 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/server/.vite/manifest.json                              8.19 kB │ gzip:  0.99 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.B7LoMUYk.css         1.16 kB │ gzip:  0.47 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.R7CeDQcU.css         5.01 kB │ gzip:  1.23 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.WF52Hu3Z.css         7.20 kB │ gzip:  1.65 kB
+.svelte-kit/output/server/_app/immutable/assets/_layout.gGJZOW3j.css      17.99 kB │ gzip:  3.90 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.r1p4SyyV.css        22.55 kB │ gzip:  3.84 kB
+.svelte-kit/output/server/chunks/paths.js                                  0.03 kB │ gzip:  0.05 kB
+.svelte-kit/output/server/chunks/server.js                                 0.21 kB │ gzip:  0.14 kB │ map:   0.64 kB
+.svelte-kit/output/server/chunks/index-server.js                           0.21 kB │ gzip:  0.18 kB │ map:   1.64 kB
+.svelte-kit/output/server/env.js                                           0.29 kB │ gzip:  0.18 kB │ map:   0.57 kB
+.svelte-kit/output/server/entries/pages/_layout.ts.js                      0.65 kB │ gzip:  0.38 kB │ map:   1.28 kB
+.svelte-kit/output/server/chunks/navigation.js                             0.70 kB │ gzip:  0.35 kB │ map:   1.29 kB
+.svelte-kit/output/server/entries/pages/_error.svelte.js                   0.73 kB │ gzip:  0.43 kB │ map:   0.74 kB
+.svelte-kit/output/server/chunks/state.js                                  0.79 kB │ gzip:  0.35 kB │ map:   2.30 kB
+.svelte-kit/output/server/entries/pages/_page.ts.js                        1.03 kB │ gzip:  0.53 kB │ map:   2.30 kB
+.svelte-kit/output/server/entries/pages/admin/_page.ts.js                  1.28 kB │ gzip:  0.59 kB │ map:   2.59 kB
+.svelte-kit/output/server/entries/pages/profile/_page.ts.js                1.29 kB │ gzip:  0.59 kB │ map:   2.60 kB
+.svelte-kit/output/server/entries/pages/documents/_page.ts.js              1.31 kB │ gzip:  0.60 kB │ map:   2.48 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.ts.js                 1.45 kB │ gzip:  0.64 kB │ map:   2.76 kB
+.svelte-kit/output/server/entries/pages/login/_page.svelte.js              1.59 kB │ gzip:  0.71 kB │ map:   3.14 kB
+.svelte-kit/output/server/chunks/client.js                                 1.76 kB │ gzip:  0.70 kB │ map:   8.65 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.ts.js         1.89 kB │ gzip:  0.80 kB │ map:   3.57 kB
+.svelte-kit/output/server/entries/pages/_page.svelte.js                    2.04 kB │ gzip:  0.86 kB │ map:   3.12 kB
+.svelte-kit/output/server/index.js                                         2.36 kB │ gzip:  0.96 kB │ map:   3.40 kB
+.svelte-kit/output/server/entries/pages/change-password/_page.svelte.js    2.44 kB │ gzip:  0.90 kB │ map:   5.19 kB
+.svelte-kit/output/server/entries/pages/documents/_page.svelte.js          2.87 kB │ gzip:  1.11 kB │ map:   4.56 kB
+.svelte-kit/output/server/entries/pages/admin/_page.svelte.js              3.91 kB │ gzip:  1.40 kB │ map:   8.64 kB
+.svelte-kit/output/server/chunks/entry-display.js                          4.22 kB │ gzip:  1.45 kB │ map:  15.13 kB
+.svelte-kit/output/server/entries/pages/_layout.svelte.js                  4.93 kB │ gzip:  1.71 kB │ map:  16.50 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.svelte.js            12.63 kB │ gzip:  3.54 kB │ map:  38.36 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.svelte.js    14.36 kB │ gzip:  3.80 kB │ map:  27.35 kB
+.svelte-kit/output/server/chunks/server2.js                               43.35 kB │ gzip: 11.84 kB │ map: 127.55 kB
+.svelte-kit/output/server/chunks/functions.js                             43.41 kB │ gzip: 10.72 kB │ map:  80.48 kB
+.svelte-kit/output/server/entries/pages/profile/_page.svelte.js           49.16 kB │ gzip: 10.69 kB │ map: 136.78 kB
+.svelte-kit/output/server/remote-entry.js                                 55.42 kB │ gzip: 12.07 kB │ map:  92.08 kB
+.svelte-kit/output/server/chunks/internal.js                             117.10 kB │ gzip: 31.29 kB │ map: 254.30 kB
+.svelte-kit/output/server/chunks/instance.js                             130.74 kB │ gzip: 35.40 kB │ map: 261.22 kB
+
+[32m✓ built in 1.01s[39m
+Analysing routes
+Building app
+[36mvite v8.4.2 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 230 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/client/_app/version.json                          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/.vite/manifest.json                        8.32 kB │ gzip:  1.04 kB
+.svelte-kit/output/client/_app/immutable/assets/5.B7LoMUYk.css       1.16 kB │ gzip:  0.47 kB
+.svelte-kit/output/client/_app/immutable/assets/6.R7CeDQcU.css       5.01 kB │ gzip:  1.23 kB
+.svelte-kit/output/client/_app/immutable/assets/9.RfgaZzc0.css       8.07 kB │ gzip:  1.84 kB
+.svelte-kit/output/client/_app/immutable/assets/0.gGJZOW3j.css      17.99 kB │ gzip:  3.90 kB
+.svelte-kit/output/client/_app/immutable/assets/8.r1p4SyyV.css      22.55 kB │ gzip:  3.84 kB
+.svelte-kit/output/client/_app/immutable/chunks/BBOZRb-K.js          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/BIGtQK5z.js          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/Bd8QwrKv.js          0.05 kB │ gzip:  0.06 kB
+.svelte-kit/output/client/_app/immutable/entry/payload.DSmR2FwN.js   0.06 kB │ gzip:  0.07 kB
+.svelte-kit/output/client/_app/immutable/chunks/P3Pd_6ND.js          0.22 kB │ gzip:  0.19 kB
+.svelte-kit/output/client/_app/immutable/entry/start.BbMU0nT5.js     0.52 kB │ gzip:  0.31 kB
+.svelte-kit/output/client/_app/immutable/chunks/CTQzo9U-.js          0.65 kB │ gzip:  0.40 kB
+.svelte-kit/output/client/_app/immutable/nodes/1.DFoHPpz8.js         0.66 kB │ gzip:  0.44 kB
+.svelte-kit/output/client/_app/immutable/chunks/Beqi9dRN.js          1.32 kB │ gzip:  0.65 kB
+.svelte-kit/output/client/_app/immutable/chunks/DUTjbZNf.js          1.73 kB │ gzip:  0.88 kB
+.svelte-kit/output/client/_app/immutable/nodes/7.DkORP9R2.js         2.12 kB │ gzip:  1.13 kB
+.svelte-kit/output/client/_app/immutable/entry/app.ChsmvxPK.js       2.34 kB │ gzip:  0.90 kB
+.svelte-kit/output/client/_app/immutable/nodes/2.CPRGWsLT.js         2.96 kB │ gzip:  1.41 kB
+.svelte-kit/output/client/_app/immutable/nodes/4.BOJ9RFuA.js         3.31 kB │ gzip:  1.52 kB
+.svelte-kit/output/client/_app/immutable/nodes/5.z9VUs6YJ.js         3.35 kB │ gzip:  1.58 kB
+.svelte-kit/output/client/_app/immutable/chunks/d5nZe30a.js          4.56 kB │ gzip:  1.82 kB
+.svelte-kit/output/client/_app/immutable/nodes/3.BQoOsMsS.js         6.53 kB │ gzip:  2.75 kB
+.svelte-kit/output/client/_app/immutable/nodes/0.YIwZEq_H.js         8.45 kB │ gzip:  3.38 kB
+.svelte-kit/output/client/_app/immutable/chunks/Bgcvpsbc.js          9.33 kB │ gzip:  3.46 kB
+.svelte-kit/output/client/_app/immutable/nodes/6.Dc_pSGfi.js        13.98 kB │ gzip:  5.35 kB
+.svelte-kit/output/client/_app/immutable/nodes/9.HIW8y-im.js        20.34 kB │ gzip:  7.28 kB
+.svelte-kit/output/client/_app/immutable/chunks/CsnVCSMl.js         42.55 kB │ gzip: 15.72 kB
+.svelte-kit/output/client/_app/immutable/nodes/8.CHb69T4X.js        55.31 kB │ gzip: 16.46 kB
+.svelte-kit/output/client/_app/immutable/chunks/lLwS4Osr.js         64.29 kB │ gzip: 24.76 kB
+
+[32m✓ built in 834ms[39m
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-static
+Wrote site to "../backend/internal/transport/http/web/dist"
+✔ done
+
+Running 156 tests using 2 workers
+
+[1/156] [chromium] › e2e\account-check.spec.ts:103:1 › a profile load held across an account switch is refused and shows nothing of the other member
+[2/156] [chromium] › e2e\account-check.spec.ts:68:1 › a tab left on one member cannot write after another member signs in
+[3/156] [chromium] › e2e\account-check.spec.ts:148:1 › the server refuses a request that does not name the signed-in member
+[4/156] [chromium] › e2e\auth.spec.ts:7:1 › redirects unauthenticated browser to /login, signs in admin, persists across reload, and signs out
+[5/156] [chromium] › e2e\auth.spec.ts:85:1 › meets 44x44 CSS px touch targets on mobile login and signed-in admin shell
+[6/156] [chromium] › e2e\auth.spec.ts:163:1 › places the theme menu beside the username menu and keeps only one menu open
+[7/156] [chromium] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop)
+[8/156] [chromium] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (mobile)
+[9/156] [chromium] › e2e\documents.spec.ts:104:1 › another member and the admin cannot read the saved resume
+[10/156] [chromium] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation
+[11/156] [chromium] › e2e\download.spec.ts:97:1 › a second click while the export is pending sends no second request
+[12/156] [chromium] › e2e\download.spec.ts:142:3 › an export failure shows a retry message, navigates nowhere and re-enables (desktop)
+[13/156] [chromium] › e2e\download.spec.ts:142:3 › an export failure shows a retry message, navigates nowhere and re-enables (mobile)
+[14/156] [chromium] › e2e\download.spec.ts:195:1 › a cross-origin export POST is refused and renders nothing
+[15/156] [chromium] › e2e\download.spec.ts:211:3 › a late export success after leaving the revision neither navigates nor shows an error
+[16/156] [chromium] › e2e\download.spec.ts:211:3 › a late export failure after leaving the revision neither navigates nor shows an error
+[17/156] [chromium] › e2e\download.spec.ts:272:1 › a password-change gate during export sends the member to change their password
+[18/156] [chromium] › e2e\history.spec.ts:88:1 › pages older revisions into one burst and keeps the selection
+[19/156] [chromium] › e2e\history.spec.ts:135:1 › highlights a burst only while it hides the selected revision
+[20/156] [chromium] › e2e\history.spec.ts:171:1 › shows an empty state for a member with no revisions
+[21/156] [chromium] › e2e\history.spec.ts:183:1 › phone: full-height modal, 44px targets, Escape returns focus to History
+[22/156] [chromium] › e2e\history.spec.ts:228:3 › desktop: retries a failed first load and a failed Load older without losing pages
+[23/156] [chromium] › e2e\history.spec.ts:271:3 › desktop: a refused account check on Load older replaces the loaded rows
+[24/156] [chromium] › e2e\history.spec.ts:228:3 › phone: retries a failed first load and a failed Load older without losing pages
+[25/156] [chromium] › e2e\history.spec.ts:271:3 › phone: a refused account check on Load older replaces the loaded rows
+[26/156] [chromium] › e2e\history.spec.ts:311:1 › reopening revalidates, hides held rows meanwhile, and shows a save from another tab
+[27/156] [chromium] › e2e\history.spec.ts:391:1 › a save that finishes while History is open refreshes the list
+[28/156] [chromium] › e2e\history.spec.ts:421:1 › Load older cannot cancel the refresh a finished save triggered
+[29/156] [chromium] › e2e\member-conflict.spec.ts:157:5 › member-mismatch refusals on loads › profile load shows the notice with Reload and no data
+[30/156] [chromium] › e2e\member-conflict.spec.ts:157:5 › member-mismatch refusals on loads › documents load shows the notice with Reload and no data
+[31/156] [chromium] › e2e\member-conflict.spec.ts:157:5 › member-mismatch refusals on loads › document detail load shows the notice with Reload and no data
+[32/156] [chromium] › e2e\member-conflict.spec.ts:157:5 › member-mismatch refusals on loads › tokens load shows the notice with Reload and no data
+[33/156] [chromium] › e2e\member-conflict.spec.ts:157:5 › member-mismatch refusals on loads › admin load shows the notice with Reload and no data
+[34/156] [chromium] › e2e\member-conflict.spec.ts:172:3 › member-mismatch refusals on loads › a refused refresh drops the held profile
+[35/156] [chromium] › e2e\member-conflict.spec.ts:196:3 › member-mismatch refusals on loads › a refused read hides a previously issued token and temporary password
+[36/156] [chromium] › e2e\member-conflict.spec.ts:224:3 › member-mismatch refusals on loads › a refused admin read hides a previously issued temporary password
+[37/156] [chromium] › e2e\member-conflict.spec.ts:251:3 › member-mismatch refusals on loads › a create that succeeds while the read is already refused never shows the token
+[38/156] [chromium] › e2e\member-conflict.spec.ts:284:3 › member-mismatch refusals on loads › an admin create that succeeds while the read is already refused never shows the password
+[39/156] [chromium] › e2e\member-conflict.spec.ts:321:3 › member-mismatch refusals on writes › BasicsForm: member copy, draft kept; stale copy unchanged; stale then member is exclusive
+[40/156] [chromium] › e2e\member-conflict.spec.ts:352:3 › member-mismatch refusals on writes › DefinitionForm: member copy, draft kept; stale then member is exclusive
+[41/156] [chromium] › e2e\member-conflict.spec.ts:383:3 › member-mismatch refusals on writes › profile entry delete shows the account notice with Reload
+[42/156] [chromium] › e2e\member-conflict.spec.ts:406:5 › member-mismatch refusals on writes › admin create user 409 member keeps its own copy and the typed username
+[43/156] [chromium] › e2e\member-conflict.spec.ts:406:5 › member-mismatch refusals on writes › admin create user 409 username keeps its own copy and the typed username
+[44/156] [chromium] › e2e\member-conflict.spec.ts:430:3 › member-mismatch refusals on writes › token create and revoke show the account notice with Reload
+[45/156] [chromium] › e2e\member-conflict.spec.ts:457:3 › member-mismatch refusals on writes › change-password shows the account notice with Reload
+[46/156] [chromium] › e2e\member-conflict.spec.ts:476:3 › member-mismatch refusals on writes › document export shows the account notice with Reload
+[47/156] [chromium] › e2e\member-conflict.spec.ts:494:1 › layout remounts children when the signed-in member changes in place
+[48/156] [chromium] › e2e\member-enrollment.spec.ts:39:1 › admin creates a member who must change the temporary password before using the app
+[49/156] [chromium] › e2e\member-enrollment.spec.ts:127:1 › meets 44x44 CSS px touch targets on the mobile admin and change-password screens
+[50/156] [chromium] › e2e\profile.spec.ts:16:1 › seeded member preserves a stale draft until reload in two tabs
+[51/156] [chromium] › e2e\profile.spec.ts:68:1 › member opens Master Profile with Basics and ten default sections in order; admin gets 403
+[52/156] [chromium] › e2e\profile.spec.ts:122:1 › meets 44x44 CSS px touch targets on mobile Master Profile navigation
+[53/156] [chromium] › e2e\profile.spec.ts:152:1 › keeps the mobile top bar within 390px for a maximum-length username
+[54/156] [chromium] › e2e\profile.spec.ts:198:1 › member saves basics, sees them after reload, and an unchanged save stays at the same version
+[55/156] [chromium] › e2e\profile.spec.ts:265:1 › a stale save keeps the typed text, warns, and Reload Latest loads the saved version
+[56/156] [chromium] › e2e\profile.spec.ts:322:1 › basics form explains client and server validation next to the field
+[57/156] [chromium] › e2e\profile.spec.ts:380:1 › meets 44x44 CSS px touch targets in the mobile basics editor
+[58/156] [chromium] › e2e\profile.spec.ts:439:1 › member adds a work entry, reorders and edits highlights, then deletes it
+[59/156] [chromium] › e2e\profile.spec.ts:519:1 › a stale entry save keeps the typed text, warns, and Reload Latest discards it
+[60/156] [chromium] › e2e\profile.spec.ts:573:1 › meets 44x44 CSS px touch targets in the mobile entry editor and conflict state
+[61/156] [chromium] › e2e\profile.spec.ts:642:1 › an open edit keeps its draft when the entry is deleted elsewhere and the page refreshes
+[62/156] [chromium] › e2e\profile.spec.ts:705:1 › a failed Reload Latest keeps the unsaved draft and says so
+[63/156] [chromium] › e2e\profile.spec.ts:758:1 › a stale delete moves focus to Reload Latest inside the dialog
+[64/156] [chromium] › e2e\profile.spec.ts:796:1 › editing an entry keeps a large custom number it was created with
+[65/156] [chromium] › e2e\profile.spec.ts:842:1 › two quick submits of a new entry create it once
+[66/156] [chromium] › e2e\profile.spec.ts:872:1 › a save whose refresh fails still shows the saved entry
+[67/156] [chromium] › e2e\profile.spec.ts:914:3 › a long unbroken entry title stays clear of the dates and actions on desktop
+[68/156] [chromium] › e2e\profile.spec.ts:914:3 › a long unbroken entry title stays clear of the dates and actions on mobile
+[69/156] [chromium] › e2e\smoke.spec.ts:24:1 › loads SPA shell over plain HTTP on a non-localhost host without CSP, cross-origin, or runtime errors
+[70/156] [chromium] › e2e\smoke.spec.ts:69:1 › reserves the brand mark before the logo loads so the wordmark does not shift
+[71/156] [chromium] › e2e\smoke.spec.ts:106:1 › switches Light / Dark / System from the compact theme menu and persists the choice
+[72/156] [chromium] › e2e\smoke.spec.ts:208:1 › serves SPA fallback on deep links and redirects unauthenticated users to /login
+[73/156] [chromium] › e2e\smoke.spec.ts:235:1 › loads and reloads a nested deep link without failed asset requests
+[74/156] [chromium] › e2e\smoke.spec.ts:263:1 › meets 44x44 CSS px touch target size on mobile viewport without CSP or cross-origin errors
+[75/156] [chromium] › e2e\smoke.spec.ts:304:1 › returns JSON 404 for unknown API and MCP subpaths, and enforces /mcp method, auth and origin gates
+[76/156] [chromium] › e2e\smoke.spec.ts:340:1 › rejects mismatched Host header with 421 Misdirected Request
+[77/156] [chromium] › e2e\tokens.spec.ts:51:1 › member creates a Tailoring token over plain HTTP, selects it without clipboard API, sees policy for profile:write, and revokes it
+[78/156] [chromium] › e2e\tokens.spec.ts:255:1 › meets 44x44 CSS px touch targets and stacked card layout on mobile /tokens
+[79/156] [webkit] › e2e\account-check.spec.ts:68:1 › a tab left on one member cannot write after another member signs in
+[80/156] [webkit] › e2e\account-check.spec.ts:103:1 › a profile load held across an account switch is refused and shows nothing of the other member
+[81/156] [webkit] › e2e\account-check.spec.ts:148:1 › the server refuses a request that does not name the signed-in member
+[82/156] [webkit] › e2e\auth.spec.ts:7:1 › redirects unauthenticated browser to /login, signs in admin, persists across reload, and signs out
+[83/156] [webkit] › e2e\auth.spec.ts:85:1 › meets 44x44 CSS px touch targets on mobile login and signed-in admin shell
+[84/156] [webkit] › e2e\auth.spec.ts:163:1 › places the theme menu beside the username menu and keeps only one menu open
+[85/156] [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop)
+[86/156] [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (mobile)
+[87/156] [webkit] › e2e\documents.spec.ts:104:1 › another member and the admin cannot read the saved resume
+[88/156] [webkit] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation
+[89/156] [webkit] › e2e\download.spec.ts:97:1 › a second click while the export is pending sends no second request
+[90/156] [webkit] › e2e\download.spec.ts:142:3 › an export failure shows a retry message, navigates nowhere and re-enables (desktop)
+[91/156] [webkit] › e2e\download.spec.ts:142:3 › an export failure shows a retry message, navigates nowhere and re-enables (mobile)
+[92/156] [webkit] › e2e\download.spec.ts:195:1 › a cross-origin export POST is refused and renders nothing
+[93/156] [webkit] › e2e\download.spec.ts:211:3 › a late export success after leaving the revision neither navigates nor shows an error
+[94/156] [webkit] › e2e\download.spec.ts:211:3 › a late export failure after leaving the revision neither navigates nor shows an error
+[95/156] [webkit] › e2e\download.spec.ts:272:1 › a password-change gate during export sends the member to change their password
+[96/156] [webkit] › e2e\history.spec.ts:88:1 › pages older revisions into one burst and keeps the selection
+[97/156] [webkit] › e2e\history.spec.ts:135:1 › highlights a burst only while it hides the selected revision
+[98/156] [webkit] › e2e\history.spec.ts:171:1 › shows an empty state for a member with no revisions
+[99/156] [webkit] › e2e\history.spec.ts:183:1 › phone: full-height modal, 44px targets, Escape returns focus to History
+[100/156] [webkit] › e2e\history.spec.ts:228:3 › desktop: retries a failed first load and a failed Load older without losing pages
+[101/156] [webkit] › e2e\history.spec.ts:271:3 › desktop: a refused account check on Load older replaces the loaded rows
+[102/156] [webkit] › e2e\history.spec.ts:228:3 › phone: retries a failed first load and a failed Load older without losing pages
+[103/156] [webkit] › e2e\history.spec.ts:271:3 › phone: a refused account check on Load older replaces the loaded rows
+[104/156] [webkit] › e2e\history.spec.ts:311:1 › reopening revalidates, hides held rows meanwhile, and shows a save from another tab
+[105/156] [webkit] › e2e\history.spec.ts:391:1 › a save that finishes while History is open refreshes the list
+[106/156] [webkit] › e2e\history.spec.ts:421:1 › Load older cannot cancel the refresh a finished save triggered
+[107/156] [webkit] › e2e\member-conflict.spec.ts:157:5 › member-mismatch refusals on loads › profile load shows the notice with Reload and no data
+[108/156] [webkit] › e2e\member-conflict.spec.ts:157:5 › member-mismatch refusals on loads › documents load shows the notice with Reload and no data
+[109/156] [webkit] › e2e\member-conflict.spec.ts:157:5 › member-mismatch refusals on loads › document detail load shows the notice with Reload and no data
+[110/156] [webkit] › e2e\member-conflict.spec.ts:157:5 › member-mismatch refusals on loads › tokens load shows the notice with Reload and no data
+[111/156] [webkit] › e2e\member-conflict.spec.ts:157:5 › member-mismatch refusals on loads › admin load shows the notice with Reload and no data
+[112/156] [webkit] › e2e\member-conflict.spec.ts:172:3 › member-mismatch refusals on loads › a refused refresh drops the held profile
+[113/156] [webkit] › e2e\member-conflict.spec.ts:196:3 › member-mismatch refusals on loads › a refused read hides a previously issued token and temporary password
+[114/156] [webkit] › e2e\member-conflict.spec.ts:224:3 › member-mismatch refusals on loads › a refused admin read hides a previously issued temporary password
+[115/156] [webkit] › e2e\member-conflict.spec.ts:251:3 › member-mismatch refusals on loads › a create that succeeds while the read is already refused never shows the token
+[116/156] [webkit] › e2e\member-conflict.spec.ts:284:3 › member-mismatch refusals on loads › an admin create that succeeds while the read is already refused never shows the password
+[117/156] [webkit] › e2e\member-conflict.spec.ts:321:3 › member-mismatch refusals on writes › BasicsForm: member copy, draft kept; stale copy unchanged; stale then member is exclusive
+[118/156] [webkit] › e2e\member-conflict.spec.ts:352:3 › member-mismatch refusals on writes › DefinitionForm: member copy, draft kept; stale then member is exclusive
+[119/156] [webkit] › e2e\member-conflict.spec.ts:383:3 › member-mismatch refusals on writes › profile entry delete shows the account notice with Reload
+[120/156] [webkit] › e2e\member-conflict.spec.ts:406:5 › member-mismatch refusals on writes › admin create user 409 member keeps its own copy and the typed username
+[121/156] [webkit] › e2e\member-conflict.spec.ts:406:5 › member-mismatch refusals on writes › admin create user 409 username keeps its own copy and the typed username
+[122/156] [webkit] › e2e\member-conflict.spec.ts:430:3 › member-mismatch refusals on writes › token create and revoke show the account notice with Reload
+[123/156] [webkit] › e2e\member-conflict.spec.ts:457:3 › member-mismatch refusals on writes › change-password shows the account notice with Reload
+[124/156] [webkit] › e2e\member-conflict.spec.ts:476:3 › member-mismatch refusals on writes › document export shows the account notice with Reload
+[125/156] [webkit] › e2e\member-conflict.spec.ts:494:1 › layout remounts children when the signed-in member changes in place
+[126/156] [webkit] › e2e\member-enrollment.spec.ts:39:1 › admin creates a member who must change the temporary password before using the app
+[127/156] [webkit] › e2e\member-enrollment.spec.ts:127:1 › meets 44x44 CSS px touch targets on the mobile admin and change-password screens
+[128/156] [webkit] › e2e\profile.spec.ts:16:1 › seeded member preserves a stale draft until reload in two tabs
+[129/156] [webkit] › e2e\profile.spec.ts:68:1 › member opens Master Profile with Basics and ten default sections in order; admin gets 403
+[130/156] [webkit] › e2e\profile.spec.ts:122:1 › meets 44x44 CSS px touch targets on mobile Master Profile navigation
+[131/156] [webkit] › e2e\profile.spec.ts:152:1 › keeps the mobile top bar within 390px for a maximum-length username
+[132/156] [webkit] › e2e\profile.spec.ts:198:1 › member saves basics, sees them after reload, and an unchanged save stays at the same version
+[133/156] [webkit] › e2e\profile.spec.ts:265:1 › a stale save keeps the typed text, warns, and Reload Latest loads the saved version
+[134/156] [webkit] › e2e\profile.spec.ts:322:1 › basics form explains client and server validation next to the field
+[135/156] [webkit] › e2e\profile.spec.ts:380:1 › meets 44x44 CSS px touch targets in the mobile basics editor
+[136/156] [webkit] › e2e\profile.spec.ts:439:1 › member adds a work entry, reorders and edits highlights, then deletes it
+[137/156] [webkit] › e2e\profile.spec.ts:519:1 › a stale entry save keeps the typed text, warns, and Reload Latest discards it
+[138/156] [webkit] › e2e\profile.spec.ts:573:1 › meets 44x44 CSS px touch targets in the mobile entry editor and conflict state
+[139/156] [webkit] › e2e\profile.spec.ts:642:1 › an open edit keeps its draft when the entry is deleted elsewhere and the page refreshes
+[140/156] [webkit] › e2e\profile.spec.ts:705:1 › a failed Reload Latest keeps the unsaved draft and says so
+[141/156] [webkit] › e2e\profile.spec.ts:758:1 › a stale delete moves focus to Reload Latest inside the dialog
+[142/156] [webkit] › e2e\profile.spec.ts:796:1 › editing an entry keeps a large custom number it was created with
+[143/156] [webkit] › e2e\profile.spec.ts:842:1 › two quick submits of a new entry create it once
+[144/156] [webkit] › e2e\profile.spec.ts:872:1 › a save whose refresh fails still shows the saved entry
+[145/156] [webkit] › e2e\profile.spec.ts:914:3 › a long unbroken entry title stays clear of the dates and actions on desktop
+[146/156] [webkit] › e2e\profile.spec.ts:914:3 › a long unbroken entry title stays clear of the dates and actions on mobile
+[147/156] [webkit] › e2e\smoke.spec.ts:24:1 › loads SPA shell over plain HTTP on a non-localhost host without CSP, cross-origin, or runtime errors
+[148/156] [webkit] › e2e\smoke.spec.ts:69:1 › reserves the brand mark before the logo loads so the wordmark does not shift
+[149/156] [webkit] › e2e\smoke.spec.ts:106:1 › switches Light / Dark / System from the compact theme menu and persists the choice
+[150/156] [webkit] › e2e\smoke.spec.ts:208:1 › serves SPA fallback on deep links and redirects unauthenticated users to /login
+[151/156] [webkit] › e2e\smoke.spec.ts:235:1 › loads and reloads a nested deep link without failed asset requests
+[152/156] [webkit] › e2e\smoke.spec.ts:263:1 › meets 44x44 CSS px touch target size on mobile viewport without CSP or cross-origin errors
+[153/156] [webkit] › e2e\smoke.spec.ts:304:1 › returns JSON 404 for unknown API and MCP subpaths, and enforces /mcp method, auth and origin gates
+[154/156] [webkit] › e2e\smoke.spec.ts:340:1 › rejects mismatched Host header with 421 Misdirected Request
+[155/156] [webkit] › e2e\tokens.spec.ts:51:1 › member creates a Tailoring token over plain HTTP, selects it without clipboard API, sees policy for profile:write, and revokes it
+[156/156] [webkit] › e2e\tokens.spec.ts:255:1 › meets 44x44 CSS px touch targets and stacked card layout on mobile /tokens
+  1 skipped
+  155 passed (3.1m)
