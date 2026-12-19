@@ -1,0 +1,24 @@
+# go vet ./...
+exit=0
+# go test -race ./...
+ok  	github.com/rnair86/chitragupta/backend/cmd/chitragupta	17.286s
+?   	github.com/rnair86/chitragupta/backend/cmd/gen-openapi	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/argon2	(cached)
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	24.044s
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	(cached)
+ok  	github.com/rnair86/chitragupta/backend/internal/app	(cached)
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	(cached)
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	(cached)
+?   	github.com/rnair86/chitragupta/backend/internal/sandbox/testhelper	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	54.737s
+?   	github.com/rnair86/chitragupta/backend/internal/transport/http/web	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	(cached)
+?   	github.com/rnair86/chitragupta/backend/seeddata	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/templates	(cached)
+exit=0
+# go test -race -v -run ProfileEntriesByIDs ./internal/adapters/sqlite
+=== RUN   TestProfileEntriesByIDsReadsEveryBatchAndStaysInsideTheMember
+--- PASS: TestProfileEntriesByIDsReadsEveryBatchAndStaysInsideTheMember (0.37s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	3.512s
+exit=0

@@ -1,0 +1,5 @@
+	path	github.com/rnair86/chitragupta/backend/cmd/chitragupta
+	build	vcs=git
+	build	vcs.revision=e930939f5aafddae5a9a36f27f37e15bbb7fc30a
+	build	vcs.time=2026-12-19T01:09:47Z
+	build	vcs.modified=false

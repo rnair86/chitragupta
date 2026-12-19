@@ -1,0 +1,44 @@
+# pnpm gen:api
+$ go -C ../backend run ./cmd/gen-openapi -out ../frontend/src/lib/api/openapi.json && openapi-typescript src/lib/api/openapi.json -o src/lib/api/schema.d.ts && prettier --write src/lib/api/openapi.json src/lib/api/schema.d.ts
+✨ openapi-typescript 7.13.0
+🚀 src/lib/api/openapi.json → src/lib/api/schema.d.ts [153ms]
+src/lib/api/openapi.json 173ms
+src/lib/api/schema.d.ts 292ms
+exit=0
+# pnpm check
+$ svelte-kit sync && svelte-check --tsconfig ./tsconfig.json
+1797642750095 START "<repo-parent>\\orca-workspace\\Chitragupta\\CHIT-56-restore-only\\frontend"
+1797642750098 COMPLETED 262 FILES 0 ERRORS 0 WARNINGS 0 FILES_WITH_PROBLEMS
+exit=0
+# pnpm lint
+$ prettier --check . && eslint .
+Checking formatting...
+All matched files use Prettier code style!
+exit=0
+# pnpm test
+$ vitest run
+
+ RUN  v5.1.2 D:/Projects/orca-workspace/Chitragupta/CHIT-56-restore-only/frontend
+
+
+ Test Files  13 passed (13)
+      Tests  103 passed (103)
+   Start at  20:12:54
+   Duration  580ms (import 62%, tests 15%, transform 12%, worker 11%, environment 1%)
+
+exit=0
+# pnpm build
+.svelte-kit/output/client/_app/immutable/nodes/9.Z9wixn6f.js        20.35 kB │ gzip:  7.28 kB
+.svelte-kit/output/client/_app/immutable/chunks/CFaWom2b.js         42.56 kB │ gzip: 15.72 kB
+.svelte-kit/output/client/_app/immutable/nodes/8.DDlk2wjv.js        47.74 kB │ gzip: 13.98 kB
+.svelte-kit/output/client/_app/immutable/chunks/serti2_r.js         64.17 kB │ gzip: 24.74 kB
+
+[32m✓ built in 728ms[39m
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-static
+Wrote site to "../backend/internal/transport/http/web/dist"
+✔ done
+exit=0
+# generated API drift

@@ -1,0 +1,22 @@
+/ready: {"status":"ok","schema_version":8,"build_version":"dev"}
+PASS schema_version is 8
+PASS login
+target v12; work entry version 1, position "Software Engineer"
+PASS drift: basics saved: 200
+PASS drift: entry edited: version 2
+PASS drift: entry added
+PASS stale current_revision_id is 409 on that field: {"code":"conflict","message":"Your profile changed since this preview","details":[{"field":"current_revision_id","message":"not the latest revision"}]}
+PASS restore_and_merge is 400 on mode
+PASS a non-UUIDv7 current_revision_id is 400
+PASS unknown revision is 404
+PASS cross-site restore is 403
+PASS refusals wrote nothing: 15 -> 15, latest same
+PASS restore appends one "Restored from v12" revision: {"id":"01a28bd9-9dc8-738c-ac18-5c915b514e67","version":16,"created_at":"2026-12-19T01:10:24.456Z","created_by":"user","api_token_id":null,"token_name":null,"change_summary":"Restored from v12","checkpoints":[]}
+PASS basics and entry match the target: name "Alex Morgan", position "Software Engineer"
+PASS entry version bumped exactly once: 2 -> 3
+PASS basics version bumped exactly once: 2 -> 3
+PASS the entry added since is gone
+PASS repeat restore appends nothing
+PASS a basics form loaded before the restore is refused (409): 409
+PASS an entry form loaded before the restore is refused (409): 409
+ALL PASS

@@ -1,0 +1,7 @@
+New test: TestProfileEntriesByIDsReadsEveryBatchAndStaysInsideTheMember (real SQLite, internal/adapters/sqlite/profile_test.go)
+Run against backend/internal/adapters/sqlite/profile.go at 2b691f1 with one edit at a time, file restored after each (git diff empty):
+M1 loop condition start+1 < len(ids) (skips a sole or final single-ID batch): FAIL, 5 cases (one deleted ID alone, one live ID alone, 501 IDs x2, 1001 IDs)
+M2 drop a trailing partial batch: FAIL, 4 cases (501 IDs x2, 1001 IDs, bob across batches)
+M3 read the first batch only: FAIL, 4 cases
+M4 drop the user_id scope: FAIL, 3 cases (another member's ID alone, and in first and last batch)
+Unmutated: PASS.

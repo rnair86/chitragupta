@@ -1,0 +1,18 @@
+# go vet ./...
+exit=0
+# go test -race ./...
+ok  	github.com/rnair86/chitragupta/backend/cmd/chitragupta	26.195s
+?   	github.com/rnair86/chitragupta/backend/cmd/gen-openapi	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/argon2	1.920s
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	27.949s
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	25.669s
+ok  	github.com/rnair86/chitragupta/backend/internal/app	2.359s
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	1.819s
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	3.520s
+?   	github.com/rnair86/chitragupta/backend/internal/sandbox/testhelper	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	65.937s
+?   	github.com/rnair86/chitragupta/backend/internal/transport/http/web	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	17.440s
+?   	github.com/rnair86/chitragupta/backend/seeddata	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/templates	23.825s
+exit=0
