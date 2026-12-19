@@ -17,6 +17,8 @@ export type CreateTokenBody = components['schemas']['CreateAPITokenInputBody'];
 export type CreateTokenResult = components['schemas']['CreateAPITokenOutputBody'];
 export type DocumentHead = components['schemas']['DocumentHead'];
 export type DocumentView = components['schemas']['GetDocumentOutputBody'];
+export type RevisionSummary = components['schemas']['RevisionSummaryResponse'];
+export type RevisionList = components['schemas']['ListRevisionsOutputBody'];
 export type ApiError = components['schemas']['APIError'];
 export type ApiErrorDetail = components['schemas']['Detail'];
 

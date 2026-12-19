@@ -12,6 +12,7 @@
     type ProfileEntry,
     type ProfileSection
   } from '#lib/api/client.ts';
+  import HistoryDrawer from '#lib/history/HistoryDrawer.svelte';
   import BasicsForm from '#lib/profile/BasicsForm.svelte';
   import DefinitionForm from '#lib/profile/DefinitionForm.svelte';
   import { withSavedEntry, withoutEntry } from '#lib/profile/profile-merge.ts';
@@ -51,6 +52,8 @@
   const profile = $derived(data.profile ?? lastProfile);
   const refreshError = $derived(data.profile ? null : data.error);
   let retrying = $state(false);
+  // Bumped after each completed save so the History drawer reloads its first page.
+  let historyRefresh = $state(0);
   let activeAnchor = $state('basics');
   let editingBasics = $state(false);
   let basicsStatus = $state('');
@@ -72,6 +75,7 @@
 
   async function handleBasicsSaved() {
     await invalidateAll();
+    historyRefresh++;
     await stopEditing('Basics saved.');
   }
 
@@ -149,6 +153,7 @@
 
   async function handleEntrySaved(section: ProfileSection, saved: ProfileEntry, isNew: boolean) {
     await invalidateAll();
+    historyRefresh++;
     if (!data.profile && lastProfile) lastProfile = withSavedEntry(lastProfile, section.id, saved);
     await closeEntryEditor(section, isNew ? 'Entry added.' : 'Entry saved.', `edit-${saved.id}`);
   }
@@ -219,6 +224,7 @@
         return;
       }
       await invalidateAll();
+      historyRefresh++;
       if (!data.profile && lastProfile) lastProfile = withoutEntry(lastProfile, entry.id);
       deleting = false;
       deleteDialog?.close();
@@ -318,6 +324,9 @@
 
 <header class="profile-title-bar">
   <h1 id="profile-heading">Master Profile</h1>
+  {#if profile}
+    <HistoryDrawer {memberId} refreshKey={historyRefresh} />
+  {/if}
 </header>
 
 {#if !profile}
@@ -757,6 +766,11 @@
   }
 
   .profile-title-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
     margin-bottom: var(--space-4);
   }
 
