@@ -1,12 +1,13 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
     MEMBER_CONFLICT_NOTICE,
     createApiClient,
     isMemberConflict,
     isPasswordChangeGate,
+    type ProfileSnapshot,
     type RevisionList,
     type RevisionSummary
   } from '#lib/api/client.ts';
@@ -16,9 +17,17 @@
     mergeFirstPage,
     type RevisionBurst
   } from './burst.ts';
+  import { diffProfileSnapshots, type SnapshotDiff } from './diff.ts';
+  import SnapshotDiffView from './SnapshotDiffView.svelte';
 
   type Problem = 'error' | 'member' | 'session' | null;
   type PageResult = { page: RevisionList } | { problem: 'error' | 'member' | 'session' };
+  type SnapshotResult = { snapshot: ProfileSnapshot } | { problem: 'error' | 'member' | 'session' };
+  type CompareState =
+    | { status: 'idle' }
+    | { status: 'loading' }
+    | { status: 'error' }
+    | { status: 'ready'; diff: SnapshotDiff };
 
   // refreshKey changes after a profile save completes.
   let { memberId, refreshKey = 0 }: { memberId: string; refreshKey?: number } = $props();
@@ -35,11 +44,36 @@
   let moreProblem = $state(false);
   let selectedRevisionId = $state<string | null>(null);
   let expanded = $state<Record<string, boolean>>({});
+  let view = $state<'list' | 'compare'>('list');
+  // 'latest' follows the newest revision; '' means no second revision has been chosen yet.
+  let compareTarget = $state('latest');
+  let compare = $state<CompareState>({ status: 'idle' });
+  let compareHeading = $state<HTMLElement | null>(null);
+  let compareButton = $state<HTMLButtonElement | null>(null);
+  // Revisions never change, so a fetched snapshot is reused until the drawer asks the server again.
+  let snapshots: Record<string, ProfileSnapshot> = {};
+  let compareSeq = 0;
   // Each request takes a number; only the newest may write state, redirect or close the dialog.
   let requestSeq = 0;
   let seenRefreshKey = untrack(() => refreshKey);
 
   const bursts = $derived(groupRevisionBursts(revisions));
+  const latest = $derived(revisions[0] ?? null);
+  const selected = $derived(revisions.find((r) => r.id === selectedRevisionId) ?? null);
+  const target = $derived(
+    compareTarget === 'latest' ? latest : (revisions.find((r) => r.id === compareTarget) ?? null)
+  );
+  // The lower version is always Older, whichever one the member picked first.
+  const pair = $derived(
+    selected && target && selected.id !== target.id
+      ? selected.version < target.version
+        ? { older: selected, newer: target }
+        : { older: target, newer: selected }
+      : null
+  );
+  const pickerOptions = $derived(
+    revisions.filter((r) => r.id !== selectedRevisionId && r.id !== latest?.id)
+  );
   const stamp = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
   $effect(() => {
@@ -59,6 +93,11 @@
     selectedRevisionId = null;
     expanded = {};
     validated = false;
+    // Snapshots fetched under the old account must never be shown again.
+    snapshots = {};
+    compareSeq++;
+    compare = { status: 'idle' };
+    view = 'list';
   }
 
   // Returns null when this request was superseded or a redirect took over.
@@ -113,6 +152,10 @@
     if (selectedRevisionId && !revisions.some((r) => r.id === selectedRevisionId)) {
       selectedRevisionId = null;
     }
+    if (view === 'compare') {
+      if (selectedRevisionId) void runCompare();
+      else backToList(false);
+    }
   }
 
   async function loadOlder() {
@@ -145,6 +188,9 @@
     dialog.showModal();
     // Every open asks again: another tab or an agent may have saved, and the session may have changed.
     validated = false;
+    snapshots = {};
+    view = 'list';
+    compare = { status: 'idle' };
     await loadFirst();
   }
 
@@ -152,6 +198,7 @@
     trigger?.focus();
     // Abandon in-flight work so a late response cannot flip state under a closed drawer.
     requestSeq++;
+    compareSeq++;
     loading = false;
     loadingMore = false;
   }
@@ -159,6 +206,88 @@
   // The newest revision is the live profile; the History list never selects it implicitly.
   function select(revision: RevisionSummary) {
     selectedRevisionId = revision.id;
+  }
+
+  async function fetchSnapshot(id: string, seq: number): Promise<SnapshotResult | null> {
+    const cached = snapshots[id];
+    if (cached) return { snapshot: cached };
+    let result: SnapshotResult;
+    let gate = false;
+    try {
+      const { data, error, response } = await createApiClient(undefined, memberId).GET(
+        '/api/v1/profile/revisions/{revision_id}',
+        { params: { path: { revision_id: id } } }
+      );
+      if (seq !== compareSeq) return null;
+      gate = isPasswordChangeGate(response.status, error);
+      if (isMemberConflict(response.status, error)) result = { problem: 'member' };
+      else if (response.status === 401) result = { problem: 'session' };
+      else if (!response.ok || !data) result = { problem: 'error' };
+      else {
+        snapshots[id] = data.snapshot;
+        result = { snapshot: data.snapshot };
+      }
+    } catch {
+      if (seq !== compareSeq) return null;
+      result = { problem: 'error' };
+    }
+    if (gate) {
+      dialog?.close();
+      await goto(resolve('/change-password'));
+      return null;
+    }
+    return result;
+  }
+
+  async function runCompare() {
+    const current = pair;
+    const seq = ++compareSeq;
+    if (!current) {
+      compare = { status: 'idle' };
+      return;
+    }
+    compare = { status: 'loading' };
+    const [older, newer] = await Promise.all([
+      fetchSnapshot(current.older.id, seq),
+      fetchSnapshot(current.newer.id, seq)
+    ]);
+    if (seq !== compareSeq || !older || !newer) return;
+    for (const result of [older, newer]) {
+      if ('problem' in result && result.problem !== 'error') {
+        // Nothing from this response is kept: the member must be confirmed again first.
+        discardHeldHistory();
+        initialProblem = result.problem;
+        return;
+      }
+    }
+    if ('problem' in older || 'problem' in newer) {
+      compare = { status: 'error' };
+      return;
+    }
+    compare = { status: 'ready', diff: diffProfileSnapshots(older.snapshot, newer.snapshot) };
+  }
+
+  async function startCompare() {
+    // Comparing the newest revision with itself is empty, so the member picks the other side.
+    compareTarget = selectedRevisionId === latest?.id ? '' : 'latest';
+    view = 'compare';
+    void runCompare();
+    await tick();
+    compareHeading?.focus();
+  }
+
+  function pickTarget(event: Event) {
+    compareTarget = (event.currentTarget as HTMLSelectElement).value;
+    void runCompare();
+  }
+
+  async function backToList(focusButton = true) {
+    compareSeq++;
+    compare = { status: 'idle' };
+    view = 'list';
+    if (!focusButton) return;
+    await tick();
+    compareButton?.focus();
   }
 
   function toggle(burst: RevisionBurst) {
@@ -241,6 +370,8 @@
       <p class="history-muted" data-testid="history-empty">
         No saved revisions yet. Each save to your profile appears here.
       </p>
+    {:else if view === 'compare' && selected}
+      {@render comparison(selected)}
     {:else}
       <ol class="history-list" data-testid="history-list">
         {#each bursts as burst (burst.key)}
@@ -308,6 +439,21 @@
       {/if}
     {/if}
   </div>
+
+  {#if view === 'list' && selected && validated && !initialProblem}
+    <footer class="history-footer">
+      <p class="history-footer-text">v{selected.version} selected</p>
+      <button
+        type="button"
+        class="button"
+        bind:this={compareButton}
+        onclick={startCompare}
+        data-testid="history-compare"
+      >
+        {selected.id === latest?.id ? 'Compare with another' : 'Compare with latest'}
+      </button>
+    </footer>
+  {/if}
 </dialog>
 
 {#snippet notice(
@@ -337,6 +483,81 @@
     <button type="button" class="button notice-action" onclick={onAction}>
       {actionLabel}
     </button>
+  </div>
+{/snippet}
+
+{#snippet comparison(chosen: RevisionSummary)}
+  <div class="compare" data-testid="history-compare-view">
+    <button type="button" class="button button--ghost" onclick={() => backToList()}>
+      Back to history
+    </button>
+    <h3 class="compare-title" tabindex="-1" bind:this={compareHeading}>Compare revisions</h3>
+
+    <div class="compare-picker">
+      <label for="compare-target">Compare v{chosen.version} with</label>
+      <select
+        id="compare-target"
+        class="compare-select"
+        value={compareTarget}
+        onchange={pickTarget}
+        data-testid="history-compare-target"
+      >
+        {#if chosen.id === latest?.id}
+          <option value="" disabled>Choose a revision</option>
+        {:else if latest}
+          <option value="latest">Latest revision (v{latest.version})</option>
+        {/if}
+        {#each pickerOptions as revision (revision.id)}
+          <option value={revision.id}>v{revision.version} · {summary(revision)}</option>
+        {/each}
+      </select>
+      {#if nextBeforeVersion !== null}
+        <p class="history-muted">
+          Only loaded revisions are listed. Load older ones from the list.
+        </p>
+      {/if}
+    </div>
+
+    {#if pair}
+      <dl class="compare-sides" data-testid="history-compare-sides">
+        <div>
+          <dt>Older</dt>
+          <dd>v{pair.older.version} · {when(pair.older.created_at)}</dd>
+        </div>
+        <div>
+          <dt>Newer</dt>
+          <dd>
+            v{pair.newer.version}{pair.newer.id === latest?.id ? ' (latest)' : ''} · {when(
+              pair.newer.created_at
+            )}
+          </dd>
+        </div>
+      </dl>
+    {/if}
+
+    {#if compare.status === 'loading'}
+      <p class="history-muted" role="status">Loading comparison</p>
+    {:else if compare.status === 'error'}
+      {@render notice(
+        'error',
+        'history-compare-error',
+        'Comparison unavailable',
+        'Could not load one of the revisions.',
+        'Retry',
+        runCompare
+      )}
+    {:else if compare.status === 'ready'}
+      <p class="history-muted" role="status">
+        {compare.diff.identical
+          ? 'No differences'
+          : `${compare.diff.groups.length} changed ${compare.diff.groups.length === 1 ? 'item' : 'items'}`}
+      </p>
+      <SnapshotDiffView diff={compare.diff} />
+    {:else}
+      <p class="history-muted" data-testid="history-compare-pick">
+        Choose a second revision to compare.
+      </p>
+    {/if}
   </div>
 {/snippet}
 
@@ -535,6 +756,95 @@
     flex-shrink: 0;
     font-size: 1.125rem;
     color: var(--ink-secondary);
+  }
+
+  .history-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--header-border);
+    background-color: var(--bg-surface);
+  }
+
+  .history-footer-text {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--ink-secondary);
+  }
+
+  .compare {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .compare > :global(*) {
+    max-width: 100%;
+  }
+
+  .compare-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .compare-title:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .compare-picker {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    width: 100%;
+    font-size: 0.875rem;
+  }
+
+  .compare-picker label {
+    font-weight: 600;
+  }
+
+  .compare-select {
+    width: 100%;
+    min-height: 44px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-surface);
+    color: inherit;
+    font: inherit;
+  }
+
+  .compare-select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .compare-sides {
+    display: grid;
+    gap: var(--space-1);
+    width: 100%;
+    margin: 0;
+    font-size: 0.875rem;
+  }
+
+  .compare-sides > div {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .compare-sides dt {
+    font-weight: 600;
+    color: var(--ink-secondary);
+  }
+
+  .compare-sides dd {
+    margin: 0;
   }
 
   .history-more {

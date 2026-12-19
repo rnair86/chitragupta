@@ -476,3 +476,201 @@ test('Load older cannot cancel the refresh a finished save triggered', async ({
   expect(olderRequests).toEqual([]);
   guards.assertClean();
 });
+
+const OLD_BULLET =
+  'Cut batch time from 4 hours to 50 minutes. <img src=x onerror="window.__xss=1">';
+const NEW_BULLET = 'Cut batch time from 4 hours to 20 minutes. <script>window.__xss=2</script>';
+
+// Creates a work entry and edits its highlight, so the member has revisions to compare.
+async function seedEditedHighlight(page: Page, baseURL: string) {
+  const headers = await memberHeaders(page);
+  const profile = (await (
+    await page.request.get(`${baseURL}/api/v1/profile`, { headers })
+  ).json()) as { sections: { id: string; slug: string }[] };
+  const work = profile.sections.find((s) => s.slug === 'work');
+  const created = await page.request.post(
+    `${baseURL}/api/v1/profile/sections/${work?.id}/entries`,
+    {
+      headers,
+      data: {
+        data: {
+          name: 'Fictional Robotics',
+          position: 'Data Engineer',
+          startDate: '2022-03',
+          highlights: [{ text: OLD_BULLET }]
+        }
+      }
+    }
+  );
+  expect(created.status()).toBe(201);
+  const entry = (await created.json()) as {
+    id: string;
+    version: number;
+    data: { highlights: { id: string; text: string }[] };
+  };
+  const updated = await page.request.put(`${baseURL}/api/v1/profile/entries/${entry.id}`, {
+    headers,
+    data: {
+      expected_version: entry.version,
+      data: {
+        name: 'Fictional Robotics',
+        position: 'Data Engineer',
+        startDate: '2022-03',
+        highlights: [{ id: entry.data.highlights[0].id, text: NEW_BULLET }]
+      }
+    }
+  });
+  expect(updated.status()).toBe(200);
+}
+
+for (const { label, size } of viewports) {
+  test(`${label}: compares a revision with the latest as literal, selectable text`, async ({
+    page
+  }, testInfo) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    await page.setViewportSize(size);
+    await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0003');
+    await seedEditedHighlight(page, baseURL);
+
+    await page.goto(`${baseURL}/profile`);
+    await page.getByTestId('history-open').click();
+    const drawer = page.getByTestId('history-drawer');
+    await userBurst(drawer).click();
+    // The newest row is the edit; the one below it holds the original bullet.
+    const rows = drawer.getByTestId('history-revision');
+    const latestVersion = Number(await rows.first().getAttribute('data-version'));
+    await rows.nth(1).click();
+    await expect(drawer.getByTestId('history-compare')).toHaveText('Compare with latest');
+    await expectTapTarget(drawer.getByTestId('history-compare'));
+    await proofShot(page, testInfo, label, 'compare-bar');
+    await drawer.getByTestId('history-compare').click();
+
+    const sides = drawer.getByTestId('history-compare-sides');
+    await expect(sides).toContainText(`v${latestVersion - 1}`);
+    await expect(sides).toContainText(`v${latestVersion} (latest)`);
+    await expect(drawer.getByTestId('history-compare-target')).toHaveValue('latest');
+    await expectTapTarget(drawer.getByTestId('history-compare-target'));
+
+    const group = drawer.getByTestId('compare-group').filter({ hasText: 'Fictional Robotics' });
+    const field = group.getByTestId('compare-field');
+    await expect(field).toHaveCount(1);
+    const older = field.getByTestId('compare-older');
+    const newer = field.getByTestId('compare-newer');
+    // Markup prints as literal text, in full and unchanged.
+    await expect(older).toHaveText(OLD_BULLET);
+    await expect(newer).toHaveText(NEW_BULLET);
+    await expect(older.locator('del')).toContainText(['50']);
+    await expect(newer.locator('ins')).toContainText(['20']);
+    await expect(drawer.locator('img, script, iframe')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBe(
+      undefined
+    );
+    await proofShot(page, testInfo, label, 'compare-diff');
+
+    // A member can select the older bullet by hand and get exactly that text.
+    await older.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const selection = getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe(OLD_BULLET);
+    expect(await older.evaluate((el) => getComputedStyle(el).userSelect)).not.toBe('none');
+
+    await drawer.getByRole('button', { name: 'Back to history' }).click();
+    await expect(drawer.getByTestId('history-compare')).toBeFocused();
+    guards.assertClean();
+  });
+}
+
+test('compares any two revisions and labels the lower version Older', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0004');
+  await seedEditedHighlight(page, baseURL);
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByTestId('history-open').click();
+  const drawer = page.getByTestId('history-drawer');
+  await userBurst(drawer).click();
+  const rows = drawer.getByTestId('history-revision');
+  const latestVersion = Number(await rows.first().getAttribute('data-version'));
+
+  // The newest revision has nothing newer, so the member chooses the other side.
+  await rows.first().click();
+  await expect(drawer.getByTestId('history-compare')).toHaveText('Compare with another');
+  await drawer.getByTestId('history-compare').click();
+  await expect(drawer.getByTestId('history-compare-pick')).toBeVisible();
+  const target = drawer.getByTestId('history-compare-target');
+  await target.selectOption({ index: 1 });
+  await expect(drawer.getByTestId('history-compare-sides')).toContainText(
+    `Older v${latestVersion - 1}`
+  );
+  await expect(drawer.getByTestId('history-compare-sides')).toContainText(
+    `Newer v${latestVersion} (latest)`
+  );
+  await expect(drawer.getByTestId('compare-group').first()).toBeVisible();
+  guards.assertClean();
+});
+
+test('a refused account check on a snapshot fetch shows the notice and keeps no data', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0005');
+  await seedEditedHighlight(page, baseURL);
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByTestId('history-open').click();
+  const drawer = page.getByTestId('history-drawer');
+  await userBurst(drawer).click();
+  await drawer.getByTestId('history-revision').nth(1).click();
+
+  await page.route(/\/api\/v1\/profile\/revisions\/[^/?]+$/, (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        code: 'conflict',
+        message: 'Another account is signed in',
+        details: [{ field: 'member', message: 'mismatch' }]
+      }
+    })
+  );
+  await drawer.getByTestId('history-compare').click();
+  const notice = drawer.getByTestId('history-member');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('The active account could not be confirmed.');
+  await expect(drawer.getByTestId('history-compare-view')).toHaveCount(0);
+  await expect(drawer.getByTestId('compare-group')).toHaveCount(0);
+  await expect(drawer.getByTestId('history-revision')).toHaveCount(0);
+  await expect(drawer.getByTestId('history-compare')).toHaveCount(0);
+  guards.assertClean();
+});
+
+test('retries a failed snapshot fetch from the comparison', async ({ page }, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0006');
+  await seedEditedHighlight(page, baseURL);
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByTestId('history-open').click();
+  const drawer = page.getByTestId('history-drawer');
+  await userBurst(drawer).click();
+  await drawer.getByTestId('history-revision').nth(1).click();
+
+  const single = /\/api\/v1\/profile\/revisions\/[^/?]+$/;
+  await page.route(single, (route) => route.abort());
+  await drawer.getByTestId('history-compare').click();
+  await expect(drawer.getByTestId('history-compare-error')).toBeVisible();
+  await page.unroute(single);
+  await drawer.getByTestId('history-compare-error').getByRole('button', { name: 'Retry' }).click();
+  await expect(drawer.getByTestId('compare-group').first()).toBeVisible();
+  await expect(drawer.getByTestId('history-compare-error')).toHaveCount(0);
+  guards.assertClean();
+});

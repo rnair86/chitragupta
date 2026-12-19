@@ -41,6 +41,7 @@
     "#lib/*": "./src/lib/*"
   },
   "dependencies": {
+    "diff": "^9.0.0",
     "openapi-fetch": "^0.17.0"
   }
 }

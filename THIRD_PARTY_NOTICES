@@ -121,3 +121,7 @@ Bundled frontend runtime
   openapi-fetch (MIT)
     Typed fetch client bundled into the embedded SPA.
     Source and license: https://github.com/openapi-ts/openapi-typescript
+
+  diff (BSD-3-Clause)
+    Word-level text diff used by the profile History comparison, bundled into the embedded SPA.
+    Source and license: https://github.com/kpdecker/jsdiff
