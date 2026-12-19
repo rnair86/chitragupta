@@ -704,77 +704,6 @@
     cursor: not-allowed;
   }
 
-  .notice {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: start;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid;
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    line-height: 1.5;
-  }
-
-  .notice-icon {
-    inline-size: 20px;
-    block-size: 20px;
-    margin-top: 1px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .notice-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-
-  .notice p {
-    margin: 0;
-    max-width: 68ch;
-  }
-
-  .notice-action {
-    align-self: center;
-    border-color: currentColor;
-    background-color: transparent;
-    color: inherit;
-    white-space: nowrap;
-  }
-
-  /* The global pressed state would put amber text on blue; keep the banner's own colours. */
-  .notice-action:hover:not(:disabled),
-  .notice-action:active:not(:disabled) {
-    border-color: currentColor;
-    background-color: transparent;
-    color: inherit;
-  }
-
-  .notice:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  .notice--warning {
-    background-color: var(--status-degraded-bg);
-    border-color: var(--status-degraded-border);
-    color: var(--status-degraded);
-  }
-
-  .notice--error {
-    background-color: var(--status-error-bg);
-    border-color: var(--status-error-bg);
-    color: var(--status-error);
-  }
-
-  .notice-title {
-    font-weight: 600;
-  }
-
   .form-actions {
     display: flex;
     justify-content: flex-end;
@@ -820,15 +749,6 @@
     .link-remove {
       grid-column: 2;
       grid-row: 1;
-    }
-
-    .notice {
-      grid-template-columns: auto minmax(0, 1fr);
-    }
-
-    .notice-action {
-      grid-column: 2;
-      justify-self: start;
     }
 
     /* Same order on screen as in the DOM, so keyboard and visual order agree. */

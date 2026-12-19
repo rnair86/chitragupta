@@ -59,10 +59,11 @@ async function saveBasicsViaApi(page: Page, baseURL: string, count: number, from
 async function countRevisions(
   page: Page,
   baseURL: string
-): Promise<{ total: number; byUser: number }> {
+): Promise<{ total: number; byUser: number; versions: number[] }> {
   const headers = await memberHeaders(page);
   let total = 0;
   let byUser = 0;
+  const versions: number[] = [];
   let before: number | null = null;
   do {
     const query: string = before === null ? '' : `?before_version=${before}`;
@@ -71,14 +72,15 @@ async function countRevisions(
     });
     expect(response.status()).toBe(200);
     const body = (await response.json()) as {
-      revisions: { created_by: string }[];
+      revisions: { created_by: string; version: number }[];
       next_before_version: number | null;
     };
     total += body.revisions.length;
+    versions.push(...body.revisions.map((r) => r.version));
     byUser += body.revisions.filter((r) => r.created_by === 'user').length;
     before = body.next_before_version;
   } while (before !== null);
-  return { total, byUser };
+  return { total, byUser, versions };
 }
 
 const userBurst = (drawer: Locator) => drawer.getByRole('button', { name: /saves by You/ });
@@ -88,7 +90,7 @@ test('pages older revisions into one burst and keeps the selection', async ({ pa
   const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
   await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0001');
   await saveBasicsViaApi(page, baseURL, 30);
-  const { total, byUser } = await countRevisions(page, baseURL);
+  const { total, byUser, versions } = await countRevisions(page, baseURL);
   expect(byUser).toBeGreaterThan(25);
   expect(total).toBeGreaterThan(byUser);
 
@@ -113,7 +115,14 @@ test('pages older revisions into one burst and keeps the selection', async ({ pa
   await expect(drawer.getByTestId('history-load-older')).toHaveCount(0);
   await expect(drawer.getByTestId('history-burst')).toHaveCount(2);
   await expect(toggle).toContainText(`${byUser} saves by You`);
-  await expect(drawer.getByTestId('history-revision').first()).toBeVisible();
+  // Every appended row, the standalone system row included, in order and exactly once.
+  await expect
+    .poll(() =>
+      drawer
+        .getByTestId('history-revision')
+        .evaluateAll((els) => els.map((el) => Number((el as HTMLElement).dataset.version)))
+    )
+    .toEqual(versions);
   const selected = drawer.locator(
     `[data-testid="history-revision"][data-version="${pickedVersion}"]`
   );
@@ -149,7 +158,9 @@ test('highlights a burst only while it hides the selected revision', async ({ pa
   await expect(toggle).not.toHaveAttribute('aria-controls');
 
   await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-controls', /.+/);
+  const controlled = await toggle.getAttribute('aria-controls');
+  expect(controlled).toBeTruthy();
+  await expect(drawer.locator(`[id="${controlled}"]`)).toBeVisible();
   await expect(
     drawer.locator(`[data-testid="history-revision"][data-version="${version}"]`)
   ).toHaveAttribute('aria-pressed', 'true');
@@ -357,6 +368,23 @@ test('reopening revalidates, hides held rows meanwhile, and shows a save from an
   await expect(drawer.getByTestId('history-session')).toBeVisible();
   await expect(drawer.getByTestId('history-revision')).toHaveCount(0);
   await expect(drawer.getByTestId('history-burst')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // A refused account check on reopen shows the confirmation notice, also with nothing held.
+  await page.unroute('**/api/v1/profile/revisions');
+  await page.route('**/api/v1/profile/revisions', (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        code: 'conflict',
+        message: 'The active account could not be confirmed.',
+        details: [{ field: 'member', message: 'mismatch' }]
+      }
+    })
+  );
+  await page.getByTestId('history-open').click();
+  await expect(drawer.getByTestId('history-member')).toBeVisible();
+  await expect(drawer.getByTestId('history-revision')).toHaveCount(0);
   guards.assertClean();
 });
 
@@ -387,5 +415,64 @@ test('a save that finishes while History is open refreshes the list', async ({
 
   release();
   await expect(toggle).toContainText('3 saves by You');
+  guards.assertClean();
+});
+
+test('Load older cannot cancel the refresh a finished save triggered', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0009');
+  await saveBasicsViaApi(page, baseURL, 28);
+  const { versions } = await countRevisions(page, baseURL);
+  const newest = versions[0];
+  await page.goto(`${baseURL}/profile`);
+
+  let releaseSave = () => {};
+  const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
+  await page.route('**/api/v1/profile/basics', async (route) => {
+    if (route.request().method() === 'PUT') await saveHeld;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await page.getByLabel('Name').fill('Saved from the form');
+  await page.getByRole('button', { name: 'Save Basics' }).click();
+
+  await page.getByTestId('history-open').click();
+  const drawer = page.getByTestId('history-drawer');
+  const toggle = userBurst(drawer);
+  await toggle.click();
+  await expect(drawer.getByTestId('history-revision').first()).toHaveAttribute(
+    'data-version',
+    String(newest)
+  );
+
+  // Hold the refresh the save triggers, and watch for any older-page request.
+  let releaseRefresh = () => {};
+  const refreshHeld = new Promise<void>((resolve) => (releaseRefresh = resolve));
+  await page.route('**/api/v1/profile/revisions', async (route) => {
+    await refreshHeld;
+    await route.continue();
+  });
+  const olderRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('before_version=')) olderRequests.push(request.url());
+  });
+  releaseSave();
+  const loadOlder = drawer.getByTestId('history-load-older');
+  await expect(loadOlder).toBeDisabled();
+  await expect(drawer.locator('.history-body')).toHaveAttribute('aria-busy', 'true');
+  expect(olderRequests).toEqual([]);
+
+  releaseRefresh();
+  await expect(drawer.locator('.history-body')).toHaveAttribute('aria-busy', 'false');
+  await expect(loadOlder).toBeEnabled();
+  await userBurst(drawer).click();
+  await expect(drawer.getByTestId('history-revision').first()).toHaveAttribute(
+    'data-version',
+    String(newest + 1)
+  );
+  expect(olderRequests).toEqual([]);
   guards.assertClean();
 });

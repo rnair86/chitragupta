@@ -58,15 +58,15 @@ export interface Timeline {
 }
 
 // Folds a freshly fetched first page into the timeline already held. Revisions never change, so
-// older rows stay valid only when the new page overlaps what is held; otherwise a gap of unseen
-// versions could hide between them and the held rows are dropped.
+// older rows stay valid only when the new page overlaps or directly touches what is held;
+// otherwise a gap of unseen versions could hide between them and the held rows are dropped.
 export function mergeFirstPage(held: Timeline, page: Timeline): Timeline {
   const heldTop = held.revisions[0]?.version;
   const pageLow = page.revisions.at(-1)?.version;
   if (page.nextBeforeVersion === null || heldTop === undefined || pageLow === undefined) {
     return page;
   }
-  if (pageLow > heldTop) return page;
+  if (pageLow > heldTop + 1) return page;
   const older = held.revisions.filter((r) => r.version < pageLow);
   if (older.length === 0) return page;
   return { revisions: [...page.revisions, ...older], nextBeforeVersion: held.nextBeforeVersion };

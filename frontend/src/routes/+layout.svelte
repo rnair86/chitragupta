@@ -13,6 +13,7 @@
   } from '#lib/theme.ts';
   import type { LayoutData } from './+layout.ts';
   import '../app.css';
+  import '../lib/ui/notice.css';
 
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
   let theme = $state<ThemePreference>(readThemePreference());

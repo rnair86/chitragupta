@@ -116,7 +116,8 @@
   }
 
   async function loadOlder() {
-    if (nextBeforeVersion === null || loadingMore) return;
+    // A pending first-page refresh owns the list; paging now would retire its response.
+    if (nextBeforeVersion === null || loadingMore || loading) return;
     const seq = ++requestSeq;
     loadingMore = true;
     moreProblem = false;
@@ -214,8 +215,7 @@
         'Account not confirmed',
         MEMBER_CONFLICT_NOTICE,
         'Reload',
-        () => window.location.reload(),
-        false
+        () => window.location.reload()
       )}
     {:else if initialProblem === 'session'}
       {@render notice(
@@ -224,8 +224,7 @@
         'Signed out',
         'Your session has ended. Reload to sign in again.',
         'Reload',
-        () => window.location.reload(),
-        false
+        () => window.location.reload()
       )}
     {:else if initialProblem === 'error'}
       {@render notice(
@@ -233,9 +232,8 @@
         'history-error',
         'History unavailable',
         'Could not load your profile history.',
-        loading ? 'Loading' : 'Retry',
-        loadFirst,
-        loading
+        'Retry',
+        loadFirst
       )}
     {:else if !validated}
       <p class="history-muted" role="status">Loading history</p>
@@ -294,16 +292,15 @@
           'history-more-error',
           'Could not load older revisions',
           'The revisions above are still here.',
-          loadingMore ? 'Loading' : 'Retry',
-          loadOlder,
-          loadingMore
+          'Retry',
+          loadOlder
         )}
       {:else if nextBeforeVersion !== null}
         <button
           type="button"
           class="button history-more"
           onclick={loadOlder}
-          disabled={loadingMore}
+          disabled={loadingMore || loading}
           data-testid="history-load-older"
         >
           {loadingMore ? 'Loading' : 'Load older'}
@@ -319,8 +316,7 @@
   title: string,
   body: string,
   actionLabel: string,
-  onAction: () => void,
-  disabled: boolean
+  onAction: () => void
 )}
   <div class={`notice notice--${kind}`} role="alert" data-testid={testId}>
     <svg class="notice-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -338,7 +334,7 @@
       <p class="notice-title">{title}</p>
       <p>{body}</p>
     </div>
-    <button type="button" class="button notice-action" onclick={onAction} {disabled}>
+    <button type="button" class="button notice-action" onclick={onAction}>
       {actionLabel}
     </button>
   </div>
@@ -561,71 +557,5 @@
   .button--ghost:hover:not(:disabled) {
     border-color: transparent;
     background-color: var(--bg-subtle);
-  }
-
-  .notice {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: start;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid;
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    line-height: 1.5;
-  }
-
-  .notice-icon {
-    inline-size: 20px;
-    block-size: 20px;
-    margin-top: 1px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .notice-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-
-  .notice p {
-    margin: 0;
-    max-width: 68ch;
-  }
-
-  .notice-title {
-    font-weight: 600;
-  }
-
-  .notice-action {
-    align-self: center;
-    border-color: currentColor;
-    background-color: transparent;
-    color: inherit;
-    white-space: nowrap;
-  }
-
-  /* The global pressed state would put amber text on blue; keep the banner's own colours. */
-  .notice-action:hover:not(:disabled),
-  .notice-action:active:not(:disabled) {
-    border-color: currentColor;
-    background-color: transparent;
-    color: inherit;
-  }
-
-  .notice--warning {
-    background-color: var(--status-degraded-bg);
-    border-color: var(--status-degraded-border);
-    color: var(--status-degraded);
-  }
-
-  .notice--error {
-    background-color: var(--status-error-bg);
-    border-color: var(--status-error-bg);
-    color: var(--status-error);
   }
 </style>

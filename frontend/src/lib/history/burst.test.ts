@@ -106,6 +106,12 @@ describe('mergeFirstPage', () => {
     expect(merged.nextBeforeVersion).toBe(2);
   });
 
+  it('merges a page that directly touches the held range', () => {
+    const merged = mergeFirstPage(tl([30, 29, 28], 28), tl([55, 54, 53, 31], 31));
+    expect(versions(merged)).toEqual([55, 54, 53, 31, 30, 29, 28]);
+    expect(merged.nextBeforeVersion).toBe(28);
+  });
+
   it('drops held rows when a gap of unseen versions could sit between', () => {
     const merged = mergeFirstPage(tl([5, 4, 3], 3), tl([30, 29, 28], 28));
     expect(versions(merged)).toEqual([30, 29, 28]);
