@@ -227,6 +227,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/profile/revisions/{revision_id}/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Restore the signed-in member's live profile to one of their revisions */
+    post: operations['restore-profile-revision'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/profile/sections/{section_id}/entries': {
     parameters: {
       query?: never;
@@ -523,6 +540,22 @@ export interface components {
       phone: string;
       summary_variants: components['schemas']['BasicsSummaryVariantRequest'][];
       title: string;
+    };
+    RestoreInputBody: {
+      /** @description The latest revision the member previewed against */
+      current_revision_id: string;
+      /** @description Omitted or null for restore_only */
+      merge?: {
+        [key: string]: unknown;
+      } | null;
+      /** @enum {string} */
+      mode: 'restore_only' | 'restore_and_merge';
+    };
+    RestoreOutputBody: {
+      /** @description False when nothing changed and no revision was appended */
+      restored: boolean;
+      /** @description The member's latest revision after the restore */
+      revision: components['schemas']['RevisionSummaryResponse'];
     };
     RevisionCheckpointResponse: {
       /** Format: date-time */
@@ -1709,6 +1742,98 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['RevisionDetailResponse'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+    };
+  };
+  'restore-profile-revision': {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
+      path: {
+        revision_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RestoreInputBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RestoreOutputBody'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
         };
       };
       /** @description Unauthorized */

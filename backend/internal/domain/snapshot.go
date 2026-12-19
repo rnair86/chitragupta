@@ -421,3 +421,32 @@ func DecodeProfileSnapshot(raw []byte, expectedSchemaVersion int) (SnapshotConte
 	}
 	return out, nil
 }
+
+// CanonicalBasicsJSON is the canonical, pruned form of a basics value as it appears in a snapshot.
+// Two basics are the same snapshot content exactly when these strings are equal, so nil and empty
+// collections, and 1 and 1.0 in custom, compare equal.
+func CanonicalBasicsJSON(b ProfileBasics) (string, error) {
+	pruned, _ := pruneObject(basicsValue(b)).(map[string]any)
+	if pruned == nil {
+		pruned = map[string]any{}
+	}
+	var sb strings.Builder
+	if err := writeCanonical(&sb, pruned); err != nil {
+		return "", fmt.Errorf("encoding canonical basics: %w", err)
+	}
+	return sb.String(), nil
+}
+
+// CanonicalEntryContentJSON is the canonical, pruned form of an entry's data, display style and
+// featured flag as they appear in a snapshot.
+func CanonicalEntryContentJSON(data map[string]any, displayStyle string, isFeatured bool) (string, error) {
+	pruned, _ := pruneObject(data).(map[string]any)
+	if pruned == nil {
+		pruned = map[string]any{}
+	}
+	var sb strings.Builder
+	if err := writeCanonical(&sb, map[string]any{"data": pruned, "display_style": displayStyle, "is_featured": isFeatured}); err != nil {
+		return "", fmt.Errorf("encoding canonical entry: %w", err)
+	}
+	return sb.String(), nil
+}

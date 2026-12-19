@@ -780,6 +780,41 @@
         ],
         "type": "object"
       },
+      "RestoreInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "current_revision_id": {
+            "description": "The latest revision the member previewed against",
+            "type": "string"
+          },
+          "merge": {
+            "additionalProperties": {},
+            "description": "Omitted or null for restore_only",
+            "type": ["object", "null"]
+          },
+          "mode": {
+            "enum": ["restore_only", "restore_and_merge"],
+            "type": "string"
+          }
+        },
+        "required": ["current_revision_id", "mode"],
+        "type": "object"
+      },
+      "RestoreOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "restored": {
+            "description": "False when nothing changed and no revision was appended",
+            "type": "boolean"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/RevisionSummaryResponse",
+            "description": "The member's latest revision after the restore"
+          }
+        },
+        "required": ["restored", "revision"],
+        "type": "object"
+      },
       "RevisionCheckpointResponse": {
         "additionalProperties": false,
         "properties": {
@@ -2524,6 +2559,124 @@
           }
         },
         "summary": "Read one of the signed-in member's profile revisions with its snapshot",
+        "tags": ["profile"]
+      }
+    },
+    "/api/v1/profile/revisions/{revision_id}/restore": {
+      "post": {
+        "operationId": "restore-profile-revision",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Restore the signed-in member's live profile to one of their revisions",
         "tags": ["profile"]
       }
     },

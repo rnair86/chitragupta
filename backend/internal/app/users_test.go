@@ -394,6 +394,58 @@ func (s *fakeStore) SoftDeleteProfileEntry(_ context.Context, userID, entryID st
 	return nil
 }
 
+func (s *fakeStore) ListAllProfileSectionsForUser(_ context.Context, userID string) ([]domain.ProfileSection, error) {
+	out := []domain.ProfileSection{}
+	for _, sec := range s.profileSections {
+		if sec.UserID == userID {
+			sec.Entries = []domain.ProfileEntry{}
+			out = append(out, sec)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.ProfileSection) int {
+		return cmp.Or(cmp.Compare(a.SortOrder, b.SortOrder), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
+func (s *fakeStore) ListAllProfileEntriesForUser(_ context.Context, userID string) ([]domain.ProfileEntry, error) {
+	out := []domain.ProfileEntry{}
+	for _, e := range s.profileEntries {
+		if e.UserID == userID {
+			out = append(out, e)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.ProfileEntry) int {
+		return cmp.Or(cmp.Compare(a.SortOrder, b.SortOrder), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
+func (s *fakeStore) UpdateProfileSectionForRestore(_ context.Context, sec domain.ProfileSection) error {
+	cur, ok := s.profileSections[sec.ID]
+	if !ok || cur.UserID != sec.UserID {
+		return domain.ErrNotFound
+	}
+	cur.Title, cur.SortOrder, cur.IsHidden, cur.DeletedAt, cur.Version = sec.Title, sec.SortOrder, sec.IsHidden, sec.DeletedAt, sec.Version
+	s.profileSections[sec.ID] = cur
+	return nil
+}
+
+func (s *fakeStore) UpdateProfileEntryForRestore(_ context.Context, e domain.ProfileEntry) error {
+	cur, ok := s.profileEntries[e.ID]
+	if !ok || cur.UserID != e.UserID {
+		return domain.ErrNotFound
+	}
+	cur.SectionID, cur.Data, cur.DisplayStyle, cur.IsFeatured, cur.SortOrder = e.SectionID, e.Data, e.DisplayStyle, e.IsFeatured, e.SortOrder
+	cur.DeletedAt, cur.UpdatedAt, cur.Version = e.DeletedAt, e.UpdatedAt, e.Version
+	s.profileEntries[e.ID] = cur
+	return nil
+}
+
+func (s *fakeStore) UpsertProfileBasicsForRestore(ctx context.Context, b domain.ProfileBasics) error {
+	return s.UpsertProfileBasics(ctx, b)
+}
+
 func (s *fakeStore) LatestProfileRevision(_ context.Context, userID string) (domain.ProfileRevision, error) {
 	var latest domain.ProfileRevision
 	found := false

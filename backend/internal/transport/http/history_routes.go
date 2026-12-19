@@ -113,6 +113,24 @@ type getRevisionOutput struct {
 	Body revisionDetailResponse
 }
 
+type restoreInput struct {
+	MemberCheckHeader
+	RevisionID string `path:"revision_id"`
+	Body       struct {
+		CurrentRevisionID string `json:"current_revision_id" doc:"The latest revision the member previewed against"`
+		Mode              string `json:"mode" enum:"restore_only,restore_and_merge"`
+		// Merge is accepted so that a non-null value can be refused as invalid_input on field merge.
+		Merge map[string]any `json:"merge,omitempty" nullable:"true" doc:"Omitted or null for restore_only"`
+	}
+}
+
+type restoreOutput struct {
+	Body struct {
+		Restored bool                    `json:"restored" doc:"False when nothing changed and no revision was appended"`
+		Revision revisionSummaryResponse `json:"revision" doc:"The member's latest revision after the restore"`
+	}
+}
+
 func toRevisionSummaryResponse(s app.RevisionSummary) revisionSummaryResponse {
 	checkpoints := make([]revisionCheckpointResponse, 0, len(s.Checkpoints))
 	for _, c := range s.Checkpoints {
@@ -243,5 +261,40 @@ func registerHistoryRoutes(api huma.API, deps apiDeps) {
 			APITokenID: summary.APITokenID, TokenName: summary.TokenName, ChangeSummary: summary.ChangeSummary,
 			Checkpoints: summary.Checkpoints, Snapshot: toProfileSnapshotResponse(detail.Snapshot),
 		}}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "restore-profile-revision",
+		Method:      http.MethodPost,
+		Path:        apiBasePath + "/profile/revisions/{revision_id}/restore",
+		Summary:     "Restore the signed-in member's live profile to one of their revisions",
+		Tags:        []string{"profile"},
+		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
+		Middlewares: memberOnly,
+	}, func(ctx context.Context, in *restoreInput) (*restoreOutput, error) {
+		userID, err := member(ctx)
+		if err != nil {
+			return nil, err
+		}
+		result, err := deps.cfg.App.RestoreProfile(ctx, userID, in.RevisionID, app.RestoreInput{
+			CurrentRevisionID: in.Body.CurrentRevisionID,
+			Mode:              in.Body.Mode,
+			HasMerge:          in.Body.Merge != nil,
+		})
+		if errors.Is(err, domain.ErrNotFound) {
+			err = domain.ErrNotFound
+		}
+		var coded *domain.Error
+		if errors.As(err, &coded) && coded.Code == "internal_error" && deps.cfg.Logger != nil {
+			deps.cfg.Logger.LogAttrs(ctx, slog.LevelError, "profile revision unreadable",
+				slog.String("request_id", requestIDFromContext(ctx)), slog.Any("error", err))
+		}
+		if err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		out := &restoreOutput{}
+		out.Body.Restored = result.Restored
+		out.Body.Revision = toRevisionSummaryResponse(result.Revision)
+		return out, nil
 	})
 }

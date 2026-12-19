@@ -392,3 +392,198 @@ func TestProfileEntryReadsAndWritesAreOwnerScoped(t *testing.T) {
 		}
 	})
 }
+
+func TestMigration0008GivesExistingSectionsVersionOne(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "upgrade.db")
+	allSteps, err := loadSteps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(allSteps) < 8 {
+		t.Fatalf("expected at least 8 migration steps, got %d", len(allSteps))
+	}
+	old, err := openWithSteps(ctx, path, testOptions, allSteps[:7])
+	if err != nil {
+		t.Fatalf("open at schema 0007: %v", err)
+	}
+	userID, sectionID := domain.NewID(), domain.NewID()
+	// Schema 0007 predates the version column, so write the rows by SQL, which also
+	// proves the upgrade keeps rows that exist before it.
+	if _, err := old.writer.ExecContext(ctx, `INSERT INTO users (id, username, password_hash, role, created_at) VALUES (?, 'legacy', 'h', 'user', 1)`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.writer.ExecContext(ctx, `INSERT INTO profile_sections (id, user_id, slug, title, entry_type) VALUES (?, ?, 'extra', 'Extra', 'generic')`, sectionID, userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	upgraded := openTest(t, path)
+	sections := mustSections(t, upgraded, userID)
+	if len(sections) == 0 {
+		t.Fatal("the upgrade lost the section")
+	}
+	for _, s := range sections {
+		if s.Version != 1 {
+			t.Errorf("section %s version = %d after upgrade, want 1", s.Slug, s.Version)
+		}
+	}
+	if _, err := upgraded.writer.ExecContext(ctx, `UPDATE profile_sections SET version = 0 WHERE user_id = ?`, userID); err == nil {
+		t.Error("version 0 was accepted, want the CHECK to refuse it")
+	}
+}
+
+func mustSections(t *testing.T, s *Store, userID string) []domain.ProfileSection {
+	t.Helper()
+	out, err := s.ListAllProfileSectionsForUser(t.Context(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestRestoreStoreMethodsSeeSoftDeletedRowsAndStayInsideTheMember(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "restore.db"))
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	userA, userB := domain.NewID(), domain.NewID()
+	secA, secADeleted, secB := domain.NewID(), domain.NewID(), domain.NewID()
+	entryA, entryADeleted, entryB := domain.NewID(), domain.NewID(), domain.NewID()
+	gone := now
+
+	err := store.InTx(ctx, func(tx domain.Tx) error {
+		for _, u := range []domain.User{
+			{ID: userA, Username: "alice", PasswordHash: "h", Role: domain.RoleUser, CreatedAt: now},
+			{ID: userB, Username: "bob", PasswordHash: "h", Role: domain.RoleUser, CreatedAt: now},
+		} {
+			if err := tx.CreateUser(ctx, u); err != nil {
+				return err
+			}
+		}
+		for _, s := range []domain.ProfileSection{
+			{ID: secA, UserID: userA, Slug: "work", Title: "Work", EntryType: domain.EntryTypeWork},
+			{ID: secADeleted, UserID: userA, Slug: "old", Title: "Old", EntryType: domain.EntryTypeWork, SortOrder: 1, IsCustom: true, DeletedAt: &gone, Version: 3},
+			{ID: secB, UserID: userB, Slug: "work", Title: "Work", EntryType: domain.EntryTypeWork},
+		} {
+			if err := tx.CreateProfileSection(ctx, s); err != nil {
+				return err
+			}
+		}
+		for _, e := range []domain.ProfileEntry{
+			{ID: entryA, UserID: userA, SectionID: secA, EntryType: domain.EntryTypeWork, Data: map[string]any{"name": "Acme"}, DisplayStyle: "full", Version: 1, UpdatedAt: now},
+			{ID: entryADeleted, UserID: userA, SectionID: secA, EntryType: domain.EntryTypeWork, Data: map[string]any{"name": "Old Co"}, DisplayStyle: "full", SortOrder: 1, Version: 2, DeletedAt: &gone, UpdatedAt: now},
+			{ID: entryB, UserID: userB, SectionID: secB, EntryType: domain.EntryTypeWork, Data: map[string]any{"name": "Bob Co"}, DisplayStyle: "full", Version: 1, UpdatedAt: now},
+		} {
+			if err := tx.CreateProfileEntry(ctx, e); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sections, err := store.ListAllProfileSectionsForUser(ctx, userA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sections) != 2 || sections[0].Version != 1 || sections[1].ID != secADeleted || sections[1].DeletedAt == nil || sections[1].Version != 3 {
+		t.Errorf("sections = %+v, want the live and the soft-deleted section with their versions", sections)
+	}
+	entries, err := store.ListAllProfileEntriesForUser(ctx, userA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || entries[1].ID != entryADeleted || entries[1].DeletedAt == nil {
+		t.Errorf("entries = %+v, want the live and the soft-deleted entry", entries)
+	}
+
+	// Un-delete a section and an entry, move the entry, and change values.
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		if err := tx.UpdateProfileSectionForRestore(ctx, domain.ProfileSection{
+			ID: secADeleted, UserID: userA, Title: "Renamed", SortOrder: 5, IsHidden: true, Version: 4,
+		}); err != nil {
+			return err
+		}
+		return tx.UpdateProfileEntryForRestore(ctx, domain.ProfileEntry{
+			ID: entryADeleted, UserID: userA, SectionID: secADeleted, Data: map[string]any{"name": "Back"}, DisplayStyle: "compact",
+			IsFeatured: true, SortOrder: 9, Version: 3, UpdatedAt: now.Add(time.Second),
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	section, err := store.ProfileSectionByID(ctx, userA, secADeleted)
+	if err != nil {
+		t.Fatalf("restored section is not live: %v", err)
+	}
+	if section.Title != "Renamed" || section.SortOrder != 5 || !section.IsHidden || section.Version != 4 || section.Slug != "old" || !section.IsCustom {
+		t.Errorf("section = %+v", section)
+	}
+	entry, err := store.ProfileEntryByID(ctx, userA, entryADeleted)
+	if err != nil {
+		t.Fatalf("restored entry is not live: %v", err)
+	}
+	if entry.SectionID != secADeleted || entry.Data["name"] != "Back" || entry.DisplayStyle != "compact" || !entry.IsFeatured || entry.SortOrder != 9 || entry.Version != 3 || !entry.UpdatedAt.Equal(now.Add(time.Second)) {
+		t.Errorf("entry = %+v", entry)
+	}
+
+	// Soft-delete again through the restore method.
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		deleted := now.Add(2 * time.Second)
+		return tx.UpdateProfileEntryForRestore(ctx, domain.ProfileEntry{
+			ID: entryA, UserID: userA, SectionID: secA, Data: map[string]any{"name": "Acme"}, DisplayStyle: "full", Version: 2, DeletedAt: &deleted, UpdatedAt: deleted,
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ProfileEntryByID(ctx, userA, entryA); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("soft-deleted entry err = %v, want ErrNotFound", err)
+	}
+
+	// Another member's rows are out of reach, by ID and by listing.
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		if err := tx.UpdateProfileSectionForRestore(ctx, domain.ProfileSection{ID: secB, UserID: userA, Title: "Hijack", Version: 2}); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("foreign section update = %v, want ErrNotFound", err)
+		}
+		if err := tx.UpdateProfileEntryForRestore(ctx, domain.ProfileEntry{ID: entryB, UserID: userA, SectionID: secA, Data: map[string]any{}, DisplayStyle: "full", Version: 2, UpdatedAt: now}); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("foreign entry update = %v, want ErrNotFound", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := store.ProfileEntryByID(ctx, userB, entryB); err != nil || b.Data["name"] != "Bob Co" || b.Version != 1 {
+		t.Errorf("bob's entry = %+v, %v, want untouched", b, err)
+	}
+	for _, e := range mustEntries(t, store, userB) {
+		if e.UserID != userB {
+			t.Errorf("listing for bob returned %s's entry", e.UserID)
+		}
+	}
+
+	// Basics: written exactly as given, including the version.
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		return tx.UpsertProfileBasicsForRestore(ctx, domain.ProfileBasics{UserID: userA, Name: "Restored", Links: []domain.Link{}, SummaryVariants: []domain.SummaryVariant{}, Custom: map[string]any{}, Version: 6})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := store.ProfileBasicsByUser(ctx, userA); err != nil || b.Name != "Restored" || b.Version != 6 {
+		t.Errorf("basics = %+v, %v", b, err)
+	}
+}
+
+func mustEntries(t *testing.T, s *Store, userID string) []domain.ProfileEntry {
+	t.Helper()
+	out, err := s.ListAllProfileEntriesForUser(t.Context(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
