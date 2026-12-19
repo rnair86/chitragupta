@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rnair86/chitragupta/backend/internal/app"
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
@@ -458,4 +459,199 @@ func TestRevisionResponsesMatchTheirDeclaredSchemas(t *testing.T) {
 			t.Error("location is required in the SnapshotBasicsResponse schema, want optional")
 		}
 	}
+}
+
+type restoreDTO struct {
+	Restored bool `json:"restored"`
+	Revision struct {
+		ID            string  `json:"id"`
+		Version       int     `json:"version"`
+		CreatedBy     string  `json:"created_by"`
+		APITokenID    *string `json:"api_token_id"`
+		TokenName     *string `json:"token_name"`
+		ChangeSummary string  `json:"change_summary"`
+		Checkpoints   []any   `json:"checkpoints"`
+	} `json:"revision"`
+}
+
+func restoreURL(id string) string { return testBase + "/api/v1/profile/revisions/" + id + "/restore" }
+
+func restoreBody(current string) string {
+	return `{"current_revision_id":"` + current + `","mode":"restore_only"}`
+}
+
+// restorableMember saves basics and an entry (revisions 1 starting, 2 basics, 3 entry) and then
+// renames the member, so revision 3 is a target that differs from the live profile.
+func (e *authTestEnv) restorableMember(t *testing.T, username string) (userID string, cookie *http.Cookie, revs []domain.ProfileRevision) {
+	t.Helper()
+	ctx := context.Background()
+	userID, cookie = e.activeMember(t, username)
+	if _, err := e.app.SaveProfileBasics(ctx, userID, app.BasicsInput{ExpectedVersion: 0, Name: "Jordan Example", Custom: json.RawMessage(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	profile, err := e.app.GetProfile(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.app.CreateProfileEntry(ctx, userID, profile.Sections[0].ID, json.RawMessage(`{"name":"Acme","position":"Engineer","startDate":"2022"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.app.SaveProfileBasics(ctx, userID, app.BasicsInput{ExpectedVersion: 1, Name: "Renamed", Custom: json.RawMessage(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := e.app.ListProfileRevisions(ctx, userID, nil)
+	if err != nil || len(page.Revisions) != 4 {
+		t.Fatalf("revisions = %d, %v, want 4", len(page.Revisions), err)
+	}
+	for _, r := range page.Revisions {
+		revs = append([]domain.ProfileRevision{{ID: r.ID, Version: r.Version}}, revs...)
+	}
+	return userID, cookie, revs
+}
+
+func TestRestoreRouteRestoresOnceThenReportsNothingToDo(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	userID, cookie, revs := env.restorableMember(t, "maya")
+
+	w := doJSON(env.handler, http.MethodPost, restoreURL(revs[2].ID), restoreBody(revs[3].ID), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("restore = %d %s", w.Code, w.Body)
+	}
+	if got := w.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q", got)
+	}
+	var first restoreDTO
+	if err := json.Unmarshal(w.Body.Bytes(), &first); err != nil {
+		t.Fatal(err)
+	}
+	if !first.Restored || first.Revision.Version != 5 || first.Revision.ChangeSummary != "Restored from v3" || first.Revision.CreatedBy != "user" ||
+		first.Revision.APITokenID != nil || first.Revision.TokenName != nil || first.Revision.Checkpoints == nil || len(first.Revision.Checkpoints) != 0 {
+		t.Errorf("response = %+v", first)
+	}
+	profile, err := env.app.GetProfile(context.Background(), userID)
+	if err != nil || profile.Basics.Name != "Jordan Example" {
+		t.Errorf("basics after restore = %+v, %v", profile.Basics, err)
+	}
+
+	// Repeating it against the new latest revision changes nothing.
+	w = doJSON(env.handler, http.MethodPost, restoreURL(revs[2].ID), restoreBody(first.Revision.ID), nil, cookie)
+	var second restoreDTO
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &second) != nil {
+		t.Fatalf("repeat restore = %d %s", w.Code, w.Body)
+	}
+	if second.Restored || second.Revision.ID != first.Revision.ID {
+		t.Errorf("repeat = %+v, want restored false with revision %s", second, first.Revision.ID)
+	}
+
+	// The preview that was current before the restore is now stale.
+	w = doJSON(env.handler, http.MethodPost, restoreURL(revs[2].ID), restoreBody(revs[3].ID), nil, cookie)
+	assertError(t, w, http.StatusConflict, "conflict")
+	if !strings.Contains(w.Body.String(), `"field":"current_revision_id"`) {
+		t.Errorf("stale body = %s, want a detail on current_revision_id", w.Body)
+	}
+}
+
+func TestRestoreRouteRefusals(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	_, owner, revs := env.restorableMember(t, "maya")
+	_, other := env.activeMember(t, "noor")
+	admin := env.login(t, "admin", "admin-secret-password")
+	body := restoreBody(revs[3].ID)
+
+	assertError(t, doJSON(env.handler, http.MethodPost, restoreURL(revs[2].ID), body, nil), http.StatusUnauthorized, "unauthorized")
+	assertError(t, doJSON(env.handler, http.MethodPost, restoreURL(revs[2].ID), body, nil, admin), http.StatusForbidden, "forbidden")
+	for name, id := range map[string]string{"another member": revs[2].ID, "unknown": domain.NewID(), "malformed": "nope"} {
+		w := doJSON(env.handler, http.MethodPost, restoreURL(id), restoreBody(domain.NewID()), nil, other)
+		assertError(t, w, http.StatusNotFound, "not_found")
+		if strings.Contains(w.Body.String(), "details") || strings.Contains(w.Body.String(), "Jordan Example") {
+			t.Errorf("%s: 404 body = %s", name, w.Body)
+		}
+	}
+
+	for _, value := range map[string]string{"missing": omitMember, "empty": "", "wrong": domain.NewID()} {
+		w := doJSON(env.handler, http.MethodPost, restoreURL(revs[2].ID), body, map[string]string{memberHeaderName: value}, owner)
+		assertMemberRefusal(t, w)
+	}
+
+	cross := map[string]string{"Origin": "http://evil.test", "Sec-Fetch-Site": "cross-site"}
+	if w := doJSON(env.handler, http.MethodPost, restoreURL(revs[2].ID), body, cross, owner); w.Code != http.StatusForbidden {
+		t.Errorf("cross-site POST = %d %s", w.Code, w.Body)
+	}
+
+	// Nothing above wrote anything.
+	list := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/profile/revisions", "", nil, owner)
+	var got revisionListDTO
+	if err := json.Unmarshal(list.Body.Bytes(), &got); err != nil || len(got.Revisions) != 4 {
+		t.Errorf("revisions after refusals = %d %s, want 4", len(got.Revisions), list.Body)
+	}
+}
+
+func TestRestoreRouteRejectsABadRequestShape(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	_, cookie, revs := env.restorableMember(t, "maya")
+	cur := revs[3].ID
+	tests := map[string]struct{ body, field string }{
+		"merge mode":    {`{"current_revision_id":"` + cur + `","mode":"restore_and_merge","merge":{}}`, "mode"},
+		"merge object":  {`{"current_revision_id":"` + cur + `","mode":"restore_only","merge":{"section_pairs":[]}}`, "merge"},
+		"not a uuid":    {`{"current_revision_id":"nope","mode":"restore_only"}`, "current_revision_id"},
+		"uuid v4":       {`{"current_revision_id":"3f2b8c1e-5d4a-4b6f-9a1e-2c7d8e9f0a1b","mode":"restore_only"}`, "current_revision_id"},
+		"no current":    {`{"mode":"restore_only"}`, "current_revision_id"},
+		"empty current": {`{"current_revision_id":"","mode":"restore_only"}`, "current_revision_id"},
+		"no mode":       {`{"current_revision_id":"` + cur + `"}`, "mode"},
+		"unknown mode":  {`{"current_revision_id":"` + cur + `","mode":"nuke"}`, "mode"},
+	}
+	for name, tc := range tests {
+		w := doJSON(env.handler, http.MethodPost, restoreURL(revs[2].ID), tc.body, nil, cookie)
+		assertError(t, w, http.StatusBadRequest, "invalid_input")
+		if !strings.Contains(w.Body.String(), `"details":[{"field":"`+tc.field+`"`) {
+			t.Errorf("%s: body = %s, want the first detail on %s", name, w.Body, tc.field)
+		}
+	}
+	// A null merge is the same as an omitted one.
+	w := doJSON(env.handler, http.MethodPost, restoreURL(revs[2].ID), `{"current_revision_id":"`+cur+`","mode":"restore_only","merge":null}`, nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Errorf("null merge = %d %s", w.Code, w.Body)
+	}
+}
+
+func TestRestoreRouteSchemaMismatchIsInternalError(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	ctx := context.Background()
+	userID, cookie := env.activeMember(t, "maya")
+	bad, latest := domain.NewID(), domain.NewID()
+	now := time.Now().UTC()
+	err := env.store.InTx(ctx, func(tx domain.Tx) error {
+		for i, id := range []string{bad, latest} {
+			schema := 1
+			if i == 0 {
+				schema = 2
+			}
+			if err := tx.CreateProfileRevision(ctx, domain.ProfileRevision{
+				ID: id, UserID: userID, Version: i + 1, SnapshotJSON: historySnapshot, SnapshotSchemaVersion: schema,
+				ContentHash: strings.Repeat("a", 63) + string(rune('a'+i)), CreatedBy: "user", CreatedAt: now,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := doJSON(env.handler, http.MethodPost, restoreURL(bad), restoreBody(latest), nil, cookie)
+	assertError(t, w, http.StatusInternalServerError, "internal_error")
+	if strings.Contains(w.Body.String(), "Jordan Example") {
+		t.Errorf("500 reveals the snapshot: %s", w.Body)
+	}
+}
+
+func TestRestoreRouteRefusesPasswordGatedMembers(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	user, temporary, err := env.app.CreateMemberWithTemporaryPassword(t.Context(), "gated", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ids := env.seedRevisions(t, user.ID, 2)
+	gated := env.login(t, "gated", temporary)
+	assertError(t, doJSON(env.handler, http.MethodPost, restoreURL(ids[1]), restoreBody(ids[2]), nil, gated), http.StatusForbidden, "forbidden")
 }

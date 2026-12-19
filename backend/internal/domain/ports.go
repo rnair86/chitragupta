@@ -152,6 +152,22 @@ type Tx interface {
 	// and SoftDeleteProfileEntry sets deleted_at and version; both return ErrNotFound otherwise.
 	UpdateProfileEntry(ctx context.Context, entry ProfileEntry) error
 	SoftDeleteProfileEntry(ctx context.Context, userID, entryID string, version int, deletedAt time.Time) error
+	// ListAllProfileSectionsForUser includes soft-deleted sections, for restore. Only userID's rows are returned.
+	ListAllProfileSectionsForUser(ctx context.Context, userID string) ([]ProfileSection, error)
+	// ProfileEntriesByIDs returns userID's entries with the given IDs, live or soft-deleted, in no
+	// particular order. Unknown IDs and other members' entries are left out. Restore uses it to read
+	// only the soft-deleted entries a target revision names, never a member's whole deleted history.
+	ProfileEntriesByIDs(ctx context.Context, userID string, ids []string) ([]ProfileEntry, error)
+	// UpdateProfileSectionForRestore writes title, sort_order, is_hidden, deleted_at and version of a
+	// section owned by section.UserID, live or soft-deleted; ErrNotFound otherwise. Sections have no
+	// updated_at column (design 5.0), so none is written.
+	UpdateProfileSectionForRestore(ctx context.Context, section ProfileSection) error
+	// UpdateProfileEntryForRestore writes section_id, data, display_style, is_featured, sort_order,
+	// deleted_at, updated_at and version of an entry owned by entry.UserID, live or soft-deleted;
+	// ErrNotFound otherwise.
+	UpdateProfileEntryForRestore(ctx context.Context, entry ProfileEntry) error
+	// UpsertProfileBasicsForRestore writes every basics field and the version as given.
+	UpsertProfileBasicsForRestore(ctx context.Context, basics ProfileBasics) error
 	CreateProfileRevision(ctx context.Context, rev ProfileRevision) error
 	DeleteUserProfileRevisions(ctx context.Context, userID string) error
 	DeleteUserProfileEntries(ctx context.Context, userID string) error

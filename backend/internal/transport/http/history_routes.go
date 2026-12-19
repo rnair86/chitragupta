@@ -113,6 +113,24 @@ type getRevisionOutput struct {
 	Body revisionDetailResponse
 }
 
+type restoreInput struct {
+	MemberCheckHeader
+	RevisionID string `path:"revision_id"`
+	Body       struct {
+		CurrentRevisionID string `json:"current_revision_id" doc:"The latest revision the member previewed against"`
+		Mode              string `json:"mode" enum:"restore_only,restore_and_merge"`
+		// Merge is accepted so that a non-null value can be refused as invalid_input on field merge.
+		Merge map[string]any `json:"merge,omitempty" nullable:"true" doc:"Omitted or null for restore_only"`
+	}
+}
+
+type restoreOutput struct {
+	Body struct {
+		Restored bool                    `json:"restored" doc:"False when nothing changed and no revision was appended"`
+		Revision revisionSummaryResponse `json:"revision" doc:"The member's latest revision after the restore"`
+	}
+}
+
 func toRevisionSummaryResponse(s app.RevisionSummary) revisionSummaryResponse {
 	checkpoints := make([]revisionCheckpointResponse, 0, len(s.Checkpoints))
 	for _, c := range s.Checkpoints {
@@ -170,6 +188,22 @@ func toProfileSnapshotResponse(s domain.SnapshotContent) profileSnapshotResponse
 	}
 }
 
+// mapRevisionError is the one error policy of the revision routes: a missing or foreign revision is
+// a bare 404, and an unreadable stored snapshot is logged as corruption (naming the revision, never
+// its content) before it becomes internal_error.
+func mapRevisionError(ctx context.Context, deps apiDeps, err error) error {
+	if errors.Is(err, domain.ErrNotFound) {
+		// The bare sentinel: a REST 404 carries no details (errors.v1 section 2).
+		err = domain.ErrNotFound
+	}
+	var coded *domain.Error
+	if errors.As(err, &coded) && coded.Code == "internal_error" && deps.cfg.Logger != nil {
+		deps.cfg.Logger.LogAttrs(ctx, slog.LevelError, "profile revision unreadable",
+			slog.String("request_id", requestIDFromContext(ctx)), slog.Any("error", err))
+	}
+	return mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+}
+
 func registerHistoryRoutes(api huma.API, deps apiDeps) {
 	memberOnly := huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleUser)}
 	member := func(ctx context.Context) (string, error) {
@@ -224,18 +258,8 @@ func registerHistoryRoutes(api huma.API, deps apiDeps) {
 			return nil, err
 		}
 		detail, err := deps.cfg.App.GetProfileRevision(ctx, userID, in.RevisionID)
-		if errors.Is(err, domain.ErrNotFound) {
-			// The bare sentinel: a REST 404 carries no details (errors.v1 section 2).
-			err = domain.ErrNotFound
-		}
-		var coded *domain.Error
-		if errors.As(err, &coded) && coded.Code == "internal_error" && deps.cfg.Logger != nil {
-			// A stored snapshot that cannot be read is corruption; the error names the revision, never its content.
-			deps.cfg.Logger.LogAttrs(ctx, slog.LevelError, "profile revision unreadable",
-				slog.String("request_id", requestIDFromContext(ctx)), slog.Any("error", err))
-		}
 		if err != nil {
-			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+			return nil, mapRevisionError(ctx, deps, err)
 		}
 		summary := toRevisionSummaryResponse(detail.RevisionSummary)
 		return &getRevisionOutput{Body: revisionDetailResponse{
@@ -243,5 +267,32 @@ func registerHistoryRoutes(api huma.API, deps apiDeps) {
 			APITokenID: summary.APITokenID, TokenName: summary.TokenName, ChangeSummary: summary.ChangeSummary,
 			Checkpoints: summary.Checkpoints, Snapshot: toProfileSnapshotResponse(detail.Snapshot),
 		}}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "restore-profile-revision",
+		Method:      http.MethodPost,
+		Path:        apiBasePath + "/profile/revisions/{revision_id}/restore",
+		Summary:     "Restore the signed-in member's live profile to one of their revisions",
+		Tags:        []string{"profile"},
+		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
+		Middlewares: memberOnly,
+	}, func(ctx context.Context, in *restoreInput) (*restoreOutput, error) {
+		userID, err := member(ctx)
+		if err != nil {
+			return nil, err
+		}
+		result, err := deps.cfg.App.RestoreProfile(ctx, userID, in.RevisionID, app.RestoreInput{
+			CurrentRevisionID: in.Body.CurrentRevisionID,
+			Mode:              in.Body.Mode,
+			HasMerge:          in.Body.Merge != nil,
+		})
+		if err != nil {
+			return nil, mapRevisionError(ctx, deps, err)
+		}
+		out := &restoreOutput{}
+		out.Body.Restored = result.Restored
+		out.Body.Revision = toRevisionSummaryResponse(result.Revision)
+		return out, nil
 	})
 }
