@@ -322,6 +322,7 @@ func (s *fakeStore) CreateProfileSection(_ context.Context, sec domain.ProfileSe
 			return domain.ErrConflict
 		}
 	}
+	sec.Version = max(sec.Version, 1)
 	s.profileSections[sec.ID] = sec
 	return nil
 }
@@ -408,16 +409,13 @@ func (s *fakeStore) ListAllProfileSectionsForUser(_ context.Context, userID stri
 	return out, nil
 }
 
-func (s *fakeStore) ListAllProfileEntriesForUser(_ context.Context, userID string) ([]domain.ProfileEntry, error) {
+func (s *fakeStore) ProfileEntriesByIDs(_ context.Context, userID string, ids []string) ([]domain.ProfileEntry, error) {
 	out := []domain.ProfileEntry{}
-	for _, e := range s.profileEntries {
-		if e.UserID == userID {
+	for _, id := range ids {
+		if e, ok := s.profileEntries[id]; ok && e.UserID == userID {
 			out = append(out, e)
 		}
 	}
-	slices.SortFunc(out, func(a, b domain.ProfileEntry) int {
-		return cmp.Or(cmp.Compare(a.SortOrder, b.SortOrder), cmp.Compare(a.ID, b.ID))
-	})
 	return out, nil
 }
 

@@ -188,6 +188,22 @@ func toProfileSnapshotResponse(s domain.SnapshotContent) profileSnapshotResponse
 	}
 }
 
+// mapRevisionError is the one error policy of the revision routes: a missing or foreign revision is
+// a bare 404, and an unreadable stored snapshot is logged as corruption (naming the revision, never
+// its content) before it becomes internal_error.
+func mapRevisionError(ctx context.Context, deps apiDeps, err error) error {
+	if errors.Is(err, domain.ErrNotFound) {
+		// The bare sentinel: a REST 404 carries no details (errors.v1 section 2).
+		err = domain.ErrNotFound
+	}
+	var coded *domain.Error
+	if errors.As(err, &coded) && coded.Code == "internal_error" && deps.cfg.Logger != nil {
+		deps.cfg.Logger.LogAttrs(ctx, slog.LevelError, "profile revision unreadable",
+			slog.String("request_id", requestIDFromContext(ctx)), slog.Any("error", err))
+	}
+	return mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+}
+
 func registerHistoryRoutes(api huma.API, deps apiDeps) {
 	memberOnly := huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleUser)}
 	member := func(ctx context.Context) (string, error) {
@@ -242,18 +258,8 @@ func registerHistoryRoutes(api huma.API, deps apiDeps) {
 			return nil, err
 		}
 		detail, err := deps.cfg.App.GetProfileRevision(ctx, userID, in.RevisionID)
-		if errors.Is(err, domain.ErrNotFound) {
-			// The bare sentinel: a REST 404 carries no details (errors.v1 section 2).
-			err = domain.ErrNotFound
-		}
-		var coded *domain.Error
-		if errors.As(err, &coded) && coded.Code == "internal_error" && deps.cfg.Logger != nil {
-			// A stored snapshot that cannot be read is corruption; the error names the revision, never its content.
-			deps.cfg.Logger.LogAttrs(ctx, slog.LevelError, "profile revision unreadable",
-				slog.String("request_id", requestIDFromContext(ctx)), slog.Any("error", err))
-		}
 		if err != nil {
-			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+			return nil, mapRevisionError(ctx, deps, err)
 		}
 		summary := toRevisionSummaryResponse(detail.RevisionSummary)
 		return &getRevisionOutput{Body: revisionDetailResponse{
@@ -281,16 +287,8 @@ func registerHistoryRoutes(api huma.API, deps apiDeps) {
 			Mode:              in.Body.Mode,
 			HasMerge:          in.Body.Merge != nil,
 		})
-		if errors.Is(err, domain.ErrNotFound) {
-			err = domain.ErrNotFound
-		}
-		var coded *domain.Error
-		if errors.As(err, &coded) && coded.Code == "internal_error" && deps.cfg.Logger != nil {
-			deps.cfg.Logger.LogAttrs(ctx, slog.LevelError, "profile revision unreadable",
-				slog.String("request_id", requestIDFromContext(ctx)), slog.Any("error", err))
-		}
 		if err != nil {
-			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+			return nil, mapRevisionError(ctx, deps, err)
 		}
 		out := &restoreOutput{}
 		out.Body.Restored = result.Restored

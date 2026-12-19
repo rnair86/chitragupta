@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -303,6 +304,8 @@ func TestRestoreOnlyValidatesTheRequestShape(t *testing.T) {
 		field string
 	}{
 		"no current revision": {RestoreInput{Mode: RestoreModeRestoreOnly}, "current_revision_id"},
+		"not a uuid":          {RestoreInput{CurrentRevisionID: "nope", Mode: RestoreModeRestoreOnly}, "current_revision_id"},
+		"uuid v4":             {RestoreInput{CurrentRevisionID: "3f2b8c1e-5d4a-4b6f-9a1e-2c7d8e9f0a1b", Mode: RestoreModeRestoreOnly}, "current_revision_id"},
 		"merge mode":          {RestoreInput{CurrentRevisionID: cur, Mode: "restore_and_merge"}, "mode"},
 		"unknown mode":        {RestoreInput{CurrentRevisionID: cur, Mode: "other"}, "mode"},
 		"no mode":             {RestoreInput{CurrentRevisionID: cur}, "mode"},
@@ -409,5 +412,227 @@ func TestRestoreOnlyNeverTouchesAnotherMember(t *testing.T) {
 	}
 	if !reflect.DeepEqual(basics, f.store.profileBasics[other.ID]) || len(f.store.revisionsFor(other.ID)) != len(revs) {
 		t.Error("another member's basics or revisions changed")
+	}
+}
+
+// appendedSnapshot is the snapshot the restore appended, decoded, plus its stored revision.
+func (f restoreFixture) appendedSnapshot(t *testing.T) (domain.ProfileRevision, domain.SnapshotContent) {
+	t.Helper()
+	revs := f.store.revisionsFor(f.userID)
+	last := revs[len(revs)-1]
+	snap, err := domain.DecodeProfileSnapshot([]byte(last.SnapshotJSON), last.SnapshotSchemaVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return last, snap
+}
+
+func TestRestoreOnlyAppendedSnapshotIsTheCanonicalLiveProfileAndKeepsTheHiddenNewerSection(t *testing.T) {
+	f := newRestoreFixture(t)
+	newer, _ := f.drift(t)
+	target := f.store.profileRevisions[f.targetID]
+	if _, err := f.restore(t); err != nil {
+		t.Fatal(err)
+	}
+	last, snap := f.appendedSnapshot(t)
+
+	var found *domain.SnapshotSection
+	for i := range snap.Sections {
+		if snap.Sections[i].ID == newer.ID {
+			found = &snap.Sections[i]
+		}
+	}
+	if found == nil || !found.IsHidden || len(found.Entries) != 0 {
+		t.Errorf("newer section in the appended snapshot = %+v, want present, hidden and empty", found)
+	}
+	// The same bytes and hash a fresh snapshot of the live rows gives.
+	live, err := f.svc.GetProfile(t.Context(), f.userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := domain.NewProfileSnapshot(live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last.ContentHash != want.ContentHash || last.SnapshotJSON != string(want.JSON) {
+		t.Errorf("appended revision differs from the canonical live snapshot:\n%s\n%s", last.SnapshotJSON, want.JSON)
+	}
+	if last.ContentHash == target.ContentHash {
+		t.Error("the appended hash equals the target's although the hidden newer section is part of it")
+	}
+}
+
+func TestRestoreOnlyRecoversADeletedEntryWithItsIDsAndOneVersionBump(t *testing.T) {
+	f := newRestoreFixture(t)
+	ctx := t.Context()
+	if err := f.svc.DeleteProfileEntry(ctx, f.userID, f.entry.ID, f.entry.Version); err != nil {
+		t.Fatal(err)
+	}
+	deleted := f.store.profileEntries[f.entry.ID]
+	if deleted.DeletedAt == nil {
+		t.Fatal("setup did not delete the entry")
+	}
+	res, err := f.restore(t)
+	if err != nil || !res.Restored {
+		t.Fatalf("restore = %+v, %v", res, err)
+	}
+	got := f.store.profileEntries[f.entry.ID]
+	if got.DeletedAt != nil || got.Version != deleted.Version+1 || got.SectionID != f.entry.SectionID || got.SortOrder != f.entry.SortOrder {
+		t.Errorf("entry = %+v, want live in its section at version %d", got, deleted.Version+1)
+	}
+	if !reflect.DeepEqual(highlightsOf(t, got), highlightsOf(t, f.entry)) || got.Data["name"] != f.entry.Data["name"] {
+		t.Errorf("entry data = %v, want the original data and highlight IDs %v", got.Data, highlightsOf(t, f.entry))
+	}
+	if n := len(f.store.profileEntries); n != 1 {
+		t.Errorf("entries = %d, want the original row reused", n)
+	}
+}
+
+func TestRestoreOnlyReversesASectionOnlyMove(t *testing.T) {
+	f := newRestoreFixture(t)
+	other := domain.ProfileSection{ID: domain.NewID(), UserID: f.userID, Slug: "extra", Title: "Extra", EntryType: domain.EntryTypeWork, SortOrder: 20, IsCustom: true}
+	if err := f.store.CreateProfileSection(t.Context(), other); err != nil {
+		t.Fatal(err)
+	}
+	// Only the section differs; a later save appends the revision that records the move.
+	moved := f.store.profileEntries[f.entry.ID]
+	moved.SectionID = other.ID
+	f.store.profileEntries[f.entry.ID] = moved
+	if _, err := f.svc.SaveProfileBasics(t.Context(), f.userID, basicsInput(1, "Jordan Example")); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.restore(t)
+	if err != nil || !res.Restored {
+		t.Fatalf("restore = %+v, %v", res, err)
+	}
+	got := f.store.profileEntries[f.entry.ID]
+	if got.SectionID != f.work || got.Version != moved.Version+1 || got.DeletedAt != nil || !reflect.DeepEqual(got.Data, f.entry.Data) {
+		t.Errorf("entry = %+v, want it back in %s at version %d with its data", got, f.work, moved.Version+1)
+	}
+}
+
+func TestRestoreOnlyRestoresDataAndSortOrderChangesSeparately(t *testing.T) {
+	t.Run("data only", func(t *testing.T) {
+		f := newRestoreFixture(t)
+		changed, err := f.svc.UpdateProfileEntry(t.Context(), f.userID, f.entry.ID, f.entry.Version, json.RawMessage(`{"name":"Other Co","position":"Manager","startDate":"2023"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.restore(t); err != nil {
+			t.Fatal(err)
+		}
+		got := f.store.profileEntries[f.entry.ID]
+		if got.Version != changed.Version+1 || got.SortOrder != f.entry.SortOrder || got.SectionID != f.work || got.Data["position"] != "Data Engineer" {
+			t.Errorf("entry = %+v, want the original data at version %d", got, changed.Version+1)
+		}
+		if !reflect.DeepEqual(highlightsOf(t, got), highlightsOf(t, f.entry)) {
+			t.Errorf("highlights = %v, want %v", highlightsOf(t, got), highlightsOf(t, f.entry))
+		}
+	})
+	t.Run("sort order only", func(t *testing.T) {
+		f := newRestoreFixture(t)
+		bumped := f.store.profileEntries[f.entry.ID]
+		bumped.SortOrder = 5
+		f.store.profileEntries[f.entry.ID] = bumped
+		if _, err := f.svc.SaveProfileBasics(t.Context(), f.userID, basicsInput(1, "Jordan Example")); err != nil {
+			t.Fatal(err)
+		}
+		res, err := f.restore(t)
+		if err != nil || !res.Restored {
+			t.Fatalf("restore = %+v, %v", res, err)
+		}
+		got := f.store.profileEntries[f.entry.ID]
+		if got.SortOrder != f.entry.SortOrder || got.Version != bumped.Version+1 || !reflect.DeepEqual(got.Data, f.entry.Data) {
+			t.Errorf("entry = %+v, want sort order %d at version %d with its data", got, f.entry.SortOrder, bumped.Version+1)
+		}
+	})
+}
+
+func TestRestoreOnlyRecoversASoftDeletedTargetSection(t *testing.T) {
+	f := newRestoreFixture(t)
+	educationID := sectionID(t, f.svc, f.userID, "education")
+	education := f.store.profileSections[educationID]
+	if education.Version != 1 {
+		t.Fatalf("the fake starts sections at version %d, want 1 like SQLite", education.Version)
+	}
+	gone := time.Now().UTC()
+	education.DeletedAt, education.Version = &gone, education.Version+1
+	f.store.profileSections[educationID] = education
+	// A later save appends the revision in which the section is absent.
+	if _, err := f.svc.SaveProfileBasics(t.Context(), f.userID, basicsInput(1, "Jordan Example")); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.restore(t)
+	if err != nil || !res.Restored {
+		t.Fatalf("restore = %+v, %v", res, err)
+	}
+	got := f.store.profileSections[educationID]
+	if got.DeletedAt != nil || got.Version != education.Version+1 || got.ID != educationID || got.Slug != "education" {
+		t.Errorf("section = %+v, want the original live row at version %d", got, education.Version+1)
+	}
+	_, snap := f.appendedSnapshot(t)
+	if !slices.ContainsFunc(snap.Sections, func(s domain.SnapshotSection) bool { return s.ID == educationID }) {
+		t.Error("the appended snapshot does not contain the recovered section")
+	}
+}
+
+// recordingEntries records which entry IDs restore asked the store for.
+type recordingEntries struct {
+	*fakeStore
+	asked *[]string
+}
+
+func (r recordingEntries) InTx(ctx context.Context, fn func(domain.Tx) error) error {
+	return r.fakeStore.InTx(ctx, func(tx domain.Tx) error { return fn(recordingEntriesTx{tx, r.asked}) })
+}
+
+type recordingEntriesTx struct {
+	domain.Tx
+	asked *[]string
+}
+
+func (r recordingEntriesTx) ProfileEntriesByIDs(ctx context.Context, userID string, ids []string) ([]domain.ProfileEntry, error) {
+	*r.asked = append(*r.asked, ids...)
+	return r.Tx.ProfileEntriesByIDs(ctx, userID, ids)
+}
+
+func TestRestoreOnlyNeverReadsHistoricalDeletedEntriesItDoesNotNeed(t *testing.T) {
+	f := newRestoreFixture(t)
+	// Many entries that were deleted long ago and are not in the target.
+	old := time.Unix(100, 0).UTC()
+	history := map[string]domain.ProfileEntry{}
+	for range 200 {
+		e := domain.ProfileEntry{ID: domain.NewID(), UserID: f.userID, SectionID: f.work, EntryType: domain.EntryTypeWork, Data: map[string]any{"name": "Old"}, DisplayStyle: "full", Version: 2, DeletedAt: &old, UpdatedAt: old}
+		f.store.profileEntries[e.ID] = e
+		history[e.ID] = e
+	}
+	var asked []string
+	svc := New(recordingEntries{f.store, &asked}, &fakeHasher{})
+	revsBefore := len(f.store.revisionsFor(f.userID))
+
+	// A no-op restore to the latest revision.
+	res, err := svc.RestoreProfile(t.Context(), f.userID, f.targetID, RestoreInput{CurrentRevisionID: f.latestID(t), Mode: RestoreModeRestoreOnly})
+	if err != nil || res.Restored || len(f.store.revisionsFor(f.userID)) != revsBefore {
+		t.Fatalf("restore = %+v, %v, want a no-op", res, err)
+	}
+	if len(asked) != 0 {
+		t.Errorf("a no-op restore asked for %d inactive entries %v, want none", len(asked), asked)
+	}
+	for id, e := range history {
+		if !reflect.DeepEqual(f.store.profileEntries[id], e) {
+			t.Fatalf("historical entry %s changed", id)
+		}
+	}
+
+	// After the target's entry is deleted, only that one is read back.
+	if err := f.svc.DeleteProfileEntry(t.Context(), f.userID, f.entry.ID, f.entry.Version); err != nil {
+		t.Fatal(err)
+	}
+	asked = nil
+	if _, err := svc.RestoreProfile(t.Context(), f.userID, f.targetID, RestoreInput{CurrentRevisionID: f.latestID(t), Mode: RestoreModeRestoreOnly}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(asked, []string{f.entry.ID}) {
+		t.Errorf("asked for %v, want only the target's deleted entry %s", asked, f.entry.ID)
 	}
 }

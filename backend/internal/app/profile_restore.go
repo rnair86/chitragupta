@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
@@ -29,6 +30,8 @@ type RestoreResult struct {
 // restore_only) and appends one revision when the result differs from the latest. Everything
 // happens in one transaction; revisions are never edited.
 func (a *App) RestoreProfile(ctx context.Context, userID, revisionID string, in RestoreInput) (RestoreResult, error) {
+	// Shape checks need no stored state, so they run before the transaction opens; the ticket's
+	// ordered steps then run inside it, except that these can never depend on a lock.
 	if err := validateRestoreInput(in); err != nil {
 		return RestoreResult{}, err
 	}
@@ -63,13 +66,14 @@ func (a *App) RestoreProfile(ctx context.Context, userID, revisionID string, in 
 		if err != nil {
 			return fmt.Errorf("reading the latest profile revision: %w", err)
 		}
-		detail, err := tx.GetProfileRevision(ctx, userID, after.ID)
-		if err != nil {
-			return fmt.Errorf("reading the latest profile revision: %w", err)
+		// The summary list never reads snapshot_json, so this does not load another snapshot.
+		newest, err := tx.ListProfileRevisions(ctx, userID, nil, 1)
+		if err != nil || len(newest) != 1 || newest[0].ID != after.ID {
+			return fmt.Errorf("reading the latest revision summary: %w", errors.Join(err, errNewestRevisionMismatch))
 		}
 		result = RestoreResult{
 			Restored: after.ID != latest.ID,
-			Revision: RevisionSummary{ProfileRevisionSummary: detail.ProfileRevisionSummary, Checkpoints: []RevisionCheckpoint{}},
+			Revision: RevisionSummary{ProfileRevisionSummary: newest[0], Checkpoints: []RevisionCheckpoint{}},
 		}
 		return nil
 	})
@@ -77,6 +81,13 @@ func (a *App) RestoreProfile(ctx context.Context, userID, revisionID string, in 
 		return RestoreResult{}, err
 	}
 	return result, nil
+}
+
+var errNewestRevisionMismatch = errors.New("newest revision summary does not match the latest revision")
+
+// isUUIDv7 reports whether s is a hyphenated UUID of version 7 with the RFC 4122 variant.
+func isUUIDv7(s string) bool {
+	return domain.IsUUID(s) && s[14] == '7' && strings.ContainsRune("89abAB", rune(s[19]))
 }
 
 func invalidRestore(field, message string) error {
@@ -91,6 +102,8 @@ func validateRestoreInput(in RestoreInput) error {
 	switch {
 	case in.CurrentRevisionID == "":
 		return invalidRestore("current_revision_id", "is required")
+	case !isUUIDv7(in.CurrentRevisionID):
+		return invalidRestore("current_revision_id", "must be a UUIDv7")
 	case in.Mode == "restore_and_merge":
 		return invalidRestore("mode", "restore_and_merge is not available yet")
 	case in.Mode != RestoreModeRestoreOnly:
@@ -110,25 +123,44 @@ func (a *App) applyRestoreOnly(ctx context.Context, tx domain.Tx, userID string,
 		return err
 	}
 
-	sections, err := tx.ListAllProfileSectionsForUser(ctx, userID)
-	if err != nil {
-		return fmt.Errorf("listing profile sections for restore: %w", err)
-	}
-	entries, err := tx.ListAllProfileEntriesForUser(ctx, userID)
-	if err != nil {
-		return fmt.Errorf("listing profile entries for restore: %w", err)
-	}
-
 	targetSections := make(map[string]domain.SnapshotSection, len(target.Sections))
 	targetEntries := map[string]domain.SnapshotEntry{}
 	entrySection := map[string]string{}
+	targetEntryIDs := []string{}
 	for _, s := range target.Sections {
 		targetSections[s.ID] = s
 		for _, e := range s.Entries {
 			targetEntries[e.ID] = e
 			entrySection[e.ID] = s.ID
+			targetEntryIDs = append(targetEntryIDs, e.ID)
 		}
 	}
+
+	sections, err := tx.ListAllProfileSectionsForUser(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("listing profile sections for restore: %w", err)
+	}
+	// Read the live entries, then only the target's entries that are not live: a member's older
+	// soft-deleted entries stay on disk, so a no-op restore costs no more than the live profile.
+	entries, err := tx.ListProfileEntries(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("listing profile entries for restore: %w", err)
+	}
+	live := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		live[e.ID] = true
+	}
+	var missing []string
+	for _, id := range targetEntryIDs {
+		if !live[id] {
+			missing = append(missing, id)
+		}
+	}
+	deleted, err := tx.ProfileEntriesByIDs(ctx, userID, missing)
+	if err != nil {
+		return fmt.Errorf("reading the target's inactive entries: %w", err)
+	}
+	entries = append(entries, deleted...)
 
 	seenSections := make(map[string]bool, len(sections))
 	for _, cur := range sections {

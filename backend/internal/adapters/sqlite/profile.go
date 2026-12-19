@@ -131,12 +131,33 @@ func (w writer) UpsertProfileBasics(ctx context.Context, b domain.ProfileBasics)
 	return nil
 }
 
-func (r reader) ListProfileSections(ctx context.Context, userID string) ([]domain.ProfileSection, error) {
-	rows, err := r.q.QueryContext(ctx, `
-		SELECT id, user_id, slug, title, entry_type, sort_order, is_hidden, is_custom
-		FROM profile_sections
-		WHERE user_id = ? AND deleted_at IS NULL
-		ORDER BY sort_order ASC, id ASC`, userID)
+const sectionColumns = `id, user_id, slug, title, entry_type, sort_order, is_hidden, is_custom, deleted_at, version`
+
+func scanProfileSection(row rowScanner) (domain.ProfileSection, error) {
+	var (
+		s         domain.ProfileSection
+		entryType string
+		isHidden  int
+		isCustom  int
+		deletedMs sql.NullInt64
+	)
+	if err := row.Scan(&s.ID, &s.UserID, &s.Slug, &s.Title, &entryType, &s.SortOrder, &isHidden, &isCustom, &deletedMs, &s.Version); err != nil {
+		return domain.ProfileSection{}, err
+	}
+	s.EntryType = domain.EntryType(entryType)
+	s.IsHidden = isHidden != 0
+	s.IsCustom = isCustom != 0
+	s.DeletedAt = millisToTime(deletedMs)
+	s.Entries = []domain.ProfileEntry{}
+	return s, nil
+}
+
+func (r reader) listSections(ctx context.Context, userID string, liveOnly bool) ([]domain.ProfileSection, error) {
+	query := `SELECT ` + sectionColumns + ` FROM profile_sections WHERE user_id = ?`
+	if liveOnly {
+		query += ` AND deleted_at IS NULL`
+	}
+	rows, err := r.q.QueryContext(ctx, query+` ORDER BY sort_order ASC, id ASC`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("listing profile sections for user %s: %w", userID, err)
 	}
@@ -144,34 +165,20 @@ func (r reader) ListProfileSections(ctx context.Context, userID string) ([]domai
 
 	sections := []domain.ProfileSection{}
 	for rows.Next() {
-		var (
-			s         domain.ProfileSection
-			entryType string
-			isHidden  int
-			isCustom  int
-		)
-		if err := rows.Scan(
-			&s.ID,
-			&s.UserID,
-			&s.Slug,
-			&s.Title,
-			&entryType,
-			&s.SortOrder,
-			&isHidden,
-			&isCustom,
-		); err != nil {
+		s, err := scanProfileSection(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scanning profile section: %w", err)
 		}
-		s.EntryType = domain.EntryType(entryType)
-		s.IsHidden = isHidden != 0
-		s.IsCustom = isCustom != 0
-		s.Entries = []domain.ProfileEntry{}
 		sections = append(sections, s)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating profile sections: %w", err)
 	}
 	return sections, nil
+}
+
+func (r reader) ListProfileSections(ctx context.Context, userID string) ([]domain.ProfileSection, error) {
+	return r.listSections(ctx, userID, true)
 }
 
 func (w writer) CreateProfileSection(ctx context.Context, s domain.ProfileSection) error {
@@ -282,28 +289,16 @@ func (r reader) ProfileEntryByID(ctx context.Context, userID, entryID string) (d
 }
 
 func (r reader) ProfileSectionByID(ctx context.Context, userID, sectionID string) (domain.ProfileSection, error) {
-	var (
-		s         domain.ProfileSection
-		entryType string
-		isHidden  int
-		isCustom  int
-	)
-	err := r.q.QueryRowContext(ctx, `
-		SELECT id, user_id, slug, title, entry_type, sort_order, is_hidden, is_custom, version
+	s, err := scanProfileSection(r.q.QueryRowContext(ctx, `
+		SELECT `+sectionColumns+`
 		FROM profile_sections
-		WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, sectionID, userID).Scan(
-		&s.ID, &s.UserID, &s.Slug, &s.Title, &entryType, &s.SortOrder, &isHidden, &isCustom, &s.Version,
-	)
+		WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, sectionID, userID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.ProfileSection{}, fmt.Errorf("reading profile section %s: %w", sectionID, domain.ErrNotFound)
 	}
 	if err != nil {
 		return domain.ProfileSection{}, fmt.Errorf("reading profile section %s: %w", sectionID, err)
 	}
-	s.EntryType = domain.EntryType(entryType)
-	s.IsHidden = isHidden != 0
-	s.IsCustom = isCustom != 0
-	s.Entries = []domain.ProfileEntry{}
 	return s, nil
 }
 
@@ -428,64 +423,43 @@ func (w writer) DeleteUserProfileBasics(ctx context.Context, userID string) erro
 }
 
 func (r reader) ListAllProfileSectionsForUser(ctx context.Context, userID string) ([]domain.ProfileSection, error) {
-	rows, err := r.q.QueryContext(ctx, `
-		SELECT id, user_id, slug, title, entry_type, sort_order, is_hidden, is_custom, deleted_at, version
-		FROM profile_sections
-		WHERE user_id = ?
-		ORDER BY sort_order ASC, id ASC`, userID)
-	if err != nil {
-		return nil, fmt.Errorf("listing all profile sections for user %s: %w", userID, err)
-	}
-	defer rows.Close()
-
-	sections := []domain.ProfileSection{}
-	for rows.Next() {
-		var (
-			s         domain.ProfileSection
-			entryType string
-			isHidden  int
-			isCustom  int
-			deletedMs sql.NullInt64
-		)
-		if err := rows.Scan(&s.ID, &s.UserID, &s.Slug, &s.Title, &entryType, &s.SortOrder, &isHidden, &isCustom, &deletedMs, &s.Version); err != nil {
-			return nil, fmt.Errorf("scanning profile section: %w", err)
-		}
-		s.EntryType = domain.EntryType(entryType)
-		s.IsHidden = isHidden != 0
-		s.IsCustom = isCustom != 0
-		s.DeletedAt = millisToTime(deletedMs)
-		s.Entries = []domain.ProfileEntry{}
-		sections = append(sections, s)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating profile sections: %w", err)
-	}
-	return sections, nil
+	return r.listSections(ctx, userID, false)
 }
 
-func (r reader) ListAllProfileEntriesForUser(ctx context.Context, userID string) ([]domain.ProfileEntry, error) {
-	rows, err := r.q.QueryContext(ctx, `
-		SELECT `+entryColumns+`, deleted_at
-		FROM profile_entries
-		WHERE user_id = ?
-		ORDER BY sort_order ASC, id ASC`, userID)
-	if err != nil {
-		return nil, fmt.Errorf("listing all profile entries for user %s: %w", userID, err)
-	}
-	defer rows.Close()
+// entryIDBatch keeps one IN list far below SQLite's bound-variable limit.
+const entryIDBatch = 500
 
+func (r reader) ProfileEntriesByIDs(ctx context.Context, userID string, ids []string) ([]domain.ProfileEntry, error) {
 	entries := []domain.ProfileEntry{}
-	for rows.Next() {
-		var deletedMs sql.NullInt64
-		e, err := scanProfileEntry(rows, &deletedMs)
-		if err != nil {
-			return nil, fmt.Errorf("scanning profile entry: %w", err)
+	for start := 0; start < len(ids); start += entryIDBatch {
+		batch := ids[start:min(start+entryIDBatch, len(ids))]
+		args := make([]any, 0, len(batch)+1)
+		args = append(args, userID)
+		for _, id := range batch {
+			args = append(args, id)
 		}
-		e.DeletedAt = millisToTime(deletedMs)
-		entries = append(entries, e)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating profile entries: %w", err)
+		rows, err := r.q.QueryContext(ctx, `
+			SELECT `+entryColumns+`, deleted_at
+			FROM profile_entries
+			WHERE user_id = ? AND id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")+`)`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("reading profile entries by ID for user %s: %w", userID, err)
+		}
+		for rows.Next() {
+			var deletedMs sql.NullInt64
+			e, err := scanProfileEntry(rows, &deletedMs)
+			if err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("scanning profile entry: %w", err)
+			}
+			e.DeletedAt = millisToTime(deletedMs)
+			entries = append(entries, e)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, fmt.Errorf("iterating profile entries: %w", err)
+		}
 	}
 	return entries, nil
 }
@@ -498,19 +472,12 @@ func millisToTime(ms sql.NullInt64) *time.Time {
 	return &t
 }
 
-func nullableMillis(t *time.Time) any {
-	if t == nil {
-		return nil
-	}
-	return t.UTC().UnixMilli()
-}
-
 func (w writer) UpdateProfileSectionForRestore(ctx context.Context, s domain.ProfileSection) error {
 	res, err := w.q.ExecContext(ctx, `
 		UPDATE profile_sections
 		SET title = ?, sort_order = ?, is_hidden = ?, deleted_at = ?, version = ?
 		WHERE id = ? AND user_id = ?`,
-		s.Title, s.SortOrder, boolToInt(s.IsHidden), nullableMillis(s.DeletedAt), s.Version, s.ID, s.UserID)
+		s.Title, s.SortOrder, boolToInt(s.IsHidden), nullableUnixMilli(s.DeletedAt), s.Version, s.ID, s.UserID)
 	if err != nil {
 		if isUniqueConstraint(err) {
 			return fmt.Errorf("restoring profile section %s: %w", s.ID, domain.ErrConflict)
@@ -535,7 +502,7 @@ func (w writer) UpdateProfileEntryForRestore(ctx context.Context, e domain.Profi
 		    deleted_at = ?, updated_at = ?, version = ?
 		WHERE id = ? AND user_id = ?`,
 		e.SectionID, string(dataBytes), e.DisplayStyle, boolToInt(e.IsFeatured), e.SortOrder,
-		nullableMillis(e.DeletedAt), e.UpdatedAt.UTC().UnixMilli(), e.Version, e.ID, e.UserID)
+		nullableUnixMilli(e.DeletedAt), e.UpdatedAt.UTC().UnixMilli(), e.Version, e.ID, e.UserID)
 	if err != nil {
 		return fmt.Errorf("restoring profile entry %s: %w", e.ID, err)
 	}
