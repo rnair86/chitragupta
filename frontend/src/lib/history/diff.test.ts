@@ -333,7 +333,7 @@ describe('diffProfileSnapshots', () => {
     expect(d.groups.map((g) => [g.key, g.kind])).toEqual([['section:s3', 'moved']]);
   });
 
-  it('reads list fields as one value and detects a changed item', () => {
+  it('shows list fields one item per line and detects a changed item', () => {
     const a = snap({
       sections: [
         section('s1', { entries: [entry('e1', { data: { name: 'A', keywords: ['go', 'sql'] } })] })
@@ -348,8 +348,8 @@ describe('diffProfileSnapshots', () => {
     });
     const f = diffProfileSnapshots(a, b).groups[0].fields[0];
     expect(f.label).toBe('Keywords');
-    expect(text(f.older)).toBe('go, sql');
-    expect(text(f.newer)).toBe('go, svelte');
+    expect(text(f.older)).toBe('go\nsql');
+    expect(text(f.newer)).toBe('go\nsvelte');
   });
 
   it('keeps the older text exactly as stored when words are appended or spaces change', () => {
@@ -367,6 +367,132 @@ describe('diffProfileSnapshots', () => {
       expect(text(f.older)).toBe(o);
       expect(text(f.newer)).toBe(n);
     }
+  });
+
+  it('keeps list item boundaries: one item with a comma is not two items', () => {
+    const a = snap({
+      sections: [
+        section('s1', {
+          entries: [entry('e1', { data: { name: 'A', keywords: ['Design, Research'] } })]
+        })
+      ]
+    });
+    const b = snap({
+      sections: [
+        section('s1', {
+          entries: [entry('e1', { data: { name: 'A', keywords: ['Design', 'Research'] } })]
+        })
+      ]
+    });
+    const d = diffProfileSnapshots(a, b);
+    expect(d.identical).toBe(false);
+    const f = d.groups[0].fields[0];
+    expect(f.label).toBe('Keywords');
+    expect(text(f.older)).toBe('Design, Research');
+    expect(text(f.newer)).toBe('Design\nResearch');
+    expect(marked(f.older, 'removed')).toEqual(['Design, Research']);
+    expect(marked(f.newer, 'added')).toEqual(['Design', 'Research']);
+  });
+
+  it('marks only the changed list item and keeps the others unmarked', () => {
+    const mk = (kw: string[]) =>
+      snap({
+        sections: [section('s1', { entries: [entry('e1', { data: { name: 'A', keywords: kw } })] })]
+      });
+    const f = diffProfileSnapshots(mk(['go', 'sql', 'git']), mk(['go', 'svelte', 'git'])).groups[0]
+      .fields[0];
+    expect(text(f.older)).toBe('go\nsql\ngit');
+    expect(text(f.newer)).toBe('go\nsvelte\ngit');
+    expect(marked(f.older, 'removed')).toEqual(['sql']);
+    expect(marked(f.newer, 'added')).toEqual(['svelte']);
+  });
+
+  it('reports a custom value whose JSON type changed even when it prints the same', () => {
+    const mk = (custom: Record<string, unknown>) =>
+      snap({ basics: { links: [], summary_variants: [], custom } });
+    const cases: [unknown, unknown, string, string][] = [
+      [1, '1', '1', '"1"'],
+      [true, 'true', 'true', '"true"'],
+      [null, 'null', 'null', '"null"']
+    ];
+    for (const [o, n, shownOlder, shownNewer] of cases) {
+      const d = diffProfileSnapshots(mk({ v: o }), mk({ v: n }));
+      expect(d.identical).toBe(false);
+      const f = d.groups[0].fields[0];
+      expect([text(f.older), text(f.newer)]).toEqual([shownOlder, shownNewer]);
+    }
+  });
+
+  it('treats custom arrays structurally, even when items look like id-keyed records', () => {
+    const mk = (items: unknown[]) =>
+      snap({ basics: { links: [], summary_variants: [], custom: { items } } });
+    const a = mk([
+      { id: 'x', v: 1 },
+      { id: 'x', v: 2 }
+    ]);
+    const b = mk([
+      { id: 'x', v: 1 },
+      { id: 'x', v: 3 }
+    ]);
+    const fields = diffProfileSnapshots(a, b).groups[0].fields;
+    expect(fields).toHaveLength(1);
+    expect(fields[0].label).toBe('Custom › Item 2 › V');
+    expect([text(fields[0].older), text(fields[0].newer)]).toEqual(['2', '3']);
+    // Swapping two records with the same id is a real change that reads as two edits.
+    const swapped = diffProfileSnapshots(
+      mk([
+        { id: 'x', v: 1 },
+        { id: 'x', v: 2 }
+      ]),
+      mk([
+        { id: 'x', v: 2 },
+        { id: 'x', v: 1 }
+      ])
+    );
+    expect(swapped.identical).toBe(false);
+  });
+
+  it('reports a full reversal without a zero-distance move', () => {
+    const rev = (ids: string[]) =>
+      snap({
+        sections: [section('s1', { entries: ids.map((id, i) => entry(id, { sort_order: i })) })]
+      });
+    const d = diffProfileSnapshots(rev(['A', 'B', 'C']), rev(['C', 'B', 'A']));
+    const keys = d.groups.map((g) => g.key).sort();
+    expect(keys).toEqual(['entry:A', 'entry:C']);
+    const notes = d.groups.flatMap((g) => g.notes);
+    expect(notes.sort()).toEqual([
+      'Moved from position 1 to 3 in Section s1',
+      'Moved from position 3 to 1 in Section s1'
+    ]);
+    for (const n of notes) {
+      const m = /position (\d+) to (\d+)/.exec(n);
+      expect(m?.[1]).not.toBe(m?.[2]);
+    }
+  });
+
+  it('applies the same fixed-position tie-break to sections and highlights', () => {
+    const secs = (ids: string[]) =>
+      snap({ sections: ids.map((id, i) => section(id, { sort_order: i })) });
+    expect(
+      diffProfileSnapshots(secs(['A', 'B', 'C']), secs(['C', 'B', 'A']))
+        .groups.map((g) => g.key)
+        .sort()
+    ).toEqual(['section:A', 'section:C']);
+
+    const hl = (ids: string[]) =>
+      snap({
+        sections: [
+          section('s1', {
+            entries: [entry('e1', { data: { highlights: ids.map((id) => ({ id, text: id })) } })]
+          })
+        ]
+      });
+    const fields = diffProfileSnapshots(hl(['A', 'B', 'C']), hl(['C', 'B', 'A'])).groups[0].fields;
+    expect(fields.map((f) => `${f.label}|${text(f.older)}|${text(f.newer)}`).sort()).toEqual([
+      'Highlight order|Position 1|Position 3',
+      'Highlight order|Position 3|Position 1'
+    ]);
   });
 
   it('shows a whitespace-only edit instead of hiding it', () => {

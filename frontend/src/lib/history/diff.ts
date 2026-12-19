@@ -1,4 +1,4 @@
-import { diffWords, diffWordsWithSpace } from 'diff';
+import { diffArrays, diffWords, diffWordsWithSpace } from 'diff';
 import type { ProfileSnapshot } from '#lib/api/client.ts';
 
 // Compares two profile-snapshot.v1 objects the way the server does: after the absent-value rule
@@ -139,7 +139,9 @@ function singular(key: string): string {
 }
 
 // Ids that left the longest run of shared items still in the same relative order: the items a
-// reorder actually moved, so one move is not reported as every neighbour moving too.
+// reorder actually moved, so one move is not reported as every neighbour moving too. Among equally
+// long runs the one keeping the most items at their exact index wins, so a reversal A,B,C to
+// C,B,A leaves B alone instead of reporting it as "moved from 2 to 2".
 function movedIds(olderIds: string[], newerIds: string[]): Set<string> {
   const newerSet = new Set(newerIds);
   const olderSet = new Set(olderIds);
@@ -147,17 +149,22 @@ function movedIds(olderIds: string[], newerIds: string[]): Set<string> {
   const target = newerIds.filter((id) => olderSet.has(id));
   const pos = new Map(target.map((id, i) => [id, i]));
   const ranks = seq.map((id) => pos.get(id) ?? 0);
-  const best: number[] = ranks.map(() => 1);
+  const fixed = seq.map((id) => (olderIds.indexOf(id) === newerIds.indexOf(id) ? 1 : 0));
+  // Score of the best run ending at i: [length, fixed items kept].
+  const score: [number, number][] = ranks.map((_, i) => [1, fixed[i]]);
+  const better = (x: [number, number], y: [number, number]) =>
+    x[0] > y[0] || (x[0] === y[0] && x[1] > y[1]);
   const prev: number[] = ranks.map(() => -1);
   let end = -1;
   for (let i = 0; i < ranks.length; i++) {
     for (let j = 0; j < i; j++) {
-      if (ranks[j] < ranks[i] && best[j] + 1 > best[i]) {
-        best[i] = best[j] + 1;
+      const candidate: [number, number] = [score[j][0] + 1, score[j][1] + fixed[i]];
+      if (ranks[j] < ranks[i] && better(candidate, score[i])) {
+        score[i] = candidate;
         prev[i] = j;
       }
     }
-    if (end === -1 || best[i] > best[end]) end = i;
+    if (end === -1 || better(score[i], score[end])) end = i;
   }
   const stable = new Set<string>();
   for (let i = end; i !== -1; i = prev[i]) stable.add(seq[i]);
@@ -175,7 +182,44 @@ function withoutId(v: Obj): Obj {
   return Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'id'));
 }
 
-const hasId = (v: Json): v is Obj & { id: string } => isObj(v) && typeof v.id === 'string';
+type Identified = Obj & { id: string };
+
+// Schema lists (highlights, summary variants) pair by id. Free-form `custom` data never does, and
+// a list whose ids repeat cannot be paired, so both fall back to item positions.
+function isIdentified(list: Json[]): list is Identified[] {
+  const ids = list.map((v) => (isObj(v) && typeof v.id === 'string' ? v.id : null));
+  return !ids.includes(null) && new Set(ids).size === ids.length;
+}
+
+// A list such as keywords is compared item by item and shown one item per line, so a single item
+// that contains a comma never reads the same as two items.
+function diffList(label: string, older: Json[], newer: Json[], out: FieldChange[]): void {
+  if (canonical(older) === canonical(newer)) return;
+  const entries = (list: Json[]) => list.map((v) => ({ key: canonical(v), text: display(v) }));
+  const a = entries(older);
+  const b = entries(newer);
+  const olderTokens: Token[] = [];
+  const newerTokens: Token[] = [];
+  const push = (tokens: Token[], text: string, kind: TokenKind) => {
+    if (tokens.length) tokens.push({ text: '\n', kind: 'same' });
+    tokens.push({ text, kind });
+  };
+  for (const part of diffArrays(a, b, { comparator: (l, r) => l.key === r.key })) {
+    for (const item of part.value) {
+      if (part.added) push(newerTokens, item.text, 'added');
+      else if (part.removed) push(olderTokens, item.text, 'removed');
+      else {
+        push(olderTokens, item.text, 'same');
+        push(newerTokens, item.text, 'same');
+      }
+    }
+  }
+  out.push({
+    label,
+    older: older.length ? olderTokens : null,
+    newer: newer.length ? newerTokens : null
+  });
+}
 
 // Walks two values side by side and appends one FieldChange per differing leaf.
 // `raw` is true inside `custom`, where values are copied as stored and nothing is pruned.
@@ -213,16 +257,10 @@ function diffValue(
       pushLeaf(label, older, newer, out);
       return;
     }
-    if (a.every(hasId) && b.every(hasId)) {
-      diffIdentified(label, a as (Obj & { id: string })[], b as (Obj & { id: string })[], out, raw);
+    if (!raw && isIdentified(a) && isIdentified(b)) {
+      diffIdentified(label, a, b, out);
     } else if (!raw && [...a, ...b].every((v) => !isObj(v) && !Array.isArray(v))) {
-      // A plain list such as keywords reads as one value.
-      pushLeaf(
-        label,
-        a.length ? a.map(display).join(', ') : undefined,
-        b.length ? b.map(display).join(', ') : undefined,
-        out
-      );
+      diffList(label, a, b, out);
     } else {
       const { prefix, item } = splitLabel(label);
       for (let i = 0; i < Math.max(a.length, b.length); i++) {
@@ -237,11 +275,14 @@ function diffValue(
 
 function pushLeaf(label: string, older: Json, newer: Json, out: FieldChange[]): void {
   if (older !== undefined && newer !== undefined && canonical(older) === canonical(newer)) return;
-  const change = textChange(
-    label,
-    older === undefined ? null : display(older),
-    newer === undefined ? null : display(newer)
-  );
+  let shownOlder = older === undefined ? null : display(older);
+  let shownNewer = newer === undefined ? null : display(newer);
+  // The number 1 and the string "1" print alike but are different stored values: show them as JSON.
+  if (older !== undefined && newer !== undefined && shownOlder === shownNewer) {
+    shownOlder = canonical(older);
+    shownNewer = canonical(newer);
+  }
+  const change = textChange(label, shownOlder, shownNewer);
   if (change) out.push(change);
 }
 
@@ -249,10 +290,9 @@ function pushLeaf(label: string, older: Json, newer: Json, out: FieldChange[]): 
 // insert and a reorder are told apart.
 function diffIdentified(
   label: string,
-  older: (Obj & { id: string })[],
-  newer: (Obj & { id: string })[],
-  out: FieldChange[],
-  raw: boolean
+  older: Identified[],
+  newer: Identified[],
+  out: FieldChange[]
 ): void {
   const { prefix, item } = splitLabel(label);
   const name = `${prefix}${item}`;
@@ -266,7 +306,7 @@ function diffIdentified(
   for (const id of ids) {
     const a = olderById.get(id);
     const b = newerById.get(id);
-    diffValue(name, a && withoutId(a), b && withoutId(b), out, raw);
+    diffValue(name, a && withoutId(a), b && withoutId(b), out, false);
     if (a && b && moved.has(id)) {
       const from = older.findIndex((v) => v.id === id) + 1;
       const to = newer.findIndex((v) => v.id === id) + 1;
