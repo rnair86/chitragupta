@@ -10,71 +10,82 @@
     type RevisionList,
     type RevisionSummary
   } from '#lib/api/client.ts';
-  import { appendRevisions, groupRevisionBursts, type RevisionBurst } from './burst.ts';
+  import {
+    appendRevisions,
+    groupRevisionBursts,
+    mergeFirstPage,
+    type RevisionBurst
+  } from './burst.ts';
 
-  type Problem = 'error' | 'member' | null;
-  type PageResult = { page: RevisionList } | { problem: 'error' | 'member' };
+  type Problem = 'error' | 'member' | 'session' | null;
+  type PageResult = { page: RevisionList } | { problem: 'error' | 'member' | 'session' };
 
-  // refreshKey changes after a profile save; the drawer then reloads its first page on next view.
+  // refreshKey changes after a profile save completes.
   let { memberId, refreshKey = 0 }: { memberId: string; refreshKey?: number } = $props();
 
   let dialog = $state<HTMLDialogElement | null>(null);
   let trigger = $state<HTMLButtonElement | null>(null);
   let revisions = $state<RevisionSummary[]>([]);
   let nextBeforeVersion = $state<number | null>(null);
-  let loaded = $state(false);
   let loading = $state(false);
   let loadingMore = $state(false);
+  // Rows held from an earlier view stay hidden until the active member is confirmed again.
+  let validated = $state(false);
   let initialProblem = $state<Problem>(null);
-  let moreProblem = $state<Problem>(null);
+  let moreProblem = $state(false);
   let selectedRevisionId = $state<string | null>(null);
   let expanded = $state<Record<string, boolean>>({});
-  let stale = $state(false);
-  // A reload or an older request can resolve late; only the newest request may write state.
+  // Each request takes a number; only the newest may write state, redirect or close the dialog.
   let requestSeq = 0;
   let seenRefreshKey = untrack(() => refreshKey);
 
   const bursts = $derived(groupRevisionBursts(revisions));
   const stamp = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-  $effect.pre(() => {
-    if (refreshKey !== seenRefreshKey) {
-      seenRefreshKey = refreshKey;
-      stale = true;
-    }
+  $effect(() => {
+    const key = refreshKey;
+    untrack(() => {
+      if (key === seenRefreshKey) return;
+      seenRefreshKey = key;
+      // A save finished while History is open: ask again, which also retires any older request.
+      if (dialog?.open) void loadFirst();
+    });
   });
 
-  function resetForMember() {
-    // The held list may belong to another account once the member check refuses a request.
+  function discardHeldHistory() {
+    // The held list may belong to another account or an ended session; never show it again.
     revisions = [];
     nextBeforeVersion = null;
     selectedRevisionId = null;
     expanded = {};
-    loaded = false;
+    validated = false;
   }
 
-  async function fetchPage(beforeVersion: number | null) {
-    const client = createApiClient(undefined, memberId);
-    return client.GET('/api/v1/profile/revisions', {
-      params: { query: beforeVersion === null ? {} : { before_version: beforeVersion } }
-    });
-  }
-
-  // Returns the page, or the problem that stopped it. A password gate redirects and returns null.
-  async function request(beforeVersion: number | null): Promise<PageResult | null> {
+  // Returns null when this request was superseded or a redirect took over.
+  async function request(beforeVersion: number | null, seq: number): Promise<PageResult | null> {
+    let result: PageResult;
+    let gate = false;
     try {
-      const { data, error, response } = await fetchPage(beforeVersion);
-      if (isPasswordChangeGate(response.status, error)) {
-        dialog?.close();
-        await goto(resolve('/change-password'));
-        return null;
-      }
-      if (isMemberConflict(response.status, error)) return { problem: 'member' as const };
-      if (!response.ok || !data) return { problem: 'error' as const };
-      return { page: data };
+      const { data, error, response } = await createApiClient(undefined, memberId).GET(
+        '/api/v1/profile/revisions',
+        { params: { query: beforeVersion === null ? {} : { before_version: beforeVersion } } }
+      );
+      if (seq !== requestSeq) return null;
+      gate = isPasswordChangeGate(response.status, error);
+      if (isMemberConflict(response.status, error)) result = { problem: 'member' };
+      else if (response.status === 401) result = { problem: 'session' };
+      else if (!response.ok || !data) result = { problem: 'error' };
+      else result = { page: data };
     } catch {
-      return { problem: 'error' as const };
+      if (seq !== requestSeq) return null;
+      result = { problem: 'error' };
     }
+    if (gate) {
+      dialog?.close();
+      await goto(resolve('/change-password'));
+      return null;
+    }
+    return result;
   }
 
   async function loadFirst() {
@@ -82,21 +93,23 @@
     loading = true;
     loadingMore = false;
     initialProblem = null;
-    moreProblem = null;
-    const result = await request(null);
+    moreProblem = false;
+    const result = await request(null, seq);
     if (seq !== requestSeq) return;
     loading = false;
     if (!result) return;
     if ('problem' in result) {
-      if (result.problem === 'member') resetForMember();
+      if (result.problem !== 'error') discardHeldHistory();
       initialProblem = result.problem;
       return;
     }
-    revisions = result.page.revisions;
-    nextBeforeVersion = result.page.next_before_version;
-    loaded = true;
-    stale = false;
-    // A selection that fell outside the reloaded first page keeps its place only if still listed.
+    const merged = mergeFirstPage(
+      { revisions, nextBeforeVersion },
+      { revisions: result.page.revisions, nextBeforeVersion: result.page.next_before_version }
+    );
+    revisions = merged.revisions;
+    nextBeforeVersion = merged.nextBeforeVersion;
+    validated = true;
     if (selectedRevisionId && !revisions.some((r) => r.id === selectedRevisionId)) {
       selectedRevisionId = null;
     }
@@ -106,17 +119,17 @@
     if (nextBeforeVersion === null || loadingMore) return;
     const seq = ++requestSeq;
     loadingMore = true;
-    moreProblem = null;
-    const result = await request(nextBeforeVersion);
+    moreProblem = false;
+    const result = await request(nextBeforeVersion, seq);
     if (seq !== requestSeq) return;
     loadingMore = false;
     if (!result) return;
     if ('problem' in result) {
-      if (result.problem === 'member') {
-        resetForMember();
-        initialProblem = 'member';
+      if (result.problem === 'error') {
+        moreProblem = true;
       } else {
-        moreProblem = result.problem;
+        discardHeldHistory();
+        initialProblem = result.problem;
       }
       return;
     }
@@ -129,9 +142,9 @@
     // Safari does not focus a button on click, so the dialog would have nothing to return to.
     trigger?.focus();
     dialog.showModal();
-    if (!loaded || stale || initialProblem) {
-      await loadFirst();
-    }
+    // Every open asks again: another tab or an agent may have saved, and the session may have changed.
+    validated = false;
+    await loadFirst();
   }
 
   function onClose() {
@@ -195,38 +208,56 @@
 
   <div class="history-body" aria-busy={loading || loadingMore}>
     {#if initialProblem === 'member'}
-      <div class="history-notice history-notice--warning" role="alert" data-testid="history-member">
-        <p>{MEMBER_CONFLICT_NOTICE}</p>
-        <button type="button" class="button" onclick={() => window.location.reload()}>
-          Reload
-        </button>
-      </div>
+      {@render notice(
+        'warning',
+        'history-member',
+        'Account not confirmed',
+        MEMBER_CONFLICT_NOTICE,
+        'Reload',
+        () => window.location.reload(),
+        false
+      )}
+    {:else if initialProblem === 'session'}
+      {@render notice(
+        'warning',
+        'history-session',
+        'Signed out',
+        'Your session has ended. Reload to sign in again.',
+        'Reload',
+        () => window.location.reload(),
+        false
+      )}
     {:else if initialProblem === 'error'}
-      <div class="history-notice history-notice--error" role="alert" data-testid="history-error">
-        <p>Could not load your profile history.</p>
-        <button type="button" class="button" onclick={loadFirst} disabled={loading}>
-          {loading ? 'Loading' : 'Retry'}
-        </button>
-      </div>
-    {:else if loading && !loaded}
+      {@render notice(
+        'error',
+        'history-error',
+        'History unavailable',
+        'Could not load your profile history.',
+        loading ? 'Loading' : 'Retry',
+        loadFirst,
+        loading
+      )}
+    {:else if !validated}
       <p class="history-muted" role="status">Loading history</p>
-    {:else if loaded && revisions.length === 0}
+    {:else if revisions.length === 0}
       <p class="history-muted" data-testid="history-empty">
         No saved revisions yet. Each save to your profile appears here.
       </p>
-    {:else if loaded}
+    {:else}
       <ol class="history-list" data-testid="history-list">
         {#each bursts as burst (burst.key)}
           {@const newest = burst.revisions[0]}
+          {@const isExpanded = !!expanded[burst.key]}
+          {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
           <li class="history-group" data-testid="history-burst">
             {#if burst.revisions.length > 1}
               <button
                 type="button"
                 class="history-row history-burst-toggle"
-                aria-expanded={!!expanded[burst.key]}
-                aria-controls={`burst-${burst.key}`}
+                aria-expanded={isExpanded}
+                aria-controls={isExpanded ? `burst-${burst.key}` : undefined}
                 onclick={() => toggle(burst)}
-                data-selected={(burstContainsSelection(burst) && !expanded[burst.key]) || undefined}
+                data-selected={hidesSelection || undefined}
               >
                 <span class="history-row-main">
                   <span class="history-row-title">
@@ -234,16 +265,14 @@
                   </span>
                   <span class="history-row-meta">
                     {when(newest.created_at)}
-                    {#if burstContainsSelection(burst) && !expanded[burst.key]}
+                    {#if hidesSelection}
                       · Selected
                     {/if}
                   </span>
                 </span>
-                <span class="history-chevron" aria-hidden="true">
-                  {expanded[burst.key] ? '−' : '+'}
-                </span>
+                <span class="history-chevron" aria-hidden="true">{isExpanded ? '−' : '+'}</span>
               </button>
-              {#if expanded[burst.key]}
+              {#if isExpanded}
                 <ol class="history-nested" id={`burst-${burst.key}`}>
                   {#each burst.revisions as revision (revision.id)}
                     <li>
@@ -260,16 +289,15 @@
       </ol>
 
       {#if moreProblem}
-        <div
-          class="history-notice history-notice--error"
-          role="alert"
-          data-testid="history-more-error"
-        >
-          <p>Could not load older revisions. The ones above are still here.</p>
-          <button type="button" class="button" onclick={loadOlder} disabled={loadingMore}>
-            {loadingMore ? 'Loading' : 'Retry'}
-          </button>
-        </div>
+        {@render notice(
+          'error',
+          'history-more-error',
+          'Could not load older revisions',
+          'The revisions above are still here.',
+          loadingMore ? 'Loading' : 'Retry',
+          loadOlder,
+          loadingMore
+        )}
       {:else if nextBeforeVersion !== null}
         <button
           type="button"
@@ -284,6 +312,37 @@
     {/if}
   </div>
 </dialog>
+
+{#snippet notice(
+  kind: 'warning' | 'error',
+  testId: string,
+  title: string,
+  body: string,
+  actionLabel: string,
+  onAction: () => void,
+  disabled: boolean
+)}
+  <div class={`notice notice--${kind}`} role="alert" data-testid={testId}>
+    <svg class="notice-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      {#if kind === 'warning'}
+        <path d="M10 3.5 2.5 16.5h15L10 3.5Z" />
+        <path d="M10 8.5v3.5" />
+        <path d="M10 14.25v.01" />
+      {:else}
+        <circle cx="10" cy="10" r="7.25" />
+        <path d="M10 6.5v4" />
+        <path d="M10 13.25v.01" />
+      {/if}
+    </svg>
+    <div class="notice-body">
+      <p class="notice-title">{title}</p>
+      <p>{body}</p>
+    </div>
+    <button type="button" class="button notice-action" onclick={onAction} {disabled}>
+      {actionLabel}
+    </button>
+  </div>
+{/snippet}
 
 {#snippet revisionRow(revision: RevisionSummary, burst: RevisionBurst)}
   <button
@@ -419,9 +478,14 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition:
-      background-color 120ms ease-out,
-      border-color 120ms ease-out;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .history-row {
+      transition:
+        background-color 120ms ease-out,
+        border-color 120ms ease-out;
+    }
   }
 
   .history-row:hover {
@@ -443,7 +507,7 @@
   .history-row-main {
     display: flex;
     flex-direction: column;
-    gap: 0.125rem;
+    gap: var(--space-1);
     min-width: 0;
   }
 
@@ -489,33 +553,77 @@
     color: var(--ink-secondary);
   }
 
-  .history-notice {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
-    margin-top: var(--space-4);
-    padding: var(--space-3);
+  .button--ghost {
+    border-color: transparent;
+    background-color: transparent;
+  }
+
+  .button--ghost:hover:not(:disabled) {
+    border-color: transparent;
+    background-color: var(--bg-subtle);
+  }
+
+  .notice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
     border: 1px solid;
     border-radius: var(--radius-md);
     font-size: 0.875rem;
+    line-height: 1.5;
   }
 
-  .history-notice:first-child {
-    margin-top: 0;
+  .notice-icon {
+    inline-size: 20px;
+    block-size: 20px;
+    margin-top: 1px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
-  .history-notice p {
+  .notice-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .notice p {
     margin: 0;
+    max-width: 68ch;
   }
 
-  .history-notice--warning {
+  .notice-title {
+    font-weight: 600;
+  }
+
+  .notice-action {
+    align-self: center;
+    border-color: currentColor;
+    background-color: transparent;
+    color: inherit;
+    white-space: nowrap;
+  }
+
+  /* The global pressed state would put amber text on blue; keep the banner's own colours. */
+  .notice-action:hover:not(:disabled),
+  .notice-action:active:not(:disabled) {
+    border-color: currentColor;
+    background-color: transparent;
+    color: inherit;
+  }
+
+  .notice--warning {
     background-color: var(--status-degraded-bg);
     border-color: var(--status-degraded-border);
     color: var(--status-degraded);
   }
 
-  .history-notice--error {
+  .notice--error {
     background-color: var(--status-error-bg);
     border-color: var(--status-error-bg);
     color: var(--status-error);

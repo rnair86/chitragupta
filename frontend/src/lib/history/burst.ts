@@ -1,13 +1,12 @@
 import type { RevisionSummary } from '#lib/api/client.ts';
 
 // A gap of exactly this long starts a new burst.
-export const BURST_GAP_MS = 10 * 60 * 1000;
+const BURST_GAP_MS = 10 * 60 * 1000;
 
 export interface RevisionBurst {
   // The newest revision's id; it stays the same when Load older appends more of the burst.
   key: string;
   createdBy: RevisionSummary['created_by'];
-  apiTokenId: string | null;
   // Display only; two tokens may share a name, so it never decides grouping.
   tokenName: string | null;
   // Newest first.
@@ -35,7 +34,6 @@ export function groupRevisionBursts(revisions: readonly RevisionSummary[]): Revi
       bursts.push({
         key: revision.id,
         createdBy: revision.created_by,
-        apiTokenId: revision.api_token_id,
         tokenName: revision.token_name,
         revisions: [revision]
       });
@@ -52,4 +50,24 @@ export function appendRevisions(
 ): RevisionSummary[] {
   const seen = new Set(loaded.map((r) => r.id));
   return [...loaded, ...page.filter((r) => !seen.has(r.id))];
+}
+
+export interface Timeline {
+  revisions: RevisionSummary[];
+  nextBeforeVersion: number | null;
+}
+
+// Folds a freshly fetched first page into the timeline already held. Revisions never change, so
+// older rows stay valid only when the new page overlaps what is held; otherwise a gap of unseen
+// versions could hide between them and the held rows are dropped.
+export function mergeFirstPage(held: Timeline, page: Timeline): Timeline {
+  const heldTop = held.revisions[0]?.version;
+  const pageLow = page.revisions.at(-1)?.version;
+  if (page.nextBeforeVersion === null || heldTop === undefined || pageLow === undefined) {
+    return page;
+  }
+  if (pageLow > heldTop) return page;
+  const older = held.revisions.filter((r) => r.version < pageLow);
+  if (older.length === 0) return page;
+  return { revisions: [...page.revisions, ...older], nextBeforeVersion: held.nextBeforeVersion };
 }

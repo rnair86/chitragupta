@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RevisionSummary } from '#lib/api/client.ts';
-import { appendRevisions, groupRevisionBursts } from './burst.ts';
+import { appendRevisions, groupRevisionBursts, mergeFirstPage } from './burst.ts';
 
 const T0 = Date.parse('2026-01-01T12:00:00.000Z');
 
@@ -42,7 +42,7 @@ describe('groupRevisionBursts', () => {
       rev(1, 60_000, 'agent', 'tok-a', 'Resume agent')
     ]);
     expect(bursts).toHaveLength(1);
-    expect(bursts[0]).toMatchObject({ createdBy: 'agent', apiTokenId: 'tok-a', key: 'rev-3' });
+    expect(bursts[0]).toMatchObject({ createdBy: 'agent', key: 'rev-3' });
   });
 
   it('keeps two tokens with the same name apart', () => {
@@ -84,5 +84,38 @@ describe('appendRevisions', () => {
   it('drops a revision already loaded', () => {
     const merged = appendRevisions([rev(3, 0), rev(2, 1)], [rev(2, 1), rev(1, 2)]);
     expect(merged.map((r) => r.version)).toEqual([3, 2, 1]);
+  });
+});
+
+describe('mergeFirstPage', () => {
+  const tl = (versions: number[], next: number | null) => ({
+    revisions: versions.map((v) => rev(v, v * 1000)),
+    nextBeforeVersion: next
+  });
+  const versions = (t: ReturnType<typeof tl>) => t.revisions.map((r) => r.version);
+
+  it('keeps older held pages beneath a fresh first page that overlaps them', () => {
+    const merged = mergeFirstPage(tl([6, 5, 4, 3, 2, 1], null), tl([8, 7, 6, 5, 4], 4));
+    expect(versions(merged)).toEqual([8, 7, 6, 5, 4, 3, 2, 1]);
+    expect(merged.nextBeforeVersion).toBeNull();
+  });
+
+  it('keeps the held cursor when older pages were loaded', () => {
+    const merged = mergeFirstPage(tl([5, 4, 3, 2], 2), tl([6, 5, 4], 4));
+    expect(versions(merged)).toEqual([6, 5, 4, 3, 2]);
+    expect(merged.nextBeforeVersion).toBe(2);
+  });
+
+  it('drops held rows when a gap of unseen versions could sit between', () => {
+    const merged = mergeFirstPage(tl([5, 4, 3], 3), tl([30, 29, 28], 28));
+    expect(versions(merged)).toEqual([30, 29, 28]);
+    expect(merged.nextBeforeVersion).toBe(28);
+  });
+
+  it('uses the page alone when it reaches the end or nothing was held', () => {
+    expect(versions(mergeFirstPage(tl([3, 2, 1], null), tl([4, 3, 2, 1], null)))).toEqual([
+      4, 3, 2, 1
+    ]);
+    expect(mergeFirstPage(tl([], null), tl([2, 1], null)).revisions).toHaveLength(2);
   });
 });
