@@ -589,6 +589,45 @@ describe('diffProfileSnapshots', () => {
     expect(notes.length).toBeGreaterThan(0);
   });
 
+  it('reports every member of a moved block longer than two (ABCDEFG to EFGABCD)', () => {
+    const older = [...'ABCDEFG'];
+    const newer = [...'EFGABCD'];
+    const secs = (ids: string[]) =>
+      snap({ sections: ids.map((id, i) => section(id, { sort_order: i })) });
+    const ents = (ids: string[]) =>
+      snap({
+        sections: [section('s1', { entries: ids.map((id, i) => entry(id, { sort_order: i })) })]
+      });
+    const hls = (ids: string[]) =>
+      snap({
+        sections: [
+          section('s1', {
+            entries: [
+              entry('e1', { data: { highlights: ids.map((id) => ({ id, text: `Text ${id}` })) } })
+            ]
+          })
+        ]
+      });
+    for (const [build, prefix] of [
+      [secs, 'section'],
+      [ents, 'entry']
+    ] as const) {
+      const d = diffProfileSnapshots(build(older), build(newer));
+      for (const id of 'EFG') {
+        const g = d.groups.find((x) => x.key === `${prefix}:${id}`);
+        expect(g?.kind, `${prefix}:${id}`).toBe('moved');
+        expect(g?.notes.length, `${prefix}:${id}`).toBe(1);
+      }
+      // F keeps both neighbours, so it is described by its place among the shared items.
+      expect(d.groups.find((x) => x.key === `${prefix}:F`)?.notes).toEqual([
+        'Moved from position 6 of 7 to position 2 of 7'
+      ]);
+    }
+    const h = diffProfileSnapshots(hls(older), hls(newer));
+    const rows = h.groups.flatMap((g) => g.fields).filter((f) => f.label.endsWith('order'));
+    expect(rows.length).toBe(3);
+  });
+
   it('shows a relative reorder even when the item keeps its absolute index (A,B,C to X,Y,C,A,B)', () => {
     const secs = (ids: string[]) =>
       snap({ sections: ids.map((id, i) => section(id, { sort_order: i })) });

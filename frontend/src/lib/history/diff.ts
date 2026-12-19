@@ -197,8 +197,15 @@ function describeMove(
   };
   const was = at(olderShared);
   const now = at(newerShared);
-  // The same neighbours on both sides means nothing moved relative to the others.
-  if (was.prev === now.prev && was.next === now.next) return null;
+  // The same neighbours on both sides happens when a block travels together (F in A..G to E,F,G,A..D),
+  // so fall back to the place among the shared items. Only a true zero-distance move stays silent.
+  if (was.prev === now.prev && was.next === now.next) {
+    const from = olderShared.indexOf(id);
+    const to = newerShared.indexOf(id);
+    if (from === to) return null;
+    const total = olderShared.length;
+    return { from: `position ${from + 1} of ${total}`, to: `position ${to + 1} of ${total}` };
+  }
   const place = (n: { prev?: string; next?: string }, label: Labeler) => {
     if (n.prev !== undefined && n.next !== undefined) {
       return `between ${quote(label(n.prev))} and ${quote(label(n.next))}`;
