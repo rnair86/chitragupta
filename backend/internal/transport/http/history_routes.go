@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"reflect"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -113,15 +114,78 @@ type getRevisionOutput struct {
 	Body revisionDetailResponse
 }
 
+type restoreMergeSectionPairRequest struct {
+	RestoredSectionID string `json:"restored_section_id"`
+	CurrentSectionID  string `json:"current_section_id"`
+}
+
+type restoreMergeEntryPairRequest struct {
+	RestoredEntryID string `json:"restored_entry_id"`
+	CurrentEntryID  string `json:"current_entry_id"`
+}
+
+type restoreMergeConflictResolutionRequest struct {
+	EntryID string `json:"entry_id"`
+	Keep    string `json:"keep" enum:"restored,current"`
+}
+
+type restoreMergeBody struct {
+	SectionPairs        []restoreMergeSectionPairRequest        `json:"section_pairs,omitempty" nullable:"false"`
+	EntryPairs          []restoreMergeEntryPairRequest          `json:"entry_pairs,omitempty" nullable:"false"`
+	ConflictResolutions []restoreMergeConflictResolutionRequest `json:"conflict_resolutions,omitempty" nullable:"false"`
+	KeepCurrentEntryIDs []string                                `json:"keep_current_entry_ids,omitempty" nullable:"false"`
+}
+
+type restoreMergeRequest struct {
+	restoreMergeBody
+}
+
+// Schema allows merge to be null while keeping typed validation paths for its properties.
+func (restoreMergeRequest) Schema(r huma.Registry) *huma.Schema {
+	s := r.Schema(reflect.TypeFor[restoreMergeBody](), false, "")
+	s.Nullable = true
+	return s
+}
+
 type restoreInput struct {
 	MemberCheckHeader
 	RevisionID string `path:"revision_id"`
 	Body       struct {
-		CurrentRevisionID string `json:"current_revision_id" doc:"The latest revision the member previewed against"`
-		Mode              string `json:"mode" enum:"restore_only,restore_and_merge"`
-		// Merge is accepted so that a non-null value can be refused as invalid_input on field merge.
-		Merge map[string]any `json:"merge,omitempty" nullable:"true" doc:"Omitted or null for restore_only"`
+		CurrentRevisionID string               `json:"current_revision_id" doc:"The latest revision the member previewed against"`
+		Mode              string               `json:"mode" enum:"restore_only,restore_and_merge"`
+		Merge             *restoreMergeRequest `json:"merge,omitempty" nullable:"true" doc:"Omitted or null for restore_only; required for restore_and_merge"`
 	}
+}
+
+func toAppRestoreMerge(m *restoreMergeRequest) *app.RestoreMergeInput {
+	if m == nil {
+		return nil
+	}
+	out := &app.RestoreMergeInput{
+		SectionPairs:        make([]app.MergeSectionPair, 0, len(m.SectionPairs)),
+		EntryPairs:          make([]app.MergeEntryPair, 0, len(m.EntryPairs)),
+		ConflictResolutions: make([]app.MergeConflictResolution, 0, len(m.ConflictResolutions)),
+		KeepCurrentEntryIDs: append([]string(nil), m.KeepCurrentEntryIDs...),
+	}
+	for _, p := range m.SectionPairs {
+		out.SectionPairs = append(out.SectionPairs, app.MergeSectionPair{
+			RestoredSectionID: p.RestoredSectionID,
+			CurrentSectionID:  p.CurrentSectionID,
+		})
+	}
+	for _, p := range m.EntryPairs {
+		out.EntryPairs = append(out.EntryPairs, app.MergeEntryPair{
+			RestoredEntryID: p.RestoredEntryID,
+			CurrentEntryID:  p.CurrentEntryID,
+		})
+	}
+	for _, r := range m.ConflictResolutions {
+		out.ConflictResolutions = append(out.ConflictResolutions, app.MergeConflictResolution{
+			EntryID: r.EntryID,
+			Keep:    r.Keep,
+		})
+	}
+	return out
 }
 
 type restoreOutput struct {
@@ -285,7 +349,7 @@ func registerHistoryRoutes(api huma.API, deps apiDeps) {
 		result, err := deps.cfg.App.RestoreProfile(ctx, userID, in.RevisionID, app.RestoreInput{
 			CurrentRevisionID: in.Body.CurrentRevisionID,
 			Mode:              in.Body.Mode,
-			HasMerge:          in.Body.Merge != nil,
+			Merge:             toAppRestoreMerge(in.Body.Merge),
 		})
 		if err != nil {
 			return nil, mapRevisionError(ctx, deps, err)

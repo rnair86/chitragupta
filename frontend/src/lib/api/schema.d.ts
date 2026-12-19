@@ -544,12 +544,28 @@ export interface components {
     RestoreInputBody: {
       /** @description The latest revision the member previewed against */
       current_revision_id: string;
-      /** @description Omitted or null for restore_only */
+      /** @description Omitted or null for restore_only; required for restore_and_merge */
       merge?: {
-        [key: string]: unknown;
+        conflict_resolutions?: components['schemas']['RestoreMergeConflictResolutionRequest'][];
+        entry_pairs?: components['schemas']['RestoreMergeEntryPairRequest'][];
+        keep_current_entry_ids?: string[];
+        section_pairs?: components['schemas']['RestoreMergeSectionPairRequest'][];
       } | null;
       /** @enum {string} */
       mode: 'restore_only' | 'restore_and_merge';
+    };
+    RestoreMergeConflictResolutionRequest: {
+      entry_id: string;
+      /** @enum {string} */
+      keep: 'restored' | 'current';
+    };
+    RestoreMergeEntryPairRequest: {
+      current_entry_id: string;
+      restored_entry_id: string;
+    };
+    RestoreMergeSectionPairRequest: {
+      current_section_id: string;
+      restored_section_id: string;
     };
     RestoreOutputBody: {
       /** @description False when nothing changed and no revision was appended */

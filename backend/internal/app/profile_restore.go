@@ -1,22 +1,60 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
-// RestoreModeRestoreOnly puts the live profile back to a target revision without merging anything.
-const RestoreModeRestoreOnly = "restore_only"
+const (
+	// RestoreModeRestoreOnly puts the live profile back to a target revision without merging anything.
+	RestoreModeRestoreOnly = "restore_only"
+	// RestoreModeRestoreAndMerge restores a target revision while merging paired entries, conflict choices, and kept newer entries.
+	RestoreModeRestoreAndMerge = "restore_and_merge"
 
-// RestoreInput is a restore request. HasMerge reports a non-null merge object in the request.
+	// ConflictKeepRestored selects the target revision's entry content.
+	ConflictKeepRestored = "restored"
+	// ConflictKeepCurrent selects the live current entry's content.
+	ConflictKeepCurrent = "current"
+)
+
+// MergeSectionPair pairs a target revision section with a newer live section of the same entry_type.
+type MergeSectionPair struct {
+	RestoredSectionID string
+	CurrentSectionID  string
+}
+
+// MergeEntryPair pairs a non-live target revision entry with a newer live entry, keeping CurrentEntryID active.
+type MergeEntryPair struct {
+	RestoredEntryID string
+	CurrentEntryID  string
+}
+
+// MergeConflictResolution picks which side's content wins for a conflicting or manually paired entry.
+type MergeConflictResolution struct {
+	EntryID string
+	Keep    string
+}
+
+// RestoreMergeInput specifies section/entry pairings, conflict choices, and kept newer entries for restore_and_merge.
+type RestoreMergeInput struct {
+	SectionPairs        []MergeSectionPair
+	EntryPairs          []MergeEntryPair
+	ConflictResolutions []MergeConflictResolution
+	KeepCurrentEntryIDs []string
+}
+
+// RestoreInput is a restore request. Merge must be nil for restore_only and non-nil for restore_and_merge.
 type RestoreInput struct {
 	CurrentRevisionID string
 	Mode              string
-	HasMerge          bool
+	Merge             *RestoreMergeInput
 }
 
 // RestoreResult is the member's latest revision after a restore. Restored is false when the
@@ -26,12 +64,12 @@ type RestoreResult struct {
 	Revision RevisionSummary
 }
 
-// RestoreProfile makes the member's live profile match a target revision (rest-routes 8.4,
-// restore_only) and appends one revision when the result differs from the latest. Everything
-// happens in one transaction; revisions are never edited.
+// RestoreProfile makes the member's live profile match a target revision (rest-routes 8.4)
+// in either restore_only or restore_and_merge mode, and appends one revision when the result
+// differs from the latest. Everything happens in one transaction; revisions are never edited.
 func (a *App) RestoreProfile(ctx context.Context, userID, revisionID string, in RestoreInput) (RestoreResult, error) {
-	// Shape checks need no stored state, so they run before the transaction opens; the ticket's
-	// ordered steps then run inside it, except that these can never depend on a lock.
+	// Shape checks need no stored state, so they run before the transaction opens; the
+	// preview-staleness and merge-validation checks then run inside the transaction.
 	if err := validateRestoreInput(in); err != nil {
 		return RestoreResult{}, err
 	}
@@ -56,7 +94,7 @@ func (a *App) RestoreProfile(ctx context.Context, userID, revisionID string, in 
 				Details: []domain.Detail{{Field: "current_revision_id", Message: "not the latest revision"}},
 			})
 		}
-		if err := a.applyRestoreOnly(ctx, tx, userID, target); err != nil {
+		if err := a.applyRestore(ctx, tx, userID, target, in); err != nil {
 			return err
 		}
 		if err := a.appendRevisionIfChanged(ctx, tx, userID, nil, fmt.Sprintf("Restored from v%d", stored.Version)); err != nil {
@@ -104,55 +142,304 @@ func validateRestoreInput(in RestoreInput) error {
 		return invalidRestore("current_revision_id", "is required")
 	case !isUUIDv7(in.CurrentRevisionID):
 		return invalidRestore("current_revision_id", "must be a UUIDv7")
-	case in.Mode == "restore_and_merge":
-		return invalidRestore("mode", "restore_and_merge is not available yet")
-	case in.Mode != RestoreModeRestoreOnly:
-		return invalidRestore("mode", "must be restore_only")
-	case in.HasMerge:
+	case in.Mode == "":
+		return invalidRestore("mode", "is required")
+	case in.Mode != RestoreModeRestoreOnly && in.Mode != RestoreModeRestoreAndMerge:
+		return invalidRestore("mode", "must be restore_only or restore_and_merge")
+	case in.Mode == RestoreModeRestoreOnly && in.Merge != nil:
 		return invalidRestore("merge", "must be omitted or null for restore_only")
+	case in.Mode == RestoreModeRestoreAndMerge && in.Merge == nil:
+		return invalidRestore("merge", "is required for restore_and_merge")
 	}
 	return nil
 }
 
-// applyRestoreOnly writes every row whose stored value differs from the target snapshot, bumping
-// its version by one. Equality is canonical (profile-snapshot.v1 section 2), never DeepEqual.
-func (a *App) applyRestoreOnly(ctx context.Context, tx domain.Tx, userID string, target domain.SnapshotContent) error {
-	now := a.now()
+type targetSnapshotIndex struct {
+	content      domain.SnapshotContent
+	sections     map[string]domain.SnapshotSection
+	entries      map[string]domain.SnapshotEntry
+	entrySection map[string]string
+	entryIDs     []string
+}
 
-	if err := restoreBasics(ctx, tx, userID, target.Basics); err != nil {
-		return err
+func indexTargetSnapshot(target domain.SnapshotContent) targetSnapshotIndex {
+	idx := targetSnapshotIndex{
+		content:      target,
+		sections:     make(map[string]domain.SnapshotSection, len(target.Sections)),
+		entries:      map[string]domain.SnapshotEntry{},
+		entrySection: map[string]string{},
 	}
-
-	targetSections := make(map[string]domain.SnapshotSection, len(target.Sections))
-	targetEntries := map[string]domain.SnapshotEntry{}
-	entrySection := map[string]string{}
-	targetEntryIDs := []string{}
 	for _, s := range target.Sections {
-		targetSections[s.ID] = s
+		idx.sections[s.ID] = s
 		for _, e := range s.Entries {
-			targetEntries[e.ID] = e
-			entrySection[e.ID] = s.ID
-			targetEntryIDs = append(targetEntryIDs, e.ID)
+			idx.entries[e.ID] = e
+			idx.entrySection[e.ID] = s.ID
+			idx.entryIDs = append(idx.entryIDs, e.ID)
 		}
 	}
+	return idx
+}
+
+type mergePlan struct {
+	pairedCurrentToRestoredSec map[string]string
+	pairedRestoredToCurrentEnt map[string]string
+	pairedCurrentToRestoredEnt map[string]string
+	keepEntriesBySection       map[string][]domain.ProfileEntry
+	keepEntryDestSection       map[string]string
+	conflictKeep               map[string]string
+	assignedSortOrder          map[string]int
+}
+
+func newEmptyMergePlan() mergePlan {
+	return mergePlan{
+		pairedCurrentToRestoredSec: map[string]string{},
+		pairedRestoredToCurrentEnt: map[string]string{},
+		pairedCurrentToRestoredEnt: map[string]string{},
+		keepEntriesBySection:       map[string][]domain.ProfileEntry{},
+		keepEntryDestSection:       map[string]string{},
+		conflictKeep:               map[string]string{},
+		assignedSortOrder:          map[string]int{},
+	}
+}
+
+func buildMergePlan(
+	target targetSnapshotIndex,
+	liveSections map[string]domain.ProfileSection,
+	liveEntries map[string]domain.ProfileEntry,
+	merge RestoreMergeInput,
+) (mergePlan, error) {
+	plan := newEmptyMergePlan()
+
+	seenRestoredSec := make(map[string]bool, len(merge.SectionPairs))
+	for i, p := range merge.SectionPairs {
+		if p.RestoredSectionID == "" {
+			return mergePlan{}, domain.InvalidField("merge.section_pairs.restored_section_id", &i, "is required")
+		}
+		targetSec, ok := target.sections[p.RestoredSectionID]
+		if !ok {
+			return mergePlan{}, domain.InvalidField("merge.section_pairs.restored_section_id", &i, "is not in the target revision")
+		}
+		if seenRestoredSec[p.RestoredSectionID] {
+			return mergePlan{}, domain.InvalidField("merge.section_pairs.restored_section_id", &i, "repeats an earlier section pair")
+		}
+		seenRestoredSec[p.RestoredSectionID] = true
+
+		if p.CurrentSectionID == "" {
+			return mergePlan{}, domain.InvalidField("merge.section_pairs.current_section_id", &i, "is required")
+		}
+		curSec, ok := liveSections[p.CurrentSectionID]
+		if !ok {
+			return mergePlan{}, domain.InvalidField("merge.section_pairs.current_section_id", &i, "is not a live section")
+		}
+		if _, inTarget := target.sections[p.CurrentSectionID]; inTarget {
+			return mergePlan{}, domain.InvalidField("merge.section_pairs.current_section_id", &i, "is already in the target revision")
+		}
+		if _, dup := plan.pairedCurrentToRestoredSec[p.CurrentSectionID]; dup {
+			return mergePlan{}, domain.InvalidField("merge.section_pairs.current_section_id", &i, "repeats an earlier section pair")
+		}
+		if curSec.EntryType != targetSec.EntryType {
+			return mergePlan{}, domain.InvalidField("merge.section_pairs.current_section_id", &i, "must have the same entry_type as the restored section")
+		}
+		plan.pairedCurrentToRestoredSec[p.CurrentSectionID] = p.RestoredSectionID
+	}
+
+	for i, p := range merge.EntryPairs {
+		if p.RestoredEntryID == "" {
+			return mergePlan{}, domain.InvalidField("merge.entry_pairs.restored_entry_id", &i, "is required")
+		}
+		if _, ok := target.entries[p.RestoredEntryID]; !ok {
+			return mergePlan{}, domain.InvalidField("merge.entry_pairs.restored_entry_id", &i, "is not in the target revision")
+		}
+		if _, isLive := liveEntries[p.RestoredEntryID]; isLive {
+			return mergePlan{}, domain.InvalidField("merge.entry_pairs.restored_entry_id", &i, "is still live in the current profile")
+		}
+		if _, dup := plan.pairedRestoredToCurrentEnt[p.RestoredEntryID]; dup {
+			return mergePlan{}, domain.InvalidField("merge.entry_pairs.restored_entry_id", &i, "repeats an earlier entry pair")
+		}
+
+		if p.CurrentEntryID == "" {
+			return mergePlan{}, domain.InvalidField("merge.entry_pairs.current_entry_id", &i, "is required")
+		}
+		curEntry, isLive := liveEntries[p.CurrentEntryID]
+		if !isLive {
+			return mergePlan{}, domain.InvalidField("merge.entry_pairs.current_entry_id", &i, "is not a live entry")
+		}
+		if _, inTarget := target.entries[p.CurrentEntryID]; inTarget {
+			return mergePlan{}, domain.InvalidField("merge.entry_pairs.current_entry_id", &i, "is already in the target revision")
+		}
+		if _, dup := plan.pairedCurrentToRestoredEnt[p.CurrentEntryID]; dup {
+			return mergePlan{}, domain.InvalidField("merge.entry_pairs.current_entry_id", &i, "repeats an earlier entry pair")
+		}
+
+		restoredSecID := target.entrySection[p.RestoredEntryID]
+		restoredSec := target.sections[restoredSecID]
+		curSec, ok := liveSections[curEntry.SectionID]
+		if !ok || curSec.EntryType != restoredSec.EntryType {
+			return mergePlan{}, domain.InvalidField("merge.entry_pairs.current_entry_id", &i, "must have the same entry_type as the restored entry")
+		}
+		if curSec.ID != restoredSecID && plan.pairedCurrentToRestoredSec[curSec.ID] != restoredSecID {
+			return mergePlan{}, domain.InvalidField("merge.entry_pairs.current_entry_id", &i, "must belong to the restored section or a paired section")
+		}
+
+		plan.pairedRestoredToCurrentEnt[p.RestoredEntryID] = p.CurrentEntryID
+		plan.pairedCurrentToRestoredEnt[p.CurrentEntryID] = p.RestoredEntryID
+	}
+
+	for i, id := range merge.KeepCurrentEntryIDs {
+		if id == "" {
+			return mergePlan{}, domain.InvalidField("merge.keep_current_entry_ids", &i, "is required")
+		}
+		if _, dup := plan.keepEntryDestSection[id]; dup {
+			return mergePlan{}, domain.InvalidField("merge.keep_current_entry_ids", &i, "repeats an earlier entry")
+		}
+		curEntry, isLive := liveEntries[id]
+		if !isLive {
+			return mergePlan{}, domain.InvalidField("merge.keep_current_entry_ids", &i, "is not a live entry")
+		}
+		if _, inTarget := target.entries[id]; inTarget {
+			return mergePlan{}, domain.InvalidField("merge.keep_current_entry_ids", &i, "is already in the target revision")
+		}
+		if _, paired := plan.pairedCurrentToRestoredEnt[id]; paired {
+			return mergePlan{}, domain.InvalidField("merge.keep_current_entry_ids", &i, "is already paired in entry_pairs")
+		}
+		destSecID := curEntry.SectionID
+		if _, inTarget := target.sections[destSecID]; !inTarget {
+			pairedSecID, isPaired := plan.pairedCurrentToRestoredSec[curEntry.SectionID]
+			if !isPaired {
+				return mergePlan{}, domain.InvalidField("merge.keep_current_entry_ids", &i, "belongs to a section that is not restored or paired")
+			}
+			destSecID = pairedSecID
+		}
+		plan.keepEntryDestSection[id] = destSecID
+		plan.keepEntriesBySection[destSecID] = append(plan.keepEntriesBySection[destSecID], curEntry)
+	}
+
+	for secID, kept := range plan.keepEntriesBySection {
+		slices.SortFunc(kept, func(a, b domain.ProfileEntry) int {
+			return cmp.Or(cmp.Compare(a.SortOrder, b.SortOrder), strings.Compare(a.ID, b.ID))
+		})
+		plan.keepEntriesBySection[secID] = kept
+	}
+
+	requiredConflicts := map[string]bool{}
+	for id, want := range target.entries {
+		cur, isLive := liveEntries[id]
+		if !isLive {
+			continue
+		}
+		same, err := sameEntryContent(cur, want.Data, want.DisplayStyle, want.IsFeatured)
+		if err != nil {
+			return mergePlan{}, err
+		}
+		if !same {
+			requiredConflicts[id] = true
+		}
+	}
+	for _, p := range merge.EntryPairs {
+		requiredConflicts[p.CurrentEntryID] = true
+	}
+
+	for i, res := range merge.ConflictResolutions {
+		if res.EntryID == "" {
+			return mergePlan{}, domain.InvalidField("merge.conflict_resolutions", &i, "entry_id is required")
+		}
+		if res.Keep != ConflictKeepRestored && res.Keep != ConflictKeepCurrent {
+			return mergePlan{}, domain.InvalidField("merge.conflict_resolutions.keep", &i, "must be restored or current")
+		}
+		if !requiredConflicts[res.EntryID] {
+			return mergePlan{}, domain.InvalidField("merge.conflict_resolutions", &i, "is not a conflicting entry")
+		}
+		if _, dup := plan.conflictKeep[res.EntryID]; dup {
+			return mergePlan{}, domain.InvalidField("merge.conflict_resolutions", &i, "repeats an earlier conflict resolution")
+		}
+		plan.conflictKeep[res.EntryID] = res.Keep
+	}
+	if len(plan.conflictKeep) != len(requiredConflicts) {
+		return mergePlan{}, invalidRestore("merge.conflict_resolutions", "every conflict needs exactly one choice")
+	}
+
+	computeAssignedSortOrders(target, &plan)
+	return plan, nil
+}
+
+func computeAssignedSortOrders(target targetSnapshotIndex, plan *mergePlan) {
+	for _, sec := range target.content.Sections {
+		kept := plan.keepEntriesBySection[sec.ID]
+		if len(kept) == 0 {
+			for _, e := range sec.Entries {
+				survivingID := e.ID
+				if pairedID, ok := plan.pairedRestoredToCurrentEnt[e.ID]; ok {
+					survivingID = pairedID
+				}
+				plan.assignedSortOrder[survivingID] = e.SortOrder
+			}
+			continue
+		}
+		restored := slices.Clone(sec.Entries)
+		slices.SortStableFunc(restored, func(a, b domain.SnapshotEntry) int {
+			return cmp.Or(cmp.Compare(a.SortOrder, b.SortOrder), strings.Compare(a.ID, b.ID))
+		})
+		order := 0
+		for _, e := range restored {
+			survivingID := e.ID
+			if pairedID, ok := plan.pairedRestoredToCurrentEnt[e.ID]; ok {
+				survivingID = pairedID
+			}
+			plan.assignedSortOrder[survivingID] = order
+			order++
+		}
+		for _, k := range kept {
+			plan.assignedSortOrder[k.ID] = order
+			order++
+		}
+	}
+}
+
+// applyRestore validates any merge plan before writing, then writes every row whose stored value
+// differs from the target (and merge choices), bumping its version by one. Equality is canonical
+// (profile-snapshot.v1 section 2), never DeepEqual.
+func (a *App) applyRestore(ctx context.Context, tx domain.Tx, userID string, target domain.SnapshotContent, in RestoreInput) error {
+	targetIdx := indexTargetSnapshot(target)
 
 	sections, err := tx.ListAllProfileSectionsForUser(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("listing profile sections for restore: %w", err)
 	}
+	liveSections := make(map[string]domain.ProfileSection, len(sections))
+	for _, s := range sections {
+		if s.DeletedAt == nil {
+			liveSections[s.ID] = s
+		}
+	}
+
 	// Read the live entries, then only the target's entries that are not live: a member's older
 	// soft-deleted entries stay on disk, so a no-op restore costs no more than the live profile.
 	entries, err := tx.ListProfileEntries(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("listing profile entries for restore: %w", err)
 	}
-	live := make(map[string]bool, len(entries))
+	liveEntries := make(map[string]domain.ProfileEntry, len(entries))
 	for _, e := range entries {
-		live[e.ID] = true
+		liveEntries[e.ID] = e
 	}
+
+	plan := newEmptyMergePlan()
+	if in.Mode == RestoreModeRestoreAndMerge {
+		plan, err = buildMergePlan(targetIdx, liveSections, liveEntries, *in.Merge)
+		if err != nil {
+			return err
+		}
+	} else {
+		computeAssignedSortOrders(targetIdx, &plan)
+	}
+
+	if err := restoreBasics(ctx, tx, userID, target.Basics); err != nil {
+		return err
+	}
+
 	var missing []string
-	for _, id := range targetEntryIDs {
-		if !live[id] {
+	for _, id := range targetIdx.entryIDs {
+		if _, ok := liveEntries[id]; !ok {
 			missing = append(missing, id)
 		}
 	}
@@ -164,7 +451,7 @@ func (a *App) applyRestoreOnly(ctx context.Context, tx domain.Tx, userID string,
 
 	seenSections := make(map[string]bool, len(sections))
 	for _, cur := range sections {
-		want, inTarget := targetSections[cur.ID]
+		want, inTarget := targetIdx.sections[cur.ID]
 		next := cur
 		switch {
 		case inTarget:
@@ -183,34 +470,24 @@ func (a *App) applyRestoreOnly(ctx context.Context, tx domain.Tx, userID string,
 			return fmt.Errorf("restoring profile section: %w", err)
 		}
 	}
-	for id := range targetSections {
+	for id := range targetIdx.sections {
 		if !seenSections[id] {
 			return fmt.Errorf("restore target section %s no longer exists", id)
 		}
 	}
 
+	now := a.now()
 	seenEntries := make(map[string]bool, len(entries))
 	for _, cur := range entries {
-		want, inTarget := targetEntries[cur.ID]
-		next := cur
-		if inTarget {
-			seenEntries[cur.ID] = true
-			wantSection := entrySection[cur.ID]
-			same, err := sameEntryContent(cur, want)
-			if err != nil {
-				return err
-			}
-			if cur.DeletedAt == nil && cur.SectionID == wantSection && cur.SortOrder == want.SortOrder && same {
-				continue
-			}
-			next.SectionID, next.Data, next.DisplayStyle, next.IsFeatured, next.SortOrder, next.DeletedAt =
-				wantSection, want.Data, want.DisplayStyle, want.IsFeatured, want.SortOrder, nil
-		} else {
-			if cur.DeletedAt != nil {
-				continue
-			}
-			deleted := now
-			next.DeletedAt = &deleted
+		next, changed, seenID, err := resolveEntryRestore(cur, targetIdx, plan, now)
+		if err != nil {
+			return err
+		}
+		if seenID != "" {
+			seenEntries[seenID] = true
+		}
+		if !changed {
+			continue
 		}
 		next.Version = cur.Version + 1
 		next.UpdatedAt = now
@@ -218,7 +495,7 @@ func (a *App) applyRestoreOnly(ctx context.Context, tx domain.Tx, userID string,
 			return fmt.Errorf("restoring profile entry: %w", err)
 		}
 	}
-	for id := range targetEntries {
+	for id := range targetIdx.entries {
 		if !seenEntries[id] {
 			return fmt.Errorf("restore target entry %s no longer exists", id)
 		}
@@ -226,12 +503,81 @@ func (a *App) applyRestoreOnly(ctx context.Context, tx domain.Tx, userID string,
 	return nil
 }
 
-func sameEntryContent(cur domain.ProfileEntry, want domain.SnapshotEntry) (bool, error) {
+func resolveEntryRestore(
+	cur domain.ProfileEntry,
+	target targetSnapshotIndex,
+	plan mergePlan,
+	now time.Time,
+) (next domain.ProfileEntry, changed bool, seenTargetID string, err error) {
+	next = cur
+	if _, isPairedRestored := plan.pairedRestoredToCurrentEnt[cur.ID]; isPairedRestored {
+		// Paired restored entries stay soft-deleted; current_entry_id takes over the restored slot.
+		return next, false, cur.ID, nil
+	}
+	if restoredEntryID, isPairedCurrent := plan.pairedCurrentToRestoredEnt[cur.ID]; isPairedCurrent {
+		want := target.entries[restoredEntryID]
+		wantSection := target.entrySection[restoredEntryID]
+		wantSortOrder := plan.assignedSortOrder[cur.ID]
+		wantData, wantStyle, wantFeatured := chooseEntryContent(cur, want, plan.conflictKeep[cur.ID])
+		return applyEntryState(cur, wantSection, wantSortOrder, wantData, wantStyle, wantFeatured, "")
+	}
+	if want, inTarget := target.entries[cur.ID]; inTarget {
+		wantSection := target.entrySection[cur.ID]
+		wantSortOrder := plan.assignedSortOrder[cur.ID]
+		wantData, wantStyle, wantFeatured := chooseEntryContent(cur, want, plan.conflictKeep[cur.ID])
+		return applyEntryState(cur, wantSection, wantSortOrder, wantData, wantStyle, wantFeatured, cur.ID)
+	}
+	if destSecID, isKept := plan.keepEntryDestSection[cur.ID]; isKept {
+		wantSortOrder := plan.assignedSortOrder[cur.ID]
+		if cur.DeletedAt == nil && cur.SectionID == destSecID && cur.SortOrder == wantSortOrder {
+			return next, false, "", nil
+		}
+		next.SectionID, next.SortOrder, next.DeletedAt = destSecID, wantSortOrder, nil
+		return next, true, "", nil
+	}
+	if cur.DeletedAt != nil {
+		return next, false, "", nil
+	}
+	deleted := now
+	next.DeletedAt = &deleted
+	return next, true, "", nil
+}
+
+func chooseEntryContent(cur domain.ProfileEntry, want domain.SnapshotEntry, keep string) (map[string]any, string, bool) {
+	if keep == ConflictKeepCurrent {
+		return cur.Data, cur.DisplayStyle, cur.IsFeatured
+	}
+	return want.Data, want.DisplayStyle, want.IsFeatured
+}
+
+func applyEntryState(
+	cur domain.ProfileEntry,
+	wantSection string,
+	wantSortOrder int,
+	wantData map[string]any,
+	wantStyle string,
+	wantFeatured bool,
+	seenTargetID string,
+) (domain.ProfileEntry, bool, string, error) {
+	same, err := sameEntryContent(cur, wantData, wantStyle, wantFeatured)
+	if err != nil {
+		return domain.ProfileEntry{}, false, "", err
+	}
+	if cur.DeletedAt == nil && cur.SectionID == wantSection && cur.SortOrder == wantSortOrder && same {
+		return cur, false, seenTargetID, nil
+	}
+	next := cur
+	next.SectionID, next.Data, next.DisplayStyle, next.IsFeatured, next.SortOrder, next.DeletedAt =
+		wantSection, wantData, wantStyle, wantFeatured, wantSortOrder, nil
+	return next, true, seenTargetID, nil
+}
+
+func sameEntryContent(cur domain.ProfileEntry, data map[string]any, displayStyle string, isFeatured bool) (bool, error) {
 	a, err := domain.CanonicalEntryContentJSON(cur.Data, cur.DisplayStyle, cur.IsFeatured)
 	if err != nil {
 		return false, err
 	}
-	b, err := domain.CanonicalEntryContentJSON(want.Data, want.DisplayStyle, want.IsFeatured)
+	b, err := domain.CanonicalEntryContentJSON(data, displayStyle, isFeatured)
 	if err != nil {
 		return false, err
 	}
