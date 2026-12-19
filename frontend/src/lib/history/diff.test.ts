@@ -611,6 +611,20 @@ describe('diffProfileSnapshots', () => {
     // A new section at the front shifts every later number; those are not renumbering.
     const inserted = diffProfileSnapshots(secs(['A', 'B']), secs(['N', 'A', 'B']));
     expect(inserted.groups.map((g) => [g.key, g.kind])).toEqual([['section:N', 'added']]);
+    // Removing the first one shifts the rest down the same way.
+    const removed = diffProfileSnapshots(secs(['A', 'B', 'C']), secs(['B', 'C']));
+    expect(removed.groups.map((g) => [g.key, g.kind])).toEqual([['section:A', 'removed']]);
+    // Entries behave the same: removing one leaves the others' numbers unreported.
+    const ents = (ids: string[]) =>
+      snap({
+        sections: [section('s1', { entries: ids.map((id, i) => entry(id, { sort_order: i })) })]
+      });
+    expect(
+      diffProfileSnapshots(ents(['A', 'B', 'C']), ents(['B', 'C'])).groups.map((g) => [
+        g.key,
+        g.kind
+      ])
+    ).toEqual([['entry:A', 'removed']]);
   });
 
   it('shows a whitespace-only edit instead of hiding it', () => {
