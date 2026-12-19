@@ -84,6 +84,7 @@ Quiet, ledger-like controls. Every interactive control has a hit area of at leas
 - **Status badge (`.status-badge`):** a pill in `label-sm` on the matching container color (`success`, `warning`, `error`).
 - **Entry row:** title (with a version badge) and organization on the left, dates in `mono-sm` with tabular numbers right-aligned, then ghost Edit and Delete. On mobile the row stacks and the dates align left.
 - **Confirmation dialog (`dialog.confirm-dialog`):** native modal `<dialog>`, max width 28rem, `24px` padding, `12px` radius. The safe action takes initial focus; the destructive action is `.button--danger-solid`.
+- **Drawer (`dialog.history-drawer`):** native modal `<dialog>` that slides over from the right edge, full height (`100dvh`), max width 28rem, with a `1px` left hairline, `--shadow-menu` and the standard `rgb(0 0 0 / 0.4)` backdrop. Phones (max width 40rem) fill the whole screen. A header holds the title and a ghost Close button; the body scrolls. Escape closes it, and focus returns to the trigger button, which is focused explicitly because Safari does not focus buttons on click. Entering uses the surface-enter motion and is skipped under `prefers-reduced-motion`. Rows are 44px-minimum buttons; a burst of saves by one actor is one expandable row.
 - **Form footer:** actions right-aligned, Cancel (ghost) before the primary action, above a top hairline. On mobile they stack full-width in the same order.
 
 ## Navigation & Plain-HTTP LAN Rules
