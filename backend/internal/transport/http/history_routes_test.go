@@ -601,8 +601,8 @@ func TestRestoreRouteRejectsABadRequestShape(t *testing.T) {
 	for name, tc := range tests {
 		w := doJSON(env.handler, http.MethodPost, restoreURL(revs[2].ID), tc.body, nil, cookie)
 		assertError(t, w, http.StatusBadRequest, "invalid_input")
-		if !strings.Contains(w.Body.String(), `"field":"`+tc.field) && !strings.Contains(w.Body.String(), tc.field) {
-			t.Errorf("%s: body = %s, want a detail on %s", name, w.Body, tc.field)
+		if !strings.Contains(w.Body.String(), `"details":[{"field":"`+tc.field+`"`) {
+			t.Errorf("%s: body = %s, want the first detail on %s", name, w.Body, tc.field)
 		}
 	}
 	// A null merge is the same as an omitted one.
