@@ -495,6 +495,42 @@ describe('diffProfileSnapshots', () => {
     ]);
   });
 
+  it('prefers the run that keeps the most items at their index, not just the first longest', () => {
+    const secs = (ids: string) =>
+      snap({ sections: [...ids].map((id, i) => section(id, { sort_order: i })) });
+    // C never changes index, so B and D are the ones that moved.
+    expect(
+      diffProfileSnapshots(secs('ABCDE'), secs('ADCBE'))
+        .groups.map((g) => g.key)
+        .sort()
+    ).toEqual(['section:B', 'section:D']);
+  });
+
+  it('reports identical list fields, highlights and custom arrays as no difference', () => {
+    const build = () =>
+      snap({
+        basics: {
+          links: [{ label: 'Site', url: 'https://a.example' }],
+          summary_variants: [{ id: 'v1', name: 'Default', summary: 'Hi.' }],
+          custom: { tags: ['a', 'b'], items: [{ id: 'x', v: 1 }] }
+        },
+        sections: [
+          section('s1', {
+            entries: [
+              entry('e1', {
+                data: {
+                  name: 'A',
+                  keywords: ['go', 'sql'],
+                  highlights: [{ id: 'h1', text: 'One' }]
+                }
+              })
+            ]
+          })
+        ]
+      });
+    expect(diffProfileSnapshots(build(), build())).toEqual({ identical: true, groups: [] });
+  });
+
   it('shows a whitespace-only edit instead of hiding it', () => {
     const a = snap({ basics: { name: 'A  B', links: [], summary_variants: [], custom: {} } });
     const b = snap({ basics: { name: 'A B', links: [], summary_variants: [], custom: {} } });

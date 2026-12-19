@@ -184,11 +184,10 @@ function withoutId(v: Obj): Obj {
 
 type Identified = Obj & { id: string };
 
-// Schema lists (highlights, summary variants) pair by id. Free-form `custom` data never does, and
-// a list whose ids repeat cannot be paired, so both fall back to item positions.
+// Schema lists (highlights, summary variants) pair by id. Free-form `custom` data never does, so
+// the caller only asks outside `custom`.
 function isIdentified(list: Json[]): list is Identified[] {
-  const ids = list.map((v) => (isObj(v) && typeof v.id === 'string' ? v.id : null));
-  return !ids.includes(null) && new Set(ids).size === ids.length;
+  return list.every((v) => isObj(v) && typeof v.id === 'string');
 }
 
 // A list such as keywords is compared item by item and shown one item per line, so a single item
