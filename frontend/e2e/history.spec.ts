@@ -674,3 +674,108 @@ test('retries a failed snapshot fetch from the comparison', async ({ page }, tes
   await expect(drawer.getByTestId('history-compare-error')).toHaveCount(0);
   guards.assertClean();
 });
+
+const memberRefusal = {
+  status: 409,
+  json: {
+    code: 'conflict',
+    message: 'Another account is signed in',
+    details: [{ field: 'member', message: 'mismatch' }]
+  }
+} as const;
+
+// The newest two revisions, which the compare bar pairs when the second-newest is selected.
+async function newestTwoRevisionIds(page: Page, baseURL: string) {
+  const response = await page.request.get(`${baseURL}/api/v1/profile/revisions`, {
+    headers: await memberHeaders(page)
+  });
+  const { revisions } = (await response.json()) as { revisions: { id: string }[] };
+  return { latestId: revisions[0].id, olderId: revisions[1].id };
+}
+
+const revisionUrl = (id: string) => new RegExp(`/api/v1/profile/revisions/${id}$`);
+
+test('a refusal shows at once while the other snapshot request is still pending', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0007');
+  await seedEditedHighlight(page, baseURL);
+  const { latestId, olderId } = await newestTwoRevisionIds(page, baseURL);
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByTestId('history-open').click();
+  const drawer = page.getByTestId('history-drawer');
+  await userBurst(drawer).click();
+  await drawer.getByTestId('history-revision').nth(1).click();
+
+  // The selected (older) revision stalls; the latest one is refused straight away.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(revisionUrl(olderId), async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.route(revisionUrl(latestId), (route) => route.fulfill(memberRefusal));
+  await drawer.getByTestId('history-compare').click();
+
+  const notice = drawer.getByTestId('history-member');
+  await expect(notice).toBeVisible();
+  await expect(drawer.getByTestId('history-compare-view')).toHaveCount(0);
+  await expect(drawer.getByTestId('history-revision')).toHaveCount(0);
+
+  // The stalled sibling finishing later must not bring the comparison back.
+  const finished = page.waitForResponse(revisionUrl(olderId));
+  release();
+  expect((await finished).status()).toBe(200);
+  await expect(notice).toBeVisible();
+  await expect(drawer.getByTestId('history-compare-view')).toHaveCount(0);
+  await expect(drawer.getByTestId('compare-group')).toHaveCount(0);
+  guards.assertClean();
+});
+
+test('a refusal after the other snapshot already arrived leaves no comparison behind', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0008');
+  await seedEditedHighlight(page, baseURL);
+  const { latestId, olderId } = await newestTwoRevisionIds(page, baseURL);
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByTestId('history-open').click();
+  const drawer = page.getByTestId('history-drawer');
+  await userBurst(drawer).click();
+  await drawer.getByTestId('history-revision').nth(1).click();
+
+  // The older snapshot arrives first; the refusal for the latest one is held back until then.
+  const olderArrived = page.waitForResponse(revisionUrl(olderId));
+  await page.route(revisionUrl(latestId), async (route) => {
+    await olderArrived;
+    await route.fulfill(memberRefusal);
+  });
+  await drawer.getByTestId('history-compare').click();
+  expect((await olderArrived).status()).toBe(200);
+
+  await expect(drawer.getByTestId('history-member')).toBeVisible();
+  await expect(drawer.getByTestId('history-compare-view')).toHaveCount(0);
+  await expect(drawer.getByTestId('compare-group')).toHaveCount(0);
+  await expect(drawer.getByTestId('history-revision')).toHaveCount(0);
+
+  // After the account is confirmed again, nothing from the refused pair is reused.
+  await page.unroute(revisionUrl(latestId));
+  const requested: string[] = [];
+  page.on('request', (request) => {
+    if (/\/api\/v1\/profile\/revisions\/[^/?]+$/.test(request.url())) requested.push(request.url());
+  });
+  await page.keyboard.press('Escape');
+  await page.getByTestId('history-open').click();
+  await userBurst(drawer).click();
+  await drawer.getByTestId('history-revision').nth(1).click();
+  await drawer.getByTestId('history-compare').click();
+  await expect(drawer.getByTestId('compare-group').first()).toBeVisible();
+  expect(requested).toHaveLength(2);
+  guards.assertClean();
+});

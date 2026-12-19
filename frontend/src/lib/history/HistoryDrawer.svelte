@@ -223,10 +223,7 @@
       if (isMemberConflict(response.status, error)) result = { problem: 'member' };
       else if (response.status === 401) result = { problem: 'session' };
       else if (!response.ok || !data) result = { problem: 'error' };
-      else {
-        snapshots[id] = data.snapshot;
-        result = { snapshot: data.snapshot };
-      }
+      else result = { snapshot: data.snapshot };
     } catch {
       if (seq !== compareSeq) return null;
       result = { problem: 'error' };
@@ -247,23 +244,25 @@
       return;
     }
     compare = { status: 'loading' };
-    const [older, newer] = await Promise.all([
-      fetchSnapshot(current.older.id, seq),
-      fetchSnapshot(current.newer.id, seq)
-    ]);
-    if (seq !== compareSeq || !older || !newer) return;
-    for (const result of [older, newer]) {
-      if ('problem' in result && result.problem !== 'error') {
-        // Nothing from this response is kept: the member must be confirmed again first.
+    // A refusal is acted on the moment it arrives, not after the slower request finishes: it
+    // retires this comparison, so the sibling's late answer is ignored and nothing is kept.
+    const settle = async (id: string) => {
+      const result = await fetchSnapshot(id, seq);
+      if (result && 'problem' in result && result.problem !== 'error' && seq === compareSeq) {
         discardHeldHistory();
         initialProblem = result.problem;
-        return;
       }
-    }
+      return result;
+    };
+    const [older, newer] = await Promise.all([settle(current.older.id), settle(current.newer.id)]);
+    if (seq !== compareSeq || !older || !newer) return;
     if ('problem' in older || 'problem' in newer) {
       compare = { status: 'error' };
       return;
     }
+    // Snapshots enter the cache only once the whole pair arrived.
+    snapshots[current.older.id] = older.snapshot;
+    snapshots[current.newer.id] = newer.snapshot;
     compare = { status: 'ready', diff: diffProfileSnapshots(older.snapshot, newer.snapshot) };
   }
 
