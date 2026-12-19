@@ -788,8 +788,34 @@
             "type": "string"
           },
           "merge": {
-            "additionalProperties": {},
-            "description": "Omitted or null for restore_only",
+            "additionalProperties": false,
+            "description": "Omitted or null for restore_only; required for restore_and_merge",
+            "properties": {
+              "conflict_resolutions": {
+                "items": {
+                  "$ref": "#/components/schemas/RestoreMergeConflictResolutionRequest"
+                },
+                "type": "array"
+              },
+              "entry_pairs": {
+                "items": {
+                  "$ref": "#/components/schemas/RestoreMergeEntryPairRequest"
+                },
+                "type": "array"
+              },
+              "keep_current_entry_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "section_pairs": {
+                "items": {
+                  "$ref": "#/components/schemas/RestoreMergeSectionPairRequest"
+                },
+                "type": "array"
+              }
+            },
             "type": ["object", "null"]
           },
           "mode": {
@@ -798,6 +824,46 @@
           }
         },
         "required": ["current_revision_id", "mode"],
+        "type": "object"
+      },
+      "RestoreMergeConflictResolutionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "entry_id": {
+            "type": "string"
+          },
+          "keep": {
+            "enum": ["restored", "current"],
+            "type": "string"
+          }
+        },
+        "required": ["entry_id", "keep"],
+        "type": "object"
+      },
+      "RestoreMergeEntryPairRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "current_entry_id": {
+            "type": "string"
+          },
+          "restored_entry_id": {
+            "type": "string"
+          }
+        },
+        "required": ["restored_entry_id", "current_entry_id"],
+        "type": "object"
+      },
+      "RestoreMergeSectionPairRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "current_section_id": {
+            "type": "string"
+          },
+          "restored_section_id": {
+            "type": "string"
+          }
+        },
+        "required": ["restored_section_id", "current_section_id"],
         "type": "object"
       },
       "RestoreOutputBody": {

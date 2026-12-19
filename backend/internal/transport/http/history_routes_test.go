@@ -591,7 +591,8 @@ func TestRestoreRouteRejectsABadRequestShape(t *testing.T) {
 	_, cookie, revs := env.restorableMember(t, "maya")
 	cur := revs[3].ID
 	tests := map[string]struct{ body, field string }{
-		"merge mode":    {`{"current_revision_id":"` + cur + `","mode":"restore_and_merge","merge":{}}`, "mode"},
+		"missing merge": {`{"current_revision_id":"` + cur + `","mode":"restore_and_merge"}`, "merge"},
+		"null merge":    {`{"current_revision_id":"` + cur + `","mode":"restore_and_merge","merge":null}`, "merge"},
 		"merge object":  {`{"current_revision_id":"` + cur + `","mode":"restore_only","merge":{"section_pairs":[]}}`, "merge"},
 		"not a uuid":    {`{"current_revision_id":"nope","mode":"restore_only"}`, "current_revision_id"},
 		"uuid v4":       {`{"current_revision_id":"3f2b8c1e-5d4a-4b6f-9a1e-2c7d8e9f0a1b","mode":"restore_only"}`, "current_revision_id"},
@@ -654,4 +655,298 @@ func TestRestoreRouteRefusesPasswordGatedMembers(t *testing.T) {
 	_, ids := env.seedRevisions(t, user.ID, 2)
 	gated := env.login(t, "gated", temporary)
 	assertError(t, doJSON(env.handler, http.MethodPost, restoreURL(ids[1]), restoreBody(ids[2]), nil, gated), http.StatusForbidden, "forbidden")
+}
+
+func TestRestoreMergeRouteAppliesPairsConflictsAndKeptEntries(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	ctx := context.Background()
+	userID, cookie := env.activeMember(t, "maya")
+
+	profile, err := env.app.GetProfile(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workID := profile.Sections[0].ID
+	if _, err := env.app.SaveProfileBasics(ctx, userID, app.BasicsInput{ExpectedVersion: 0, Name: "Jordan Example", Custom: json.RawMessage(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	e1, err := env.app.CreateProfileEntry(ctx, userID, workID, json.RawMessage(`{"name":"Acme","position":"Engineer","startDate":"2022"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e2, err := env.app.CreateProfileEntry(ctx, userID, workID, json.RawMessage(`{"name":"Beta","position":"Intern","startDate":"2019"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	revsPage, err := env.app.ListProfileRevisions(ctx, userID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetRev := revsPage.Revisions[0]
+
+	// Drift in SQLite: add newer work section, update+move e1, delete e2 and recreate in newer section, add kept entry.
+	newerWork := domain.ProfileSection{ID: domain.NewID(), UserID: userID, Slug: "recent-work", Title: "Recent Work", EntryType: domain.EntryTypeWork, SortOrder: 20, IsCustom: true, Version: 1}
+	if err := env.store.InTx(ctx, func(tx domain.Tx) error {
+		return tx.CreateProfileSection(ctx, newerWork)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.app.UpdateProfileEntry(ctx, userID, e1.ID, e1.Version, json.RawMessage(`{"name":"Acme","position":"Staff Engineer","startDate":"2022"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.store.InTx(ctx, func(tx domain.Tx) error {
+		cur, err := tx.ProfileEntryByID(ctx, userID, e1.ID)
+		if err != nil {
+			return err
+		}
+		cur.SectionID = newerWork.ID
+		cur.Version++
+		return tx.UpdateProfileEntryForRestore(ctx, cur)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.app.DeleteProfileEntry(ctx, userID, e2.ID, e2.Version); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := env.app.CreateProfileEntry(ctx, userID, newerWork.ID, json.RawMessage(`{"name":"Beta","position":"Senior Intern","startDate":"2019"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := env.app.CreateProfileEntry(ctx, userID, newerWork.ID, json.RawMessage(`{"name":"Gamma","position":"Lead","startDate":"2024"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	latestPage, err := env.app.ListProfileRevisions(ctx, userID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	latestRev := latestPage.Revisions[0]
+
+	body := `{
+		"current_revision_id":"` + latestRev.ID + `",
+		"mode":"restore_and_merge",
+		"merge":{
+			"section_pairs":[{"restored_section_id":"` + workID + `","current_section_id":"` + newerWork.ID + `"}],
+			"entry_pairs":[{"restored_entry_id":"` + e2.ID + `","current_entry_id":"` + replacement.ID + `"}],
+			"conflict_resolutions":[
+				{"entry_id":"` + e1.ID + `","keep":"current"},
+				{"entry_id":"` + replacement.ID + `","keep":"restored"}
+			],
+			"keep_current_entry_ids":["` + kept.ID + `"]
+		}
+	}`
+	w := doJSON(env.handler, http.MethodPost, restoreURL(targetRev.ID), body, nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("restore_and_merge = %d %s", w.Code, w.Body)
+	}
+	var res restoreDTO
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	if !res.Restored || res.Revision.Version != latestRev.Version+1 {
+		t.Fatalf("response = %+v, want restored=true version=%d", res, latestRev.Version+1)
+	}
+
+	gotProfile, err := env.app.GetProfile(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workSec, newerSec *domain.ProfileSection
+	for i := range gotProfile.Sections {
+		if gotProfile.Sections[i].ID == workID {
+			workSec = &gotProfile.Sections[i]
+		} else if gotProfile.Sections[i].ID == newerWork.ID {
+			newerSec = &gotProfile.Sections[i]
+		}
+	}
+	if workSec == nil || len(workSec.Entries) != 3 {
+		t.Fatalf("work entries = %+v, want 3 entries", workSec)
+	}
+	if workSec.Entries[0].ID != e1.ID || workSec.Entries[0].Data["position"] != "Staff Engineer" || workSec.Entries[0].SortOrder != 0 {
+		t.Errorf("entry 0 = %+v, want e1 kept current at sort_order 0", workSec.Entries[0])
+	}
+	if workSec.Entries[1].ID != replacement.ID || workSec.Entries[1].Data["position"] != "Intern" || workSec.Entries[1].SortOrder != 1 {
+		t.Errorf("entry 1 = %+v, want replacement with restored content at sort_order 1", workSec.Entries[1])
+	}
+	if workSec.Entries[2].ID != kept.ID || workSec.Entries[2].SortOrder != 2 {
+		t.Errorf("entry 2 = %+v, want kept at sort_order 2", workSec.Entries[2])
+	}
+	if newerSec == nil || !newerSec.IsHidden || len(newerSec.Entries) != 0 {
+		t.Errorf("newerWork = %+v, want hidden with 0 live entries", newerSec)
+	}
+	// Verify e2 stayed soft-deleted in SQLite.
+	inactive, err := env.store.ProfileEntriesByIDs(ctx, userID, []string{e2.ID})
+	if err != nil || len(inactive) != 1 || inactive[0].DeletedAt == nil {
+		t.Errorf("e2 = %+v, %v, want soft-deleted", inactive, err)
+	}
+}
+
+func TestRestoreMergeRouteErrorsAndOpenAPISchema(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	ctx := context.Background()
+	userID, cookie := env.activeMember(t, "maya")
+	noorID, _ := env.activeMember(t, "noor")
+	noorProfile, err := env.app.GetProfile(ctx, noorID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreignWorkID := noorProfile.Sections[0].ID
+	foreignEntry, err := env.app.CreateProfileEntry(ctx, noorID, foreignWorkID, json.RawMessage(`{"name":"Other","position":"Eng","startDate":"2020"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	profile, err := env.app.GetProfile(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workID := profile.Sections[0].ID
+	eduID := profile.Sections[1].ID
+	e1, err := env.app.CreateProfileEntry(ctx, userID, workID, json.RawMessage(`{"name":"Acme","position":"Engineer","startDate":"2022"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetPage, err := env.app.ListProfileRevisions(ctx, userID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetID := targetPage.Revisions[0].ID
+
+	// Update e1 to create a conflict, and add a newer section.
+	if _, err := env.app.UpdateProfileEntry(ctx, userID, e1.ID, e1.Version, json.RawMessage(`{"name":"Acme","position":"Director","startDate":"2022"}`)); err != nil {
+		t.Fatal(err)
+	}
+	newerEdu := domain.ProfileSection{ID: domain.NewID(), UserID: userID, Slug: "edu-2", Title: "More Edu", EntryType: domain.EntryTypeEducation, SortOrder: 20, IsCustom: true, Version: 1}
+	if err := env.store.InTx(ctx, func(tx domain.Tx) error {
+		return tx.CreateProfileSection(ctx, newerEdu)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	newerEduEntry, err := env.app.CreateProfileEntry(ctx, userID, newerEdu.ID, json.RawMessage(`{"institution":"U","area":"CS","studyType":"BS"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	latestPage, err := env.app.ListProfileRevisions(ctx, userID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	curID := latestPage.Revisions[0].ID
+
+	// 400 when omitted conflict_resolutions.
+	w := doJSON(env.handler, http.MethodPost, restoreURL(targetID), `{"current_revision_id":"`+curID+`","mode":"restore_and_merge","merge":{}}`, nil, cookie)
+	assertError(t, w, http.StatusBadRequest, "invalid_input")
+	if !strings.Contains(w.Body.String(), `"field":"merge.conflict_resolutions"`) {
+		t.Errorf("omitted conflict body = %s", w.Body)
+	}
+
+	// 400 when incompatible entry_type in section_pairs (includes index 0).
+	badType := `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"section_pairs":[{"restored_section_id":"` + workID + `","current_section_id":"` + newerEdu.ID + `"}],"conflict_resolutions":[{"entry_id":"` + e1.ID + `","keep":"restored"}]}}`
+	w = doJSON(env.handler, http.MethodPost, restoreURL(targetID), badType, nil, cookie)
+	assertError(t, w, http.StatusBadRequest, "invalid_input")
+	if !strings.Contains(w.Body.String(), `"field":"merge.section_pairs.current_section_id"`) || !strings.Contains(w.Body.String(), `"index":0`) {
+		t.Errorf("bad section_type body = %s", w.Body)
+	}
+
+	// 400 when keep_current_entry_ids uses an unpaired newer section.
+	unpairedKeep := `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"keep_current_entry_ids":["` + newerEduEntry.ID + `"],"conflict_resolutions":[{"entry_id":"` + e1.ID + `","keep":"restored"}]}}`
+	w = doJSON(env.handler, http.MethodPost, restoreURL(targetID), unpairedKeep, nil, cookie)
+	assertError(t, w, http.StatusBadRequest, "invalid_input")
+	if !strings.Contains(w.Body.String(), `"field":"merge.keep_current_entry_ids"`) {
+		t.Errorf("unpaired keep body = %s", w.Body)
+	}
+
+	// 400 when keep enum is invalid.
+	badKeep := `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"conflict_resolutions":[{"entry_id":"` + e1.ID + `","keep":"bad"}]}}`
+	w = doJSON(env.handler, http.MethodPost, restoreURL(targetID), badKeep, nil, cookie)
+	assertError(t, w, http.StatusBadRequest, "invalid_input")
+	if !strings.Contains(w.Body.String(), `"field":"merge.conflict_resolutions.keep"`) {
+		t.Errorf("bad keep body = %s", w.Body)
+	}
+
+	// 400 when entry_id is omitted or empty in conflict_resolutions (both report merge.conflict_resolutions with index).
+	for name, body := range map[string]string{
+		"omitted entry_id": `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"conflict_resolutions":[{"keep":"current"}]}}`,
+		"empty entry_id":   `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"conflict_resolutions":[{"entry_id":"","keep":"current"}]}}`,
+	} {
+		w = doJSON(env.handler, http.MethodPost, restoreURL(targetID), body, nil, cookie)
+		assertError(t, w, http.StatusBadRequest, "invalid_input")
+		if !strings.Contains(w.Body.String(), `"field":"merge.conflict_resolutions"`) || !strings.Contains(w.Body.String(), `"index":0`) {
+			t.Errorf("%s body = %s, want field merge.conflict_resolutions and index 0", name, w.Body)
+		}
+	}
+
+	// 400 when duplicate section_pairs or foreign current_section_id is supplied.
+	dupSection := `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"section_pairs":[{"restored_section_id":"` + eduID + `","current_section_id":"` + newerEdu.ID + `"},{"restored_section_id":"` + eduID + `","current_section_id":"` + domain.NewID() + `"}]}}`
+	w = doJSON(env.handler, http.MethodPost, restoreURL(targetID), dupSection, nil, cookie)
+	assertError(t, w, http.StatusBadRequest, "invalid_input")
+	if !strings.Contains(w.Body.String(), `"field":"merge.section_pairs.restored_section_id"`) || !strings.Contains(w.Body.String(), `"index":1`) {
+		t.Errorf("dup section body = %s", w.Body)
+	}
+
+	foreignSection := `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"section_pairs":[{"restored_section_id":"` + workID + `","current_section_id":"` + foreignWorkID + `"}]}}`
+	w = doJSON(env.handler, http.MethodPost, restoreURL(targetID), foreignSection, nil, cookie)
+	assertError(t, w, http.StatusBadRequest, "invalid_input")
+	if !strings.Contains(w.Body.String(), `"field":"merge.section_pairs.current_section_id"`) || !strings.Contains(w.Body.String(), `"index":0`) {
+		t.Errorf("foreign section body = %s", w.Body)
+	}
+
+	// 400 when foreign entry ID is supplied in keep_current_entry_ids.
+	foreignKeep := `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"keep_current_entry_ids":["` + foreignEntry.ID + `"],"conflict_resolutions":[{"entry_id":"` + e1.ID + `","keep":"restored"}]}}`
+	w = doJSON(env.handler, http.MethodPost, restoreURL(targetID), foreignKeep, nil, cookie)
+	assertError(t, w, http.StatusBadRequest, "invalid_input")
+	if !strings.Contains(w.Body.String(), `"field":"merge.keep_current_entry_ids"`) {
+		t.Errorf("foreign keep body = %s", w.Body)
+	}
+
+	// 409 when current_revision_id is stale, even with invalid merge content.
+	stale := `{"current_revision_id":"` + targetID + `","mode":"restore_and_merge","merge":{"section_pairs":[{"restored_section_id":"` + eduID + `","current_section_id":"` + domain.NewID() + `"}]}}`
+	w = doJSON(env.handler, http.MethodPost, restoreURL(targetID), stale, nil, cookie)
+	assertError(t, w, http.StatusConflict, "conflict")
+	if !strings.Contains(w.Body.String(), `"field":"current_revision_id"`) {
+		t.Errorf("stale body = %s", w.Body)
+	}
+
+	// Confirm none of the error requests mutated profile state or revisions.
+	afterProfile, err := env.app.GetProfile(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterRevs, err := env.app.ListProfileRevisions(ctx, userID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterRevs.Revisions) != len(latestPage.Revisions) || afterRevs.Revisions[0].ID != curID {
+		t.Errorf("revisions mutated on error responses: got %d (%s), want %d (%s)", len(afterRevs.Revisions), afterRevs.Revisions[0].ID, len(latestPage.Revisions), curID)
+	}
+	if afterProfile.Sections[0].Entries[0].Data["position"] != "Director" {
+		t.Errorf("entry mutated on error responses: %+v", afterProfile.Sections[0].Entries[0].Data)
+	}
+
+	// Verify OpenAPI schema exposes typed merge fields.
+	spec, err := OpenAPISpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]struct {
+					Properties map[string]any `json:"properties"`
+				} `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(spec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	restoreBodySchema, ok := doc.Components.Schemas["RestoreInputBody"]
+	if !ok {
+		t.Fatal("RestoreInputBody missing from OpenAPI schemas")
+	}
+	mergeProp := restoreBodySchema.Properties["merge"]
+	for _, prop := range []string{"section_pairs", "entry_pairs", "conflict_resolutions", "keep_current_entry_ids"} {
+		if _, exists := mergeProp.Properties[prop]; !exists {
+			t.Errorf("RestoreInputBody.properties.merge missing property %q", prop)
+		}
+	}
 }

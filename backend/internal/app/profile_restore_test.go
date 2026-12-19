@@ -1,12 +1,14 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -306,10 +308,10 @@ func TestRestoreOnlyValidatesTheRequestShape(t *testing.T) {
 		"no current revision": {RestoreInput{Mode: RestoreModeRestoreOnly}, "current_revision_id"},
 		"not a uuid":          {RestoreInput{CurrentRevisionID: "nope", Mode: RestoreModeRestoreOnly}, "current_revision_id"},
 		"uuid v4":             {RestoreInput{CurrentRevisionID: "3f2b8c1e-5d4a-4b6f-9a1e-2c7d8e9f0a1b", Mode: RestoreModeRestoreOnly}, "current_revision_id"},
-		"merge mode":          {RestoreInput{CurrentRevisionID: cur, Mode: "restore_and_merge"}, "mode"},
+		"missing merge":       {RestoreInput{CurrentRevisionID: cur, Mode: RestoreModeRestoreAndMerge}, "merge"},
 		"unknown mode":        {RestoreInput{CurrentRevisionID: cur, Mode: "other"}, "mode"},
 		"no mode":             {RestoreInput{CurrentRevisionID: cur}, "mode"},
-		"merge object":        {RestoreInput{CurrentRevisionID: cur, Mode: RestoreModeRestoreOnly, HasMerge: true}, "merge"},
+		"merge object":        {RestoreInput{CurrentRevisionID: cur, Mode: RestoreModeRestoreOnly, Merge: &RestoreMergeInput{}}, "merge"},
 	}
 	for name, tc := range cases {
 		_, err := f.svc.RestoreProfile(t.Context(), f.userID, f.targetID, tc.in)
@@ -634,5 +636,802 @@ func TestRestoreOnlyNeverReadsHistoricalDeletedEntriesItDoesNotNeed(t *testing.T
 	}
 	if !reflect.DeepEqual(asked, []string{f.entry.ID}) {
 		t.Errorf("asked for %v, want only the target's deleted entry %s", asked, f.entry.ID)
+	}
+}
+
+type mergeFixture struct {
+	svc             *App
+	store           *fakeStore
+	userID          string
+	workID          string
+	eduID           string
+	entryKeepSameID domain.ProfileEntry
+	entryToDelete   domain.ProfileEntry
+	eduEntry        domain.ProfileEntry
+	targetID        string
+}
+
+func newMergeFixture(t *testing.T) mergeFixture {
+	t.Helper()
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+	workID := sectionID(t, svc, userID, "work")
+	eduID := sectionID(t, svc, userID, "education")
+	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example")); err != nil {
+		t.Fatal(err)
+	}
+	e1, err := svc.CreateProfileEntry(ctx, userID, workID, json.RawMessage(workData))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e2, err := svc.CreateProfileEntry(ctx, userID, workID, json.RawMessage(`{"name":"Beta Labs","position":"Intern","startDate":"2019","highlights":[{"text":"Built tests"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	edu, err := svc.CreateProfileEntry(ctx, userID, eduID, json.RawMessage(`{"institution":"State U","area":"CS","studyType":"BS"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	revs := store.revisionsFor(userID)
+	return mergeFixture{
+		svc:             svc,
+		store:           store,
+		userID:          userID,
+		workID:          workID,
+		eduID:           eduID,
+		entryKeepSameID: e1,
+		entryToDelete:   e2,
+		eduEntry:        edu,
+		targetID:        revs[len(revs)-1].ID,
+	}
+}
+
+func (f mergeFixture) latestID(t *testing.T) string {
+	t.Helper()
+	revs := f.store.revisionsFor(f.userID)
+	return revs[len(revs)-1].ID
+}
+
+func (f mergeFixture) snapshotState(t *testing.T) (
+	map[string]domain.ProfileSection,
+	map[string]domain.ProfileEntry,
+	domain.ProfileBasics,
+	int,
+) {
+	t.Helper()
+	sections := map[string]domain.ProfileSection{}
+	for k, v := range f.store.profileSections {
+		sections[k] = v
+	}
+	entries := map[string]domain.ProfileEntry{}
+	for k, v := range f.store.profileEntries {
+		entries[k] = v
+	}
+	return sections, entries, f.store.profileBasics[f.userID], len(f.store.revisionsFor(f.userID))
+}
+
+func TestRestoreMergeAppliesPairsConflictsAndKeptOrdering(t *testing.T) {
+	f := newMergeFixture(t)
+	ctx := t.Context()
+
+	// Create a newer work section and an unrelated newer project section.
+	newerWork := domain.ProfileSection{ID: domain.NewID(), UserID: f.userID, Slug: "work-2", Title: "Recent Work", EntryType: domain.EntryTypeWork, SortOrder: 20, IsCustom: true, Version: 1}
+	if err := f.store.CreateProfileSection(ctx, newerWork); err != nil {
+		t.Fatal(err)
+	}
+	newerProjects := domain.ProfileSection{ID: domain.NewID(), UserID: f.userID, Slug: "projects-2", Title: "New Projects", EntryType: domain.EntryTypeProject, SortOrder: 21, IsCustom: true, Version: 1}
+	if err := f.store.CreateProfileSection(ctx, newerProjects); err != nil {
+		t.Fatal(err)
+	}
+
+	// Modify e1 and move it into newerWork (same-ID moved conflict).
+	if _, err := f.svc.UpdateProfileEntry(ctx, f.userID, f.entryKeepSameID.ID, f.entryKeepSameID.Version, json.RawMessage(`{"name":"Acme Corp","position":"Principal Engineer","startDate":"2022"}`)); err != nil {
+		t.Fatal(err)
+	}
+	moved := f.store.profileEntries[f.entryKeepSameID.ID]
+	moved.SectionID = newerWork.ID
+	moved.DisplayStyle = "compact"
+	moved.IsFeatured = true
+	moved.SortOrder = 9
+	f.store.profileEntries[f.entryKeepSameID.ID] = moved
+
+	// Delete e2 and create a replacement in newerWork.
+	if err := f.svc.DeleteProfileEntry(ctx, f.userID, f.entryToDelete.ID, f.entryToDelete.Version); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := f.svc.CreateProfileEntry(ctx, f.userID, newerWork.ID, json.RawMessage(`{"name":"Beta Labs","position":"Staff Intern","startDate":"2019"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Create kept newer entries (one in newerWork, one in workID) and unkept entries to soft-delete.
+	keptFromNewer, err := f.svc.CreateProfileEntry(ctx, f.userID, newerWork.ID, json.RawMessage(`{"name":"Gamma","position":"Lead","startDate":"2024"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keptFromWork, err := f.svc.CreateProfileEntry(ctx, f.userID, f.workID, json.RawMessage(`{"name":"Delta","position":"CTO","startDate":"2025"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Set explicit sort_orders so keptFromWork (sort_order=1) precedes keptFromNewer (sort_order=5).
+	kw := f.store.profileEntries[keptFromWork.ID]
+	kw.SortOrder = 1
+	f.store.profileEntries[keptFromWork.ID] = kw
+	kn := f.store.profileEntries[keptFromNewer.ID]
+	kn.SortOrder = 5
+	f.store.profileEntries[keptFromNewer.ID] = kn
+
+	droppedInNewer, err := f.svc.CreateProfileEntry(ctx, f.userID, newerWork.ID, json.RawMessage(`{"name":"Dropped","position":"Temp","startDate":"2024"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	droppedInProjects, err := f.svc.CreateProfileEntry(ctx, f.userID, newerProjects.ID, json.RawMessage(`{"name":"Side App"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	revsBefore := len(f.store.revisionsFor(f.userID))
+	eduBefore := f.store.profileSections[f.eduID]
+	eduEntryBefore := f.store.profileEntries[f.eduEntry.ID]
+	deletedBefore := f.store.profileEntries[f.entryToDelete.ID]
+
+	res, err := f.svc.RestoreProfile(ctx, f.userID, f.targetID, RestoreInput{
+		CurrentRevisionID: f.latestID(t),
+		Mode:              RestoreModeRestoreAndMerge,
+		Merge: &RestoreMergeInput{
+			SectionPairs: []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: newerWork.ID}},
+			EntryPairs:   []MergeEntryPair{{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: replacement.ID}},
+			ConflictResolutions: []MergeConflictResolution{
+				{EntryID: f.entryKeepSameID.ID, Keep: ConflictKeepCurrent},
+				{EntryID: replacement.ID, Keep: ConflictKeepRestored},
+			},
+			KeepCurrentEntryIDs: []string{keptFromNewer.ID, keptFromWork.ID},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	revsAfter := f.store.revisionsFor(f.userID)
+	if !res.Restored || len(revsAfter) != revsBefore+1 {
+		t.Fatalf("restored = %v, revisions %d -> %d, want 1 appended", res.Restored, revsBefore, len(revsAfter))
+	}
+	lastRev := revsAfter[len(revsAfter)-1]
+	if res.Revision.ID != lastRev.ID || lastRev.ChangeSummary != "Restored from v5" {
+		t.Errorf("revision = %+v, want Restored from v5", lastRev)
+	}
+
+	// Same-ID conflict resolved with keep: "current" moves back to workID at restored position 0 with current content.
+	got1 := f.store.profileEntries[f.entryKeepSameID.ID]
+	if got1.SectionID != f.workID || got1.SortOrder != 0 || got1.DeletedAt != nil ||
+		got1.Data["position"] != "Principal Engineer" || got1.DisplayStyle != "compact" || !got1.IsFeatured {
+		t.Errorf("entry 1 = %+v, want in workID at sort_order 0 with current content", got1)
+	}
+
+	// Manual pair resolved with keep: "restored" keeps replacement's ID live in workID at position 1 with restored content.
+	gotRep := f.store.profileEntries[replacement.ID]
+	if gotRep.SectionID != f.workID || gotRep.SortOrder != 1 || gotRep.DeletedAt != nil ||
+		gotRep.Data["position"] != "Intern" || gotRep.DisplayStyle != "full" || gotRep.IsFeatured {
+		t.Errorf("replacement = %+v, want live in workID at sort_order 1 with restored content", gotRep)
+	}
+	if len(highlightsOf(t, gotRep)) != 1 || highlightsOf(t, gotRep)[0]["id"] != highlightsOf(t, f.entryToDelete)[0]["id"] {
+		t.Errorf("replacement highlights = %v, want restored highlight ID", highlightsOf(t, gotRep))
+	}
+	// Restored entry ID stays soft-deleted and untouched.
+	if gotDel := f.store.profileEntries[f.entryToDelete.ID]; !reflect.DeepEqual(gotDel, deletedBefore) {
+		t.Errorf("restored_entry_id row changed: %+v -> %+v", deletedBefore, gotDel)
+	}
+
+	// Kept newer entries append after restored entries in (sort_order, id) order with contiguous sort_orders.
+	gotKW := f.store.profileEntries[keptFromWork.ID]
+	gotKN := f.store.profileEntries[keptFromNewer.ID]
+	if gotKW.SectionID != f.workID || gotKW.SortOrder != 2 || gotKW.DeletedAt != nil {
+		t.Errorf("keptFromWork = %+v, want workID sort_order 2", gotKW)
+	}
+	if gotKN.SectionID != f.workID || gotKN.SortOrder != 3 || gotKN.DeletedAt != nil {
+		t.Errorf("keptFromNewer = %+v, want workID sort_order 3", gotKN)
+	}
+
+	// Non-kept, non-paired entries are soft-deleted; paired and unpaired newer sections are hidden.
+	if got := f.store.profileEntries[droppedInNewer.ID]; got.DeletedAt == nil {
+		t.Error("droppedInNewer remained live")
+	}
+	if got := f.store.profileEntries[droppedInProjects.ID]; got.DeletedAt == nil {
+		t.Error("droppedInProjects remained live")
+	}
+	if got := f.store.profileSections[newerWork.ID]; !got.IsHidden || got.DeletedAt != nil || got.Version != 2 {
+		t.Errorf("newerWork = %+v, want hidden live at version 2", got)
+	}
+	if got := f.store.profileSections[newerProjects.ID]; !got.IsHidden || got.DeletedAt != nil || got.Version != 2 {
+		t.Errorf("newerProjects = %+v, want hidden live at version 2", got)
+	}
+
+	// Untouched rows do not bump version.
+	if got := f.store.profileSections[f.eduID]; !reflect.DeepEqual(got, eduBefore) {
+		t.Errorf("untouched section changed: %+v -> %+v", eduBefore, got)
+	}
+	if got := f.store.profileEntries[f.eduEntry.ID]; !reflect.DeepEqual(got, eduEntryBefore) {
+		t.Errorf("untouched entry changed: %+v -> %+v", eduEntryBefore, got)
+	}
+
+	// Appended snapshot matches GetProfile canonical snapshot.
+	live, err := f.svc.GetProfile(ctx, f.userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSnap, err := domain.NewProfileSnapshot(live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lastRev.ContentHash != wantSnap.ContentHash || lastRev.SnapshotJSON != string(wantSnap.JSON) {
+		t.Errorf("appended snapshot differs from live profile")
+	}
+}
+
+func TestRestoreMergeManualPairKeepCurrentAndTieBreakOrdering(t *testing.T) {
+	f := newMergeFixture(t)
+	ctx := t.Context()
+
+	// Delete e2 and recreate in same section (no section_pairs needed).
+	if err := f.svc.DeleteProfileEntry(ctx, f.userID, f.entryToDelete.ID, f.entryToDelete.Version); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := f.svc.CreateProfileEntry(ctx, f.userID, f.workID, json.RawMessage(`{"name":"Beta Labs v2","position":"Staff Engineer","startDate":"2020"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := f.store.profileEntries[replacement.ID]
+	rep.DisplayStyle = "compact"
+	rep.IsFeatured = true
+	f.store.profileEntries[replacement.ID] = rep
+
+	// Add two kept entries with equal sort_order to verify tie-break by id asc.
+	keptA, err := f.svc.CreateProfileEntry(ctx, f.userID, f.workID, json.RawMessage(`{"name":"Tie A","position":"Eng","startDate":"2023"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keptB, err := f.svc.CreateProfileEntry(ctx, f.userID, f.workID, json.RawMessage(`{"name":"Tie B","position":"Eng","startDate":"2023"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ka := f.store.profileEntries[keptA.ID]
+	kb := f.store.profileEntries[keptB.ID]
+	ka.SortOrder, kb.SortOrder = 10, 10
+	f.store.profileEntries[keptA.ID] = ka
+	f.store.profileEntries[keptB.ID] = kb
+	// Persist a revision reflecting the current display_style, is_featured, and sort_orders.
+	if _, err := f.svc.SaveProfileBasics(ctx, f.userID, basicsInput(1, "Jordan Example Merged")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Introduce a gap in target sort_orders (0, 5) to verify contiguous assignment across section when kept entries exist.
+	var targetRev domain.ProfileRevision
+	for _, r := range f.store.revisionsFor(f.userID) {
+		if r.ID == f.targetID {
+			targetRev = r
+			break
+		}
+	}
+	targetRev.SnapshotJSON = strings.Replace(targetRev.SnapshotJSON, `"sort_order":1`, `"sort_order":5`, 1)
+	f.store.profileRevisions[f.targetID] = targetRev
+
+	res, err := f.svc.RestoreProfile(ctx, f.userID, f.targetID, RestoreInput{
+		CurrentRevisionID: f.latestID(t),
+		Mode:              RestoreModeRestoreAndMerge,
+		Merge: &RestoreMergeInput{
+			EntryPairs:          []MergeEntryPair{{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: replacement.ID}},
+			ConflictResolutions: []MergeConflictResolution{{EntryID: replacement.ID, Keep: ConflictKeepCurrent}},
+			KeepCurrentEntryIDs: []string{keptB.ID, keptA.ID},
+		},
+	})
+	if err != nil || !res.Restored {
+		t.Fatalf("restore = %+v, %v", res, err)
+	}
+
+	gotRep := f.store.profileEntries[replacement.ID]
+	if gotRep.SortOrder != 1 || gotRep.Data["name"] != "Beta Labs v2" || gotRep.DisplayStyle != "compact" || !gotRep.IsFeatured || gotRep.DeletedAt != nil {
+		t.Errorf("replacement = %+v, want kept current content at sort_order 1", gotRep)
+	}
+	if f.store.profileEntries[f.entryToDelete.ID].DeletedAt == nil {
+		t.Error("restored_entry_id was un-deleted")
+	}
+
+	// Tie-break by ID ascending.
+	firstID, secondID := keptA.ID, keptB.ID
+	if cmp.Compare(keptB.ID, keptA.ID) < 0 {
+		firstID, secondID = keptB.ID, keptA.ID
+	}
+	if got := f.store.profileEntries[firstID]; got.SortOrder != 2 {
+		t.Errorf("first tie-broken kept entry sort_order = %d, want 2", got.SortOrder)
+	}
+	if got := f.store.profileEntries[secondID]; got.SortOrder != 3 {
+		t.Errorf("second tie-broken kept entry sort_order = %d, want 3", got.SortOrder)
+	}
+}
+
+func TestRestoreMergeSameIDConflictsAndCanonicalEquality(t *testing.T) {
+	t.Run("canonical equal spelling creates no conflict", func(t *testing.T) {
+		f := newMergeFixture(t)
+		ctx := t.Context()
+		// Save with custom n:1, then rewrite stored entry with n:1.0 and empty list.
+		if _, err := f.svc.UpdateProfileEntry(ctx, f.userID, f.entryKeepSameID.ID, f.entryKeepSameID.Version,
+			json.RawMessage(`{"name":"Acme","position":"Data Engineer","startDate":"2022","custom":{"n":1}}`)); err != nil {
+			t.Fatal(err)
+		}
+		target := f.latestID(t)
+		e := f.store.profileEntries[f.entryKeepSameID.ID]
+		e.Data = maps.Clone(e.Data)
+		e.Data["custom"] = map[string]any{"n": json.Number("1.0")}
+		e.Data["extra"] = []any{}
+		f.store.profileEntries[f.entryKeepSameID.ID] = e
+
+		res, err := f.svc.RestoreProfile(ctx, f.userID, target, RestoreInput{
+			CurrentRevisionID: target,
+			Mode:              RestoreModeRestoreAndMerge,
+			Merge:             &RestoreMergeInput{},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Restored {
+			t.Error("expected no-op restore when only canonical spelling differed")
+		}
+	})
+
+	t.Run("moved entry differing in data, display_style, or is_featured requires conflict resolution", func(t *testing.T) {
+		for kind, mutate := range map[string]func(*domain.ProfileEntry){
+			"data":          func(e *domain.ProfileEntry) { e.Data = map[string]any{"name": "Changed", "position": "X", "startDate": "2022"} },
+			"display_style": func(e *domain.ProfileEntry) { e.DisplayStyle = "compact" },
+			"is_featured":   func(e *domain.ProfileEntry) { e.IsFeatured = true },
+		} {
+			t.Run(kind, func(t *testing.T) {
+				f := newMergeFixture(t)
+				ctx := t.Context()
+				newer := domain.ProfileSection{ID: domain.NewID(), UserID: f.userID, Slug: "extra", Title: "Extra", EntryType: domain.EntryTypeWork, SortOrder: 20, IsCustom: true, Version: 1}
+				if err := f.store.CreateProfileSection(ctx, newer); err != nil {
+					t.Fatal(err)
+				}
+				e := f.store.profileEntries[f.entryKeepSameID.ID]
+				e.SectionID = newer.ID
+				mutate(&e)
+				f.store.profileEntries[f.entryKeepSameID.ID] = e
+				if _, err := f.svc.SaveProfileBasics(ctx, f.userID, basicsInput(1, "Jordan Example")); err != nil {
+					t.Fatal(err)
+				}
+				sectionsBefore, entriesBefore, basicsBefore, revsBefore := f.snapshotState(t)
+
+				_, err := f.svc.RestoreProfile(ctx, f.userID, f.targetID, RestoreInput{
+					CurrentRevisionID: f.latestID(t),
+					Mode:              RestoreModeRestoreAndMerge,
+					Merge:             &RestoreMergeInput{},
+				})
+				wantCode(t, err, "invalid_input", "merge.conflict_resolutions")
+
+				sectionsAfter, entriesAfter, basicsAfter, revsAfter := f.snapshotState(t)
+				if !reflect.DeepEqual(sectionsBefore, sectionsAfter) || !reflect.DeepEqual(entriesBefore, entriesAfter) ||
+					!reflect.DeepEqual(basicsBefore, basicsAfter) || revsBefore != revsAfter {
+					t.Error("omitted conflict resolution mutated state")
+				}
+
+				// Providing keep: "restored" succeeds and puts original content back in workID.
+				res, err := f.svc.RestoreProfile(ctx, f.userID, f.targetID, RestoreInput{
+					CurrentRevisionID: f.latestID(t),
+					Mode:              RestoreModeRestoreAndMerge,
+					Merge: &RestoreMergeInput{
+						ConflictResolutions: []MergeConflictResolution{{EntryID: f.entryKeepSameID.ID, Keep: ConflictKeepRestored}},
+					},
+				})
+				if err != nil || !res.Restored {
+					t.Fatalf("restore with resolution = %+v, %v", res, err)
+				}
+				got := f.store.profileEntries[f.entryKeepSameID.ID]
+				if got.SectionID != f.workID || got.DisplayStyle != "full" || got.IsFeatured || got.Data["name"] != f.entryKeepSameID.Data["name"] {
+					t.Errorf("restored entry = %+v, want target content in workID", got)
+				}
+			})
+		}
+	})
+
+	t.Run("moved entry with identical canonical content is not a conflict", func(t *testing.T) {
+		f := newMergeFixture(t)
+		ctx := t.Context()
+		newer := domain.ProfileSection{ID: domain.NewID(), UserID: f.userID, Slug: "extra", Title: "Extra", EntryType: domain.EntryTypeWork, SortOrder: 20, IsCustom: true, Version: 1}
+		if err := f.store.CreateProfileSection(ctx, newer); err != nil {
+			t.Fatal(err)
+		}
+		e := f.store.profileEntries[f.entryKeepSameID.ID]
+		e.SectionID = newer.ID
+		f.store.profileEntries[f.entryKeepSameID.ID] = e
+		if _, err := f.svc.SaveProfileBasics(ctx, f.userID, basicsInput(1, "Jordan Example")); err != nil {
+			t.Fatal(err)
+		}
+		res, err := f.svc.RestoreProfile(ctx, f.userID, f.targetID, RestoreInput{
+			CurrentRevisionID: f.latestID(t),
+			Mode:              RestoreModeRestoreAndMerge,
+			Merge:             &RestoreMergeInput{},
+		})
+		if err != nil || !res.Restored {
+			t.Fatalf("restore = %+v, %v", res, err)
+		}
+		if got := f.store.profileEntries[f.entryKeepSameID.ID]; got.SectionID != f.workID {
+			t.Errorf("section = %s, want %s", got.SectionID, f.workID)
+		}
+	})
+}
+
+func TestRestoreMergeValidationRejectsInvalidInputsWithoutWriting(t *testing.T) {
+	f := newMergeFixture(t)
+	ctx := t.Context()
+
+	// Another member's section and entry (foreign IDs).
+	other, err := f.svc.CreateMember(ctx, "foreigner", "temporary-password-12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreignWork := sectionID(t, f.svc, other.ID, "work")
+	foreignEntry, err := f.svc.CreateProfileEntry(ctx, other.ID, foreignWork, json.RawMessage(workData))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Drift f's profile.
+	newerWork := domain.ProfileSection{ID: domain.NewID(), UserID: f.userID, Slug: "work-2", Title: "New Work", EntryType: domain.EntryTypeWork, SortOrder: 20, IsCustom: true, Version: 1}
+	newerWork2 := domain.ProfileSection{ID: domain.NewID(), UserID: f.userID, Slug: "work-3", Title: "New Work 2", EntryType: domain.EntryTypeWork, SortOrder: 21, IsCustom: true, Version: 1}
+	newerEdu := domain.ProfileSection{ID: domain.NewID(), UserID: f.userID, Slug: "edu-2", Title: "New Edu", EntryType: domain.EntryTypeEducation, SortOrder: 22, IsCustom: true, Version: 1}
+	deletedSec := domain.ProfileSection{ID: domain.NewID(), UserID: f.userID, Slug: "old-work", Title: "Old Work", EntryType: domain.EntryTypeWork, SortOrder: 23, IsCustom: true, Version: 1}
+	gone := time.Now().UTC()
+	deletedSec.DeletedAt = &gone
+	for _, s := range []domain.ProfileSection{newerWork, newerWork2, newerEdu, deletedSec} {
+		if err := f.store.CreateProfileSection(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Soft-delete e2 so it can be used on restored_entry_id side.
+	if err := f.svc.DeleteProfileEntry(ctx, f.userID, f.entryToDelete.ID, f.entryToDelete.Version); err != nil {
+		t.Fatal(err)
+	}
+	newerEntryWork, err := f.svc.CreateProfileEntry(ctx, f.userID, newerWork.ID, json.RawMessage(`{"name":"NewCo","position":"Eng","startDate":"2024"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newerEntryWork2, err := f.svc.CreateProfileEntry(ctx, f.userID, newerWork2.ID, json.RawMessage(`{"name":"NewCo2","position":"Eng","startDate":"2024"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newerEntryEdu, err := f.svc.CreateProfileEntry(ctx, f.userID, newerEdu.ID, json.RawMessage(`{"institution":"MIT","area":"AI","studyType":"MS"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deletedNewerEntry, err := f.svc.CreateProfileEntry(ctx, f.userID, f.workID, json.RawMessage(`{"name":"Temp","position":"Eng","startDate":"2024"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.DeleteProfileEntry(ctx, f.userID, deletedNewerEntry.ID, deletedNewerEntry.Version); err != nil {
+		t.Fatal(err)
+	}
+	// Change basics too so basics would differ if anything wrote.
+	if _, err := f.svc.SaveProfileBasics(ctx, f.userID, basicsInput(1, "Changed")); err != nil {
+		t.Fatal(err)
+	}
+
+	cur := f.latestID(t)
+	cases := map[string]struct {
+		merge RestoreMergeInput
+		field string
+	}{
+		"empty restored_section_id": {
+			RestoreMergeInput{SectionPairs: []MergeSectionPair{{RestoredSectionID: "", CurrentSectionID: newerWork.ID}}},
+			"merge.section_pairs.restored_section_id",
+		},
+		"unknown restored_section_id": {
+			RestoreMergeInput{SectionPairs: []MergeSectionPair{{RestoredSectionID: domain.NewID(), CurrentSectionID: newerWork.ID}}},
+			"merge.section_pairs.restored_section_id",
+		},
+		"duplicate restored_section_id": {
+			RestoreMergeInput{SectionPairs: []MergeSectionPair{
+				{RestoredSectionID: f.workID, CurrentSectionID: newerWork.ID},
+				{RestoredSectionID: f.workID, CurrentSectionID: newerWork2.ID},
+			}},
+			"merge.section_pairs.restored_section_id",
+		},
+		"empty current_section_id": {
+			RestoreMergeInput{SectionPairs: []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: ""}}},
+			"merge.section_pairs.current_section_id",
+		},
+		"deleted current_section_id": {
+			RestoreMergeInput{SectionPairs: []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: deletedSec.ID}}},
+			"merge.section_pairs.current_section_id",
+		},
+		"foreign current_section_id": {
+			RestoreMergeInput{SectionPairs: []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: foreignWork}}},
+			"merge.section_pairs.current_section_id",
+		},
+		"current_section_id already in target": {
+			RestoreMergeInput{SectionPairs: []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: f.workID}}},
+			"merge.section_pairs.current_section_id",
+		},
+		"duplicate current_section_id": {
+			RestoreMergeInput{SectionPairs: []MergeSectionPair{
+				{RestoredSectionID: f.workID, CurrentSectionID: newerWork.ID},
+				{RestoredSectionID: f.eduID, CurrentSectionID: newerWork.ID},
+			}},
+			"merge.section_pairs.current_section_id",
+		},
+		"incompatible section entry_type": {
+			RestoreMergeInput{SectionPairs: []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: newerEdu.ID}}},
+			"merge.section_pairs.current_section_id",
+		},
+		"empty restored_entry_id": {
+			RestoreMergeInput{EntryPairs: []MergeEntryPair{{RestoredEntryID: "", CurrentEntryID: newerEntryWork.ID}}},
+			"merge.entry_pairs.restored_entry_id",
+		},
+		"unknown restored_entry_id": {
+			RestoreMergeInput{EntryPairs: []MergeEntryPair{{RestoredEntryID: domain.NewID(), CurrentEntryID: newerEntryWork.ID}}},
+			"merge.entry_pairs.restored_entry_id",
+		},
+		"restored_entry_id still live": {
+			RestoreMergeInput{EntryPairs: []MergeEntryPair{{RestoredEntryID: f.entryKeepSameID.ID, CurrentEntryID: newerEntryWork.ID}}},
+			"merge.entry_pairs.restored_entry_id",
+		},
+		"duplicate restored_entry_id": {
+			RestoreMergeInput{
+				SectionPairs: []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: newerWork.ID}},
+				EntryPairs: []MergeEntryPair{
+					{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: newerEntryWork.ID},
+					{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: newerEntryWork2.ID},
+				},
+			},
+			"merge.entry_pairs.restored_entry_id",
+		},
+		"empty current_entry_id": {
+			RestoreMergeInput{EntryPairs: []MergeEntryPair{{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: ""}}},
+			"merge.entry_pairs.current_entry_id",
+		},
+		"deleted current_entry_id": {
+			RestoreMergeInput{EntryPairs: []MergeEntryPair{{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: deletedNewerEntry.ID}}},
+			"merge.entry_pairs.current_entry_id",
+		},
+		"foreign current_entry_id": {
+			RestoreMergeInput{EntryPairs: []MergeEntryPair{{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: foreignEntry.ID}}},
+			"merge.entry_pairs.current_entry_id",
+		},
+		"current_entry_id already in target": {
+			RestoreMergeInput{EntryPairs: []MergeEntryPair{{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: f.entryKeepSameID.ID}}},
+			"merge.entry_pairs.current_entry_id",
+		},
+		"duplicate current_entry_id": {
+			RestoreMergeInput{
+				SectionPairs: []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: newerWork.ID}},
+				EntryPairs: []MergeEntryPair{
+					{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: newerEntryWork.ID},
+					{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: newerEntryWork.ID},
+				},
+			},
+			"merge.entry_pairs.restored_entry_id",
+		},
+		"entry pair incompatible entry_type": {
+			RestoreMergeInput{EntryPairs: []MergeEntryPair{{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: newerEntryEdu.ID}}},
+			"merge.entry_pairs.current_entry_id",
+		},
+		"entry pair unpaired sections of same type": {
+			RestoreMergeInput{EntryPairs: []MergeEntryPair{{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: newerEntryWork.ID}}},
+			"merge.entry_pairs.current_entry_id",
+		},
+		"keep empty id": {
+			RestoreMergeInput{KeepCurrentEntryIDs: []string{""}},
+			"merge.keep_current_entry_ids",
+		},
+		"keep duplicate id": {
+			RestoreMergeInput{
+				SectionPairs:        []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: newerWork.ID}},
+				KeepCurrentEntryIDs: []string{newerEntryWork.ID, newerEntryWork.ID},
+			},
+			"merge.keep_current_entry_ids",
+		},
+		"keep foreign entry": {
+			RestoreMergeInput{KeepCurrentEntryIDs: []string{foreignEntry.ID}},
+			"merge.keep_current_entry_ids",
+		},
+		"keep deleted entry": {
+			RestoreMergeInput{KeepCurrentEntryIDs: []string{deletedNewerEntry.ID}},
+			"merge.keep_current_entry_ids",
+		},
+		"keep entry already in target": {
+			RestoreMergeInput{KeepCurrentEntryIDs: []string{f.entryKeepSameID.ID}},
+			"merge.keep_current_entry_ids",
+		},
+		"keep overlaps entry_pairs": {
+			RestoreMergeInput{
+				SectionPairs:        []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: newerWork.ID}},
+				EntryPairs:          []MergeEntryPair{{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: newerEntryWork.ID}},
+				KeepCurrentEntryIDs: []string{newerEntryWork.ID},
+			},
+			"merge.keep_current_entry_ids",
+		},
+		"keep entry in unpaired newer section": {
+			RestoreMergeInput{KeepCurrentEntryIDs: []string{newerEntryWork.ID}},
+			"merge.keep_current_entry_ids",
+		},
+		"conflict resolution empty entry_id": {
+			RestoreMergeInput{ConflictResolutions: []MergeConflictResolution{{EntryID: "", Keep: ConflictKeepRestored}}},
+			"merge.conflict_resolutions",
+		},
+		"conflict resolution invalid keep": {
+			RestoreMergeInput{
+				SectionPairs:        []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: newerWork.ID}},
+				EntryPairs:          []MergeEntryPair{{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: newerEntryWork.ID}},
+				ConflictResolutions: []MergeConflictResolution{{EntryID: newerEntryWork.ID, Keep: "neither"}},
+			},
+			"merge.conflict_resolutions.keep",
+		},
+		"conflict resolution non-conflicting entry": {
+			RestoreMergeInput{ConflictResolutions: []MergeConflictResolution{{EntryID: f.entryKeepSameID.ID, Keep: ConflictKeepRestored}}},
+			"merge.conflict_resolutions",
+		},
+		"conflict resolution missing manual pair": {
+			RestoreMergeInput{
+				SectionPairs:        []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: newerWork.ID}},
+				EntryPairs:          []MergeEntryPair{{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: newerEntryWork.ID}},
+				ConflictResolutions: []MergeConflictResolution{},
+			},
+			"merge.conflict_resolutions",
+		},
+		"conflict resolution duplicate": {
+			RestoreMergeInput{
+				SectionPairs: []MergeSectionPair{{RestoredSectionID: f.workID, CurrentSectionID: newerWork.ID}},
+				EntryPairs:   []MergeEntryPair{{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: newerEntryWork.ID}},
+				ConflictResolutions: []MergeConflictResolution{
+					{EntryID: newerEntryWork.ID, Keep: ConflictKeepRestored},
+					{EntryID: newerEntryWork.ID, Keep: ConflictKeepCurrent},
+				},
+			},
+			"merge.conflict_resolutions",
+		},
+	}
+
+	sectionsBefore, entriesBefore, basicsBefore, revsBefore := f.snapshotState(t)
+	for name, tc := range cases {
+		_, err := f.svc.RestoreProfile(ctx, f.userID, f.targetID, RestoreInput{
+			CurrentRevisionID: cur,
+			Mode:              RestoreModeRestoreAndMerge,
+			Merge:             &tc.merge,
+		})
+		if !errors.Is(err, domain.ErrInvalidInput) {
+			t.Errorf("%s: error = %v, want invalid input", name, err)
+			continue
+		}
+		wantCode(t, err, "invalid_input", tc.field)
+		sectionsAfter, entriesAfter, basicsAfter, revsAfter := f.snapshotState(t)
+		if !reflect.DeepEqual(sectionsBefore, sectionsAfter) || !reflect.DeepEqual(entriesBefore, entriesAfter) ||
+			!reflect.DeepEqual(basicsBefore, basicsAfter) || revsBefore != revsAfter {
+			t.Fatalf("%s: validation failure mutated state", name)
+		}
+	}
+}
+
+func TestRestoreMergeDuplicateCurrentEntryIDInEntryPairs(t *testing.T) {
+	f := newMergeFixture(t)
+	ctx := t.Context()
+	// Create two target entries that are soft-deleted later so both restored_entry_ids are distinct.
+	e3, err := f.svc.CreateProfileEntry(ctx, f.userID, f.workID, json.RawMessage(`{"name":"Gamma","position":"Eng","startDate":"2020"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := f.latestID(t)
+	if err := f.svc.DeleteProfileEntry(ctx, f.userID, f.entryToDelete.ID, f.entryToDelete.Version); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.DeleteProfileEntry(ctx, f.userID, e3.ID, e3.Version); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := f.svc.CreateProfileEntry(ctx, f.userID, f.workID, json.RawMessage(`{"name":"Rep","position":"Eng","startDate":"2021"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = f.svc.RestoreProfile(ctx, f.userID, target, RestoreInput{
+		CurrentRevisionID: f.latestID(t),
+		Mode:              RestoreModeRestoreAndMerge,
+		Merge: &RestoreMergeInput{
+			EntryPairs: []MergeEntryPair{
+				{RestoredEntryID: f.entryToDelete.ID, CurrentEntryID: rep.ID},
+				{RestoredEntryID: e3.ID, CurrentEntryID: rep.ID},
+			},
+		},
+	})
+	wantCode(t, err, "invalid_input", "merge.entry_pairs.current_entry_id")
+}
+
+func TestRestoreMergeStaleCurrentRevisionConflictsBeforeMergeValidation(t *testing.T) {
+	f := newMergeFixture(t)
+	ctx := t.Context()
+	if _, err := f.svc.SaveProfileBasics(ctx, f.userID, basicsInput(1, "Updated")); err != nil {
+		t.Fatal(err)
+	}
+	sectionsBefore, entriesBefore, basicsBefore, revsBefore := f.snapshotState(t)
+
+	// Even with an incomplete/invalid merge payload, stale current_revision_id must return 409 first.
+	_, err := f.svc.RestoreProfile(ctx, f.userID, f.targetID, RestoreInput{
+		CurrentRevisionID: f.targetID,
+		Mode:              RestoreModeRestoreAndMerge,
+		Merge: &RestoreMergeInput{
+			SectionPairs: []MergeSectionPair{{RestoredSectionID: domain.NewID(), CurrentSectionID: domain.NewID()}},
+		},
+	})
+	if !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("error = %v, want conflict", err)
+	}
+	wantCode(t, err, "conflict", "current_revision_id")
+	sectionsAfter, entriesAfter, basicsAfter, revsAfter := f.snapshotState(t)
+	if !reflect.DeepEqual(sectionsBefore, sectionsAfter) || !reflect.DeepEqual(entriesBefore, entriesAfter) ||
+		!reflect.DeepEqual(basicsBefore, basicsAfter) || revsBefore != revsAfter {
+		t.Error("stale merge wrote something")
+	}
+}
+
+func TestRestoreMergeNoOpWhenMergedStateMatchesLatest(t *testing.T) {
+	f := newMergeFixture(t)
+	ctx := t.Context()
+
+	// Edit e1 and add a new entry eNew in workID.
+	if _, err := f.svc.UpdateProfileEntry(ctx, f.userID, f.entryKeepSameID.ID, f.entryKeepSameID.Version,
+		json.RawMessage(`{"name":"Acme","position":"Lead","startDate":"2022"}`)); err != nil {
+		t.Fatal(err)
+	}
+	eNew, err := f.svc.CreateProfileEntry(ctx, f.userID, f.workID, json.RawMessage(`{"name":"NewCo","position":"Eng","startDate":"2025"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sectionsBefore, entriesBefore, _, revsBefore := f.snapshotState(t)
+
+	// Restoring targetID while keeping current on e1 and keeping eNew produces the exact latest state.
+	res, err := f.svc.RestoreProfile(ctx, f.userID, f.targetID, RestoreInput{
+		CurrentRevisionID: f.latestID(t),
+		Mode:              RestoreModeRestoreAndMerge,
+		Merge: &RestoreMergeInput{
+			ConflictResolutions: []MergeConflictResolution{{EntryID: f.entryKeepSameID.ID, Keep: ConflictKeepCurrent}},
+			KeepCurrentEntryIDs: []string{eNew.ID},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Restored {
+		t.Error("expected Restored = false when merged result matches latest revision")
+	}
+	sectionsAfter, entriesAfter, _, revsAfter := f.snapshotState(t)
+	if !reflect.DeepEqual(sectionsBefore, sectionsAfter) || !reflect.DeepEqual(entriesBefore, entriesAfter) || revsBefore != revsAfter {
+		t.Error("no-op merge modified rows or revisions")
+	}
+}
+
+func TestRestoreMergeRollsBackEverythingWhenAWriteFails(t *testing.T) {
+	f := newMergeFixture(t)
+	ctx := t.Context()
+	if _, err := f.svc.SaveProfileBasics(ctx, f.userID, basicsInput(1, "Changed Name")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.UpdateProfileEntry(ctx, f.userID, f.entryKeepSameID.ID, f.entryKeepSameID.Version,
+		json.RawMessage(`{"name":"Changed","position":"PM","startDate":"2023"}`)); err != nil {
+		t.Fatal(err)
+	}
+	sectionsBefore, entriesBefore, basicsBefore, revsBefore := f.snapshotState(t)
+
+	svc := New(failingEntryRestore{f.store}, &fakeHasher{})
+	_, err := svc.RestoreProfile(ctx, f.userID, f.targetID, RestoreInput{
+		CurrentRevisionID: f.latestID(t),
+		Mode:              RestoreModeRestoreAndMerge,
+		Merge: &RestoreMergeInput{
+			ConflictResolutions: []MergeConflictResolution{{EntryID: f.entryKeepSameID.ID, Keep: ConflictKeepRestored}},
+		},
+	})
+	if err == nil {
+		t.Fatal("restore succeeded although entry write failed")
+	}
+	sectionsAfter, entriesAfter, basicsAfter, revsAfter := f.snapshotState(t)
+	if !reflect.DeepEqual(sectionsBefore, sectionsAfter) || !reflect.DeepEqual(entriesBefore, entriesAfter) ||
+		!reflect.DeepEqual(basicsBefore, basicsAfter) || revsBefore != revsAfter {
+		t.Error("failed merge committed partial changes")
 	}
 }

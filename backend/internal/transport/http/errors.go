@@ -157,8 +157,13 @@ func extractHumaDetails(errs []error) []domain.Detail {
 		field, index := splitHumaIndex(normalizeHumaLocation(ed.Location))
 		message := ed.Message
 		if missing, ok := extractRequiredPropertyName(ed.Message); ok {
-			field = strings.TrimPrefix(field+"."+missing, ".")
-			message = "Required"
+			// Keep merge.conflict_resolutions as the reported field so omitted entry_id matches empty entry_id (rest-routes 8.4).
+			if field == "merge.conflict_resolutions" && missing == "entry_id" {
+				message = "entry_id is required"
+			} else {
+				field = strings.TrimPrefix(field+"."+missing, ".")
+				message = "Required"
+			}
 		}
 		if field == "" {
 			continue
