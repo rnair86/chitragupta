@@ -790,7 +790,8 @@ func TestRestoreMergeRouteErrorsAndOpenAPISchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	foreignEntry, err := env.app.CreateProfileEntry(ctx, noorID, noorProfile.Sections[0].ID, json.RawMessage(`{"name":"Other","position":"Eng","startDate":"2020"}`))
+	foreignWorkID := noorProfile.Sections[0].ID
+	foreignEntry, err := env.app.CreateProfileEntry(ctx, noorID, foreignWorkID, json.RawMessage(`{"name":"Other","position":"Eng","startDate":"2020"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -862,6 +863,33 @@ func TestRestoreMergeRouteErrorsAndOpenAPISchema(t *testing.T) {
 		t.Errorf("bad keep body = %s", w.Body)
 	}
 
+	// 400 when entry_id is omitted or empty in conflict_resolutions (both report merge.conflict_resolutions with index).
+	for name, body := range map[string]string{
+		"omitted entry_id": `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"conflict_resolutions":[{"keep":"current"}]}}`,
+		"empty entry_id":   `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"conflict_resolutions":[{"entry_id":"","keep":"current"}]}}`,
+	} {
+		w = doJSON(env.handler, http.MethodPost, restoreURL(targetID), body, nil, cookie)
+		assertError(t, w, http.StatusBadRequest, "invalid_input")
+		if !strings.Contains(w.Body.String(), `"field":"merge.conflict_resolutions"`) || !strings.Contains(w.Body.String(), `"index":0`) {
+			t.Errorf("%s body = %s, want field merge.conflict_resolutions and index 0", name, w.Body)
+		}
+	}
+
+	// 400 when duplicate section_pairs or foreign current_section_id is supplied.
+	dupSection := `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"section_pairs":[{"restored_section_id":"` + eduID + `","current_section_id":"` + newerEdu.ID + `"},{"restored_section_id":"` + eduID + `","current_section_id":"` + domain.NewID() + `"}]}}`
+	w = doJSON(env.handler, http.MethodPost, restoreURL(targetID), dupSection, nil, cookie)
+	assertError(t, w, http.StatusBadRequest, "invalid_input")
+	if !strings.Contains(w.Body.String(), `"field":"merge.section_pairs.restored_section_id"`) || !strings.Contains(w.Body.String(), `"index":1`) {
+		t.Errorf("dup section body = %s", w.Body)
+	}
+
+	foreignSection := `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"section_pairs":[{"restored_section_id":"` + workID + `","current_section_id":"` + foreignWorkID + `"}]}}`
+	w = doJSON(env.handler, http.MethodPost, restoreURL(targetID), foreignSection, nil, cookie)
+	assertError(t, w, http.StatusBadRequest, "invalid_input")
+	if !strings.Contains(w.Body.String(), `"field":"merge.section_pairs.current_section_id"`) || !strings.Contains(w.Body.String(), `"index":0`) {
+		t.Errorf("foreign section body = %s", w.Body)
+	}
+
 	// 400 when foreign entry ID is supplied in keep_current_entry_ids.
 	foreignKeep := `{"current_revision_id":"` + curID + `","mode":"restore_and_merge","merge":{"keep_current_entry_ids":["` + foreignEntry.ID + `"],"conflict_resolutions":[{"entry_id":"` + e1.ID + `","keep":"restored"}]}}`
 	w = doJSON(env.handler, http.MethodPost, restoreURL(targetID), foreignKeep, nil, cookie)
@@ -876,6 +904,22 @@ func TestRestoreMergeRouteErrorsAndOpenAPISchema(t *testing.T) {
 	assertError(t, w, http.StatusConflict, "conflict")
 	if !strings.Contains(w.Body.String(), `"field":"current_revision_id"`) {
 		t.Errorf("stale body = %s", w.Body)
+	}
+
+	// Confirm none of the error requests mutated profile state or revisions.
+	afterProfile, err := env.app.GetProfile(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterRevs, err := env.app.ListProfileRevisions(ctx, userID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterRevs.Revisions) != len(latestPage.Revisions) || afterRevs.Revisions[0].ID != curID {
+		t.Errorf("revisions mutated on error responses: got %d (%s), want %d (%s)", len(afterRevs.Revisions), afterRevs.Revisions[0].ID, len(latestPage.Revisions), curID)
+	}
+	if afterProfile.Sections[0].Entries[0].Data["position"] != "Director" {
+		t.Errorf("entry mutated on error responses: %+v", afterProfile.Sections[0].Entries[0].Data)
 	}
 
 	// Verify OpenAPI schema exposes typed merge fields.
