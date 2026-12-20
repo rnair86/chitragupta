@@ -77,6 +77,9 @@
     return refused !== null;
   }
 
+  const isSnapshot = (v: ProfileSnapshot | Refusal | 'error'): v is ProfileSnapshot =>
+    typeof v === 'object' && v !== null;
+
   async function snapshotOf(id: string): Promise<ProfileSnapshot | Refusal | 'error'> {
     const cached = snapshots[id];
     if (cached) return cached;
@@ -116,22 +119,16 @@
         snapshotOf(latest.id)
       ]);
       if (mine !== seq) return;
-      for (const result of [targetSnapshot, currentSnapshot]) {
-        if (result === 'error') {
-          phase = { kind: 'load-error' };
-          return;
-        }
-        if (typeof result === 'string') {
-          endedByRefusal(result);
-          return;
-        }
+      if (!isSnapshot(targetSnapshot) || !isSnapshot(currentSnapshot)) {
+        const failed = [targetSnapshot, currentSnapshot].find((r) => !isSnapshot(r));
+        if (failed === 'gate' || failed === 'member' || failed === 'session')
+          endedByRefusal(failed);
+        else phase = { kind: 'load-error' };
+        return;
       }
       phase = {
         kind: 'ready',
-        preview: buildRestoreOnlyPreview(
-          targetSnapshot as ProfileSnapshot,
-          currentSnapshot as ProfileSnapshot
-        ),
+        preview: buildRestoreOnlyPreview(targetSnapshot, currentSnapshot),
         currentRevisionId: latest.id
       };
     } catch {
@@ -162,10 +159,13 @@
       outcome = 'failed';
     }
     if (closed) return;
-    submitting = false;
     if (outcome === 'restored') {
+      // Keep Confirm disabled until the caller has taken the dialog down.
       await onrestored();
-    } else if (outcome === 'unchanged') {
+      return;
+    }
+    submitting = false;
+    if (outcome === 'unchanged') {
       phase = { kind: 'unchanged' };
     } else if (outcome === 'stale') {
       staleNotice = true;

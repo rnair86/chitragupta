@@ -165,6 +165,7 @@ describe('buildRestoreOnlyPreview', () => {
     );
     expect(p.hiddenSections).toHaveLength(1);
     expect(p.hiddenSections[0].removedEntryCount).toBe(0);
+    expect(p.isNoOp).toBe(false);
   });
 
   it('brings back a section that was deleted since, with its entries', () => {
