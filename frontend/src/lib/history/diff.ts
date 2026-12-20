@@ -77,7 +77,7 @@ export function normalizeSnapshot(snapshot: ProfileSnapshot): ProfileSnapshot {
 
 // RFC 8785 key order (UTF-16 code units, which is the default string sort) with ECMAScript
 // numbers, so two values are equal exactly when the server would hash them equal.
-function canonical(v: Json): string {
+export function canonical(v: Json): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
   if (isObj(v)) {
     const keys = Object.keys(v).sort();
@@ -387,7 +387,7 @@ function trimSingle(fields: FieldChange[], name: string): FieldChange[] {
 
 const HEADING_KEYS = ['name', 'position', 'title', 'institution', 'degree', 'company', 'role'];
 
-function entryLabel(entry: Entry): string {
+export function entryLabel(entry: Entry): string {
   const found: string[] = [];
   for (const key of HEADING_KEYS) {
     const v = entry.data[key];

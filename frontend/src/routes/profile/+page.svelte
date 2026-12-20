@@ -54,6 +54,9 @@
   let retrying = $state(false);
   // Bumped after each completed save so the History drawer reloads its first page.
   let historyRefresh = $state(0);
+  // Bumped after a restore. Open editors copy their values when they mount, so each one remounts
+  // from the restored profile instead of keeping a draft that no longer matches the server.
+  let restoreEpoch = $state(0);
   let activeAnchor = $state('basics');
   let editingBasics = $state(false);
   let basicsStatus = $state('');
@@ -80,6 +83,12 @@
   }
 
   let entryEditor = $state<EntryEditor | null>(null);
+
+  function handleRestored() {
+    // An entry the restore removed has nothing left to edit.
+    if (entryEditor?.mode === 'edit' && !findEntry(entryEditor.entryId)) entryEditor = null;
+    restoreEpoch++;
+  }
   let sectionStatus = $state<Record<string, string>>({});
 
   const definitions = $derived(profile?.field_definitions ?? []);
@@ -325,7 +334,7 @@
 <header class="profile-title-bar">
   <h1 id="profile-heading">Master Profile</h1>
   {#if profile}
-    <HistoryDrawer {memberId} refreshKey={historyRefresh} />
+    <HistoryDrawer {memberId} refreshKey={historyRefresh} onrestored={handleRestored} />
   {/if}
 </header>
 
@@ -443,13 +452,15 @@
         </p>
 
         {#if editingBasics}
-          <BasicsForm
-            {basics}
-            {memberId}
-            onSaved={handleBasicsSaved}
-            onCancel={() => stopEditing('')}
-            onReloadLatest={() => invalidateAll()}
-          />
+          {#key restoreEpoch}
+            <BasicsForm
+              {basics}
+              {memberId}
+              onSaved={handleBasicsSaved}
+              onCancel={() => stopEditing('')}
+              onReloadLatest={() => invalidateAll()}
+            />
+          {/key}
         {:else if hasBasicsContent(basics)}
           <dl class="meta-list">
             {#if basics.name}
@@ -555,16 +566,18 @@
 
           {#if addingHere && definition}
             <div class="entry-editor" data-editor={`new-${section.slug}`}>
-              <DefinitionForm
-                {definition}
-                {memberId}
-                sectionId={section.id}
-                sectionTitle={section.title}
-                idPrefix={`new-${section.slug}`}
-                onSaved={(saved) => handleEntrySaved(section, saved, true)}
-                onCancel={() => closeEntryEditor(section, '', `add-${section.slug}`)}
-                onReloadLatest={() => reloadForEditor(section)}
-              />
+              {#key restoreEpoch}
+                <DefinitionForm
+                  {definition}
+                  {memberId}
+                  sectionId={section.id}
+                  sectionTitle={section.title}
+                  idPrefix={`new-${section.slug}`}
+                  onSaved={(saved) => handleEntrySaved(section, saved, true)}
+                  onCancel={() => closeEntryEditor(section, '', `add-${section.slug}`)}
+                  onReloadLatest={() => reloadForEditor(section)}
+                />
+              {/key}
             </div>
           {/if}
 
@@ -585,17 +598,19 @@
                 <li class="entry-row" data-testid="entry-row" data-entry-id={entry.id}>
                   {#if editingThis && definition}
                     <div class="entry-editor" data-editor={`entry-${entry.id}`}>
-                      <DefinitionForm
-                        {definition}
-                        {memberId}
-                        sectionId={section.id}
-                        sectionTitle={section.title}
-                        entry={editedEntry}
-                        idPrefix={`entry-${entry.id}`}
-                        onSaved={(saved) => handleEntrySaved(section, saved, false)}
-                        onCancel={() => closeEntryEditor(section, '', `edit-${entry.id}`)}
-                        onReloadLatest={() => reloadForEditor(section)}
-                      />
+                      {#key restoreEpoch}
+                        <DefinitionForm
+                          {definition}
+                          {memberId}
+                          sectionId={section.id}
+                          sectionTitle={section.title}
+                          entry={editedEntry}
+                          idPrefix={`entry-${entry.id}`}
+                          onSaved={(saved) => handleEntrySaved(section, saved, false)}
+                          onCancel={() => closeEntryEditor(section, '', `edit-${entry.id}`)}
+                          onReloadLatest={() => reloadForEditor(section)}
+                        />
+                      {/key}
                     </div>
                   {:else}
                     {@const dates = formatDateRange(section.entry_type, entry.data)}
