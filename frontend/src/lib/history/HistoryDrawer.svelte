@@ -166,20 +166,21 @@
     return result;
   }
 
-  async function loadFirst() {
+  // Resolves true only when this call put a fresh first page on screen.
+  async function loadFirst(): Promise<boolean> {
     const seq = ++requestSeq;
     loading = true;
     loadingMore = false;
     initialProblem = null;
     moreProblem = false;
     const result = await request(null, seq);
-    if (seq !== requestSeq) return;
+    if (seq !== requestSeq) return false;
     loading = false;
-    if (!result) return;
+    if (!result) return false;
     if ('problem' in result) {
       if (result.problem !== 'error') discardHeldHistory();
       initialProblem = result.problem;
-      return;
+      return false;
     }
     const merged = mergeFirstPage(
       { revisions, nextBeforeVersion },
@@ -195,6 +196,7 @@
       if (selectedRevisionId) void runCompare();
       else backToList(false);
     }
+    return true;
   }
 
   async function loadOlder() {
@@ -365,8 +367,10 @@
   // otherwise nothing happened and their drafts stay.
   async function refreshAfterUncertainRestore(base: string) {
     await invalidateAll();
-    await loadFirst();
-    if (revisions[0]?.id !== base) onrestored?.();
+    const fresh = await loadFirst();
+    // Without a fresh list the outcome is unknown, and a stale draft saved over restored data is
+    // worse than a dropped one, so editors restart then too.
+    if (!fresh || revisions[0]?.id !== base) onrestored?.();
   }
 
   async function restoreGate() {

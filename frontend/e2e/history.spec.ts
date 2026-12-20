@@ -1691,3 +1691,34 @@ test('restore only: a lost answer that did apply restarts open editors on close'
   await expect(page.getByLabel('Name')).toHaveValue('Original Name');
   guards.assertClean();
 });
+
+test('restore only: a lost answer with a failed history reload still restarts open editors', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await page.setViewportSize(restorePhone);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0014');
+  await setBasicsName(page, baseURL, 'Original Name');
+  const targetVersion = await newestVersion(page, baseURL);
+  await setBasicsName(page, baseURL, 'Changed Name');
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await page.getByLabel('Name').fill('Stale draft');
+  // The server applies the restore, then the answer is lost.
+  await page.route(restoreUrl, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  const { dialog } = await openRestoreFor(page, targetVersion);
+  await dialog.getByTestId('restore-confirm').click();
+  await expect(dialog.getByTestId('restore-error')).toContainText('may already have applied');
+  // The list reread after closing fails, so the outcome is unknown to the drawer.
+  await page.route('**/api/v1/profile/revisions', (route) => route.abort());
+  await dialog.getByTestId('restore-cancel').click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Name')).toHaveValue('Original Name');
+  guards.assertClean();
+});
