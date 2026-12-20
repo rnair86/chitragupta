@@ -284,6 +284,11 @@ func TestCreateProfileCheckpointStopsAtThePerRevisionLimit(t *testing.T) {
 	if !errors.Is(err, domain.ErrConflict) || !errors.As(err, &coded) || coded.Details[0].Field != "name" {
 		t.Fatalf("over the limit: err = %v, want a conflict on field name", err)
 	}
+	// On a full revision the cap is reported first, even for a name that is also a duplicate.
+	_, err = a.CreateProfileCheckpoint(t.Context(), "u1", rev.ID, "c00")
+	if !errors.Is(err, domain.ErrConflict) || !errors.As(err, &coded) || !strings.Contains(coded.Message, "at most 50 checkpoints") {
+		t.Fatalf("duplicate at capacity: err = %v, want the cap message", err)
+	}
 	if len(store.checkpoints) != 50 {
 		t.Errorf("stored %d checkpoints, want 50", len(store.checkpoints))
 	}

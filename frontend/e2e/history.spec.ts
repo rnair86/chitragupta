@@ -17,6 +17,10 @@ const guardOptions = { allowedConsoleErrors: [/status of (401|409|500)/, /net::E
 const checkpointGuardOptions = {
   allowedConsoleErrors: [...guardOptions.allowedConsoleErrors, /status of 400/]
 };
+// Only the late password-gate scenario answers with a mocked 403.
+const gateGuardOptions = {
+  allowedConsoleErrors: [...guardOptions.allowedConsoleErrors, /status of 403/]
+};
 const viewports = [
   { label: 'desktop', size: { width: 1280, height: 720 } },
   { label: 'phone', size: { width: 390, height: 844 } }
@@ -1176,11 +1180,108 @@ raceTest(
     await expect(userBurst(drawer)).toBeVisible();
 
     answer();
-    const burst = userBurst(drawer);
-    if ((await burst.getAttribute('aria-expanded')) === 'false') await burst.click();
+    await ensureBurstOpen(drawer);
     const row = drawer.locator(`[data-testid="history-revision"][data-version="${version}"]`);
     await expect(row.getByTestId('history-checkpoints')).toContainText(name);
     expect(await badgeCount(row, name)).toBe(1);
     guards.assertClean();
+  }
+);
+
+// A checkpoint answer the test controls: the request is held until release(), then answered with
+// `refusal` instead of reaching the server, so nothing is ever written.
+async function startHeldCheckpoint(
+  page: Page,
+  baseURL: string,
+  refusal: { status: number; json: unknown }
+) {
+  await page.goto(`${baseURL}/profile`);
+  await page.getByTestId('history-open').click();
+  const drawer = page.getByTestId('history-drawer');
+  await ensureBurstOpen(drawer);
+  await drawer.getByTestId('history-revision').nth(1).click();
+  await drawer.getByTestId('history-checkpoint-open').click();
+  await drawer.getByTestId('history-checkpoint-name').fill(`Held ${Date.now().toString(36)}`);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const answered = page.waitForResponse(
+    (r) =>
+      /\/profile\/revisions\/[^/]+\/checkpoints$/.test(r.url()) && r.request().method() === 'POST'
+  );
+  await page.route(/\/api\/v1\/profile\/revisions\/[^/]+\/checkpoints$/, async (route) => {
+    await held;
+    await route.fulfill(refusal);
+  });
+  await drawer.getByTestId('history-checkpoint-save').click();
+  return { drawer, release, answered };
+}
+
+async function closeAndReopen(page: Page, drawer: Locator) {
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await page.getByTestId('history-open').click();
+  await expect(drawer.getByRole('status')).toHaveCount(0);
+  await expect(userBurst(drawer)).toBeVisible();
+}
+
+const sessionRefusal = {
+  status: 401,
+  json: { code: 'unauthorized', message: 'Sign in to continue' }
+} as const;
+const gateRefusal = {
+  status: 403,
+  json: {
+    code: 'forbidden',
+    message: 'Change your password first',
+    details: [{ field: 'must_change_password', message: 'Change your password first' }]
+  }
+} as const;
+
+for (const [label, refusal, notice] of [
+  ['member', memberRefusal, 'history-member'],
+  ['session', sessionRefusal, 'history-session']
+] as const) {
+  raceTest(
+    `a late ${label} refusal after closing and reopening History drops the held rows and shows its notice`,
+    async ({ page }) => {
+      const baseURL = getBaseURL();
+      const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+      const { drawer, release, answered } = await startHeldCheckpoint(page, baseURL, refusal);
+      await closeAndReopen(page, drawer);
+      expect(await drawer.getByTestId('history-revision').count()).toBeGreaterThan(0);
+
+      release();
+      await answered;
+      await expect(drawer.getByTestId(notice)).toBeVisible();
+      await expect(drawer.getByTestId('history-revision')).toHaveCount(0);
+      await expect(drawer.getByTestId('history-burst')).toHaveCount(0);
+      guards.assertClean();
+    }
+  );
+}
+
+raceTest('a late password gate after History closed does not navigate', async ({ page }) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, gateGuardOptions);
+  const { drawer, release, answered } = await startHeldCheckpoint(page, baseURL, gateRefusal);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+
+  release();
+  await answered;
+  // Let any redirect the answer would cause run before asserting that none happened.
+  await page.waitForTimeout(400);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await expect(page.getByTestId('history-open')).toBeVisible();
+  guards.assertClean();
+});
+
+raceTest(
+  'a password gate while History is open sends the member to change their password',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const { release } = await startHeldCheckpoint(page, baseURL, gateRefusal);
+    release();
+    await expect(page).toHaveURL(`${baseURL}/change-password`);
   }
 );

@@ -243,7 +243,8 @@
   function onClose() {
     lifecycle++;
     trigger?.focus();
-    // Abandon in-flight work so a late response cannot flip state under a closed drawer.
+    // Abandon in-flight list and compare requests so a late response cannot flip state under a closed
+    // drawer. A checkpoint write is a fact, so its answer is still recorded (see submitCheckpoint).
     requestSeq++;
     compareSeq++;
     resetNaming();
@@ -313,7 +314,8 @@
       failure = 'Could not save the checkpoint. Try again.';
     }
     if (formIsCurrent()) checkpointSaving = false;
-    // Held rows were dropped (or History reopened) while this was in flight: the answer is stale.
+    // Held rows were dropped while this was in flight (another account or an ended session): the answer
+    // is stale. Closing and reopening for the same member does not make it stale.
     if (startEpoch !== epoch) return;
     if (refused === 'gate') {
       if (startLifecycle !== lifecycle) return;
@@ -1022,6 +1024,8 @@
     display: flex;
     justify-content: flex-end;
     gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--header-border);
   }
 
   @media (max-width: 40rem) {
