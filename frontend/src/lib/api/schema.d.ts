@@ -227,6 +227,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/profile/revisions/{revision_id}/checkpoints': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Name one of the signed-in member's profile revisions, without changing the profile */
+    post: operations['create-profile-checkpoint'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/profile/revisions/{revision_id}/restore': {
     parameters: {
       query?: never;
@@ -357,6 +374,10 @@ export interface components {
       /** @description Shown once; never stored in clear text and never returned again. */
       plaintext: string;
       token: components['schemas']['ApiTokenResponse'];
+    };
+    CreateCheckpointInputBody: {
+      /** @description 1 to 100 characters after trimming, on a single line */
+      name: string;
     };
     CreateEntryInputBody: {
       data: {
@@ -1758,6 +1779,98 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['RevisionDetailResponse'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+    };
+  };
+  'create-profile-checkpoint': {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
+      path: {
+        revision_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateCheckpointInputBody'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RevisionCheckpointResponse'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
         };
       };
       /** @description Unauthorized */

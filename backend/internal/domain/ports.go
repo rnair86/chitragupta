@@ -48,6 +48,13 @@ type ProfileRevisionSummary struct {
 	ChangeSummary string
 }
 
+// ProfileCheckpoint is a member-chosen name on one profile revision. Ownership comes from the revision.
+type ProfileCheckpoint struct {
+	RevisionID string
+	Name       string
+	CreatedAt  time.Time
+}
+
 // ProfileRevisionDetail is a revision summary with its stored snapshot bytes and schema version column.
 type ProfileRevisionDetail struct {
 	ProfileRevisionSummary
@@ -65,6 +72,9 @@ type ProfileReader interface {
 	ListProfileRevisions(ctx context.Context, userID string, beforeVersion *int, limit int) ([]ProfileRevisionSummary, error)
 	// GetProfileRevision returns ErrNotFound unless the revision exists and is owned by userID.
 	GetProfileRevision(ctx context.Context, userID, revisionID string) (ProfileRevisionDetail, error)
+	// ProfileCheckpointsByRevisions returns the checkpoints of userID's revisions among revisionIDs,
+	// keyed by revision ID and ordered created_at ASC, name ASC. Revisions without one have no key.
+	ProfileCheckpointsByRevisions(ctx context.Context, userID string, revisionIDs []string) (map[string][]ProfileCheckpoint, error)
 	ListProfileSections(ctx context.Context, userID string) ([]ProfileSection, error)
 	ListProfileEntries(ctx context.Context, userID string) ([]ProfileEntry, error)
 	// ProfileSectionByID and ProfileEntryByID return ErrNotFound unless the row is live and owned by userID.
@@ -169,6 +179,11 @@ type Tx interface {
 	// UpsertProfileBasicsForRestore writes every basics field and the version as given.
 	UpsertProfileBasicsForRestore(ctx context.Context, basics ProfileBasics) error
 	CreateProfileRevision(ctx context.Context, rev ProfileRevision) error
+	// CreateProfileCheckpoint returns ErrConflict, joined with a coded error on field "name", when the
+	// revision already has a checkpoint with that name.
+	CreateProfileCheckpoint(ctx context.Context, checkpoint ProfileCheckpoint) error
+	// DeleteUserProfileCheckpoints must run before DeleteUserProfileRevisions: the foreign key has no cascade.
+	DeleteUserProfileCheckpoints(ctx context.Context, userID string) error
 	DeleteUserProfileRevisions(ctx context.Context, userID string) error
 	DeleteUserProfileEntries(ctx context.Context, userID string) error
 	DeleteUserProfileSections(ctx context.Context, userID string) error

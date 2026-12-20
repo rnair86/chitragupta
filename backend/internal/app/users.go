@@ -127,6 +127,10 @@ func deleteUser(ctx context.Context, tx domain.Tx, userID string) error {
 	if err := tx.DeleteUserTemplates(ctx, userID); err != nil {
 		return fmt.Errorf("deleting user templates: %w", err)
 	}
+	// Checkpoints reference revisions without a cascade, so they go first.
+	if err := tx.DeleteUserProfileCheckpoints(ctx, userID); err != nil {
+		return fmt.Errorf("deleting user profile checkpoints: %w", err)
+	}
 	if err := tx.DeleteUserProfileRevisions(ctx, userID); err != nil {
 		return fmt.Errorf("deleting user profile revisions: %w", err)
 	}

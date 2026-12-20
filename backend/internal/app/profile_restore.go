@@ -109,10 +109,12 @@ func (a *App) RestoreProfile(ctx context.Context, userID, revisionID string, in 
 		if err != nil || len(newest) != 1 || newest[0].ID != after.ID {
 			return fmt.Errorf("reading the latest revision summary: %w", errors.Join(err, errNewestRevisionMismatch))
 		}
-		result = RestoreResult{
-			Restored: after.ID != latest.ID,
-			Revision: RevisionSummary{ProfileRevisionSummary: newest[0], Checkpoints: []RevisionCheckpoint{}},
+		// A no-op restore returns the existing latest revision, which may already carry checkpoints.
+		summaries, err := withCheckpoints(ctx, tx, userID, newest)
+		if err != nil {
+			return err
 		}
+		result = RestoreResult{Restored: after.ID != latest.ID, Revision: summaries[0]}
 		return nil
 	})
 	if err != nil {

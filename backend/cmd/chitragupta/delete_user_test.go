@@ -42,7 +42,7 @@ func TestDeleteUser(t *testing.T) {
 	seed := func(name string) (string, string) {
 		t.Helper()
 		id, token := domain.NewID(), name+"-token"
-		tokenID, templateID := domain.NewID(), domain.NewID()
+		tokenID, templateID, profileRevisionID := domain.NewID(), domain.NewID(), domain.NewID()
 		now := time.Now().UTC()
 		err := store.InTx(ctx, func(tx domain.Tx) error {
 			if err := tx.CreateUser(ctx, domain.User{ID: id, Username: name, PasswordHash: "hash", Role: domain.RoleUser, CreatedAt: now}); err != nil {
@@ -95,8 +95,8 @@ func TestDeleteUser(t *testing.T) {
 			}); err != nil {
 				return err
 			}
-			return tx.CreateProfileRevision(ctx, domain.ProfileRevision{
-				ID:                    domain.NewID(),
+			if err := tx.CreateProfileRevision(ctx, domain.ProfileRevision{
+				ID:                    profileRevisionID,
 				UserID:                id,
 				Version:               1,
 				SnapshotJSON:          `{"basics":{},"sections":[],"snapshot_schema_version":1}`,
@@ -104,7 +104,10 @@ func TestDeleteUser(t *testing.T) {
 				ContentHash:           "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 				CreatedBy:             "user",
 				CreatedAt:             now,
-			})
+			}); err != nil {
+				return err
+			}
+			return tx.CreateProfileCheckpoint(ctx, domain.ProfileCheckpoint{RevisionID: profileRevisionID, Name: name + " checkpoint", CreatedAt: now})
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -233,6 +236,15 @@ func TestDeleteUser(t *testing.T) {
 	}
 	if _, err := store.SessionByTokenHash(ctx, tokenB); err != nil {
 		t.Errorf("other session: %v", err)
+	}
+	for member, want := range map[string]int{"member_a": 0, "member_b": 1} {
+		var got int
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM profile_checkpoints WHERE name = ?`, member+" checkpoint").Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s checkpoints after deleting member_a = %d, want %d", member, got, want)
+		}
 	}
 	if user, err := store.UserByID(ctx, idB); err != nil || user.Username != "member_b" {
 		t.Errorf("other user: %+v, %v", user, err)

@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,5 +151,116 @@ func TestListProfileRevisionsNamesOnlyTheOwnersToken(t *testing.T) {
 	}
 	if got[1] == nil || *got[1] != "Importer" || got[2] != nil || got[3] != nil || got[4] != nil {
 		t.Errorf("token names by version = %v, want only version 1 named", got)
+	}
+}
+
+func TestCreateProfileCheckpointStoresTrimmedNameWithoutTouchingTheProfile(t *testing.T) {
+	a, store := newFakeApp(t)
+	fixed := time.UnixMilli(1_760_000_123_456).Add(789 * time.Microsecond)
+	a.now = func() time.Time { return fixed }
+	rev := addRevision(store, "u1", 1)
+
+	got, err := a.CreateProfileCheckpoint(t.Context(), "u1", rev.ID, "  Before import \t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "Before import" || !got.CreatedAt.Equal(time.UnixMilli(1_760_000_123_456)) {
+		t.Errorf("checkpoint = %+v, want trimmed name and millisecond created_at", got)
+	}
+	if len(store.profileRevisions) != 1 || len(store.profileBasics) != 0 {
+		t.Errorf("revisions = %d, basics = %d, want the profile untouched", len(store.profileRevisions), len(store.profileBasics))
+	}
+}
+
+func TestCreateProfileCheckpointRejectsInvalidNames(t *testing.T) {
+	a, store := newFakeApp(t)
+	rev := addRevision(store, "u1", 1)
+	for name, raw := range map[string]string{
+		"empty":       "",
+		"whitespace":  " \t ",
+		"newline":     "a\nb",
+		"carriage":    "a\rb",
+		"control":     "a\x00b",
+		"unicode nel": "a\u0085b",
+		"101 runes":   strings.Repeat("é", 101),
+	} {
+		_, err := a.CreateProfileCheckpoint(t.Context(), "u1", rev.ID, raw)
+		var coded *domain.Error
+		if !errors.As(err, &coded) || coded.Code != "invalid_input" || len(coded.Details) != 1 || coded.Details[0].Field != "name" {
+			t.Errorf("%s: err = %v, want invalid_input on field name", name, err)
+		}
+	}
+	if len(store.checkpoints) != 0 {
+		t.Errorf("rejected names stored %d checkpoints", len(store.checkpoints))
+	}
+	// The limit counts runes after trimming, not bytes.
+	if _, err := a.CreateProfileCheckpoint(t.Context(), "u1", rev.ID, " "+strings.Repeat("é", 100)+" "); err != nil {
+		t.Errorf("100 runes after trimming: %v", err)
+	}
+}
+
+func TestCreateProfileCheckpointScopesToTheOwner(t *testing.T) {
+	a, store := newFakeApp(t)
+	theirs := addRevision(store, "u2", 1)
+	for _, id := range []string{theirs.ID, domain.NewID(), "not-a-uuid"} {
+		if _, err := a.CreateProfileCheckpoint(t.Context(), "u1", id, "Mine"); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("revision %q: err = %v, want ErrNotFound", id, err)
+		}
+	}
+	if len(store.checkpoints) != 0 {
+		t.Error("a foreign or unknown revision must write nothing")
+	}
+}
+
+func TestCreateProfileCheckpointDuplicateIsConflictOnName(t *testing.T) {
+	a, store := newFakeApp(t)
+	first, other := addRevision(store, "u1", 1), addRevision(store, "u1", 2)
+	if _, err := a.CreateProfileCheckpoint(t.Context(), "u1", first.ID, "Stable"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := a.CreateProfileCheckpoint(t.Context(), "u1", first.ID, " Stable ")
+	var coded *domain.Error
+	if !errors.Is(err, domain.ErrConflict) || !errors.As(err, &coded) || coded.Details[0].Field != "name" {
+		t.Fatalf("duplicate: err = %v, want conflict on field name", err)
+	}
+	// The same name on a different revision is allowed.
+	if _, err := a.CreateProfileCheckpoint(t.Context(), "u1", other.ID, "Stable"); err != nil {
+		t.Errorf("same name on another revision: %v", err)
+	}
+}
+
+func TestHistoryReadsHydrateCheckpointsInOrder(t *testing.T) {
+	a, store := newFakeApp(t)
+	rev := addRevision(store, "u1", 1)
+	bare := addRevision(store, "u1", 2)
+	t0 := time.UnixMilli(1_760_000_000_000)
+	store.checkpoints = []domain.ProfileCheckpoint{
+		{RevisionID: rev.ID, Name: "b", CreatedAt: t0.Add(time.Second)},
+		{RevisionID: rev.ID, Name: "z", CreatedAt: t0},
+		{RevisionID: rev.ID, Name: "a", CreatedAt: t0},
+	}
+	names := func(c []RevisionCheckpoint) []string {
+		out := []string{}
+		for _, x := range c {
+			out = append(out, x.Name)
+		}
+		return out
+	}
+	page, err := a.ListProfileRevisions(t.Context(), "u1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(page.Revisions[1].Checkpoints); !slices.Equal(got, []string{"a", "z", "b"}) {
+		t.Errorf("list checkpoints = %v, want created_at then name order", got)
+	}
+	if page.Revisions[0].ID != bare.ID || page.Revisions[0].Checkpoints == nil || len(page.Revisions[0].Checkpoints) != 0 {
+		t.Errorf("a revision without checkpoints must carry an empty, non-nil list: %+v", page.Revisions[0])
+	}
+	detail, err := a.GetProfileRevision(t.Context(), "u1", rev.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(detail.Checkpoints); !slices.Equal(got, []string{"a", "z", "b"}) {
+		t.Errorf("get checkpoints = %v", got)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -36,6 +37,8 @@ type fakeStore struct {
 	profileSections  map[string]domain.ProfileSection
 	profileEntries   map[string]domain.ProfileEntry
 	profileRevisions map[string]domain.ProfileRevision
+	// checkpoints stands in for profile_checkpoints; it is a slice so the zero value needs no init.
+	checkpoints []domain.ProfileCheckpoint
 	templates        map[string]domain.Template
 	templateSources  map[string]string
 	templateVersions map[templateVersionKey]domain.TemplateVersion
@@ -504,7 +507,48 @@ func (s *fakeStore) CreateProfileRevision(_ context.Context, rev domain.ProfileR
 	return nil
 }
 
+func (s *fakeStore) ProfileCheckpointsByRevisions(_ context.Context, userID string, revisionIDs []string) (map[string][]domain.ProfileCheckpoint, error) {
+	out := map[string][]domain.ProfileCheckpoint{}
+	for _, c := range s.checkpoints {
+		if rev, ok := s.profileRevisions[c.RevisionID]; ok && rev.UserID == userID && slices.Contains(revisionIDs, c.RevisionID) {
+			out[c.RevisionID] = append(out[c.RevisionID], c)
+		}
+	}
+	for _, list := range out {
+		slices.SortFunc(list, func(a, b domain.ProfileCheckpoint) int {
+			return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.Name, b.Name))
+		})
+	}
+	return out, nil
+}
+
+func (s *fakeStore) CreateProfileCheckpoint(_ context.Context, c domain.ProfileCheckpoint) error {
+	for _, existing := range s.checkpoints {
+		if existing.RevisionID == c.RevisionID && existing.Name == c.Name {
+			return fmt.Errorf("duplicate checkpoint: %w %w", domain.ErrConflict, &domain.Error{
+				Code: "conflict", Message: "That checkpoint name is already used on this revision",
+				Details: []domain.Detail{{Field: "name", Message: "Choose a different name"}},
+			})
+		}
+	}
+	s.checkpoints = append(s.checkpoints, c)
+	return nil
+}
+
+func (s *fakeStore) DeleteUserProfileCheckpoints(_ context.Context, userID string) error {
+	s.checkpoints = slices.DeleteFunc(s.checkpoints, func(c domain.ProfileCheckpoint) bool {
+		return s.profileRevisions[c.RevisionID].UserID == userID
+	})
+	return nil
+}
+
 func (s *fakeStore) DeleteUserProfileRevisions(_ context.Context, userID string) error {
+	// Mirrors the foreign key: a revision with a checkpoint cannot be deleted.
+	for _, c := range s.checkpoints {
+		if s.profileRevisions[c.RevisionID].UserID == userID {
+			return errors.New("FOREIGN KEY constraint failed: checkpoints still reference this member's revisions")
+		}
+	}
 	for id, rev := range s.profileRevisions {
 		if rev.UserID == userID {
 			delete(s.profileRevisions, id)
@@ -555,6 +599,7 @@ func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 		profileSections:  maps.Clone(s.profileSections),
 		profileEntries:   maps.Clone(s.profileEntries),
 		profileRevisions: maps.Clone(s.profileRevisions),
+		checkpoints:      slices.Clone(s.checkpoints),
 		templates:        maps.Clone(s.templates),
 		templateSources:  maps.Clone(s.templateSources),
 		templateVersions: maps.Clone(s.templateVersions),
@@ -570,6 +615,7 @@ func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 	s.profileSections = tx.profileSections
 	s.profileEntries = tx.profileEntries
 	s.profileRevisions = tx.profileRevisions
+	s.checkpoints = tx.checkpoints
 	s.templates = tx.templates
 	s.templateSources = tx.templateSources
 	s.templateVersions = tx.templateVersions
