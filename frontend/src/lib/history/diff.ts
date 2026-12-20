@@ -410,7 +410,8 @@ function sectionFields(a: Section, b: Section): FieldChange[] {
   return out;
 }
 
-function entryFields(a: Entry, b: Entry): FieldChange[] {
+// Field-level differences between two normalized entries, older first.
+export function entryFields(a: Entry, b: Entry): FieldChange[] {
   const out: FieldChange[] = [];
   diffValue('', a.data, b.data, out, false);
   pushLeaf('Display style', a.display_style, b.display_style, out);

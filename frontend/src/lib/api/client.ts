@@ -21,6 +21,7 @@ export type RevisionSummary = components['schemas']['RevisionSummaryResponse'];
 export type RevisionList = components['schemas']['ListRevisionsOutputBody'];
 export type RevisionDetail = components['schemas']['RevisionDetailResponse'];
 export type ProfileSnapshot = components['schemas']['ProfileSnapshotResponse'];
+export type RestoreRequest = components['schemas']['RestoreInputBody'];
 export type ApiError = components['schemas']['APIError'];
 export type ApiErrorDetail = components['schemas']['Detail'];
 

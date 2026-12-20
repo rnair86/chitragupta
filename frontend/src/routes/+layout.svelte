@@ -14,6 +14,8 @@
   import type { LayoutData } from './+layout.ts';
   import '../app.css';
   import '../lib/ui/notice.css';
+  import '../lib/ui/option-card.css';
+  import '../lib/history/diff-marks.css';
 
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
   let theme = $state<ThemePreference>(readThemePreference());
