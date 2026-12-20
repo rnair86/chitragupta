@@ -4,6 +4,7 @@
   import { tick, untrack } from 'svelte';
   import {
     MEMBER_CONFLICT_NOTICE,
+    type ApiError,
     createApiClient,
     isMemberConflict,
     isPasswordChangeGate,
@@ -17,10 +18,12 @@
     mergeFirstPage,
     type RevisionBurst
   } from './burst.ts';
+  import { applyKnownCheckpoints, mergeCheckpoints, type Checkpoint } from './checkpoints.ts';
   import { diffProfileSnapshots, type SnapshotDiff } from './diff.ts';
   import SnapshotDiffView from './SnapshotDiffView.svelte';
 
   type Problem = 'error' | 'member' | 'session' | null;
+  type Refusal = 'gate' | 'member' | 'session' | null;
   type PageResult = { page: RevisionList } | { problem: 'error' | 'member' | 'session' };
   type SnapshotResult = { snapshot: ProfileSnapshot } | { problem: 'error' | 'member' | 'session' };
   type CompareState =
@@ -56,6 +59,24 @@
   // Each request takes a number; only the newest may write state, redirect or close the dialog.
   let requestSeq = 0;
   let seenRefreshKey = untrack(() => refreshKey);
+  // Naming a checkpoint: the form belongs to the selected revision and closes when that changes.
+  let naming = $state(false);
+  let checkpointName = $state('');
+  let checkpointError = $state<string | null>(null);
+  let checkpointSaving = $state(false);
+  let checkpointNotice = $state<string | null>(null);
+  let checkpointInput = $state<HTMLInputElement | null>(null);
+  let nameButton = $state<HTMLButtonElement | null>(null);
+  let checkpointSeq = 0;
+  // Checkpoints this view wrote, per revision. A list response that left the server before a write
+  // committed would otherwise erase its badge, and one that already carries it must not list it twice.
+  let knownCheckpoints: Record<string, Checkpoint[]> = {};
+  // Bumped when held rows are dropped (another account or an ended session), so a late write answer
+  // for the old view is ignored. Closing and reopening for the same member keeps it valid: a 201 is a
+  // fact about the server whichever drawer lifecycle receives it.
+  let epoch = 0;
+  // Bumped on every open and close, so a late password-gate answer never redirects from a closed drawer.
+  let lifecycle = 0;
 
   const bursts = $derived(groupRevisionBursts(revisions));
   const latest = $derived(revisions[0] ?? null);
@@ -95,9 +116,30 @@
     validated = false;
     // Snapshots fetched under the old account must never be shown again.
     snapshots = {};
+    knownCheckpoints = {};
+    epoch++;
     compareSeq++;
     compare = { status: 'idle' };
     view = 'list';
+    resetNaming();
+  }
+
+  function resetNaming() {
+    // Retires an in-flight request so a late answer cannot reopen or edit anything.
+    checkpointSeq++;
+    naming = false;
+    checkpointName = '';
+    checkpointError = null;
+    checkpointSaving = false;
+    checkpointNotice = null;
+  }
+
+  // One reading of the refusals every drawer request treats alike: the password gate, a refused
+  // account check (409 member) and an ended session. Check it before any other status.
+  function refusal(status: number, error: ApiError | undefined): Refusal {
+    if (isPasswordChangeGate(status, error)) return 'gate';
+    if (isMemberConflict(status, error)) return 'member';
+    return status === 401 ? 'session' : null;
   }
 
   // Returns null when this request was superseded or a redirect took over.
@@ -110,9 +152,9 @@
         { params: { query: beforeVersion === null ? {} : { before_version: beforeVersion } } }
       );
       if (seq !== requestSeq) return null;
-      gate = isPasswordChangeGate(response.status, error);
-      if (isMemberConflict(response.status, error)) result = { problem: 'member' };
-      else if (response.status === 401) result = { problem: 'session' };
+      const refused = refusal(response.status, error);
+      gate = refused === 'gate';
+      if (refused === 'member' || refused === 'session') result = { problem: refused };
       else if (!response.ok || !data) result = { problem: 'error' };
       else result = { page: data };
     } catch {
@@ -146,7 +188,7 @@
       { revisions, nextBeforeVersion },
       { revisions: result.page.revisions, nextBeforeVersion: result.page.next_before_version }
     );
-    revisions = merged.revisions;
+    revisions = applyKnownCheckpoints(merged.revisions, knownCheckpoints);
     nextBeforeVersion = merged.nextBeforeVersion;
     validated = true;
     if (selectedRevisionId && !revisions.some((r) => r.id === selectedRevisionId)) {
@@ -177,7 +219,10 @@
       }
       return;
     }
-    revisions = appendRevisions(revisions, result.page.revisions);
+    revisions = applyKnownCheckpoints(
+      appendRevisions(revisions, result.page.revisions),
+      knownCheckpoints
+    );
     nextBeforeVersion = result.page.next_before_version;
   }
 
@@ -189,23 +234,124 @@
     // Every open asks again: another tab or an agent may have saved, and the session may have changed.
     validated = false;
     snapshots = {};
+    lifecycle++;
     view = 'list';
     compare = { status: 'idle' };
     await loadFirst();
   }
 
   function onClose() {
+    lifecycle++;
     trigger?.focus();
-    // Abandon in-flight work so a late response cannot flip state under a closed drawer.
+    // Abandon in-flight list and compare requests so a late response cannot flip state under a closed
+    // drawer. A checkpoint write is a fact, so its answer is still recorded (see submitCheckpoint).
     requestSeq++;
     compareSeq++;
+    resetNaming();
     loading = false;
     loadingMore = false;
   }
 
   // The newest revision is the live profile; the History list never selects it implicitly.
   function select(revision: RevisionSummary) {
+    if (selectedRevisionId !== revision.id) resetNaming();
     selectedRevisionId = revision.id;
+  }
+
+  // The footer grows with the form and would cover the row being named.
+  function keepSelectedRowVisible() {
+    dialog
+      ?.querySelector('[data-testid="history-revision"][aria-pressed="true"]')
+      ?.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function openNaming() {
+    checkpointNotice = null;
+    checkpointError = null;
+    naming = true;
+    await tick();
+    checkpointInput?.focus();
+    keepSelectedRowVisible();
+  }
+
+  async function closeNaming() {
+    resetNaming();
+    await tick();
+    nameButton?.focus();
+  }
+
+  async function submitCheckpoint(event: SubmitEvent) {
+    event.preventDefault();
+    const revision = selected;
+    if (!revision || checkpointSaving) return;
+    // The form state belongs to this submit only while its number is current; the written row does not.
+    const formSeq = ++checkpointSeq;
+    const startEpoch = epoch;
+    const startLifecycle = lifecycle;
+    const formIsCurrent = () => formSeq === checkpointSeq;
+    checkpointSaving = true;
+    checkpointError = null;
+    let refused: Refusal = null;
+    let created: Checkpoint | null = null;
+    let failure: string | null = null;
+    try {
+      const { data, error, response } = await createApiClient(undefined, memberId).POST(
+        '/api/v1/profile/revisions/{revision_id}/checkpoints',
+        { params: { path: { revision_id: revision.id } }, body: { name: checkpointName } }
+      );
+      refused = refusal(response.status, error);
+      if (refused) failure = null;
+      else if (response.status === 201 && data) created = data;
+      else if (response.status === 400) {
+        failure =
+          error?.details?.find((d) => d.field?.endsWith('name'))?.message ??
+          'Use 1 to 100 characters on one line';
+      } else if (response.status === 409) failure = error?.message ?? 'Choose a different name';
+      else if (response.status === 404) {
+        failure = 'This revision is no longer available. Close History and open it again.';
+      } else failure = 'Could not save the checkpoint. Try again.';
+    } catch {
+      failure = 'Could not save the checkpoint. Try again.';
+    }
+    if (formIsCurrent()) checkpointSaving = false;
+    // Held rows were dropped while this was in flight (another account or an ended session): the answer
+    // is stale. Closing and reopening for the same member does not make it stale.
+    if (startEpoch !== epoch) return;
+    if (refused === 'gate') {
+      if (startLifecycle !== lifecycle) return;
+      dialog?.close();
+      await goto(resolve('/change-password'));
+      return;
+    }
+    if (refused) {
+      // Nothing was written: show the notice and drop what this view was holding.
+      discardHeldHistory();
+      initialProblem = refused;
+      return;
+    }
+    if (created) {
+      const added = created;
+      // The write is the server's fact, whichever row is selected now: remember it and update the
+      // one row in place, so loaded pages, bursts and the selection stay as they are.
+      knownCheckpoints[revision.id] = mergeCheckpoints(knownCheckpoints[revision.id] ?? [], [
+        added
+      ]);
+      // Only this row changed; list responses re-apply everything we know, this does not.
+      revisions = revisions.map((r) =>
+        r.id === revision.id ? { ...r, checkpoints: mergeCheckpoints(r.checkpoints, [added]) } : r
+      );
+      if (!formIsCurrent()) return;
+      naming = false;
+      checkpointName = '';
+      checkpointNotice = `Checkpoint “${added.name}” added to v${revision.version}.`;
+      await tick();
+      nameButton?.focus();
+      keepSelectedRowVisible();
+    } else if (failure && formIsCurrent()) {
+      checkpointError = failure;
+      await tick();
+      checkpointInput?.focus();
+    }
   }
 
   async function fetchSnapshot(id: string, seq: number): Promise<SnapshotResult | null> {
@@ -219,9 +365,9 @@
         { params: { path: { revision_id: id } } }
       );
       if (seq !== compareSeq) return null;
-      gate = isPasswordChangeGate(response.status, error);
-      if (isMemberConflict(response.status, error)) result = { problem: 'member' };
-      else if (response.status === 401) result = { problem: 'session' };
+      const refused = refusal(response.status, error);
+      gate = refused === 'gate';
+      if (refused === 'member' || refused === 'session') result = { problem: refused };
       else if (!response.ok || !data) result = { problem: 'error' };
       else result = { snapshot: data.snapshot };
     } catch {
@@ -269,6 +415,7 @@
   async function startCompare() {
     // Comparing the newest revision with itself is empty, so the member picks the other side.
     compareTarget = selectedRevisionId === latest?.id ? '' : 'latest';
+    resetNaming();
     view = 'compare';
     void runCompare();
     await tick();
@@ -304,6 +451,10 @@
 
   function when(iso: string): string {
     return stamp.format(new Date(iso));
+  }
+
+  function burstCheckpointCount(burst: RevisionBurst): number {
+    return burst.revisions.reduce((sum, r) => sum + r.checkpoints.length, 0);
   }
 
   function burstContainsSelection(burst: RevisionBurst): boolean {
@@ -393,6 +544,10 @@
                   </span>
                   <span class="history-row-meta">
                     {when(newest.created_at)}
+                    {#if burstCheckpointCount(burst) > 0}
+                      · {burstCheckpointCount(burst)}
+                      {burstCheckpointCount(burst) === 1 ? 'checkpoint' : 'checkpoints'}
+                    {/if}
                     {#if hidesSelection}
                       · Selected
                     {/if}
@@ -441,16 +596,94 @@
 
   {#if view === 'list' && selected && validated && !initialProblem}
     <footer class="history-footer">
-      <p class="history-footer-text">v{selected.version} selected</p>
-      <button
-        type="button"
-        class="button"
-        bind:this={compareButton}
-        onclick={startCompare}
-        data-testid="history-compare"
-      >
-        {selected.id === latest?.id ? 'Compare with another' : 'Compare with latest'}
-      </button>
+      {#if naming}
+        <form
+          class="checkpoint-form"
+          onsubmit={submitCheckpoint}
+          data-testid="history-checkpoint-form"
+        >
+          <div class="field">
+            <label class="field-label" for="checkpoint-name">
+              Checkpoint Name for v{selected.version}
+            </label>
+            <input
+              id="checkpoint-name"
+              class="input checkpoint-input"
+              type="text"
+              autocomplete="off"
+              enterkeyhint="done"
+              bind:this={checkpointInput}
+              bind:value={checkpointName}
+              aria-invalid={checkpointError ? 'true' : 'false'}
+              aria-describedby={checkpointError
+                ? 'checkpoint-hint checkpoint-error'
+                : 'checkpoint-hint'}
+              disabled={checkpointSaving}
+              data-testid="history-checkpoint-name"
+            />
+            <p class="field-hint" id="checkpoint-hint">
+              Up to 100 characters on one line. This does not change your profile.
+            </p>
+            {#if checkpointError}
+              <p
+                class="field-error"
+                id="checkpoint-error"
+                role="alert"
+                data-testid="history-checkpoint-error"
+              >
+                {checkpointError}
+              </p>
+            {/if}
+          </div>
+          <div class="checkpoint-actions">
+            <button
+              type="button"
+              class="button button--ghost"
+              onclick={closeNaming}
+              disabled={checkpointSaving}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              class="button button--primary"
+              disabled={checkpointSaving}
+              data-testid="history-checkpoint-save"
+            >
+              {checkpointSaving ? 'Saving' : 'Save Checkpoint'}
+            </button>
+          </div>
+        </form>
+      {/if}
+      {#if checkpointNotice}
+        <p class="history-footer-text" role="status" data-testid="history-checkpoint-notice">
+          {checkpointNotice}
+        </p>
+      {/if}
+      <div class="history-footer-row">
+        <p class="history-footer-text">v{selected.version} selected</p>
+        <div class="history-footer-actions">
+          <button
+            type="button"
+            class="button"
+            bind:this={nameButton}
+            onclick={openNaming}
+            aria-expanded={naming}
+            data-testid="history-checkpoint-open"
+          >
+            Name checkpoint
+          </button>
+          <button
+            type="button"
+            class="button"
+            bind:this={compareButton}
+            onclick={startCompare}
+            data-testid="history-compare"
+          >
+            {selected.id === latest?.id ? 'Compare with another' : 'Compare with latest'}
+          </button>
+        </div>
+      </div>
     </footer>
   {/if}
 </dialog>
@@ -575,6 +808,13 @@
         <span class="history-version">v{revision.version}</span>
         {actor(burst.createdBy, burst.tokenName)} · {when(revision.created_at)}
       </span>
+      {#if revision.checkpoints.length > 0}
+        <span class="history-checkpoints" data-testid="history-checkpoints">
+          {#each revision.checkpoints as checkpoint (checkpoint.name)}
+            <span class="history-checkpoint">{checkpoint.name}</span>
+          {/each}
+        </span>
+      {/if}
     </span>
     {#if selectedRevisionId === revision.id}
       <span class="history-selected">Selected</span>
@@ -759,12 +999,80 @@
 
   .history-footer {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
     border-top: 1px solid var(--header-border);
     background-color: var(--bg-surface);
+  }
+
+  .history-footer-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .history-footer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .checkpoint-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--header-border);
+  }
+
+  @media (max-width: 40rem) {
+    .checkpoint-actions {
+      flex-direction: column;
+    }
+
+    .checkpoint-actions .button {
+      width: 100%;
+    }
+  }
+
+  .checkpoint-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  /* 1rem keeps iOS Safari from zooming the page when the field takes focus. */
+  .checkpoint-input {
+    font-size: 1rem;
+  }
+
+  .checkpoint-input[aria-invalid='true'] {
+    border-color: var(--status-error);
+  }
+
+  .field-error {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--status-error);
+  }
+
+  .history-checkpoints {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  .history-checkpoint {
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    background-color: var(--accent-soft);
+    color: var(--ink-primary);
+    font-size: 0.75rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
   }
 
   .history-footer-text {

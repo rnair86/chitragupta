@@ -3,6 +3,7 @@ package httptransport
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
@@ -948,5 +949,199 @@ func TestRestoreMergeRouteErrorsAndOpenAPISchema(t *testing.T) {
 		if _, exists := mergeProp.Properties[prop]; !exists {
 			t.Errorf("RestoreInputBody.properties.merge missing property %q", prop)
 		}
+	}
+}
+
+func checkpointURL(id string) string {
+	return testBase + "/api/v1/profile/revisions/" + id + "/checkpoints"
+}
+
+func checkpointBody(name string) string {
+	b, _ := json.Marshal(map[string]string{"name": name})
+	return string(b)
+}
+
+type checkpointErrorDTO struct {
+	Code    string `json:"code"`
+	Details []struct {
+		Field string `json:"field"`
+	} `json:"details"`
+}
+
+func TestCreateCheckpointNamesARevisionWithoutChangingTheProfile(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	userID, cookie := env.activeMember(t, "maya")
+	_, ids := env.seedRevisions(t, userID, 3)
+
+	w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[2]), checkpointBody("  Before import  "), nil, cookie)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s", w.Code, w.Body)
+	}
+	var created struct {
+		Name      string `json:"name"`
+		CreatedAt string `json:"created_at"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil || created.Name != "Before import" {
+		t.Fatalf("created = %+v, %v", created, err)
+	}
+	if !regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$`).MatchString(created.CreatedAt) {
+		t.Errorf("created_at = %q, want millisecond UTC", created.CreatedAt)
+	}
+
+	// The badge shows on the list and the detail, and no revision was appended.
+	list := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/profile/revisions", "", nil, cookie)
+	var page struct {
+		Revisions []struct {
+			ID          string `json:"id"`
+			Checkpoints []struct {
+				Name string `json:"name"`
+			} `json:"checkpoints"`
+		} `json:"revisions"`
+	}
+	if err := json.Unmarshal(list.Body.Bytes(), &page); err != nil || len(page.Revisions) != 3 {
+		t.Fatalf("list = %s, %v, want 3 revisions", list.Body, err)
+	}
+	for _, r := range page.Revisions {
+		want := 0
+		if r.ID == ids[2] {
+			want = 1
+		}
+		if len(r.Checkpoints) != want {
+			t.Errorf("revision %s has %d checkpoints, want %d", r.ID, len(r.Checkpoints), want)
+		}
+	}
+	detail := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/profile/revisions/"+ids[2], "", nil, cookie)
+	if !strings.Contains(detail.Body.String(), `"checkpoints":[{"name":"Before import"`) {
+		t.Errorf("detail = %s, want the checkpoint", detail.Body)
+	}
+}
+
+func TestCreateCheckpointRefusals(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	userID, owner := env.activeMember(t, "maya")
+	_, other := env.activeMember(t, "noor")
+	admin := env.login(t, "admin", "admin-secret-password")
+	_, ids := env.seedRevisions(t, userID, 2)
+	body := checkpointBody("Stable")
+
+	if w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), body, nil, owner); w.Code != http.StatusCreated {
+		t.Fatalf("first create = %d %s", w.Code, w.Body)
+	}
+	dup := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), checkpointBody(" Stable "), nil, owner)
+	assertError(t, dup, http.StatusConflict, "conflict")
+	var dupBody checkpointErrorDTO
+	if err := json.Unmarshal(dup.Body.Bytes(), &dupBody); err != nil || len(dupBody.Details) != 1 || dupBody.Details[0].Field != "name" {
+		t.Errorf("duplicate body = %s, want details[0].field name", dup.Body)
+	}
+
+	assertError(t, doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), body, nil), http.StatusUnauthorized, "unauthorized")
+	assertError(t, doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), body, nil, admin), http.StatusForbidden, "forbidden")
+	for name, id := range map[string]string{"another member": ids[1], "unknown": domain.NewID(), "malformed": "nope"} {
+		w := doJSON(env.handler, http.MethodPost, checkpointURL(id), checkpointBody("Mine"), nil, other)
+		assertError(t, w, http.StatusNotFound, "not_found")
+		if strings.Contains(w.Body.String(), "details") {
+			t.Errorf("%s: 404 body = %s", name, w.Body)
+		}
+	}
+	for _, value := range map[string]string{"missing": omitMember, "empty": "", "wrong": domain.NewID()} {
+		w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[2]), checkpointBody("Gated"), map[string]string{memberHeaderName: value}, owner)
+		assertMemberRefusal(t, w)
+	}
+	cross := map[string]string{"Origin": "http://evil.test", "Sec-Fetch-Site": "cross-site"}
+	if w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[2]), checkpointBody("Evil"), cross, owner); w.Code != http.StatusForbidden {
+		t.Errorf("cross-site POST = %d %s", w.Code, w.Body)
+	}
+
+	// Only the one accepted name exists: nothing above wrote.
+	list := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/profile/revisions", "", nil, owner)
+	if n := strings.Count(list.Body.String(), `"name":`); n != 1 {
+		t.Errorf("checkpoints after refusals = %d in %s, want 1", n, list.Body)
+	}
+}
+
+func TestCreateCheckpointRefusesPasswordGatedMembers(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	user, temporary, err := env.app.CreateMemberWithTemporaryPassword(t.Context(), "gated", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ids := env.seedRevisions(t, user.ID, 1)
+	gated := env.login(t, "gated", temporary)
+	w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), checkpointBody("Gated"), nil, gated)
+	assertError(t, w, http.StatusForbidden, "forbidden")
+	var body checkpointErrorDTO
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || len(body.Details) == 0 || body.Details[0].Field != "must_change_password" {
+		t.Errorf("body = %s, want details[0].field must_change_password", w.Body)
+	}
+	counts, err := env.store.CheckpointCountForRevision(t.Context(), user.ID, ids[1])
+	if err != nil || counts != 0 {
+		t.Errorf("checkpoints written for a gated member = %d, %v", counts, err)
+	}
+}
+
+func TestCreateCheckpointStopsAtFiftyPerRevision(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	userID, cookie := env.activeMember(t, "maya")
+	_, ids := env.seedRevisions(t, userID, 2)
+	// 50 is the documented limit (REST 8.5); the literal keeps this test honest if the constant moves.
+	for i := 0; i < 50; i++ {
+		w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), checkpointBody(fmt.Sprintf("c%02d", i)), nil, cookie)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("checkpoint %d = %d %s", i, w.Code, w.Body)
+		}
+	}
+	capRefusal := func(name, body string) {
+		t.Helper()
+		w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), body, nil, cookie)
+		assertError(t, w, http.StatusConflict, "conflict")
+		var got struct {
+			Message string `json:"message"`
+			checkpointErrorDTO
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || len(got.Details) != 1 || got.Details[0].Field != "name" {
+			t.Errorf("%s: body = %s, want details[0].field name", name, w.Body)
+		}
+		if !strings.Contains(got.Message, "at most 50 checkpoints") {
+			t.Errorf("%s: message = %q, want the cap message", name, got.Message)
+		}
+	}
+	capRefusal("51st distinct name", checkpointBody("extra"))
+	// On a full revision the cap is reported first, even for a name that is also a duplicate.
+	capRefusal("duplicate at capacity", checkpointBody("c00"))
+
+	// The cap is per revision.
+	if w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[2]), checkpointBody("extra"), nil, cookie); w.Code != http.StatusCreated {
+		t.Errorf("other revision = %d %s", w.Code, w.Body)
+	}
+	if n, err := env.store.CheckpointCountForRevision(t.Context(), userID, ids[1]); err != nil || n != 50 {
+		t.Errorf("stored checkpoints = %d, %v, want 50", n, err)
+	}
+}
+
+func TestCreateCheckpointRejectsInvalidNames(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	userID, cookie := env.activeMember(t, "maya")
+	_, ids := env.seedRevisions(t, userID, 1)
+	for name, body := range map[string]string{
+		"whitespace":   checkpointBody("  \t "),
+		"empty":        checkpointBody(""),
+		"newline":      checkpointBody("a\nb"),
+		"control":      checkpointBody("a\u0000b"),
+		"line sep":     checkpointBody("a\u2028b"),
+		"para sep":     checkpointBody("a\u2029b"),
+		"101 runes":    checkpointBody(strings.Repeat("é", 101)),
+		"missing name": `{}`,
+		"not a string": `{"name":5}`,
+	} {
+		w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), body, nil, cookie)
+		assertError(t, w, http.StatusBadRequest, "invalid_input")
+		var got checkpointErrorDTO
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || len(got.Details) == 0 || !strings.HasSuffix(got.Details[0].Field, "name") {
+			t.Errorf("%s: body = %s, want a detail on name", name, w.Body)
+		}
+	}
+	// 100 runes pass even though they are 200 bytes: the limit is in characters.
+	if w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), checkpointBody(strings.Repeat("é", 100)), nil, cookie); w.Code != http.StatusCreated {
+		t.Errorf("100 runes = %d %s", w.Code, w.Body)
 	}
 }

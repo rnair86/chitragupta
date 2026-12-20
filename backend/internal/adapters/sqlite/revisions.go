@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
@@ -165,4 +166,83 @@ func scanProfileRevision(row rowScanner, s *domain.ProfileRevisionSummary, extra
 	}
 	s.CreatedAt = time.UnixMilli(createdMs).UTC()
 	return nil
+}
+
+func (w writer) CreateProfileCheckpoint(ctx context.Context, c domain.ProfileCheckpoint) error {
+	_, err := w.q.ExecContext(ctx, `
+		INSERT INTO profile_checkpoints (revision_id, name, created_at) VALUES (?, ?, ?)`,
+		c.RevisionID, c.Name, c.CreatedAt.UTC().UnixMilli())
+	if err != nil {
+		if isUniqueConstraint(err) {
+			return fmt.Errorf("creating checkpoint on revision %s: %w %w", c.RevisionID, domain.ErrConflict, &domain.Error{
+				Code:    "conflict",
+				Message: "That checkpoint name is already used on this revision",
+				Details: []domain.Detail{{Field: "name", Message: "Choose a different name"}},
+			})
+		}
+		return fmt.Errorf("creating checkpoint on revision %s: %w", c.RevisionID, err)
+	}
+	return nil
+}
+
+func (w writer) DeleteUserProfileCheckpoints(ctx context.Context, userID string) error {
+	_, err := w.q.ExecContext(ctx, `
+		DELETE FROM profile_checkpoints
+		WHERE revision_id IN (SELECT id FROM profile_revisions WHERE user_id = ?)`, userID)
+	if err != nil {
+		return fmt.Errorf("deleting profile checkpoints for user %s: %w", userID, err)
+	}
+	return nil
+}
+
+func (r reader) ProfileCheckpointsByRevisions(ctx context.Context, userID string, revisionIDs []string) (map[string][]domain.ProfileCheckpoint, error) {
+	out := map[string][]domain.ProfileCheckpoint{}
+	if len(revisionIDs) == 0 {
+		return out, nil
+	}
+	args := make([]any, 0, len(revisionIDs)+1)
+	args = append(args, userID)
+	for _, id := range revisionIDs {
+		args = append(args, id)
+	}
+	rows, err := r.q.QueryContext(ctx, `
+		SELECT c.revision_id, c.name, c.created_at
+		FROM profile_checkpoints c
+		JOIN profile_revisions pr ON pr.id = c.revision_id
+		WHERE pr.user_id = ? AND c.revision_id IN (?`+strings.Repeat(",?", len(revisionIDs)-1)+`)
+		ORDER BY c.created_at ASC, c.name ASC`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listing profile checkpoints for user %s: %w", userID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			c         domain.ProfileCheckpoint
+			createdMs int64
+		)
+		if err := rows.Scan(&c.RevisionID, &c.Name, &createdMs); err != nil {
+			return nil, fmt.Errorf("listing profile checkpoints for user %s: %w", userID, err)
+		}
+		c.CreatedAt = time.UnixMilli(createdMs).UTC()
+		out[c.RevisionID] = append(out[c.RevisionID], c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing profile checkpoints for user %s: %w", userID, err)
+	}
+	return out, nil
+}
+
+func (r reader) CheckpointCountForRevision(ctx context.Context, userID, revisionID string) (int, error) {
+	var count int
+	err := r.q.QueryRowContext(ctx, `
+		SELECT (SELECT count(*) FROM profile_checkpoints c WHERE c.revision_id = pr.id)
+		FROM profile_revisions pr
+		WHERE pr.user_id = ? AND pr.id = ?`, userID, revisionID).Scan(&count)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("reading profile revision %s: %w", revisionID, domain.ErrNotFound)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("counting checkpoints of revision %s: %w", revisionID, err)
+	}
+	return count, nil
 }

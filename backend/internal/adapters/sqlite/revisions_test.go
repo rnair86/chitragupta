@@ -311,3 +311,103 @@ func descending(from, to int) []int {
 	}
 	return out
 }
+
+func TestProfileCheckpoints(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "checkpoints.db"))
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	userA, userB := domain.NewID(), domain.NewID()
+	revA1, revA2, revB := domain.NewID(), domain.NewID(), domain.NewID()
+
+	err := store.InTx(ctx, func(tx domain.Tx) error {
+		for i, u := range []string{userA, userB} {
+			if err := tx.CreateUser(ctx, domain.User{ID: u, Username: "u" + u[len(u)-6:], PasswordHash: "h", Role: domain.RoleUser, CreatedAt: now}); err != nil {
+				return err
+			}
+			rids := map[int][]string{0: {revA1, revA2}, 1: {revB}}[i]
+			for v, id := range rids {
+				rev := domain.ProfileRevision{
+					ID: id, UserID: u, Version: v + 1, SnapshotJSON: `{"basics":{}}`, SnapshotSchemaVersion: 1,
+					ContentHash: strings.Repeat("a", 64), CreatedBy: "user", CreatedAt: now,
+				}
+				if err := tx.CreateProfileRevision(ctx, rev); err != nil {
+					return err
+				}
+			}
+		}
+		for _, c := range []domain.ProfileCheckpoint{
+			{RevisionID: revA1, Name: "zeta", CreatedAt: now},
+			{RevisionID: revA1, Name: "alpha", CreatedAt: now},
+			{RevisionID: revA1, Name: "first", CreatedAt: now.Add(-time.Second)},
+			{RevisionID: revB, Name: "theirs", CreatedAt: now},
+		} {
+			if err := tx.CreateProfileCheckpoint(ctx, c); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		user, rev string
+		want      int
+		notFound  bool
+	}{{userA, revA1, 3, false}, {userA, revA2, 0, false}, {userB, revA1, 0, true}, {userA, domain.NewID(), 0, true}} {
+		n, err := store.CheckpointCountForRevision(ctx, tc.user, tc.rev)
+		if tc.notFound != errors.Is(err, domain.ErrNotFound) || n != tc.want || (!tc.notFound && err != nil) {
+			t.Errorf("count(%s) = %d, %v; want %d, notFound=%v", tc.rev, n, err, tc.want, tc.notFound)
+		}
+	}
+
+	got, err := store.ProfileCheckpointsByRevisions(ctx, userA, []string{revA1, revA2, revB})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, c := range got[revA1] {
+		names = append(names, c.Name)
+	}
+	if want := []string{"first", "alpha", "zeta"}; !slices.Equal(names, want) {
+		t.Errorf("checkpoint order = %v, want %v (created_at ASC, name ASC)", names, want)
+	}
+	if _, ok := got[revA2]; ok {
+		t.Error("a revision without checkpoints must have no key")
+	}
+	if _, ok := got[revB]; ok {
+		t.Error("another member's revision must not be returned")
+	}
+	if !got[revA1][0].CreatedAt.Equal(now.Add(-time.Second)) {
+		t.Errorf("created_at = %v, want millisecond round trip", got[revA1][0].CreatedAt)
+	}
+	if empty, err := store.ProfileCheckpointsByRevisions(ctx, userA, nil); err != nil || len(empty) != 0 {
+		t.Errorf("no ids: %v, %v", empty, err)
+	}
+
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		return tx.CreateProfileCheckpoint(ctx, domain.ProfileCheckpoint{RevisionID: revA1, Name: "alpha", CreatedAt: now})
+	})
+	var coded *domain.Error
+	if !errors.Is(err, domain.ErrConflict) || !errors.As(err, &coded) || coded.Code != "conflict" || len(coded.Details) != 1 || coded.Details[0].Field != "name" {
+		t.Fatalf("duplicate name: err = %v, want ErrConflict with a coded conflict on field name", err)
+	}
+
+	// Deleting revisions first violates the foreign key; checkpoints go first and only for the member.
+	if err := store.InTx(ctx, func(tx domain.Tx) error { return tx.DeleteUserProfileRevisions(ctx, userA) }); err == nil {
+		t.Fatal("deleting revisions before their checkpoints must fail on the foreign key")
+	}
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		if err := tx.DeleteUserProfileCheckpoints(ctx, userA); err != nil {
+			return err
+		}
+		return tx.DeleteUserProfileRevisions(ctx, userA)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := store.ProfileCheckpointsByRevisions(ctx, userB, []string{revB}); len(left[revB]) != 1 {
+		t.Errorf("other member's checkpoints = %v, want intact", left)
+	}
+}

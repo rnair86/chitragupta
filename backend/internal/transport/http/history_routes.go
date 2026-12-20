@@ -114,6 +114,19 @@ type getRevisionOutput struct {
 	Body revisionDetailResponse
 }
 
+type createCheckpointInput struct {
+	MemberCheckHeader
+	RevisionID string `path:"revision_id"`
+	Body       struct {
+		// No length tag: the app trims first, then counts runes, so a Huma limit would judge the untrimmed text.
+		Name string `json:"name" doc:"1 to 100 characters after trimming, on a single line"`
+	}
+}
+
+type createCheckpointOutput struct {
+	Body revisionCheckpointResponse
+}
+
 type restoreMergeSectionPairRequest struct {
 	RestoredSectionID string `json:"restored_section_id"`
 	CurrentSectionID  string `json:"current_section_id"`
@@ -358,5 +371,28 @@ func registerHistoryRoutes(api huma.API, deps apiDeps) {
 		out.Body.Restored = result.Restored
 		out.Body.Revision = toRevisionSummaryResponse(result.Revision)
 		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "create-profile-checkpoint",
+		Method:        http.MethodPost,
+		Path:          apiBasePath + "/profile/revisions/{revision_id}/checkpoints",
+		Summary:       "Name one of the signed-in member's profile revisions, without changing the profile",
+		Tags:          []string{"profile"},
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
+		Middlewares:   memberOnly,
+	}, func(ctx context.Context, in *createCheckpointInput) (*createCheckpointOutput, error) {
+		userID, err := member(ctx)
+		if err != nil {
+			return nil, err
+		}
+		created, err := deps.cfg.App.CreateProfileCheckpoint(ctx, userID, in.RevisionID, in.Body.Name)
+		if err != nil {
+			return nil, mapRevisionError(ctx, deps, err)
+		}
+		return &createCheckpointOutput{Body: revisionCheckpointResponse{
+			Name: created.Name, CreatedAt: created.CreatedAt.UTC().Format(revisionTimeLayout),
+		}}, nil
 	})
 }

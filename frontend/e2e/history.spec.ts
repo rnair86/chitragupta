@@ -12,6 +12,15 @@ const uniqueName = (projectName: string) =>
   `h${projectName.slice(0, 3)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 const guardOptions = { allowedConsoleErrors: [/status of (401|409|500)/, /net::ERR_FAILED/] };
+// Only the checkpoint validation scenario submits a name the server refuses with a 400, which the
+// browser reports as a console error; no other history scenario may see one.
+const checkpointGuardOptions = {
+  allowedConsoleErrors: [...guardOptions.allowedConsoleErrors, /status of 400/]
+};
+// Only the late password-gate scenario answers with a mocked 403.
+const gateGuardOptions = {
+  allowedConsoleErrors: [...guardOptions.allowedConsoleErrors, /status of 403/]
+};
 const viewports = [
   { label: 'desktop', size: { width: 1280, height: 720 } },
   { label: 'phone', size: { width: 390, height: 844 } }
@@ -803,5 +812,476 @@ compareTest(
     await expect(drawer.getByTestId('compare-group').first()).toBeVisible();
     expect(requested).toHaveLength(2);
     guards.assertClean();
+  }
+);
+
+// --- Naming checkpoints (CHIT-60) ---
+
+const checkpointUrl = (id: string) => new RegExp(`/api/v1/profile/revisions/${id}/checkpoints$`);
+
+async function checkpointNames(page: Page, baseURL: string, revisionId: string) {
+  const response = await page.request.get(`${baseURL}/api/v1/profile/revisions/${revisionId}`, {
+    headers: await memberHeaders(page)
+  });
+  expect(response.status()).toBe(200);
+  const body = (await response.json()) as { checkpoints: { name: string }[] };
+  return body.checkpoints.map((c) => c.name);
+}
+
+test('names a checkpoint in place without losing loaded pages or touching the profile', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, checkpointGuardOptions);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0020');
+  await saveBasicsViaApi(page, baseURL, 30);
+  const before = await countRevisions(page, baseURL);
+  const headers = await memberHeaders(page);
+  const profileBefore = await (
+    await page.request.get(`${baseURL}/api/v1/profile`, { headers })
+  ).json();
+
+  // The console allowance for a 400 is only for the one invalid name below: record every 400 and
+  // require exactly that request at the end.
+  const badRequests: string[] = [];
+  page.on('response', (response) => {
+    if (response.status() === 400)
+      badRequests.push(`${response.request().method()} ${response.url()}`);
+  });
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByTestId('history-open').click();
+  const drawer = page.getByTestId('history-drawer');
+  await userBurst(drawer).click();
+  await drawer.getByTestId('history-load-older').click();
+  await expect(drawer.getByTestId('history-load-older')).toHaveCount(0);
+  const loaded = await drawer.getByTestId('history-revision').count();
+  expect(loaded).toBe(before.total);
+
+  const pick = drawer.getByTestId('history-revision').nth(4);
+  const pickedVersion = await pick.getAttribute('data-version');
+  await pick.click();
+  const open = drawer.getByTestId('history-checkpoint-open');
+  await expectTapTarget(open);
+  await open.click();
+  const input = drawer.getByTestId('history-checkpoint-name');
+  await expect(input).toBeFocused();
+
+  // Whitespace only is refused by the server and shown inline; nothing is written.
+  await input.fill('   ');
+  await drawer.getByTestId('history-checkpoint-save').click();
+  await expect(drawer.getByTestId('history-checkpoint-error')).toBeVisible();
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(input).toBeFocused();
+  await expect(pick.getByTestId('history-checkpoints')).toHaveCount(0);
+
+  await input.fill('  Before import  ');
+  await proofShot(page, testInfo, 'desktop', 'ac1-paginated-checkpoint-form');
+  await drawer.getByTestId('history-checkpoint-save').click();
+  await expect(drawer.getByTestId('history-checkpoint-form')).toHaveCount(0);
+  await expect(drawer.getByTestId('history-checkpoint-notice')).toContainText('Before import');
+  // The badge appears on the same row; pages, order and selection are untouched.
+  const row = drawer.locator(`[data-testid="history-revision"][data-version="${pickedVersion}"]`);
+  await expect(row.getByTestId('history-checkpoints')).toContainText('Before import');
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
+  await expect(drawer.getByTestId('history-revision')).toHaveCount(loaded);
+  await expect(drawer.getByTestId('history-load-older')).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await proofShot(page, testInfo, 'desktop', 'ac1-paginated-checkpoint-badge');
+
+  // The same name again on that revision is a duplicate, shown inline.
+  await open.click();
+  await input.fill('Before import');
+  await drawer.getByTestId('history-checkpoint-save').click();
+  await expect(drawer.getByTestId('history-checkpoint-error')).toContainText('already used');
+  await proofShot(page, testInfo, 'desktop', 'ac1-paginated-checkpoint-duplicate');
+  await drawer.getByRole('button', { name: 'Cancel' }).click();
+  await expect(drawer.getByTestId('history-checkpoint-form')).toHaveCount(0);
+  await expect(open).toBeFocused();
+
+  // Naming wrote no revision and left the live profile as it was.
+  const after = await countRevisions(page, baseURL);
+  expect(after.total).toBe(before.total);
+  const profileAfter = await (
+    await page.request.get(`${baseURL}/api/v1/profile`, { headers })
+  ).json();
+  expect(profileAfter).toEqual(profileBefore);
+  expect(badRequests).toHaveLength(1);
+  expect(badRequests[0]).toMatch(/^POST .*\/api\/v1\/profile\/revisions\/[^/]+\/checkpoints$/);
+  guards.assertClean();
+});
+
+for (const { label, size } of viewports) {
+  compareTest(
+    `${label}: checkpoint form keeps 44px targets and a refused account writes nothing`,
+    async ({ page }, testInfo) => {
+      const baseURL = getBaseURL();
+      const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+      await page.setViewportSize(size);
+      const { olderId } = await newestTwoRevisionIds(page, baseURL);
+      const name = `Mark ${Date.now().toString(36)}`;
+
+      await page.goto(`${baseURL}/profile`);
+      await page.getByTestId('history-open').click();
+      const drawer = page.getByTestId('history-drawer');
+      await userBurst(drawer).click();
+      await drawer.getByTestId('history-revision').nth(1).click();
+      await drawer.getByTestId('history-checkpoint-open').click();
+      await expectTapTarget(drawer.getByTestId('history-checkpoint-name'));
+      await expectTapTarget(drawer.getByTestId('history-checkpoint-save'));
+      await expectTapTarget(drawer.getByRole('button', { name: 'Cancel' }));
+      await proofShot(page, testInfo, label, 'refusal-checkpoint-form');
+
+      // A 409 member refusal shows the confirmation notice and nothing was written.
+      await page.route(checkpointUrl(olderId), (route) => route.fulfill(memberRefusal));
+      await drawer.getByTestId('history-checkpoint-name').fill(name);
+      await drawer.getByTestId('history-checkpoint-save').click();
+      await expect(drawer.getByTestId('history-member')).toBeVisible();
+      await expect(drawer.getByTestId('history-revision')).toHaveCount(0);
+      await proofShot(page, testInfo, label, 'refusal-checkpoint-member-refused');
+      expect(await checkpointNames(page, baseURL, olderId)).not.toContain(name);
+
+      // Once the route is real again the same name saves and shows after a reopen.
+      await page.unroute(checkpointUrl(olderId));
+      await page.keyboard.press('Escape');
+      await page.getByTestId('history-open').click();
+      await userBurst(drawer).click();
+      await drawer.getByTestId('history-revision').nth(1).click();
+      await drawer.getByTestId('history-checkpoint-open').click();
+      await drawer.getByTestId('history-checkpoint-name').fill(name);
+      await drawer.getByTestId('history-checkpoint-save').click();
+      await expect(
+        drawer.getByTestId('history-revision').nth(1).getByTestId('history-checkpoints')
+      ).toContainText(name);
+      await proofShot(page, testInfo, label, 'refusal-checkpoint-badge');
+      expect(await checkpointNames(page, baseURL, olderId)).toContain(name);
+      guards.assertClean();
+    }
+  );
+}
+
+compareTest(
+  'a checkpoint saved after another row was selected still shows on its own row',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    const { olderId } = await newestTwoRevisionIds(page, baseURL);
+    const name = `Late ${Date.now().toString(36)}`;
+
+    await page.goto(`${baseURL}/profile`);
+    await page.getByTestId('history-open').click();
+    const drawer = page.getByTestId('history-drawer');
+    await userBurst(drawer).click();
+    const rows = drawer.getByTestId('history-revision');
+    const named = rows.nth(1);
+    await named.click();
+    await drawer.getByTestId('history-checkpoint-open').click();
+    await drawer.getByTestId('history-checkpoint-name').fill(name);
+
+    // The answer is held until the member has moved to another row.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(checkpointUrl(olderId), async (route) => {
+      await held;
+      await route.continue();
+    });
+    const answered = page.waitForResponse(checkpointUrl(olderId));
+    await drawer.getByTestId('history-checkpoint-save').click();
+    await rows.nth(0).click();
+    await expect(drawer.getByTestId('history-checkpoint-form')).toHaveCount(0);
+    release();
+    expect((await answered).status()).toBe(201);
+
+    // The form stayed closed for the new selection, and the write shows on the row it belongs to.
+    await expect(drawer.getByTestId('history-checkpoint-form')).toHaveCount(0);
+    await expect(drawer.getByTestId('history-checkpoint-notice')).toHaveCount(0);
+    await expect(named.getByTestId('history-checkpoints')).toContainText(name);
+    await expect(rows.nth(0).getByTestId('history-checkpoints')).toHaveCount(0);
+    await named.click();
+    await expect(named.getByTestId('history-checkpoints')).toContainText(name);
+    await page.unroute(checkpointUrl(olderId));
+    guards.assertClean();
+  }
+);
+
+// A save that is still pending when History opens finishes later and refreshes the list; these tests
+// order that refresh against a checkpoint write at the drawer boundary.
+const revisionsListUrl = '**/api/v1/profile/revisions';
+
+// Each fresh member costs two sign-ins against the run's shared per-IP login throttle, so the three
+// tests below share one member per worker (30 saves, so a second page exists) and use unique names.
+const raceTest = test.extend<{ page: Page }, { raceMember: { cookies: Cookie[] } }>({
+  raceMember: [
+    async ({ browser }, use, workerInfo) => {
+      const baseURL = getBaseURL();
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      await enrollActiveMember(
+        page,
+        baseURL,
+        uniqueName(workerInfo.project.name),
+        'history-pass-race'
+      );
+      await saveBasicsViaApi(page, baseURL, 30);
+      const { cookies } = await context.storageState();
+      await context.close();
+      await use({ cookies });
+    },
+    { scope: 'worker' }
+  ],
+  page: async ({ page, raceMember }, use) => {
+    await page.context().addCookies(raceMember.cookies);
+    await use(page);
+  }
+});
+
+async function openWithPendingSave(page: Page, baseURL: string) {
+  await page.goto(`${baseURL}/profile`);
+  let releaseSave = () => {};
+  const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
+  await page.route('**/api/v1/profile/basics', async (route) => {
+    if (route.request().method() === 'PUT') await saveHeld;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await page.getByLabel('Name').fill('Saved from the form');
+  await page.getByRole('button', { name: 'Save Basics' }).click();
+  await page.getByTestId('history-open').click();
+  const drawer = page.getByTestId('history-drawer');
+  await userBurst(drawer).click();
+  const row = drawer.getByTestId('history-revision').nth(1);
+  const version = await row.getAttribute('data-version');
+  await row.click();
+  const named = drawer.locator(`[data-testid="history-revision"][data-version="${version}"]`);
+  return { drawer, named, releaseSave };
+}
+
+// A refresh that adds a newer revision can collapse the burst, so reopen it before reading a row.
+async function ensureBurstOpen(drawer: Locator) {
+  const burst = userBurst(drawer);
+  if ((await burst.getAttribute('aria-expanded')) === 'false') await burst.click();
+}
+
+const badgeCount = (named: Locator, name: string) =>
+  named.getByTestId('history-checkpoints').getByText(name, { exact: true }).count();
+
+raceTest(
+  'a list refresh that left before the write landed after it keeps the badge once',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    const { drawer, named, releaseSave } = await openWithPendingSave(page, baseURL);
+    const name = `Stale ${Date.now().toString(36)}`;
+    await drawer.getByTestId('history-checkpoint-open').click();
+    await drawer.getByTestId('history-checkpoint-name').fill(name);
+
+    // The refresh's response is read now, before the write, and delivered after it.
+    let deliver = () => {};
+    const delivered = new Promise<void>((resolve) => (deliver = resolve));
+    let captured = () => {};
+    const wasCaptured = new Promise<void>((resolve) => (captured = resolve));
+    await page.route(revisionsListUrl, async (route) => {
+      const stale = await route.fetch();
+      captured();
+      await delivered;
+      await route.fulfill({ response: stale });
+    });
+    releaseSave();
+    await wasCaptured;
+    await drawer.getByTestId('history-checkpoint-save').click();
+    await expect(drawer.getByTestId('history-checkpoint-notice')).toContainText(name);
+    expect(await badgeCount(named, name)).toBe(1);
+
+    deliver();
+    await expect(drawer.locator('.history-body')).toHaveAttribute('aria-busy', 'false');
+    await ensureBurstOpen(drawer);
+    await expect(named.getByTestId('history-checkpoints')).toContainText(name);
+    expect(await badgeCount(named, name)).toBe(1);
+    guards.assertClean();
+  }
+);
+
+raceTest(
+  'a list refresh that already carries the write is not doubled when the answer lands',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    const { drawer, named, releaseSave } = await openWithPendingSave(page, baseURL);
+    const name = `Fresh ${Date.now().toString(36)}`;
+    await drawer.getByTestId('history-checkpoint-open').click();
+    await drawer.getByTestId('history-checkpoint-name').fill(name);
+
+    // The write commits, but its answer is held until the refreshed list has been applied.
+    let answer = () => {};
+    const answerHeld = new Promise<void>((resolve) => (answer = resolve));
+    let committed = () => {};
+    const wasCommitted = new Promise<void>((resolve) => (committed = resolve));
+    await page.route(/\/api\/v1\/profile\/revisions\/[^/]+\/checkpoints$/, async (route) => {
+      const real = await route.fetch();
+      committed();
+      await answerHeld;
+      await route.fulfill({ response: real });
+    });
+    await drawer.getByTestId('history-checkpoint-save').click();
+    await wasCommitted;
+    const refreshed = page.waitForResponse(
+      (r) => r.url().endsWith('/api/v1/profile/revisions') && r.request().method() === 'GET'
+    );
+    releaseSave();
+    await refreshed;
+    await expect(drawer.locator('.history-body')).toHaveAttribute('aria-busy', 'false');
+    // The list itself shows the badge before the write's own answer has arrived.
+    await ensureBurstOpen(drawer);
+    await expect(named.getByTestId('history-checkpoints')).toContainText(name);
+
+    answer();
+    await expect(drawer.getByTestId('history-checkpoint-notice')).toContainText(name);
+    await ensureBurstOpen(drawer);
+    expect(await badgeCount(named, name)).toBe(1);
+    guards.assertClean();
+  }
+);
+
+raceTest(
+  'a write answered after closing and reopening History reaches an older retained row',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    await page.goto(`${baseURL}/profile`);
+    await page.getByTestId('history-open').click();
+    const drawer = page.getByTestId('history-drawer');
+    await userBurst(drawer).click();
+    await drawer.getByTestId('history-load-older').click();
+    await expect(drawer.getByTestId('history-load-older')).toHaveCount(0);
+    // A row from the second page: reopening fetches only the first page, so this row is retained, not reloaded.
+    const old = drawer.getByTestId('history-revision').nth(26);
+    const version = await old.getAttribute('data-version');
+    await old.click();
+    await drawer.getByTestId('history-checkpoint-open').click();
+    const name = `Old ${Date.now().toString(36)}`;
+    await drawer.getByTestId('history-checkpoint-name').fill(name);
+
+    let answer = () => {};
+    const answerHeld = new Promise<void>((resolve) => (answer = resolve));
+    let committed = () => {};
+    const wasCommitted = new Promise<void>((resolve) => (committed = resolve));
+    await page.route(/\/api\/v1\/profile\/revisions\/[^/]+\/checkpoints$/, async (route) => {
+      const real = await route.fetch();
+      committed();
+      await answerHeld;
+      await route.fulfill({ response: real });
+    });
+    await drawer.getByTestId('history-checkpoint-save').click();
+    await wasCommitted;
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await page.getByTestId('history-open').click();
+    await expect(drawer.getByRole('status')).toHaveCount(0);
+    await expect(userBurst(drawer)).toBeVisible();
+
+    answer();
+    await ensureBurstOpen(drawer);
+    const row = drawer.locator(`[data-testid="history-revision"][data-version="${version}"]`);
+    await expect(row.getByTestId('history-checkpoints')).toContainText(name);
+    expect(await badgeCount(row, name)).toBe(1);
+    guards.assertClean();
+  }
+);
+
+// A checkpoint answer the test controls: the request is held until release(), then answered with
+// `refusal` instead of reaching the server, so nothing is ever written.
+async function startHeldCheckpoint(
+  page: Page,
+  baseURL: string,
+  refusal: { status: number; json: unknown }
+) {
+  await page.goto(`${baseURL}/profile`);
+  await page.getByTestId('history-open').click();
+  const drawer = page.getByTestId('history-drawer');
+  await ensureBurstOpen(drawer);
+  await drawer.getByTestId('history-revision').nth(1).click();
+  await drawer.getByTestId('history-checkpoint-open').click();
+  await drawer.getByTestId('history-checkpoint-name').fill(`Held ${Date.now().toString(36)}`);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const answered = page.waitForResponse(
+    (r) =>
+      /\/profile\/revisions\/[^/]+\/checkpoints$/.test(r.url()) && r.request().method() === 'POST'
+  );
+  await page.route(/\/api\/v1\/profile\/revisions\/[^/]+\/checkpoints$/, async (route) => {
+    await held;
+    await route.fulfill(refusal);
+  });
+  await drawer.getByTestId('history-checkpoint-save').click();
+  return { drawer, release, answered };
+}
+
+async function closeAndReopen(page: Page, drawer: Locator) {
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await page.getByTestId('history-open').click();
+  await expect(drawer.getByRole('status')).toHaveCount(0);
+  await expect(userBurst(drawer)).toBeVisible();
+}
+
+const sessionRefusal = {
+  status: 401,
+  json: { code: 'unauthorized', message: 'Sign in to continue' }
+} as const;
+const gateRefusal = {
+  status: 403,
+  json: {
+    code: 'forbidden',
+    message: 'Change your password first',
+    details: [{ field: 'must_change_password', message: 'Change your password first' }]
+  }
+} as const;
+
+for (const [label, refusal, notice] of [
+  ['member', memberRefusal, 'history-member'],
+  ['session', sessionRefusal, 'history-session']
+] as const) {
+  raceTest(
+    `a late ${label} refusal after closing and reopening History drops the held rows and shows its notice`,
+    async ({ page }) => {
+      const baseURL = getBaseURL();
+      const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+      const { drawer, release, answered } = await startHeldCheckpoint(page, baseURL, refusal);
+      await closeAndReopen(page, drawer);
+      expect(await drawer.getByTestId('history-revision').count()).toBeGreaterThan(0);
+
+      release();
+      await answered;
+      await expect(drawer.getByTestId(notice)).toBeVisible();
+      await expect(drawer.getByTestId('history-revision')).toHaveCount(0);
+      await expect(drawer.getByTestId('history-burst')).toHaveCount(0);
+      guards.assertClean();
+    }
+  );
+}
+
+raceTest('a late password gate after History closed does not navigate', async ({ page }) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, gateGuardOptions);
+  const { drawer, release, answered } = await startHeldCheckpoint(page, baseURL, gateRefusal);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+
+  release();
+  await answered;
+  // Let any redirect the answer would cause run before asserting that none happened.
+  await page.waitForTimeout(400);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await expect(page.getByTestId('history-open')).toBeVisible();
+  guards.assertClean();
+});
+
+raceTest(
+  'a password gate while History is open sends the member to change their password',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const { release } = await startHeldCheckpoint(page, baseURL, gateRefusal);
+    release();
+    await expect(page).toHaveURL(`${baseURL}/change-password`);
   }
 );
