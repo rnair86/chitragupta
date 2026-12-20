@@ -1435,3 +1435,16 @@ func TestRestoreMergeRollsBackEverythingWhenAWriteFails(t *testing.T) {
 		t.Error("failed merge committed partial changes")
 	}
 }
+
+func TestRestoreResponseCarriesTheLatestRevisionsCheckpoints(t *testing.T) {
+	f := newRestoreFixture(t)
+	// Restoring to the latest revision appends nothing, so the returned revision is that one.
+	f.store.checkpoints = []domain.ProfileCheckpoint{{RevisionID: f.latestID(t), Name: "Stable", CreatedAt: time.UnixMilli(1_760_000_000_000)}}
+	res, err := f.restore(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Restored || len(res.Revision.Checkpoints) != 1 || res.Revision.Checkpoints[0].Name != "Stable" {
+		t.Errorf("result = %+v, want the latest revision with its Stable checkpoint", res)
+	}
+}
