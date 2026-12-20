@@ -4,11 +4,11 @@
     MEMBER_CONFLICT_NOTICE,
     type ApiError,
     createApiClient,
-    isMemberConflict,
-    isPasswordChangeGate,
     type ProfileSnapshot,
     type RevisionSummary
   } from '#lib/api/client.ts';
+  import Notice from '#lib/ui/Notice.svelte';
+  import { refusal, type Refusal } from './refusal.ts';
   import { buildRestoreOnlyPreview, type RestoreOnlyPreview } from './restore-preview.ts';
 
   type Phase =
@@ -58,13 +58,6 @@
       seq++;
     };
   });
-
-  type Refusal = 'gate' | 'member' | 'session' | null;
-  function refusal(status: number, error: ApiError | undefined): Refusal {
-    if (isPasswordChangeGate(status, error)) return 'gate';
-    if (isMemberConflict(status, error)) return 'member';
-    return status === 401 ? 'session' : null;
-  }
 
   function isStale(status: number, error: ApiError | undefined): boolean {
     return status === 409 && error?.details?.[0]?.field === 'current_revision_id';
@@ -174,7 +167,8 @@
     } else if (outcome === 'gate' || outcome === 'member' || outcome === 'session') {
       endedByRefusal(outcome);
     } else if (outcome === 'failed') {
-      submitError = 'Could not restore this version. Nothing was changed. Try again.';
+      submitError =
+        'Could not confirm the restore. If your connection dropped, it may already have applied. Retry, or close this and check History.';
     }
   }
 
@@ -252,46 +246,43 @@
   <h2 id="restore-title" class="restore-title">Restore v{target.version}?</h2>
   <div class="restore-body" aria-busy={phase.kind === 'loading' || submitting}>
     {#if staleNotice && phase.kind !== 'member' && phase.kind !== 'session'}
-      <p class="restore-notice restore-notice--warning" role="alert" data-testid="restore-stale">
-        Your profile changed since this preview opened, so the summary below was rebuilt. Review it
-        and confirm again. If your connection dropped earlier, that restore may already have
-        applied.
-      </p>
+      <Notice
+        kind="warning"
+        testId="restore-stale"
+        title="Your profile changed"
+        body="Your profile changed since this preview opened, so the summary below was rebuilt. Review it and confirm again. If your connection dropped earlier, that restore may already have applied."
+      />
     {/if}
 
     {#if phase.kind === 'loading'}
       <p class="restore-muted" role="status">Preparing the preview</p>
     {:else if phase.kind === 'load-error'}
-      <div
-        class="restore-notice restore-notice--error"
-        role="alert"
-        data-testid="restore-load-error"
-      >
-        <p>Could not load the preview.</p>
-        <button type="button" class="button" onclick={loadPreview}>Retry</button>
-      </div>
+      <Notice
+        kind="error"
+        testId="restore-load-error"
+        title="Preview unavailable"
+        body="Could not load the preview."
+        actionLabel="Retry"
+        onAction={loadPreview}
+      />
     {:else if phase.kind === 'member'}
-      <div
-        class="restore-notice restore-notice--warning"
-        role="alert"
-        data-testid="restore-member-conflict"
-      >
-        <p>{MEMBER_CONFLICT_NOTICE}</p>
-        <button type="button" class="button" onclick={() => window.location.reload()}>
-          Reload
-        </button>
-      </div>
+      <Notice
+        kind="warning"
+        testId="restore-member-conflict"
+        title="Account not confirmed"
+        body={MEMBER_CONFLICT_NOTICE}
+        actionLabel="Reload"
+        onAction={() => window.location.reload()}
+      />
     {:else if phase.kind === 'session'}
-      <div
-        class="restore-notice restore-notice--warning"
-        role="alert"
-        data-testid="restore-session"
-      >
-        <p>Your session has ended. Reload to sign in again.</p>
-        <button type="button" class="button" onclick={() => window.location.reload()}>
-          Reload
-        </button>
-      </div>
+      <Notice
+        kind="warning"
+        testId="restore-session"
+        title="Signed out"
+        body="Your session has ended. Reload to sign in again."
+        actionLabel="Reload"
+        onAction={() => window.location.reload()}
+      />
     {:else if phase.kind === 'unchanged'}
       <p class="restore-muted" role="status" data-testid="restore-unchanged">
         Nothing changed. Your profile already matches v{target.version}, so no new revision was
@@ -304,7 +295,7 @@
         )}. A new revision is added, and no earlier revision is changed or removed.
       </p>
       {#if phase.preview.isNoOp}
-        <p class="restore-notice restore-notice--info" role="status" data-testid="restore-noop">
+        <p class="restore-muted restore-noop" role="status" data-testid="restore-noop">
           Restoring v{target.version} makes no changes. Your profile already matches it.
         </p>
       {:else}
@@ -329,17 +320,21 @@
     {/if}
 
     {#if submitError}
-      <div class="restore-notice restore-notice--error" role="alert" data-testid="restore-error">
-        <p>{submitError}</p>
-        <button type="button" class="button" onclick={confirm} disabled={submitting}>Retry</button>
-      </div>
+      <Notice
+        kind="error"
+        testId="restore-error"
+        title="Restore failed"
+        body={submitError}
+        actionLabel="Retry"
+        onAction={confirm}
+        actionDisabled={submitting}
+      />
     {/if}
   </div>
-
   <div class="restore-actions">
     <button
       type="button"
-      class="button"
+      class="button button--ghost"
       bind:this={cancelButton}
       onclick={() => dialog?.close()}
       disabled={submitting}
@@ -363,7 +358,7 @@
 
 <style>
   .restore-dialog {
-    width: min(100% - 2 * var(--space-4), 32rem);
+    width: min(100% - 2 * var(--space-4), 28rem);
     max-height: min(85dvh, 40rem);
     padding: var(--space-6);
     border: 1px solid var(--border-subtle);
@@ -429,38 +424,11 @@
     color: var(--ink-secondary);
   }
 
-  .restore-notice {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
-    margin: 0;
+  .restore-noop {
     padding: var(--space-3);
-    border: 1px solid;
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    font-size: 0.875rem;
-    line-height: 1.5;
-  }
-
-  .restore-notice p {
-    margin: 0;
-  }
-
-  .restore-notice--warning {
-    background-color: var(--status-degraded-bg);
-    border-color: var(--status-degraded-border);
-    color: var(--status-degraded);
-  }
-
-  .restore-notice--error {
-    background-color: var(--status-error-bg);
-    border-color: var(--status-error-bg);
-    color: var(--status-error);
-  }
-
-  .restore-notice--info {
     background-color: var(--bg-subtle);
-    border-color: var(--border-subtle);
     color: var(--ink-primary);
   }
 
@@ -492,11 +460,23 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--header-border);
+  }
+
+  .button--ghost {
+    border-color: transparent;
+    background-color: transparent;
+  }
+
+  .button--ghost:hover:not(:disabled) {
+    border-color: transparent;
+    background-color: var(--bg-subtle);
   }
 
   @media (max-width: 40rem) {
     .restore-actions {
-      flex-direction: column-reverse;
+      flex-direction: column;
     }
 
     .restore-actions .button {

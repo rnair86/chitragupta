@@ -4,10 +4,7 @@
   import { tick, untrack } from 'svelte';
   import {
     MEMBER_CONFLICT_NOTICE,
-    type ApiError,
     createApiClient,
-    isMemberConflict,
-    isPasswordChangeGate,
     type ProfileSnapshot,
     type RevisionList,
     type RevisionSummary
@@ -20,11 +17,11 @@
   } from './burst.ts';
   import { applyKnownCheckpoints, mergeCheckpoints, type Checkpoint } from './checkpoints.ts';
   import { diffProfileSnapshots, type SnapshotDiff } from './diff.ts';
+  import { refusal, type Refusal } from './refusal.ts';
   import RestoreDialog from './RestoreDialog.svelte';
   import SnapshotDiffView from './SnapshotDiffView.svelte';
 
   type Problem = 'error' | 'member' | 'session' | null;
-  type Refusal = 'gate' | 'member' | 'session' | null;
   type PageResult = { page: RevisionList } | { problem: 'error' | 'member' | 'session' };
   type SnapshotResult = { snapshot: ProfileSnapshot } | { problem: 'error' | 'member' | 'session' };
   type CompareState =
@@ -143,14 +140,6 @@
     checkpointError = null;
     checkpointSaving = false;
     checkpointNotice = null;
-  }
-
-  // One reading of the refusals every drawer request treats alike: the password gate, a refused
-  // account check (409 member) and an ended session. Check it before any other status.
-  function refusal(status: number, error: ApiError | undefined): Refusal {
-    if (isPasswordChangeGate(status, error)) return 'gate';
-    if (isMemberConflict(status, error)) return 'member';
-    return status === 401 ? 'session' : null;
   }
 
   // Returns null when this request was superseded or a redirect took over.

@@ -4,6 +4,7 @@ import {
   type Cookie,
   type Locator,
   type Page,
+  type Route,
   type TestInfo
 } from '@playwright/test';
 import {
@@ -1580,12 +1581,34 @@ compareTest(
 );
 
 compareTest(
-  'restore only: a failed request keeps the dialog open with an inline error',
+  'restore only: a failed or refused request keeps the dialog open and Retry works',
   async ({ page }) => {
     const baseURL = getBaseURL();
-    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+      allowedConsoleErrors: [...guardOptions.allowedConsoleErrors, /status of 400/]
+    });
     await page.setViewportSize(restorePhone);
-    await page.route(restoreUrl, (route) => route.abort());
+    const list = await page.request.get(`${baseURL}/api/v1/profile/revisions`, {
+      headers: await memberHeaders(page)
+    });
+    const { revisions } = (await list.json()) as { revisions: unknown[] };
+    const answers = [
+      (route: Route) => route.abort(),
+      (route: Route) =>
+        route.fulfill({
+          status: 400,
+          json: {
+            code: 'invalid_input',
+            message: 'Some fields are not valid',
+            details: [{ field: 'mode', message: 'is required' }]
+          }
+        }),
+      (route: Route) =>
+        route.fulfill({ status: 200, json: { restored: false, revision: revisions[0] } })
+    ];
+    await page.route(restoreUrl, (route) =>
+      (answers.shift() as (r: Route) => Promise<void>)(route)
+    );
     await page.goto(`${baseURL}/profile`);
     await page.getByTestId('history-open').click();
     const drawer = page.getByTestId('history-drawer');
@@ -1593,8 +1616,13 @@ compareTest(
     await drawer.getByTestId('history-restore').click();
     const dialog = page.getByTestId('restore-dialog');
     await dialog.getByTestId('restore-confirm').click();
-    await expect(dialog.getByTestId('restore-error')).toContainText('Nothing was changed');
+    const error = dialog.getByTestId('restore-error');
+    await expect(error).toContainText('may already have applied');
     await expect(dialog).toBeVisible();
+    await error.getByRole('button', { name: 'Retry' }).click();
+    await expect(error).toContainText('may already have applied');
+    await error.getByRole('button', { name: 'Retry' }).click();
+    await expect(dialog.getByTestId('restore-unchanged')).toBeVisible();
     guards.assertClean();
   }
 );
