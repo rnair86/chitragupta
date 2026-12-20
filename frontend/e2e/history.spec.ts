@@ -2038,7 +2038,7 @@ test('restore and merge: pairs a newer section, moves its kept entry in, and hid
     'Acme · Engineer',
     'Gamma · Engineer (kept)'
   ]);
-  await expect(dialog.getByTestId('restore-conflicts-left')).toHaveText('');
+  await expect(dialog.getByTestId('restore-conflicts-left')).toHaveText('No conflicts to resolve');
   await proofShot(page, testInfo, 'desktop', 'merge-section-pair');
 
   await dialog.getByTestId('restore-confirm').click();

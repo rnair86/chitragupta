@@ -41,6 +41,24 @@ const describe = ({ entry, section }: Placed): PreviewEntry => ({
   label: `${section.title}: ${entryLabel(entry)}`
 });
 
+// Target sections that come back, and those whose title, order or visibility the restore writes.
+function sectionChanges(targetSections: Section[], currentSections: Map<string, Section>) {
+  const restoredSections: PreviewSection[] = [];
+  const changedSections: PreviewSection[] = [];
+  for (const want of targetSections) {
+    const have = currentSections.get(want.id);
+    if (!have) restoredSections.push({ id: want.id, title: want.title });
+    else if (
+      have.title !== want.title ||
+      have.sort_order !== want.sort_order ||
+      have.is_hidden !== want.is_hidden
+    ) {
+      changedSections.push({ id: want.id, title: want.title });
+    }
+  }
+  return { restoredSections, changedSections };
+}
+
 export function buildRestoreOnlyPreview(
   targetRaw: ProfileSnapshot,
   currentRaw: ProfileSnapshot
@@ -52,19 +70,7 @@ export function buildRestoreOnlyPreview(
   const currentEntries = placeEntries(current.sections);
   const targetEntries = placeEntries(target.sections);
 
-  const restoredSections: PreviewSection[] = [];
-  const changedSections: PreviewSection[] = [];
-  for (const want of target.sections) {
-    const have = currentSections.get(want.id);
-    if (!have) restoredSections.push({ id: want.id, title: want.title });
-    else if (
-      have.title !== want.title ||
-      have.sort_order !== want.sort_order ||
-      have.is_hidden !== want.is_hidden
-    ) {
-      changedSections.push({ id: want.id, title: want.title });
-    }
-  }
+  const { restoredSections, changedSections } = sectionChanges(target.sections, currentSections);
 
   const hiddenSections: HiddenSection[] = [];
   for (const have of current.sections) {
@@ -385,19 +391,7 @@ export function buildRestoreAndMergePreview(
     }
   }
 
-  const restoredSections: PreviewSection[] = [];
-  const changedSections: PreviewSection[] = [];
-  for (const want of target.sections) {
-    const have = currentSections.get(want.id);
-    if (!have) restoredSections.push({ id: want.id, title: want.title });
-    else if (
-      have.title !== want.title ||
-      have.sort_order !== want.sort_order ||
-      have.is_hidden !== want.is_hidden
-    ) {
-      changedSections.push({ id: want.id, title: want.title });
-    }
-  }
+  const { restoredSections, changedSections } = sectionChanges(target.sections, currentSections);
 
   const hiddenSections: MergeHiddenSection[] = [];
   for (const have of newerSections) {
@@ -460,7 +454,8 @@ export function buildRestoreAndMergePreview(
   }
 
   const basicsChange = canonical(target.basics) !== canonical(current.basics);
-  const sectionChanges = restoredSections.length + changedSections.length + hiddenSections.length;
+  const sectionRowChanges =
+    restoredSections.length + changedSections.length + hiddenSections.length;
   return {
     choices,
     sectionChoices,
@@ -477,7 +472,7 @@ export function buildRestoreAndMergePreview(
     changedSections,
     hiddenSections,
     finalOrder,
-    isNoOp: !basicsChange && sectionChanges === 0 && rowChanges === 0
+    isNoOp: !basicsChange && sectionRowChanges === 0 && rowChanges === 0
   };
 }
 
