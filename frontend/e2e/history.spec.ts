@@ -1004,9 +1004,34 @@ compareTest(
 // order that refresh against a checkpoint write at the drawer boundary.
 const revisionsListUrl = '**/api/v1/profile/revisions';
 
-async function openWithPendingSave(page: Page, baseURL: string, testInfo: TestInfo, pass: string) {
-  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), pass);
-  await saveBasicsViaApi(page, baseURL, 2);
+// Each fresh member costs two sign-ins against the run's shared per-IP login throttle, so the three
+// tests below share one member per worker (30 saves, so a second page exists) and use unique names.
+const raceTest = test.extend<{ page: Page }, { raceMember: { cookies: Cookie[] } }>({
+  raceMember: [
+    async ({ browser }, use, workerInfo) => {
+      const baseURL = getBaseURL();
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      await enrollActiveMember(
+        page,
+        baseURL,
+        uniqueName(workerInfo.project.name),
+        'history-pass-race'
+      );
+      await saveBasicsViaApi(page, baseURL, 30);
+      const { cookies } = await context.storageState();
+      await context.close();
+      await use({ cookies });
+    },
+    { scope: 'worker' }
+  ],
+  page: async ({ page, raceMember }, use) => {
+    await page.context().addCookies(raceMember.cookies);
+    await use(page);
+  }
+});
+
+async function openWithPendingSave(page: Page, baseURL: string) {
   await page.goto(`${baseURL}/profile`);
   let releaseSave = () => {};
   const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
@@ -1036,133 +1061,126 @@ async function ensureBurstOpen(drawer: Locator) {
 const badgeCount = (named: Locator, name: string) =>
   named.getByTestId('history-checkpoints').getByText(name, { exact: true }).count();
 
-test('a list refresh that left before the write landed after it keeps the badge once', async ({
-  page
-}, testInfo) => {
-  const baseURL = getBaseURL();
-  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
-  const { drawer, named, releaseSave } = await openWithPendingSave(
-    page,
-    baseURL,
-    testInfo,
-    'history-pass-0030'
-  );
-  const name = 'Stale list';
-  await drawer.getByTestId('history-checkpoint-open').click();
-  await drawer.getByTestId('history-checkpoint-name').fill(name);
+raceTest(
+  'a list refresh that left before the write landed after it keeps the badge once',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    const { drawer, named, releaseSave } = await openWithPendingSave(page, baseURL);
+    const name = `Stale ${Date.now().toString(36)}`;
+    await drawer.getByTestId('history-checkpoint-open').click();
+    await drawer.getByTestId('history-checkpoint-name').fill(name);
 
-  // The refresh's response is read now, before the write, and delivered after it.
-  let deliver = () => {};
-  const delivered = new Promise<void>((resolve) => (deliver = resolve));
-  let captured = () => {};
-  const wasCaptured = new Promise<void>((resolve) => (captured = resolve));
-  await page.route(revisionsListUrl, async (route) => {
-    const stale = await route.fetch();
-    captured();
-    await delivered;
-    await route.fulfill({ response: stale });
-  });
-  releaseSave();
-  await wasCaptured;
-  await drawer.getByTestId('history-checkpoint-save').click();
-  await expect(drawer.getByTestId('history-checkpoint-notice')).toContainText(name);
-  expect(await badgeCount(named, name)).toBe(1);
+    // The refresh's response is read now, before the write, and delivered after it.
+    let deliver = () => {};
+    const delivered = new Promise<void>((resolve) => (deliver = resolve));
+    let captured = () => {};
+    const wasCaptured = new Promise<void>((resolve) => (captured = resolve));
+    await page.route(revisionsListUrl, async (route) => {
+      const stale = await route.fetch();
+      captured();
+      await delivered;
+      await route.fulfill({ response: stale });
+    });
+    releaseSave();
+    await wasCaptured;
+    await drawer.getByTestId('history-checkpoint-save').click();
+    await expect(drawer.getByTestId('history-checkpoint-notice')).toContainText(name);
+    expect(await badgeCount(named, name)).toBe(1);
 
-  deliver();
-  await expect(drawer.locator('.history-body')).toHaveAttribute('aria-busy', 'false');
-  await expect(userBurst(drawer)).toContainText('3 saves by You');
-  await ensureBurstOpen(drawer);
-  await expect(named.getByTestId('history-checkpoints')).toContainText(name);
-  expect(await badgeCount(named, name)).toBe(1);
-  guards.assertClean();
-});
+    deliver();
+    await expect(drawer.locator('.history-body')).toHaveAttribute('aria-busy', 'false');
+    await ensureBurstOpen(drawer);
+    await expect(named.getByTestId('history-checkpoints')).toContainText(name);
+    expect(await badgeCount(named, name)).toBe(1);
+    guards.assertClean();
+  }
+);
 
-test('a list refresh that already carries the write is not doubled when the answer lands', async ({
-  page
-}, testInfo) => {
-  const baseURL = getBaseURL();
-  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
-  const { drawer, named, releaseSave } = await openWithPendingSave(
-    page,
-    baseURL,
-    testInfo,
-    'history-pass-0031'
-  );
-  const name = 'Fresh list';
-  await drawer.getByTestId('history-checkpoint-open').click();
-  await drawer.getByTestId('history-checkpoint-name').fill(name);
+raceTest(
+  'a list refresh that already carries the write is not doubled when the answer lands',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    const { drawer, named, releaseSave } = await openWithPendingSave(page, baseURL);
+    const name = `Fresh ${Date.now().toString(36)}`;
+    await drawer.getByTestId('history-checkpoint-open').click();
+    await drawer.getByTestId('history-checkpoint-name').fill(name);
 
-  // The write commits, but its answer is held until the refreshed list has been applied.
-  let answer = () => {};
-  const answerHeld = new Promise<void>((resolve) => (answer = resolve));
-  let committed = () => {};
-  const wasCommitted = new Promise<void>((resolve) => (committed = resolve));
-  await page.route(/\/api\/v1\/profile\/revisions\/[^/]+\/checkpoints$/, async (route) => {
-    const real = await route.fetch();
-    committed();
-    await answerHeld;
-    await route.fulfill({ response: real });
-  });
-  await drawer.getByTestId('history-checkpoint-save').click();
-  await wasCommitted;
-  releaseSave();
-  await expect(userBurst(drawer)).toContainText('3 saves by You');
-  await expect(drawer.locator('.history-body')).toHaveAttribute('aria-busy', 'false');
-  // The list itself shows the badge before the write's own answer has arrived.
-  await ensureBurstOpen(drawer);
-  await expect(named.getByTestId('history-checkpoints')).toContainText(name);
+    // The write commits, but its answer is held until the refreshed list has been applied.
+    let answer = () => {};
+    const answerHeld = new Promise<void>((resolve) => (answer = resolve));
+    let committed = () => {};
+    const wasCommitted = new Promise<void>((resolve) => (committed = resolve));
+    await page.route(/\/api\/v1\/profile\/revisions\/[^/]+\/checkpoints$/, async (route) => {
+      const real = await route.fetch();
+      committed();
+      await answerHeld;
+      await route.fulfill({ response: real });
+    });
+    await drawer.getByTestId('history-checkpoint-save').click();
+    await wasCommitted;
+    const refreshed = page.waitForResponse(
+      (r) => r.url().endsWith('/api/v1/profile/revisions') && r.request().method() === 'GET'
+    );
+    releaseSave();
+    await refreshed;
+    await expect(drawer.locator('.history-body')).toHaveAttribute('aria-busy', 'false');
+    // The list itself shows the badge before the write's own answer has arrived.
+    await ensureBurstOpen(drawer);
+    await expect(named.getByTestId('history-checkpoints')).toContainText(name);
 
-  answer();
-  await expect(drawer.getByTestId('history-checkpoint-notice')).toContainText(name);
-  await ensureBurstOpen(drawer);
-  expect(await badgeCount(named, name)).toBe(1);
-  guards.assertClean();
-});
+    answer();
+    await expect(drawer.getByTestId('history-checkpoint-notice')).toContainText(name);
+    await ensureBurstOpen(drawer);
+    expect(await badgeCount(named, name)).toBe(1);
+    guards.assertClean();
+  }
+);
 
-test('a write answered after closing and reopening History reaches an older retained row', async ({
-  page
-}, testInfo) => {
-  const baseURL = getBaseURL();
-  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
-  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0032');
-  await saveBasicsViaApi(page, baseURL, 30);
-  await page.goto(`${baseURL}/profile`);
-  await page.getByTestId('history-open').click();
-  const drawer = page.getByTestId('history-drawer');
-  await userBurst(drawer).click();
-  await drawer.getByTestId('history-load-older').click();
-  await expect(drawer.getByTestId('history-load-older')).toHaveCount(0);
-  // A row from the second page: reopening fetches only the first page, so this row is retained, not reloaded.
-  const old = drawer.getByTestId('history-revision').nth(26);
-  const version = await old.getAttribute('data-version');
-  await old.click();
-  await drawer.getByTestId('history-checkpoint-open').click();
-  const name = 'Old page';
-  await drawer.getByTestId('history-checkpoint-name').fill(name);
+raceTest(
+  'a write answered after closing and reopening History reaches an older retained row',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    await page.goto(`${baseURL}/profile`);
+    await page.getByTestId('history-open').click();
+    const drawer = page.getByTestId('history-drawer');
+    await userBurst(drawer).click();
+    await drawer.getByTestId('history-load-older').click();
+    await expect(drawer.getByTestId('history-load-older')).toHaveCount(0);
+    // A row from the second page: reopening fetches only the first page, so this row is retained, not reloaded.
+    const old = drawer.getByTestId('history-revision').nth(26);
+    const version = await old.getAttribute('data-version');
+    await old.click();
+    await drawer.getByTestId('history-checkpoint-open').click();
+    const name = `Old ${Date.now().toString(36)}`;
+    await drawer.getByTestId('history-checkpoint-name').fill(name);
 
-  let answer = () => {};
-  const answerHeld = new Promise<void>((resolve) => (answer = resolve));
-  let committed = () => {};
-  const wasCommitted = new Promise<void>((resolve) => (committed = resolve));
-  await page.route(/\/api\/v1\/profile\/revisions\/[^/]+\/checkpoints$/, async (route) => {
-    const real = await route.fetch();
-    committed();
-    await answerHeld;
-    await route.fulfill({ response: real });
-  });
-  await drawer.getByTestId('history-checkpoint-save').click();
-  await wasCommitted;
-  await page.keyboard.press('Escape');
-  await expect(drawer).toBeHidden();
-  await page.getByTestId('history-open').click();
-  await expect(drawer.getByRole('status')).toHaveCount(0);
-  await expect(userBurst(drawer)).toBeVisible();
+    let answer = () => {};
+    const answerHeld = new Promise<void>((resolve) => (answer = resolve));
+    let committed = () => {};
+    const wasCommitted = new Promise<void>((resolve) => (committed = resolve));
+    await page.route(/\/api\/v1\/profile\/revisions\/[^/]+\/checkpoints$/, async (route) => {
+      const real = await route.fetch();
+      committed();
+      await answerHeld;
+      await route.fulfill({ response: real });
+    });
+    await drawer.getByTestId('history-checkpoint-save').click();
+    await wasCommitted;
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await page.getByTestId('history-open').click();
+    await expect(drawer.getByRole('status')).toHaveCount(0);
+    await expect(userBurst(drawer)).toBeVisible();
 
-  answer();
-  const burst = userBurst(drawer);
-  if ((await burst.getAttribute('aria-expanded')) === 'false') await burst.click();
-  const row = drawer.locator(`[data-testid="history-revision"][data-version="${version}"]`);
-  await expect(row.getByTestId('history-checkpoints')).toContainText(name);
-  expect(await badgeCount(row, name)).toBe(1);
-  guards.assertClean();
-});
+    answer();
+    const burst = userBurst(drawer);
+    if ((await burst.getAttribute('aria-expanded')) === 'false') await burst.click();
+    const row = drawer.locator(`[data-testid="history-revision"][data-version="${version}"]`);
+    await expect(row.getByTestId('history-checkpoints')).toContainText(name);
+    expect(await badgeCount(row, name)).toBe(1);
+    guards.assertClean();
+  }
+);
