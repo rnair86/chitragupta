@@ -2029,7 +2029,14 @@ test('restore and merge: pairs a newer section, moves its kept entry in, and hid
   );
   await expect(dialog.getByTestId('restore-merge-panel')).toContainText('Newer sections');
 
+  await expectTapTarget(sectionPair);
   await sectionPair.selectOption(id(1));
+  await entryAction(dialog, id(21)).selectOption('keep');
+  // Unpairing drops the keep for good: pairing again starts from Remove.
+  await sectionPair.selectOption('');
+  await expect(dialog.getByTestId('restore-entry-action')).toHaveCount(0);
+  await sectionPair.selectOption(id(1));
+  await expect(entryAction(dialog, id(21))).toHaveValue('remove');
   await entryAction(dialog, id(21)).selectOption('keep');
   await expect(dialog.getByTestId('restore-group-sections-hidden')).toContainText(
     'Recent Work: section hidden, paired with Work, 1 entry removed'
@@ -2055,5 +2062,40 @@ test('restore and merge: pairs a newer section, moves its kept entry in, and hid
       }
     }
   ]);
+  guards.assertClean();
+});
+
+test('restore and merge: choices that reproduce the latest profile say nothing changes', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await page.setViewportSize(restorePhone);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0024');
+  const acme = await addWorkEntry(page, baseURL, 'Acme', 'Engineer');
+  const targetVersion = await newestVersion(page, baseURL);
+  const edit = await page.request.put(`${baseURL}/api/v1/profile/entries/${acme.id}`, {
+    headers: await memberHeaders(page),
+    data: {
+      expected_version: acme.version,
+      data: { name: 'Acme', position: 'Lead', startDate: '2022-03' }
+    }
+  });
+  expect(edit.status()).toBe(200);
+  const newer = await addWorkEntry(page, baseURL, 'NewCo', 'Founder');
+
+  await page.goto(`${baseURL}/profile`);
+  const { dialog } = await openRestoreFor(page, targetVersion);
+  await dialog.getByTestId('restore-mode-merge').check();
+  await conflictFor(dialog, acme.id).getByText('Use current version').click();
+  await entryAction(dialog, newer.id).selectOption('keep');
+  await expect(dialog.getByTestId('restore-noop')).toHaveText(
+    `With these choices, restoring and merging v${targetVersion} makes no changes. Your profile would stay as it is.`
+  );
+  await expect(dialog.getByTestId('restore-confirm')).toHaveCount(0);
+  await expect(dialog.getByTestId('restore-cancel')).toHaveText('Close');
+  // Changing a choice makes it a restore again.
+  await conflictFor(dialog, acme.id).getByText('Use older version').click();
+  await expect(dialog.getByTestId('restore-confirm')).toBeEnabled();
   guards.assertClean();
 });

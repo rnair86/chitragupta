@@ -155,20 +155,6 @@
     user-select: text;
   }
 
-  /* Colour is never the only cue: removed text is struck through and added text is underlined. */
-  .diff-removed {
-    background-color: var(--status-error-bg);
-    text-decoration: line-through;
-    text-decoration-color: var(--status-error);
-  }
-
-  .diff-added {
-    background-color: var(--status-ok-bg);
-    text-decoration: underline;
-    text-decoration-color: var(--status-ok);
-    text-decoration-thickness: 2px;
-  }
-
   .diff-empty {
     font-style: italic;
     color: var(--ink-secondary);

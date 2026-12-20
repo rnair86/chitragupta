@@ -368,9 +368,11 @@ export function buildRestoreAndMergePreview(
       rowChanges++;
       continue;
     }
-    const wantContent = content(resolutions[id] === 'current' ? have.entry : want.entry);
+    const keepCurrent = resolutions[id] === 'current';
+    const wantContent = content(keepCurrent ? have.entry : want.entry);
     if (differs(have, want.section.id, sort, wantContent)) {
-      changedEntries.push(describe(want));
+      // Named by the content it ends up with, in the section it moves to.
+      changedEntries.push(describe(keepCurrent ? { ...want, entry: have.entry } : want));
       rowChanges++;
     }
   }
@@ -453,6 +455,7 @@ export function buildRestoreAndMergePreview(
     });
   }
 
+  const unresolvedConflictCount = conflicts.filter((c) => c.choice === null).length;
   const basicsChange = canonical(target.basics) !== canonical(current.basics);
   const sectionRowChanges =
     restoredSections.length + changedSections.length + hiddenSections.length;
@@ -461,7 +464,7 @@ export function buildRestoreAndMergePreview(
     sectionChoices,
     entryChoices,
     conflicts,
-    unresolvedConflictCount: conflicts.filter((c) => c.choice === null).length,
+    unresolvedConflictCount,
     basicsChange,
     changedEntries,
     removedEntries,
@@ -472,7 +475,9 @@ export function buildRestoreAndMergePreview(
     changedSections,
     hiddenSections,
     finalOrder,
-    isNoOp: !basicsChange && sectionRowChanges === 0 && rowChanges === 0
+    // An open conflict keeps Confirm visible and blocked, even if either answer would change nothing.
+    isNoOp:
+      unresolvedConflictCount === 0 && !basicsChange && sectionRowChanges === 0 && rowChanges === 0
   };
 }
 

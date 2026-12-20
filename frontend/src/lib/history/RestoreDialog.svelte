@@ -219,11 +219,26 @@
       ? buildRestoreOnlyPreview(phase.targetSnapshot, phase.currentSnapshot)
       : null
   );
+  // Merge applies only while the restore changes something; a stale reload can make it a no-op.
+  const merging = $derived(
+    mode === 'restore_and_merge' && onlyPreview !== null && !onlyPreview.isNoOp
+  );
   const mergePreview = $derived(
-    phase.kind === 'ready' && mode === 'restore_and_merge'
+    phase.kind === 'ready' && merging
       ? buildRestoreAndMergePreview(phase.targetSnapshot, phase.currentSnapshot, choices)
       : null
   );
+
+  // Keeps only the choices the snapshots allow, so a choice that an unpaired section or a changed
+  // action made invalid is dropped now and never comes back unseen.
+  function choose(next: MergeChoices) {
+    if (phase.kind !== 'ready') return;
+    choices = buildRestoreAndMergePreview(
+      phase.targetSnapshot,
+      phase.currentSnapshot,
+      next
+    ).choices;
+  }
   const preview = $derived(mergePreview ?? onlyPreview);
   const unresolved = $derived(mergePreview?.unresolvedConflictCount ?? 0);
   const blockedByConflicts = $derived(unresolved > 0);
@@ -321,7 +336,7 @@
 
 <dialog
   class="restore-dialog"
-  class:restore-dialog--merge={mode === 'restore_and_merge'}
+  class:restore-dialog--merge={merging}
   bind:this={dialog}
   aria-labelledby="restore-title"
   onclose={() => onclose(uncertainBase)}
@@ -385,7 +400,7 @@
       {#if onlyPreview && !onlyPreview.isNoOp}
         <fieldset class="restore-modes" disabled={submitting}>
           <legend class="restore-modes-legend">How to restore</legend>
-          <label class="restore-mode">
+          <label class="option-card restore-mode">
             <input
               type="radio"
               name="restore-mode"
@@ -400,7 +415,7 @@
               </span>
             </span>
           </label>
-          <label class="restore-mode">
+          <label class="option-card restore-mode">
             <input
               type="radio"
               name="restore-mode"
@@ -422,15 +437,19 @@
           preview={mergePreview}
           version={target.version}
           disabled={submitting}
-          onsectionpair={(current, restored) =>
-            (choices = withSectionPair(choices, current, restored))}
-          onentryaction={(id, action) => (choices = withEntryAction(choices, id, action))}
-          onresolve={(id, keep) => (choices = withResolution(choices, id, keep))}
+          onsectionpair={(current, restored) => choose(withSectionPair(choices, current, restored))}
+          onentryaction={(id, action) => choose(withEntryAction(choices, id, action))}
+          onresolve={(id, keep) => choose(withResolution(choices, id, keep))}
         />
       {/if}
       {#if preview?.isNoOp}
         <p class="restore-muted restore-noop" role="status" data-testid="restore-noop">
-          Restoring v{target.version} makes no changes. Your profile already matches it.
+          {#if mergePreview}
+            With these choices, restoring and merging v{target.version} makes no changes. Your profile
+            would stay as it is.
+          {:else}
+            Restoring v{target.version} makes no changes. Your profile already matches it.
+          {/if}
         </p>
       {:else if preview}
         <div class="restore-summary" data-testid="restore-summary">
@@ -469,6 +488,20 @@
     {/if}
   </div>
   <div class="restore-actions">
+    {#if phase.kind === 'ready' && preview && !preview.isNoOp && mergePreview}
+      <p
+        id="restore-conflicts-left"
+        class="restore-conflicts-left"
+        role="status"
+        data-testid="restore-conflicts-left"
+      >
+        {unresolved > 0
+          ? `${plural(unresolved, 'conflict', 'conflicts')} left to resolve`
+          : mergePreview.conflicts.length > 0
+            ? 'All conflicts resolved'
+            : 'No conflicts to resolve'}
+      </p>
+    {/if}
     <button
       type="button"
       class="button button--ghost"
@@ -480,20 +513,6 @@
       {nothingToConfirm || phase.kind === 'member' || phase.kind === 'session' ? 'Close' : 'Cancel'}
     </button>
     {#if phase.kind === 'ready' && preview && !preview.isNoOp}
-      {#if mergePreview}
-        <p
-          id="restore-conflicts-left"
-          class="restore-conflicts-left"
-          role="status"
-          data-testid="restore-conflicts-left"
-        >
-          {unresolved > 0
-            ? `${plural(unresolved, 'conflict', 'conflicts')} left to resolve`
-            : mergePreview.conflicts.length > 0
-              ? 'All conflicts resolved'
-              : 'No conflicts to resolve'}
-        </p>
-      {/if}
       <button
         type="button"
         class="button button--primary"
@@ -620,50 +639,10 @@
     display: flex;
     align-items: flex-start;
     gap: var(--space-3);
-    min-height: 44px;
-    padding: var(--space-3);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background-color: var(--bg-surface);
-    cursor: pointer;
-    transition:
-      background-color 120ms ease-out,
-      border-color 120ms ease-out;
-  }
-
-  @media (hover: hover) {
-    .restore-mode:hover {
-      border-color: var(--accent);
-      background-color: var(--bg-subtle);
-    }
-  }
-
-  .restore-mode:has(input:checked) {
-    border-color: var(--accent);
-    background-color: var(--accent-soft);
-  }
-
-  .restore-mode:has(input:focus-visible) {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  .restore-mode:has(input:disabled) {
-    opacity: 0.6;
-    cursor: not-allowed;
   }
 
   .restore-mode input {
-    flex: none;
-    width: 1.25rem;
-    height: 1.25rem;
-    margin: 0.125rem 0 0;
-    accent-color: var(--accent);
-  }
-
-  /* The visible focus ring is drawn on the whole option instead. */
-  .restore-mode input:focus-visible {
-    outline: none;
+    margin-top: 0.125rem;
   }
 
   .restore-mode-text {
@@ -691,10 +670,10 @@
     font-weight: 600;
   }
 
+  /* Left of the buttons, so Cancel stays right before the primary action. */
   .restore-conflicts-left {
-    flex: 1;
     align-self: center;
-    margin: 0;
+    margin: 0 auto 0 0;
     font-size: 0.875rem;
     font-weight: 600;
     color: var(--ink-secondary);
@@ -742,12 +721,6 @@
     background-color: var(--bg-subtle);
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .restore-mode {
-      transition: none;
-    }
-  }
-
   @media (max-width: 40rem) {
     /* A full-screen sheet: the title and the actions stay put while the choices scroll. */
     .restore-dialog--merge {
@@ -765,10 +738,10 @@
       flex-direction: column;
     }
 
-    /* Read before both buttons on a phone, where the actions stack. */
     .restore-conflicts-left {
-      order: -1;
       align-self: auto;
+      margin: 0;
+      text-align: center;
     }
 
     .restore-actions .button {

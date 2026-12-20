@@ -55,9 +55,9 @@
   {:else}
     {#each tokens as token, i (i)}
       {#if token.kind === 'removed'}
-        <del class="merge-removed">{token.text}</del>
+        <del class="diff-removed">{token.text}</del>
       {:else if token.kind === 'added'}
-        <ins class="merge-added">{token.text}</ins>
+        <ins class="diff-added">{token.text}</ins>
       {:else}
         {token.text}
       {/if}
@@ -83,7 +83,7 @@
       <ul class="merge-list">
         {#each preview.sectionChoices as choice (choice.section.id)}
           <li class="merge-row">
-            <label class="merge-label" for={`${uid}-sec-${choice.section.id}`}>
+            <label class="field-label merge-label" for={`${uid}-sec-${choice.section.id}`}>
               Pair “{choice.section.title}” with
             </label>
             <select
@@ -117,7 +117,7 @@
       <ul class="merge-list">
         {#each preview.entryChoices as choice (choice.id)}
           <li class="merge-row">
-            <label class="merge-label" for={`${uid}-entry-${choice.id}`}>
+            <label class="field-label merge-label" for={`${uid}-entry-${choice.id}`}>
               <span class="merge-name">{choice.label}</span>
               <span class="merge-meta">{choice.sectionTitle}</span>
             </label>
@@ -163,7 +163,7 @@
               </legend>
               <div class="merge-sides">
                 {#each sides(conflict) as side (side.keep)}
-                  <label class="merge-side">
+                  <label class="option-card merge-side">
                     <span class="merge-side-head">
                       <input
                         type="radio"
@@ -248,8 +248,6 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--space-2);
-    font-size: 0.875rem;
-    font-weight: 600;
   }
 
   .merge-name {
@@ -258,9 +256,7 @@
   }
 
   .merge-meta {
-    font-size: 0.8125rem;
     font-weight: 400;
-    color: var(--ink-secondary);
   }
 
   /* 16px text so iOS Safari does not zoom when the select takes focus. */
@@ -318,37 +314,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    min-height: 44px;
-    padding: var(--space-3);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background-color: var(--bg-surface);
-    cursor: pointer;
-    transition:
-      background-color 120ms ease-out,
-      border-color 120ms ease-out;
-  }
-
-  @media (hover: hover) {
-    .merge-side:hover {
-      border-color: var(--accent);
-      background-color: var(--bg-subtle);
-    }
-  }
-
-  .merge-side:has(input:focus-visible) {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  .merge-side:has(input:checked) {
-    border-color: var(--accent);
-    background-color: var(--accent-soft);
-  }
-
-  .merge-side:has(input:disabled) {
-    opacity: 0.6;
-    cursor: not-allowed;
   }
 
   .merge-side-head {
@@ -357,18 +322,6 @@
     gap: var(--space-2);
     font-size: 0.9375rem;
     font-weight: 600;
-  }
-
-  .merge-side-head input {
-    width: 1.25rem;
-    height: 1.25rem;
-    margin: 0;
-    accent-color: var(--accent);
-  }
-
-  /* The visible focus ring is drawn on the whole card instead. */
-  .merge-side-head input:focus-visible {
-    outline: none;
   }
 
   .merge-side-name {
@@ -398,29 +351,9 @@
     overflow-wrap: anywhere;
   }
 
-  /* Colour is never the only cue: removed text is struck through and added text is underlined. */
-  .merge-removed {
-    background-color: var(--status-error-bg);
-    text-decoration: line-through;
-    text-decoration-color: var(--status-error);
-  }
-
-  .merge-added {
-    background-color: var(--status-ok-bg);
-    text-decoration: underline;
-    text-decoration-color: var(--status-ok);
-    text-decoration-thickness: 2px;
-  }
-
   .merge-empty {
     font-size: 0.875rem;
     font-style: italic;
     color: var(--ink-secondary);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .merge-side {
-      transition: none;
-    }
   }
 </style>

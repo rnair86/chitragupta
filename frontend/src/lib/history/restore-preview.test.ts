@@ -534,6 +534,34 @@ describe('buildRestoreAndMergePreview', () => {
     expect(choices.keep).toEqual(['a-new']);
   });
 
+  it('is never a no-op while a conflict is unresolved, even for an identical pair', () => {
+    const same = { data: { name: 'Atlas', position: 'Engineer' }, sort_order: 0 };
+    const target = snap({ sections: [section('s1', { entries: [entry('old', same)] })] });
+    const current = snap({ sections: [section('s1', { entries: [entry('new', same)] })] });
+    const paired = withEntryAction(emptyMergeChoices(), 'new', { kind: 'pair', restored: 'old' });
+    const p = merge(target, current, paired);
+    expect(p.unresolvedConflictCount).toBe(1);
+    expect(p.isNoOp).toBe(false);
+    // Once chosen, the identical pair changes nothing.
+    expect(merge(target, current, withResolution(paired, 'new', 'restored')).isNoOp).toBe(true);
+  });
+
+  it('labels a changed entry with the side its conflict keeps', () => {
+    const e1 = entry('e1', { data: { name: 'Acme', position: 'Engineer' }, sort_order: 0 });
+    const target = snap({
+      sections: [section('s1', { title: 'Work', entries: [e1] }), section('s2')]
+    });
+    const current = snap({
+      sections: [
+        section('s1', { title: 'Work' }),
+        section('s2', { entries: [{ ...e1, data: { name: 'Acme', position: 'Lead' } }] })
+      ]
+    });
+    const choices = withResolution(emptyMergeChoices(), 'e1', 'current');
+    expect(labels(merge(target, current, choices).changedEntries)).toEqual(['Work: Acme · Lead']);
+    expect(labels(merge(target, current).changedEntries)).toEqual(['Work: Acme · Engineer']);
+  });
+
   it('is a no-op when keeping current content and newer entries reproduces the latest state', () => {
     const e1 = entry('e1', { data: { name: 'Acme', position: 'Engineer' }, sort_order: 0 });
     const target = snap({ sections: [section('s1', { entries: [e1] })] });
