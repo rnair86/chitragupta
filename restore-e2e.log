@@ -1,0 +1,114 @@
+$ vite build
+[36mvite v8.4.2 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+✓ 199 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/server/.vite/manifest.json                              8.19 kB │ gzip:  0.99 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.B7LoMUYk.css         1.16 kB │ gzip:  0.47 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.R7CeDQcU.css         5.01 kB │ gzip:  1.23 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.WF52Hu3Z.css         7.20 kB │ gzip:  1.65 kB
+.svelte-kit/output/server/_app/immutable/assets/_layout.gGJZOW3j.css      17.99 kB │ gzip:  3.90 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.CiZKfG3K.css        29.42 kB │ gzip:  4.65 kB
+.svelte-kit/output/server/chunks/paths.js                                  0.03 kB │ gzip:  0.05 kB
+.svelte-kit/output/server/chunks/server.js                                 0.21 kB │ gzip:  0.14 kB │ map:   0.64 kB
+.svelte-kit/output/server/chunks/index-server.js                           0.21 kB │ gzip:  0.18 kB │ map:   1.64 kB
+.svelte-kit/output/server/env.js                                           0.29 kB │ gzip:  0.18 kB │ map:   0.57 kB
+.svelte-kit/output/server/entries/pages/_layout.ts.js                      0.65 kB │ gzip:  0.38 kB │ map:   1.28 kB
+.svelte-kit/output/server/chunks/navigation.js                             0.70 kB │ gzip:  0.35 kB │ map:   1.29 kB
+.svelte-kit/output/server/entries/pages/_error.svelte.js                   0.73 kB │ gzip:  0.43 kB │ map:   0.74 kB
+.svelte-kit/output/server/chunks/state.js                                  0.79 kB │ gzip:  0.35 kB │ map:   2.30 kB
+.svelte-kit/output/server/entries/pages/_page.ts.js                        1.03 kB │ gzip:  0.53 kB │ map:   2.30 kB
+.svelte-kit/output/server/entries/pages/admin/_page.ts.js                  1.28 kB │ gzip:  0.59 kB │ map:   2.59 kB
+.svelte-kit/output/server/entries/pages/profile/_page.ts.js                1.29 kB │ gzip:  0.59 kB │ map:   2.60 kB
+.svelte-kit/output/server/entries/pages/documents/_page.ts.js              1.31 kB │ gzip:  0.60 kB │ map:   2.48 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.ts.js                 1.45 kB │ gzip:  0.64 kB │ map:   2.76 kB
+.svelte-kit/output/server/entries/pages/login/_page.svelte.js              1.59 kB │ gzip:  0.71 kB │ map:   3.14 kB
+.svelte-kit/output/server/chunks/client.js                                 1.76 kB │ gzip:  0.70 kB │ map:   8.81 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.ts.js         1.89 kB │ gzip:  0.80 kB │ map:   3.57 kB
+.svelte-kit/output/server/entries/pages/_page.svelte.js                    2.04 kB │ gzip:  0.86 kB │ map:   3.12 kB
+.svelte-kit/output/server/index.js                                         2.36 kB │ gzip:  0.96 kB │ map:   3.40 kB
+.svelte-kit/output/server/entries/pages/change-password/_page.svelte.js    2.44 kB │ gzip:  0.90 kB │ map:   5.19 kB
+.svelte-kit/output/server/entries/pages/documents/_page.svelte.js          2.87 kB │ gzip:  1.11 kB │ map:   4.56 kB
+.svelte-kit/output/server/entries/pages/admin/_page.svelte.js              3.91 kB │ gzip:  1.40 kB │ map:   8.64 kB
+.svelte-kit/output/server/chunks/entry-display.js                          4.22 kB │ gzip:  1.45 kB │ map:  15.13 kB
+.svelte-kit/output/server/entries/pages/_layout.svelte.js                  4.93 kB │ gzip:  1.71 kB │ map:  16.50 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.svelte.js            12.63 kB │ gzip:  3.54 kB │ map:  38.36 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.svelte.js    14.36 kB │ gzip:  3.80 kB │ map:  27.35 kB
+.svelte-kit/output/server/chunks/server2.js                               43.36 kB │ gzip: 11.85 kB │ map: 127.55 kB
+.svelte-kit/output/server/chunks/functions.js                             43.41 kB │ gzip: 10.72 kB │ map:  80.48 kB
+.svelte-kit/output/server/remote-entry.js                                 55.42 kB │ gzip: 12.07 kB │ map:  92.08 kB
+.svelte-kit/output/server/entries/pages/profile/_page.svelte.js           96.08 kB │ gzip: 21.21 kB │ map: 242.66 kB
+.svelte-kit/output/server/chunks/internal.js                             117.10 kB │ gzip: 31.30 kB │ map: 254.30 kB
+.svelte-kit/output/server/chunks/instance.js                             130.74 kB │ gzip: 35.40 kB │ map: 261.22 kB
+
+[32m✓ built in 799ms[39m
+Analysing routes
+Building app
+[36mvite v8.4.2 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 259 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/client/_app/version.json                          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/.vite/manifest.json                        8.32 kB │ gzip:  1.05 kB
+.svelte-kit/output/client/_app/immutable/assets/5.B7LoMUYk.css       1.16 kB │ gzip:  0.47 kB
+.svelte-kit/output/client/_app/immutable/assets/6.R7CeDQcU.css       5.01 kB │ gzip:  1.23 kB
+.svelte-kit/output/client/_app/immutable/assets/9.RfgaZzc0.css       8.07 kB │ gzip:  1.84 kB
+.svelte-kit/output/client/_app/immutable/assets/0.gGJZOW3j.css      17.99 kB │ gzip:  3.90 kB
+.svelte-kit/output/client/_app/immutable/assets/8.CiZKfG3K.css      29.42 kB │ gzip:  4.65 kB
+.svelte-kit/output/client/_app/immutable/chunks/BRAGayQk.js          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/D4kFbWEI.js          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/CFO4HaQs.js          0.05 kB │ gzip:  0.06 kB
+.svelte-kit/output/client/_app/immutable/entry/payload.DSmR2FwN.js   0.06 kB │ gzip:  0.07 kB
+.svelte-kit/output/client/_app/immutable/chunks/P3Pd_6ND.js          0.22 kB │ gzip:  0.19 kB
+.svelte-kit/output/client/_app/immutable/entry/start.B0N5bv0j.js     0.52 kB │ gzip:  0.31 kB
+.svelte-kit/output/client/_app/immutable/chunks/Dlp529bo.js          0.65 kB │ gzip:  0.40 kB
+.svelte-kit/output/client/_app/immutable/nodes/1.Doh3dFU9.js         0.66 kB │ gzip:  0.44 kB
+.svelte-kit/output/client/_app/immutable/chunks/Beqi9dRN.js          1.32 kB │ gzip:  0.65 kB
+.svelte-kit/output/client/_app/immutable/chunks/DUTjbZNf.js          1.73 kB │ gzip:  0.88 kB
+.svelte-kit/output/client/_app/immutable/nodes/7.CpcbP8_V.js         2.12 kB │ gzip:  1.13 kB
+.svelte-kit/output/client/_app/immutable/entry/app.B1AMFNuB.js       2.34 kB │ gzip:  0.90 kB
+.svelte-kit/output/client/_app/immutable/nodes/2.CJjAKt89.js         2.96 kB │ gzip:  1.42 kB
+.svelte-kit/output/client/_app/immutable/nodes/4.BphSkboG.js         3.32 kB │ gzip:  1.52 kB
+.svelte-kit/output/client/_app/immutable/nodes/5.CiOxoZna.js         3.35 kB │ gzip:  1.58 kB
+.svelte-kit/output/client/_app/immutable/chunks/d5nZe30a.js          4.56 kB │ gzip:  1.82 kB
+.svelte-kit/output/client/_app/immutable/nodes/3.BeFu-SYF.js         6.53 kB │ gzip:  2.75 kB
+.svelte-kit/output/client/_app/immutable/nodes/0.Bcup896m.js         8.44 kB │ gzip:  3.37 kB
+.svelte-kit/output/client/_app/immutable/chunks/Bgcvpsbc.js          9.33 kB │ gzip:  3.46 kB
+.svelte-kit/output/client/_app/immutable/nodes/6.DEWYBqX9.js        13.98 kB │ gzip:  5.34 kB
+.svelte-kit/output/client/_app/immutable/nodes/9.DqSzvkJK.js        20.34 kB │ gzip:  7.27 kB
+.svelte-kit/output/client/_app/immutable/chunks/ByGQCkfY.js         42.56 kB │ gzip: 15.73 kB
+.svelte-kit/output/client/_app/immutable/chunks/CtFvJgN7.js         64.30 kB │ gzip: 24.77 kB
+.svelte-kit/output/client/_app/immutable/nodes/8.CJO1dx5g.js        95.54 kB │ gzip: 29.02 kB
+
+[32m✓ built in 703ms[39m
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-static
+Wrote site to "../backend/internal/transport/http/web/dist"
+✔ done
+
+Running 18 tests using 2 workers
+
+  ok  2 [chromium] › e2e\history.spec.ts:1457:1 › restore only: a stale preview refreshes, keeps the open form text, and asks again (2.6s)
+  ok  1 [chromium] › e2e\history.spec.ts:1368:1 › restore only: previews exact changes, restores, and resets open editors (2.8s)
+  ok  3 [chromium] › e2e\history.spec.ts:1666:1 › restore only: a lost answer that did apply restarts open editors on close (2.0s)
+  ok  4 [chromium] › e2e\history.spec.ts:1695:1 › restore only: a lost answer with a failed history reload still restarts open editors (2.0s)
+  ok  5 [chromium] › e2e\history.spec.ts:1510:1 › restore only: restoring the latest revision says nothing changes (1.1s)
+  ok  6 [chromium] › e2e\history.spec.ts:1540:1 › restore only: a server answer of restored false says nothing changed (1.1s)
+  ok  7 [chromium] › e2e\history.spec.ts:1566:1 › restore only: a member refusal is not mistaken for a stale preview (1.0s)
+  ok  8 [chromium] › e2e\history.spec.ts:1589:1 › restore only: a failed or refused request keeps the dialog open and Retry works (1.2s)
+  ok  9 [chromium] › e2e\history.spec.ts:1638:1 › restore only: closing after a lost answer rereads the profile and history (1.1s)
+  ok 10 [webkit] › e2e\history.spec.ts:1368:1 › restore only: previews exact changes, restores, and resets open editors (4.6s)
+  ok 11 [webkit] › e2e\history.spec.ts:1457:1 › restore only: a stale preview refreshes, keeps the open form text, and asks again (3.8s)
+  ok 13 [webkit] › e2e\history.spec.ts:1695:1 › restore only: a lost answer with a failed history reload still restarts open editors (3.6s)
+  ok 12 [webkit] › e2e\history.spec.ts:1666:1 › restore only: a lost answer that did apply restarts open editors on close (3.7s)
+  ok 14 [webkit] › e2e\history.spec.ts:1510:1 › restore only: restoring the latest revision says nothing changes (1.9s)
+  ok 15 [webkit] › e2e\history.spec.ts:1540:1 › restore only: a server answer of restored false says nothing changed (1.8s)
+  ok 16 [webkit] › e2e\history.spec.ts:1566:1 › restore only: a member refusal is not mistaken for a stale preview (1.7s)
+  ok 17 [webkit] › e2e\history.spec.ts:1589:1 › restore only: a failed or refused request keeps the dialog open and Retry works (2.0s)
+  ok 18 [webkit] › e2e\history.spec.ts:1638:1 › restore only: closing after a lost answer rereads the profile and history (1.8s)
+
+  18 passed (37.0s)
