@@ -19,6 +19,8 @@ export type DocumentHead = components['schemas']['DocumentHead'];
 export type DocumentView = components['schemas']['GetDocumentOutputBody'];
 export type RevisionSummary = components['schemas']['RevisionSummaryResponse'];
 export type RevisionList = components['schemas']['ListRevisionsOutputBody'];
+export type RevisionDetail = components['schemas']['RevisionDetailResponse'];
+export type ProfileSnapshot = components['schemas']['ProfileSnapshotResponse'];
 export type ApiError = components['schemas']['APIError'];
 export type ApiErrorDetail = components['schemas']['Detail'];
 
