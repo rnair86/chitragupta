@@ -3,10 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
@@ -121,21 +118,23 @@ func withCheckpoints(ctx context.Context, r domain.Reader, userID string, rows [
 	return out, nil
 }
 
-// MaxCheckpointNameRunes is the longest checkpoint name, counted in Unicode code points after trimming.
-const MaxCheckpointNameRunes = 100
-
 // CreateProfileCheckpoint names one of the member's revisions. It writes no profile row and appends
 // no revision, so the live profile and the revision count are unchanged.
 func (a *App) CreateProfileCheckpoint(ctx context.Context, userID, revisionID, name string) (RevisionCheckpoint, error) {
-	name, err := validateCheckpointName(name)
+	name, err := domain.ValidateCheckpointName(name)
 	if err != nil {
 		return RevisionCheckpoint{}, err
 	}
 	checkpoint := domain.ProfileCheckpoint{RevisionID: revisionID, Name: name, CreatedAt: a.now().UTC().Truncate(time.Millisecond)}
 	err = a.store.InTx(ctx, func(tx domain.Tx) error {
-		// Ownership check and insert share one transaction, so a revision cannot change hands in between.
-		if _, err := tx.GetProfileRevision(ctx, userID, revisionID); err != nil {
-			return fmt.Errorf("reading profile revision: %w", err)
+		// Ownership and the per-revision cap share one query and one transaction with the insert, so
+		// a revision cannot change hands or fill up in between. It never reads the snapshot.
+		count, err := tx.CheckpointCountForRevision(ctx, userID, revisionID)
+		if err != nil {
+			return fmt.Errorf("counting checkpoints: %w", err)
+		}
+		if count >= domain.MaxCheckpointsPerRevision {
+			return domain.CheckpointLimitError()
 		}
 		return tx.CreateProfileCheckpoint(ctx, checkpoint)
 	})
@@ -143,17 +142,4 @@ func (a *App) CreateProfileCheckpoint(ctx context.Context, userID, revisionID, n
 		return RevisionCheckpoint{}, fmt.Errorf("creating profile checkpoint: %w", err)
 	}
 	return RevisionCheckpoint{Name: checkpoint.Name, CreatedAt: checkpoint.CreatedAt}, nil
-}
-
-// validateCheckpointName trims first, so the length and character rules apply to what is stored.
-func validateCheckpointName(raw string) (string, error) {
-	name := strings.TrimSpace(raw)
-	if name == "" || utf8.RuneCountInString(name) > MaxCheckpointNameRunes || strings.IndexFunc(name, unicode.IsControl) >= 0 {
-		return "", &domain.Error{
-			Code:    "invalid_input",
-			Message: "Some fields are not valid",
-			Details: []domain.Detail{{Field: "name", Message: "Use 1 to 100 characters on one line"}},
-		}
-	}
-	return name, nil
 }

@@ -735,7 +735,7 @@ Adds a named checkpoint to any of the member's saved revisions. It changes no pr
 { "name": "Before import" }
 ```
 
-* `name` is required and trimmed. It is 1 to 100 Unicode characters (runes) on a single line with no control characters; otherwise 400 `invalid_input` on `field: name`:
+* `name` is required and trimmed. It is 1 to 100 Unicode characters (runes) on a single line: no control characters, no Unicode line or paragraph separators (U+2028, U+2029) and no bidirectional override marks (the set a token name refuses); otherwise 400 `invalid_input` on `field: name`:
 
 ```json
 { "code": "invalid_input", "message": "Some fields are not valid", "details": [{ "field": "name", "message": "Use 1 to 100 characters on one line" }] }
@@ -747,6 +747,7 @@ Adds a named checkpoint to any of the member's saved revisions. It changes no pr
 { "code": "conflict", "message": "That checkpoint name is already used on this revision", "details": [{ "field": "name", "message": "Choose a different name" }] }
 ```
 
+* A revision holds at most 50 checkpoints, which bounds every history read. Naming a 51st is 409 `conflict` on `field: name` with message `A revision can have at most 50 checkpoints`; the check runs before the duplicate check, in the same transaction as the insert.
 * **Response.** 201:
 
 ```json

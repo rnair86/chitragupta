@@ -4,6 +4,7 @@
   import { tick, untrack } from 'svelte';
   import {
     MEMBER_CONFLICT_NOTICE,
+    type ApiError,
     createApiClient,
     isMemberConflict,
     isPasswordChangeGate,
@@ -17,10 +18,12 @@
     mergeFirstPage,
     type RevisionBurst
   } from './burst.ts';
+  import { applyKnownCheckpoints, mergeCheckpoints, type Checkpoint } from './checkpoints.ts';
   import { diffProfileSnapshots, type SnapshotDiff } from './diff.ts';
   import SnapshotDiffView from './SnapshotDiffView.svelte';
 
   type Problem = 'error' | 'member' | 'session' | null;
+  type Refusal = 'gate' | 'member' | 'session' | null;
   type PageResult = { page: RevisionList } | { problem: 'error' | 'member' | 'session' };
   type SnapshotResult = { snapshot: ProfileSnapshot } | { problem: 'error' | 'member' | 'session' };
   type CompareState =
@@ -65,6 +68,11 @@
   let checkpointInput = $state<HTMLInputElement | null>(null);
   let nameButton = $state<HTMLButtonElement | null>(null);
   let checkpointSeq = 0;
+  // Checkpoints this view wrote, per revision. A list response that left the server before a write
+  // committed would otherwise erase its badge, and one that already carries it must not list it twice.
+  let knownCheckpoints: Record<string, Checkpoint[]> = {};
+  // Bumped whenever held rows are dropped or the drawer reopens, so a late write answer is ignored.
+  let epoch = 0;
 
   const bursts = $derived(groupRevisionBursts(revisions));
   const latest = $derived(revisions[0] ?? null);
@@ -104,6 +112,8 @@
     validated = false;
     // Snapshots fetched under the old account must never be shown again.
     snapshots = {};
+    knownCheckpoints = {};
+    epoch++;
     compareSeq++;
     compare = { status: 'idle' };
     view = 'list';
@@ -120,6 +130,14 @@
     checkpointNotice = null;
   }
 
+  // One reading of the refusals every drawer request treats alike: the password gate, a refused
+  // account check (409 member) and an ended session. Check it before any other status.
+  function refusal(status: number, error: ApiError | undefined): Refusal {
+    if (isPasswordChangeGate(status, error)) return 'gate';
+    if (isMemberConflict(status, error)) return 'member';
+    return status === 401 ? 'session' : null;
+  }
+
   // Returns null when this request was superseded or a redirect took over.
   async function request(beforeVersion: number | null, seq: number): Promise<PageResult | null> {
     let result: PageResult;
@@ -130,9 +148,9 @@
         { params: { query: beforeVersion === null ? {} : { before_version: beforeVersion } } }
       );
       if (seq !== requestSeq) return null;
-      gate = isPasswordChangeGate(response.status, error);
-      if (isMemberConflict(response.status, error)) result = { problem: 'member' };
-      else if (response.status === 401) result = { problem: 'session' };
+      const refused = refusal(response.status, error);
+      gate = refused === 'gate';
+      if (refused === 'member' || refused === 'session') result = { problem: refused };
       else if (!response.ok || !data) result = { problem: 'error' };
       else result = { page: data };
     } catch {
@@ -166,7 +184,7 @@
       { revisions, nextBeforeVersion },
       { revisions: result.page.revisions, nextBeforeVersion: result.page.next_before_version }
     );
-    revisions = merged.revisions;
+    revisions = applyKnownCheckpoints(merged.revisions, knownCheckpoints);
     nextBeforeVersion = merged.nextBeforeVersion;
     validated = true;
     if (selectedRevisionId && !revisions.some((r) => r.id === selectedRevisionId)) {
@@ -197,7 +215,10 @@
       }
       return;
     }
-    revisions = appendRevisions(revisions, result.page.revisions);
+    revisions = applyKnownCheckpoints(
+      appendRevisions(revisions, result.page.revisions),
+      knownCheckpoints
+    );
     nextBeforeVersion = result.page.next_before_version;
   }
 
@@ -209,6 +230,8 @@
     // Every open asks again: another tab or an agent may have saved, and the session may have changed.
     validated = false;
     snapshots = {};
+    knownCheckpoints = {};
+    epoch++;
     view = 'list';
     compare = { status: 'idle' };
     await loadFirst();
@@ -252,73 +275,69 @@
     nameButton?.focus();
   }
 
-  const byCreatedThenName = (
-    a: RevisionSummary['checkpoints'][number],
-    b: RevisionSummary['checkpoints'][number]
-  ) => a.created_at.localeCompare(b.created_at) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-
   async function submitCheckpoint(event: SubmitEvent) {
     event.preventDefault();
     const revision = selected;
     if (!revision || checkpointSaving) return;
-    const seq = ++checkpointSeq;
+    // The form state belongs to this submit only while its number is current; the written row does not.
+    const formSeq = ++checkpointSeq;
+    const startEpoch = epoch;
+    const formIsCurrent = () => formSeq === checkpointSeq;
     checkpointSaving = true;
     checkpointError = null;
-    let gate = false;
-    let problem: Problem = null;
-    let created: RevisionSummary['checkpoints'][number] | null = null;
+    let refused: Refusal = null;
+    let created: Checkpoint | null = null;
+    let failure: string | null = null;
     try {
       const { data, error, response } = await createApiClient(undefined, memberId).POST(
         '/api/v1/profile/revisions/{revision_id}/checkpoints',
         { params: { path: { revision_id: revision.id } }, body: { name: checkpointName } }
       );
-      if (seq !== checkpointSeq) return;
-      gate = isPasswordChangeGate(response.status, error);
-      if (isMemberConflict(response.status, error)) problem = 'member';
-      else if (response.status === 401) problem = 'session';
+      refused = refusal(response.status, error);
+      if (refused) failure = null;
       else if (response.status === 201 && data) created = data;
       else if (response.status === 400) {
-        checkpointError =
+        failure =
           error?.details?.find((d) => d.field?.endsWith('name'))?.message ??
-          'Enter a name of 1 to 100 characters on one line.';
-      } else if (response.status === 409) {
-        checkpointError = 'This revision already has a checkpoint with that name.';
-      } else if (response.status === 404) {
-        checkpointError = 'This revision is no longer available. Close History and open it again.';
-      } else {
-        checkpointError = 'Could not save the checkpoint. Try again.';
-      }
+          'Use 1 to 100 characters on one line';
+      } else if (response.status === 409) failure = error?.message ?? 'Choose a different name';
+      else if (response.status === 404) {
+        failure = 'This revision is no longer available. Close History and open it again.';
+      } else failure = 'Could not save the checkpoint. Try again.';
     } catch {
-      if (seq !== checkpointSeq) return;
-      checkpointError = 'Could not save the checkpoint. Try again.';
+      failure = 'Could not save the checkpoint. Try again.';
     }
-    checkpointSaving = false;
-    if (gate) {
+    if (formIsCurrent()) checkpointSaving = false;
+    // Held rows were dropped (or History reopened) while this was in flight: the answer is stale.
+    if (startEpoch !== epoch) return;
+    if (refused === 'gate') {
       dialog?.close();
       await goto(resolve('/change-password'));
       return;
     }
-    if (problem) {
+    if (refused) {
       // Nothing was written: show the notice and drop what this view was holding.
       discardHeldHistory();
-      initialProblem = problem;
+      initialProblem = refused;
       return;
     }
     if (created) {
       const added = created;
-      // Update the one row in place so loaded pages, bursts and the selection stay as they are.
-      revisions = revisions.map((r) =>
-        r.id === revision.id
-          ? { ...r, checkpoints: [...r.checkpoints, added].sort(byCreatedThenName) }
-          : r
-      );
+      // The write is the server's fact, whichever row is selected now: remember it and update the
+      // one row in place, so loaded pages, bursts and the selection stay as they are.
+      knownCheckpoints[revision.id] = mergeCheckpoints(knownCheckpoints[revision.id] ?? [], [
+        added
+      ]);
+      revisions = applyKnownCheckpoints(revisions, knownCheckpoints);
+      if (!formIsCurrent()) return;
       naming = false;
       checkpointName = '';
       checkpointNotice = `Checkpoint “${added.name}” added to v${revision.version}.`;
       await tick();
       nameButton?.focus();
       keepSelectedRowVisible();
-    } else if (checkpointError) {
+    } else if (failure && formIsCurrent()) {
+      checkpointError = failure;
       await tick();
       checkpointInput?.focus();
     }
@@ -335,9 +354,9 @@
         { params: { path: { revision_id: id } } }
       );
       if (seq !== compareSeq) return null;
-      gate = isPasswordChangeGate(response.status, error);
-      if (isMemberConflict(response.status, error)) result = { problem: 'member' };
-      else if (response.status === 401) result = { problem: 'session' };
+      const refused = refusal(response.status, error);
+      gate = refused === 'gate';
+      if (refused === 'member' || refused === 'session') result = { problem: refused };
       else if (!response.ok || !data) result = { problem: 'error' };
       else result = { snapshot: data.snapshot };
     } catch {
@@ -574,7 +593,7 @@
         >
           <div class="field">
             <label class="field-label" for="checkpoint-name">
-              Checkpoint name for v{selected.version}
+              Checkpoint Name for v{selected.version}
             </label>
             <input
               id="checkpoint-name"
@@ -605,15 +624,7 @@
               </p>
             {/if}
           </div>
-          <div class="history-footer-actions">
-            <button
-              type="submit"
-              class="button button--primary"
-              disabled={checkpointSaving}
-              data-testid="history-checkpoint-save"
-            >
-              {checkpointSaving ? 'Saving' : 'Save checkpoint'}
-            </button>
+          <div class="checkpoint-actions">
             <button
               type="button"
               class="button button--ghost"
@@ -621,6 +632,14 @@
               disabled={checkpointSaving}
             >
               Cancel
+            </button>
+            <button
+              type="submit"
+              class="button button--primary"
+              disabled={checkpointSaving}
+              data-testid="history-checkpoint-save"
+            >
+              {checkpointSaving ? 'Saving' : 'Save Checkpoint'}
             </button>
           </div>
         </form>
@@ -988,6 +1007,22 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+
+  .checkpoint-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+
+  @media (max-width: 40rem) {
+    .checkpoint-actions {
+      flex-direction: column;
+    }
+
+    .checkpoint-actions .button {
+      width: 100%;
+    }
   }
 
   .checkpoint-form {

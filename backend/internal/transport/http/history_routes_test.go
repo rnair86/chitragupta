@@ -3,6 +3,7 @@ package httptransport
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
@@ -1058,6 +1059,44 @@ func TestCreateCheckpointRefusals(t *testing.T) {
 	}
 }
 
+func TestCreateCheckpointRefusesPasswordGatedMembers(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	user, temporary, err := env.app.CreateMemberWithTemporaryPassword(t.Context(), "gated", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ids := env.seedRevisions(t, user.ID, 1)
+	gated := env.login(t, "gated", temporary)
+	w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), checkpointBody("Gated"), nil, gated)
+	assertError(t, w, http.StatusForbidden, "forbidden")
+	var body checkpointErrorDTO
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || len(body.Details) == 0 || body.Details[0].Field != "must_change_password" {
+		t.Errorf("body = %s, want details[0].field must_change_password", w.Body)
+	}
+	counts, err := env.store.CheckpointCountForRevision(t.Context(), user.ID, ids[1])
+	if err != nil || counts != 0 {
+		t.Errorf("checkpoints written for a gated member = %d, %v", counts, err)
+	}
+}
+
+func TestCreateCheckpointStopsAtThePerRevisionLimit(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	userID, cookie := env.activeMember(t, "maya")
+	_, ids := env.seedRevisions(t, userID, 1)
+	for i := range domain.MaxCheckpointsPerRevision {
+		w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), checkpointBody(fmt.Sprintf("c%02d", i)), nil, cookie)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("checkpoint %d = %d %s", i, w.Code, w.Body)
+		}
+	}
+	w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), checkpointBody("extra"), nil, cookie)
+	assertError(t, w, http.StatusConflict, "conflict")
+	var body checkpointErrorDTO
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || len(body.Details) != 1 || body.Details[0].Field != "name" {
+		t.Errorf("body = %s, want details[0].field name", w.Body)
+	}
+}
+
 func TestCreateCheckpointRejectsInvalidNames(t *testing.T) {
 	env := newAuthTestEnv(t, false, 50, nil)
 	userID, cookie := env.activeMember(t, "maya")
@@ -1067,6 +1106,8 @@ func TestCreateCheckpointRejectsInvalidNames(t *testing.T) {
 		"empty":        checkpointBody(""),
 		"newline":      checkpointBody("a\nb"),
 		"control":      checkpointBody("a\u0000b"),
+		"line sep":     checkpointBody("a\u2028b"),
+		"para sep":     checkpointBody("a\u2029b"),
 		"101 runes":    checkpointBody(strings.Repeat("é", 101)),
 		"missing name": `{}`,
 		"not a string": `{"name":5}`,

@@ -351,6 +351,17 @@ func TestProfileCheckpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	for _, tc := range []struct {
+		user, rev string
+		want      int
+		notFound  bool
+	}{{userA, revA1, 3, false}, {userA, revA2, 0, false}, {userB, revA1, 0, true}, {userA, domain.NewID(), 0, true}} {
+		n, err := store.CheckpointCountForRevision(ctx, tc.user, tc.rev)
+		if tc.notFound != errors.Is(err, domain.ErrNotFound) || n != tc.want || (!tc.notFound && err != nil) {
+			t.Errorf("count(%s) = %d, %v; want %d, notFound=%v", tc.rev, n, err, tc.want, tc.notFound)
+		}
+	}
+
 	got, err := store.ProfileCheckpointsByRevisions(ctx, userA, []string{revA1, revA2, revB})
 	if err != nil {
 		t.Fatal(err)

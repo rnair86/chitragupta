@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -182,6 +183,10 @@ func TestCreateProfileCheckpointRejectsInvalidNames(t *testing.T) {
 		"carriage":    "a\rb",
 		"control":     "a\x00b",
 		"unicode nel": "a\u0085b",
+		"line sep":    "a\u2028b",
+		"para sep":    "a\u2029b",
+		"bidi":        "a\u202eb",
+		"bad utf8":    "a\xffb",
 		"101 runes":   strings.Repeat("é", 101),
 	} {
 		_, err := a.CreateProfileCheckpoint(t.Context(), "u1", rev.ID, raw)
@@ -262,5 +267,28 @@ func TestHistoryReadsHydrateCheckpointsInOrder(t *testing.T) {
 	}
 	if got := names(detail.Checkpoints); !slices.Equal(got, []string{"a", "z", "b"}) {
 		t.Errorf("get checkpoints = %v", got)
+	}
+}
+
+func TestCreateProfileCheckpointStopsAtThePerRevisionLimit(t *testing.T) {
+	a, store := newFakeApp(t)
+	rev := addRevision(store, "u1", 1)
+	other := addRevision(store, "u1", 2)
+	for i := range domain.MaxCheckpointsPerRevision {
+		if _, err := a.CreateProfileCheckpoint(t.Context(), "u1", rev.ID, fmt.Sprintf("c%02d", i)); err != nil {
+			t.Fatalf("checkpoint %d: %v", i, err)
+		}
+	}
+	_, err := a.CreateProfileCheckpoint(t.Context(), "u1", rev.ID, "one too many")
+	var coded *domain.Error
+	if !errors.Is(err, domain.ErrConflict) || !errors.As(err, &coded) || coded.Details[0].Field != "name" {
+		t.Fatalf("over the limit: err = %v, want a conflict on field name", err)
+	}
+	if len(store.checkpoints) != domain.MaxCheckpointsPerRevision {
+		t.Errorf("stored %d checkpoints, want %d", len(store.checkpoints), domain.MaxCheckpointsPerRevision)
+	}
+	// The cap is per revision.
+	if _, err := a.CreateProfileCheckpoint(t.Context(), "u1", other.ID, "fresh"); err != nil {
+		t.Errorf("another revision: %v", err)
 	}
 }

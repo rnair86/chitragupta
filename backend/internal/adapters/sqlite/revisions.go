@@ -231,3 +231,18 @@ func (r reader) ProfileCheckpointsByRevisions(ctx context.Context, userID string
 	}
 	return out, nil
 }
+
+func (r reader) CheckpointCountForRevision(ctx context.Context, userID, revisionID string) (int, error) {
+	var count int
+	err := r.q.QueryRowContext(ctx, `
+		SELECT (SELECT count(*) FROM profile_checkpoints c WHERE c.revision_id = pr.id)
+		FROM profile_revisions pr
+		WHERE pr.user_id = ? AND pr.id = ?`, userID, revisionID).Scan(&count)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("reading profile revision %s: %w", revisionID, domain.ErrNotFound)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("counting checkpoints of revision %s: %w", revisionID, err)
+	}
+	return count, nil
+}

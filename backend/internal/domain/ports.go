@@ -75,6 +75,9 @@ type ProfileReader interface {
 	// ProfileCheckpointsByRevisions returns the checkpoints of userID's revisions among revisionIDs,
 	// keyed by revision ID and ordered created_at ASC, name ASC. Revisions without one have no key.
 	ProfileCheckpointsByRevisions(ctx context.Context, userID string, revisionIDs []string) (map[string][]ProfileCheckpoint, error)
+	// CheckpointCountForRevision returns how many checkpoints userID's revision has, or ErrNotFound unless
+	// the revision exists and is owned by userID. It never reads the snapshot.
+	CheckpointCountForRevision(ctx context.Context, userID, revisionID string) (int, error)
 	ListProfileSections(ctx context.Context, userID string) ([]ProfileSection, error)
 	ListProfileEntries(ctx context.Context, userID string) ([]ProfileEntry, error)
 	// ProfileSectionByID and ProfileEntryByID return ErrNotFound unless the row is live and owned by userID.

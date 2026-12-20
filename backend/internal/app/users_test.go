@@ -522,6 +522,19 @@ func (s *fakeStore) ProfileCheckpointsByRevisions(_ context.Context, userID stri
 	return out, nil
 }
 
+func (s *fakeStore) CheckpointCountForRevision(_ context.Context, userID, revisionID string) (int, error) {
+	if rev, ok := s.profileRevisions[revisionID]; !ok || rev.UserID != userID {
+		return 0, domain.ErrNotFound
+	}
+	n := 0
+	for _, c := range s.checkpoints {
+		if c.RevisionID == revisionID {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (s *fakeStore) CreateProfileCheckpoint(_ context.Context, c domain.ProfileCheckpoint) error {
 	for _, existing := range s.checkpoints {
 		if existing.RevisionID == c.RevisionID && existing.Name == c.Name {
