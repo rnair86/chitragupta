@@ -1,0 +1,9 @@
+
+ RUN  v5.1.2 D:/Projects/orca-workspace/Chitragupta/CHIT-62-restore-merge/frontend
+
+
+ Test Files  1 passed (1)
+      Tests  23 passed (23)
+   Start at  12:50:10
+   Duration  289ms (import 46%, tests 28%, transform 19%, worker 7%)
+
