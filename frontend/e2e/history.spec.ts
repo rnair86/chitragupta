@@ -1722,3 +1722,338 @@ test('restore only: a lost answer with a failed history reload still restarts op
   await expect(page.getByLabel('Name')).toHaveValue('Original Name');
   guards.assertClean();
 });
+
+// --- Restore and merge (CHIT-62) ---
+
+type LiveWorkEntry = { id: string; sort_order: number; data: { name?: string; position?: string } };
+
+async function liveWorkEntries(page: Page, baseURL: string): Promise<LiveWorkEntry[]> {
+  const response = await page.request.get(`${baseURL}/api/v1/profile`, {
+    headers: await memberHeaders(page)
+  });
+  const { sections } = (await response.json()) as {
+    sections: { slug: string; entries: LiveWorkEntry[] }[];
+  };
+  const work = sections.find((s) => s.slug === 'work')?.entries ?? [];
+  return [...work].sort((a, b) => a.sort_order - b.sort_order);
+}
+
+async function deleteEntry(page: Page, baseURL: string, entry: LiveEntry) {
+  const response = await page.request.delete(
+    `${baseURL}/api/v1/profile/entries/${entry.id}?expected_version=${entry.version}`,
+    { headers: await memberHeaders(page) }
+  );
+  expect(response.status()).toBe(204);
+}
+
+// Atlas was deleted and created again under a new ID since the target revision, and Comet is new.
+async function seedRecreatedAtlas(page: Page, baseURL: string) {
+  const atlasOld = await addWorkEntry(page, baseURL, 'Atlas', 'Older role');
+  const borealis = await addWorkEntry(page, baseURL, 'Borealis', 'Analyst');
+  const targetVersion = await newestVersion(page, baseURL);
+  await deleteEntry(page, baseURL, atlasOld);
+  const atlasNew = await addWorkEntry(page, baseURL, 'Atlas', 'Newer role');
+  const comet = await addWorkEntry(page, baseURL, 'Comet', 'Founder');
+  return { atlasOld, borealis, atlasNew, comet, targetVersion };
+}
+
+type RestoreBody = {
+  current_revision_id: string;
+  mode: string;
+  merge?: Record<string, unknown> | null;
+};
+
+function captureRestoreBodies(page: Page) {
+  const bodies: RestoreBody[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && restoreUrl.test(request.url())) {
+      bodies.push(request.postDataJSON() as RestoreBody);
+    }
+  });
+  return bodies;
+}
+
+const entryAction = (dialog: Locator, id: string) =>
+  dialog.locator(`[data-testid="restore-entry-action"][data-entry-id="${id}"]`);
+const conflictFor = (dialog: Locator, id: string) =>
+  dialog.locator(`[data-testid="restore-conflict"][data-entry-id="${id}"]`);
+
+test('restore and merge: pairs a recreated entry, keeps a newer one, and confirms once resolved', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await page.setViewportSize(restorePhone);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0021');
+  const { atlasOld, borealis, atlasNew, comet, targetVersion } = await seedRecreatedAtlas(
+    page,
+    baseURL
+  );
+  const bodies = captureRestoreBodies(page);
+
+  await page.goto(`${baseURL}/profile`);
+  const { drawer, dialog } = await openRestoreFor(page, targetVersion);
+  await dialog.getByText('Restore and merge', { exact: true }).click();
+  await expect(dialog.getByTestId('restore-mode-merge')).toBeChecked();
+  await waitForTransitions(dialog);
+  // A full-screen sheet on a phone.
+  const box = await dialog.boundingBox();
+  expect(box?.width).toBe(restorePhone.width);
+  expect(box?.height).toBe(restorePhone.height);
+
+  // Same title, different IDs: never paired by default.
+  await expect(entryAction(dialog, atlasNew.id)).toHaveValue('remove');
+  await expect(entryAction(dialog, comet.id)).toHaveValue('remove');
+  const summary = dialog.getByTestId('restore-summary');
+  await expect(summary.getByTestId('restore-group-entries-back')).toContainText(
+    'Atlas · Older role'
+  );
+  await expect(summary.getByTestId('restore-group-entries-removed')).toContainText(
+    'Atlas · Newer role'
+  );
+  await expect(dialog.getByTestId('restore-conflict')).toHaveCount(0);
+  await expectTapTarget(entryAction(dialog, atlasNew.id));
+  await expectTapTarget(dialog.locator('.restore-mode').first());
+
+  await entryAction(dialog, atlasNew.id).selectOption(`pair:${atlasOld.id}`);
+  await entryAction(dialog, comet.id).selectOption('keep');
+  const conflict = conflictFor(dialog, atlasNew.id);
+  await expect(conflict).toContainText('Older role');
+  await expect(conflict).toContainText('Newer role');
+  await expect(dialog.getByTestId('restore-conflicts-left')).toHaveText(
+    '1 conflict left to resolve'
+  );
+  await expect(dialog.getByTestId('restore-confirm')).toBeDisabled();
+  await expectTapTarget(conflict.locator('label').first());
+  await proofShot(page, testInfo, 'phone', 'merge-conflict');
+
+  await conflict.getByText('Use older version').click();
+  await expect(conflict.getByTestId('restore-use-restored')).toBeChecked();
+  await expect(dialog.getByTestId('restore-conflicts-left')).toHaveText('All conflicts resolved');
+  await expect(dialog.getByTestId('restore-confirm')).toBeEnabled();
+  await expect(dialog.getByTestId('restore-confirm')).toHaveText(
+    `Restore and merge v${targetVersion}`
+  );
+  const order = summary.getByTestId(/^restore-group-order-/);
+  await expect(order.locator('li')).toHaveText([
+    'Atlas · Older role (paired)',
+    'Borealis · Analyst',
+    'Comet · Founder (kept)'
+  ]);
+  await proofShot(page, testInfo, 'phone', 'merge-resolved');
+
+  await dialog.getByTestId('restore-confirm').click();
+  await expect(dialog).toBeHidden();
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0]).toEqual({
+    current_revision_id: bodies[0].current_revision_id,
+    mode: 'restore_and_merge',
+    merge: {
+      section_pairs: [],
+      entry_pairs: [{ restored_entry_id: atlasOld.id, current_entry_id: atlasNew.id }],
+      conflict_resolutions: [{ entry_id: atlasNew.id, keep: 'restored' }],
+      keep_current_entry_ids: [comet.id]
+    }
+  });
+  await expect(drawer.getByTestId('history-restore-notice')).toContainText(
+    `Restored v${targetVersion}`
+  );
+
+  // One Atlas, with the older text under the current ID, then Borealis, then the kept Comet.
+  const live = await liveWorkEntries(page, baseURL);
+  expect(live.map((e) => [e.id, e.data.name, e.data.position])).toEqual([
+    [atlasNew.id, 'Atlas', 'Older role'],
+    [borealis.id, 'Borealis', 'Analyst'],
+    [comet.id, 'Comet', 'Founder']
+  ]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('entry-row').filter({ hasText: 'Atlas' })).toHaveCount(1);
+  await expect(page.getByTestId('entry-row').filter({ hasText: 'Newer role' })).toHaveCount(0);
+  guards.assertClean();
+});
+
+test('restore and merge: a stale preview keeps the choices and open form text, then asks again', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0022');
+  const { atlasOld, atlasNew, comet, targetVersion } = await seedRecreatedAtlas(page, baseURL);
+  const bodies = captureRestoreBodies(page);
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await page.getByLabel('Name').fill('Keep this draft');
+  const { dialog } = await openRestoreFor(page, targetVersion);
+  await dialog.getByTestId('restore-mode-merge').check();
+  await waitForTransitions(dialog);
+  // Wider than the 28rem confirm dialog on desktop.
+  expect((await dialog.boundingBox())?.width).toBeGreaterThan(700);
+
+  await entryAction(dialog, atlasNew.id).selectOption(`pair:${atlasOld.id}`);
+  await conflictFor(dialog, atlasNew.id).getByText('Use current version').click();
+  await entryAction(dialog, comet.id).selectOption('keep');
+  await proofShot(page, testInfo, 'desktop', 'merge-desktop');
+
+  // Another save lands while the dialog is open.
+  await setBasicsName(page, baseURL, 'Saved elsewhere');
+  await dialog.getByTestId('restore-confirm').click();
+  await expect(dialog.getByTestId('restore-stale')).toContainText(
+    'Your profile changed since this preview opened'
+  );
+  await expect(dialog.getByTestId('restore-member-conflict')).toHaveCount(0);
+  // The rebuilt preview keeps every choice that still applies.
+  await expect(dialog.getByTestId('restore-mode-merge')).toBeChecked();
+  await expect(entryAction(dialog, atlasNew.id)).toHaveValue(`pair:${atlasOld.id}`);
+  await expect(entryAction(dialog, comet.id)).toHaveValue('keep');
+  await expect(conflictFor(dialog, atlasNew.id).getByTestId('restore-use-current')).toBeChecked();
+  await expect(dialog.getByTestId('restore-confirm')).toBeEnabled();
+  await expect(page.getByLabel('Name')).toHaveValue('Keep this draft');
+  expect(bodies).toHaveLength(1);
+
+  await dialog.getByTestId('restore-confirm').click();
+  await expect(dialog).toBeHidden();
+  expect(bodies).toHaveLength(2);
+  expect(bodies[1].current_revision_id).not.toBe(bodies[0].current_revision_id);
+  expect(bodies[1].merge).toEqual(bodies[0].merge);
+  const live = await liveWorkEntries(page, baseURL);
+  expect(live.map((e) => [e.id, e.data.position])).toEqual([
+    [atlasNew.id, 'Newer role'],
+    [expect.any(String), 'Analyst'],
+    [comet.id, 'Founder']
+  ]);
+  guards.assertClean();
+});
+
+compareTest(
+  'restore and merge: a member refusal is not mistaken for a stale preview',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    await page.setViewportSize(restorePhone);
+    await page.route(restoreUrl, (route) => route.fulfill(memberRefusal));
+    await page.goto(`${baseURL}/profile`);
+    await page.getByTestId('history-open').click();
+    const drawer = page.getByTestId('history-drawer');
+    await (await olderRevisionRow(drawer)).click();
+    await drawer.getByTestId('history-restore').click();
+    const dialog = page.getByTestId('restore-dialog');
+    await dialog.getByTestId('restore-mode-merge').check();
+    // The seeded profile edited a highlight since, so one conflict needs a choice first.
+    await expect(dialog.getByTestId('restore-confirm')).toBeDisabled();
+    await dialog.getByTestId('restore-use-restored').check();
+    await dialog.getByTestId('restore-confirm').click();
+    await expect(dialog.getByTestId('restore-member-conflict')).toContainText(
+      'active account could not be confirmed'
+    );
+    await expect(dialog.getByTestId('restore-stale')).toHaveCount(0);
+    await expect(dialog.getByTestId('restore-confirm')).toHaveCount(0);
+    guards.assertClean();
+  }
+);
+
+// No route creates or deletes sections, so the section pair runs on served snapshots. The server
+// side of a section pair is covered by TestRestoreMergeAppliesPairsConflictsAndKeptOrdering.
+test('restore and merge: pairs a newer section, moves its kept entry in, and hides it', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0023');
+  await addWorkEntry(page, baseURL, 'Seed', 'Engineer');
+  await setBasicsName(page, baseURL, 'Two revisions');
+  const list = await page.request.get(`${baseURL}/api/v1/profile/revisions`, {
+    headers: await memberHeaders(page)
+  });
+  const { revisions } = (await list.json()) as {
+    revisions: { id: string; version: number }[];
+  };
+  const [latest, older] = revisions;
+  const id = (n: number) => `0196${String(n).padStart(4, '0')}-0000-7000-8000-000000000000`;
+  const basics = { name: 'Ada', links: [], summary_variants: [], custom: {} };
+  const work = (sectionId: string, title: string, entries: unknown[], sort = 0) => ({
+    id: sectionId,
+    slug: `slug-${sectionId}`,
+    title,
+    entry_type: 'work',
+    sort_order: sort,
+    is_hidden: false,
+    is_custom: sort > 0,
+    entries
+  });
+  const job = (entryId: string, name: string, sort: number) => ({
+    id: entryId,
+    data: { name, position: 'Engineer' },
+    display_style: 'full',
+    is_featured: false,
+    sort_order: sort
+  });
+  const snapshotOf = (sections: unknown[]) => ({
+    snapshot_schema_version: 1,
+    basics,
+    sections
+  });
+  const served: Record<string, unknown> = {
+    [older.id]: snapshotOf([work(id(1), 'Work', [job(id(11), 'Acme', 0)])]),
+    [latest.id]: snapshotOf([
+      work(id(1), 'Work', [job(id(11), 'Acme', 0)]),
+      work(id(2), 'Recent Work', [job(id(21), 'Gamma', 0), job(id(22), 'Dropped', 1)], 5)
+    ])
+  };
+  await page.route(/\/api\/v1\/profile\/revisions\/[^/?]+$/, async (route) => {
+    const revisionId = new URL(route.request().url()).pathname.split('/').pop() as string;
+    const snapshot = served[revisionId];
+    if (route.request().method() !== 'GET' || !snapshot) return route.fallback();
+    const response = await route.fetch();
+    const detail = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...detail, snapshot } });
+  });
+  const bodies = captureRestoreBodies(page);
+  await page.route(restoreUrl, (route) =>
+    route.fulfill({ status: 200, json: { restored: true, revision: latest } })
+  );
+
+  await page.goto(`${baseURL}/profile`);
+  const { dialog } = await openRestoreFor(page, older.version);
+  await dialog.getByTestId('restore-mode-merge').check();
+  const sectionPair = dialog.locator(
+    `[data-testid="restore-section-pair"][data-section-id="${id(2)}"]`
+  );
+  await expect(sectionPair).toHaveValue('');
+  // Entries of an unpaired newer section offer no choice; they go with the section.
+  await expect(dialog.getByTestId('restore-entry-action')).toHaveCount(0);
+  await expect(dialog.getByTestId('restore-group-sections-hidden')).toContainText(
+    'Recent Work: section hidden, its 2 entries removed'
+  );
+  await expect(dialog.getByTestId('restore-merge-panel')).toContainText('Newer sections');
+
+  await sectionPair.selectOption(id(1));
+  await entryAction(dialog, id(21)).selectOption('keep');
+  await expect(dialog.getByTestId('restore-group-sections-hidden')).toContainText(
+    'Recent Work: section hidden, paired with Work, 1 entry removed'
+  );
+  await expect(dialog.getByTestId(`restore-group-order-${id(1)}`).locator('li')).toHaveText([
+    'Acme · Engineer',
+    'Gamma · Engineer (kept)'
+  ]);
+  await expect(dialog.getByTestId('restore-conflicts-left')).toHaveText('');
+  await proofShot(page, testInfo, 'desktop', 'merge-section-pair');
+
+  await dialog.getByTestId('restore-confirm').click();
+  await expect(dialog).toBeHidden();
+  expect(bodies).toEqual([
+    {
+      current_revision_id: latest.id,
+      mode: 'restore_and_merge',
+      merge: {
+        section_pairs: [{ restored_section_id: id(1), current_section_id: id(2) }],
+        entry_pairs: [],
+        conflict_resolutions: [],
+        keep_current_entry_ids: [id(21)]
+      }
+    }
+  ]);
+  guards.assertClean();
+});
