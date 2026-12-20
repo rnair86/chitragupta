@@ -71,8 +71,12 @@
   // Checkpoints this view wrote, per revision. A list response that left the server before a write
   // committed would otherwise erase its badge, and one that already carries it must not list it twice.
   let knownCheckpoints: Record<string, Checkpoint[]> = {};
-  // Bumped whenever held rows are dropped or the drawer reopens, so a late write answer is ignored.
+  // Bumped when held rows are dropped (another account or an ended session), so a late write answer
+  // for the old view is ignored. Closing and reopening for the same member keeps it valid: a 201 is a
+  // fact about the server whichever drawer lifecycle receives it.
   let epoch = 0;
+  // Bumped on every open and close, so a late password-gate answer never redirects from a closed drawer.
+  let lifecycle = 0;
 
   const bursts = $derived(groupRevisionBursts(revisions));
   const latest = $derived(revisions[0] ?? null);
@@ -230,14 +234,14 @@
     // Every open asks again: another tab or an agent may have saved, and the session may have changed.
     validated = false;
     snapshots = {};
-    knownCheckpoints = {};
-    epoch++;
+    lifecycle++;
     view = 'list';
     compare = { status: 'idle' };
     await loadFirst();
   }
 
   function onClose() {
+    lifecycle++;
     trigger?.focus();
     // Abandon in-flight work so a late response cannot flip state under a closed drawer.
     requestSeq++;
@@ -282,6 +286,7 @@
     // The form state belongs to this submit only while its number is current; the written row does not.
     const formSeq = ++checkpointSeq;
     const startEpoch = epoch;
+    const startLifecycle = lifecycle;
     const formIsCurrent = () => formSeq === checkpointSeq;
     checkpointSaving = true;
     checkpointError = null;
@@ -311,6 +316,7 @@
     // Held rows were dropped (or History reopened) while this was in flight: the answer is stale.
     if (startEpoch !== epoch) return;
     if (refused === 'gate') {
+      if (startLifecycle !== lifecycle) return;
       dialog?.close();
       await goto(resolve('/change-password'));
       return;
@@ -328,7 +334,10 @@
       knownCheckpoints[revision.id] = mergeCheckpoints(knownCheckpoints[revision.id] ?? [], [
         added
       ]);
-      revisions = applyKnownCheckpoints(revisions, knownCheckpoints);
+      // Only this row changed; list responses re-apply everything we know, this does not.
+      revisions = revisions.map((r) =>
+        r.id === revision.id ? { ...r, checkpoints: mergeCheckpoints(r.checkpoints, [added]) } : r
+      );
       if (!formIsCurrent()) return;
       naming = false;
       checkpointName = '';

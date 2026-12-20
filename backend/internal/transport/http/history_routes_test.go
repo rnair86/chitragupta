@@ -1079,21 +1079,42 @@ func TestCreateCheckpointRefusesPasswordGatedMembers(t *testing.T) {
 	}
 }
 
-func TestCreateCheckpointStopsAtThePerRevisionLimit(t *testing.T) {
+func TestCreateCheckpointStopsAtFiftyPerRevision(t *testing.T) {
 	env := newAuthTestEnv(t, false, 50, nil)
 	userID, cookie := env.activeMember(t, "maya")
-	_, ids := env.seedRevisions(t, userID, 1)
-	for i := range domain.MaxCheckpointsPerRevision {
+	_, ids := env.seedRevisions(t, userID, 2)
+	// 50 is the documented limit (REST 8.5); the literal keeps this test honest if the constant moves.
+	for i := 0; i < 50; i++ {
 		w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), checkpointBody(fmt.Sprintf("c%02d", i)), nil, cookie)
 		if w.Code != http.StatusCreated {
 			t.Fatalf("checkpoint %d = %d %s", i, w.Code, w.Body)
 		}
 	}
-	w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), checkpointBody("extra"), nil, cookie)
-	assertError(t, w, http.StatusConflict, "conflict")
-	var body checkpointErrorDTO
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || len(body.Details) != 1 || body.Details[0].Field != "name" {
-		t.Errorf("body = %s, want details[0].field name", w.Body)
+	capRefusal := func(name, body string) {
+		t.Helper()
+		w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[1]), body, nil, cookie)
+		assertError(t, w, http.StatusConflict, "conflict")
+		var got struct {
+			Message string `json:"message"`
+			checkpointErrorDTO
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || len(got.Details) != 1 || got.Details[0].Field != "name" {
+			t.Errorf("%s: body = %s, want details[0].field name", name, w.Body)
+		}
+		if !strings.Contains(got.Message, "at most 50 checkpoints") {
+			t.Errorf("%s: message = %q, want the cap message", name, got.Message)
+		}
+	}
+	capRefusal("51st distinct name", checkpointBody("extra"))
+	// On a full revision the cap is reported first, even for a name that is also a duplicate.
+	capRefusal("duplicate at capacity", checkpointBody("c00"))
+
+	// The cap is per revision.
+	if w := doJSON(env.handler, http.MethodPost, checkpointURL(ids[2]), checkpointBody("extra"), nil, cookie); w.Code != http.StatusCreated {
+		t.Errorf("other revision = %d %s", w.Code, w.Body)
+	}
+	if n, err := env.store.CheckpointCountForRevision(t.Context(), userID, ids[1]); err != nil || n != 50 {
+		t.Errorf("stored checkpoints = %d, %v, want 50", n, err)
 	}
 }
 

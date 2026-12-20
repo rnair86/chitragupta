@@ -274,7 +274,7 @@ func TestCreateProfileCheckpointStopsAtThePerRevisionLimit(t *testing.T) {
 	a, store := newFakeApp(t)
 	rev := addRevision(store, "u1", 1)
 	other := addRevision(store, "u1", 2)
-	for i := range domain.MaxCheckpointsPerRevision {
+	for i := 0; i < 50; i++ {
 		if _, err := a.CreateProfileCheckpoint(t.Context(), "u1", rev.ID, fmt.Sprintf("c%02d", i)); err != nil {
 			t.Fatalf("checkpoint %d: %v", i, err)
 		}
@@ -284,8 +284,8 @@ func TestCreateProfileCheckpointStopsAtThePerRevisionLimit(t *testing.T) {
 	if !errors.Is(err, domain.ErrConflict) || !errors.As(err, &coded) || coded.Details[0].Field != "name" {
 		t.Fatalf("over the limit: err = %v, want a conflict on field name", err)
 	}
-	if len(store.checkpoints) != domain.MaxCheckpointsPerRevision {
-		t.Errorf("stored %d checkpoints, want %d", len(store.checkpoints), domain.MaxCheckpointsPerRevision)
+	if len(store.checkpoints) != 50 {
+		t.Errorf("stored %d checkpoints, want 50", len(store.checkpoints))
 	}
 	// The cap is per revision.
 	if _, err := a.CreateProfileCheckpoint(t.Context(), "u1", other.ID, "fresh"); err != nil {
