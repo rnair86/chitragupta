@@ -1,0 +1,19 @@
+$ svelte-kit sync && svelte-check --tsconfig ./tsconfig.json
+1797738465885 START "d:\\Projects\\orca-workspace\\Chitragupta\\CHIT-60-name-checkpoints\\frontend"
+1797738465889 COMPLETED 286 FILES 0 ERRORS 0 WARNINGS 0 FILES_WITH_PROBLEMS
+check exit=0
+$ prettier --check . && eslint .
+Checking formatting...
+All matched files use Prettier code style!
+lint exit=0
+$ vitest run
+
+ RUN  v5.1.2 <worktree>/frontend
+
+
+ Test Files  16 passed (16)
+      Tests  156 passed (156)
+   Start at  22:48:00
+   Duration  583ms (import 56%, tests 22%, transform 12%, worker 9%)
+
+test exit=0
