@@ -1,0 +1,41 @@
+
+ RUN  v5.1.2 D:/Projects/orca-workspace/Chitragupta/CHIT-59-compare-profile-revisions/frontend
+
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > reports identical snapshots with no groups 4ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > marks added and removed words and keeps the old text whole 3ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > keeps markup as plain text 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > treats absent, null, empty string and empty containers as the same 0ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > ignores key order and numeric formatting inside custom 0ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > reports a real change inside custom, including empty-string values 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > diffs basics fields, location, links by position and summary variants by id 2ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > reports section title and hidden toggles without touching its entries 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > reports added and removed sections and entries 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > reports display_style and is_featured changes 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > diffs highlights by id: edit, add, remove and a moved highlight 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > flags only the entry that moved within a section 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > flags an entry moved to another section, separately from field edits 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > flags a reordered section 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > shows list fields one item per line and detects a changed item 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > keeps the older text exactly as stored when words are appended or spaces change 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > keeps list item boundaries: one item with a comma is not two items 0ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > marks only the changed list item and keeps the others unmarked 0ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > reports a custom value whose JSON type changed even when it prints the same 0ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > treats custom arrays structurally, even when items look like id-keyed records 0ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > reports a full reversal without a zero-distance move 0ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > applies the same fixed-position tie-break to sections and highlights 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > prefers the run that keeps the most items at their index, not just the first longest 0ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > reports identical list fields, highlights and custom arrays as no difference 0ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > never reports a zero-distance move, for any reordering of five items 74ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > does not report C as moved from 3 to 3 when ABCDE becomes DECAB 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > shows a relative reorder even when the item keeps its absolute index (A,B,C to X,Y,C,A,B) 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > reports sort_order changes independently of an insertion (A0,B1 to A5,B9,N10) 0ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > reports surviving items’ sort_order changes when a neighbour is removed 0ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > keeps edits, moves, renumbering, additions and removals separate when they combine 1ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > shows a whitespace-only edit instead of hiding it 0ms
+ ✓ src/lib/history/diff.test.ts > diffProfileSnapshots > orders unsorted input by sort_order then id before comparing 0ms
+
+ Test Files  1 passed (1)
+      Tests  32 passed (32)
+   Start at  18:24:49
+   Duration  378ms (tests 63%, import 25%, transform 8%, worker 4%)
+

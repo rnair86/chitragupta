@@ -1,0 +1,120 @@
+$ vite build
+[36mvite v8.4.2 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+✓ 189 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/server/.vite/manifest.json                              8.19 kB │ gzip:  0.99 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.B7LoMUYk.css         1.16 kB │ gzip:  0.47 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.R7CeDQcU.css         5.01 kB │ gzip:  1.23 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.WF52Hu3Z.css         7.20 kB │ gzip:  1.65 kB
+.svelte-kit/output/server/_app/immutable/assets/_layout.gGJZOW3j.css      17.99 kB │ gzip:  3.90 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.r1p4SyyV.css        22.55 kB │ gzip:  3.84 kB
+.svelte-kit/output/server/chunks/paths.js                                  0.03 kB │ gzip:  0.05 kB
+.svelte-kit/output/server/chunks/server.js                                 0.21 kB │ gzip:  0.14 kB │ map:   0.64 kB
+.svelte-kit/output/server/chunks/index-server.js                           0.21 kB │ gzip:  0.18 kB │ map:   1.64 kB
+.svelte-kit/output/server/env.js                                           0.29 kB │ gzip:  0.18 kB │ map:   0.57 kB
+.svelte-kit/output/server/entries/pages/_layout.ts.js                      0.65 kB │ gzip:  0.38 kB │ map:   1.28 kB
+.svelte-kit/output/server/chunks/navigation.js                             0.70 kB │ gzip:  0.35 kB │ map:   1.29 kB
+.svelte-kit/output/server/entries/pages/_error.svelte.js                   0.73 kB │ gzip:  0.43 kB │ map:   0.74 kB
+.svelte-kit/output/server/chunks/state.js                                  0.79 kB │ gzip:  0.35 kB │ map:   2.30 kB
+.svelte-kit/output/server/entries/pages/_page.ts.js                        1.03 kB │ gzip:  0.53 kB │ map:   2.30 kB
+.svelte-kit/output/server/entries/pages/admin/_page.ts.js                  1.28 kB │ gzip:  0.59 kB │ map:   2.59 kB
+.svelte-kit/output/server/entries/pages/profile/_page.ts.js                1.29 kB │ gzip:  0.59 kB │ map:   2.60 kB
+.svelte-kit/output/server/entries/pages/documents/_page.ts.js              1.31 kB │ gzip:  0.60 kB │ map:   2.48 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.ts.js                 1.45 kB │ gzip:  0.64 kB │ map:   2.76 kB
+.svelte-kit/output/server/entries/pages/login/_page.svelte.js              1.59 kB │ gzip:  0.71 kB │ map:   3.14 kB
+.svelte-kit/output/server/chunks/client.js                                 1.76 kB │ gzip:  0.70 kB │ map:   8.65 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.ts.js         1.89 kB │ gzip:  0.80 kB │ map:   3.57 kB
+.svelte-kit/output/server/entries/pages/_page.svelte.js                    2.04 kB │ gzip:  0.86 kB │ map:   3.12 kB
+.svelte-kit/output/server/index.js                                         2.36 kB │ gzip:  0.96 kB │ map:   3.40 kB
+.svelte-kit/output/server/entries/pages/change-password/_page.svelte.js    2.44 kB │ gzip:  0.90 kB │ map:   5.19 kB
+.svelte-kit/output/server/entries/pages/documents/_page.svelte.js          2.87 kB │ gzip:  1.11 kB │ map:   4.56 kB
+.svelte-kit/output/server/entries/pages/admin/_page.svelte.js              3.91 kB │ gzip:  1.40 kB │ map:   8.64 kB
+.svelte-kit/output/server/chunks/entry-display.js                          4.22 kB │ gzip:  1.45 kB │ map:  15.13 kB
+.svelte-kit/output/server/entries/pages/_layout.svelte.js                  4.93 kB │ gzip:  1.71 kB │ map:  16.50 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.svelte.js            12.63 kB │ gzip:  3.54 kB │ map:  38.36 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.svelte.js    14.36 kB │ gzip:  3.80 kB │ map:  27.35 kB
+.svelte-kit/output/server/chunks/server2.js                               43.35 kB │ gzip: 11.84 kB │ map: 127.55 kB
+.svelte-kit/output/server/chunks/functions.js                             43.41 kB │ gzip: 10.72 kB │ map:  80.48 kB
+.svelte-kit/output/server/entries/pages/profile/_page.svelte.js           49.16 kB │ gzip: 10.69 kB │ map: 136.78 kB
+.svelte-kit/output/server/remote-entry.js                                 55.42 kB │ gzip: 12.07 kB │ map:  92.08 kB
+.svelte-kit/output/server/chunks/internal.js                             117.10 kB │ gzip: 31.29 kB │ map: 254.30 kB
+.svelte-kit/output/server/chunks/instance.js                             130.73 kB │ gzip: 35.39 kB │ map: 261.22 kB
+
+[32m✓ built in 884ms[39m
+Analysing routes
+Building app
+[36mvite v8.4.2 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 230 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/client/_app/version.json                          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/.vite/manifest.json                        8.32 kB │ gzip:  1.04 kB
+.svelte-kit/output/client/_app/immutable/assets/5.B7LoMUYk.css       1.16 kB │ gzip:  0.47 kB
+.svelte-kit/output/client/_app/immutable/assets/6.R7CeDQcU.css       5.01 kB │ gzip:  1.23 kB
+.svelte-kit/output/client/_app/immutable/assets/9.RfgaZzc0.css       8.07 kB │ gzip:  1.84 kB
+.svelte-kit/output/client/_app/immutable/assets/0.gGJZOW3j.css      17.99 kB │ gzip:  3.90 kB
+.svelte-kit/output/client/_app/immutable/assets/8.r1p4SyyV.css      22.55 kB │ gzip:  3.84 kB
+.svelte-kit/output/client/_app/immutable/chunks/BBOZRb-K.js          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/BIGtQK5z.js          0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/Bd8QwrKv.js          0.05 kB │ gzip:  0.06 kB
+.svelte-kit/output/client/_app/immutable/entry/payload.DSmR2FwN.js   0.06 kB │ gzip:  0.07 kB
+.svelte-kit/output/client/_app/immutable/chunks/P3Pd_6ND.js          0.22 kB │ gzip:  0.19 kB
+.svelte-kit/output/client/_app/immutable/entry/start.BbMU0nT5.js     0.52 kB │ gzip:  0.31 kB
+.svelte-kit/output/client/_app/immutable/chunks/CTQzo9U-.js          0.65 kB │ gzip:  0.40 kB
+.svelte-kit/output/client/_app/immutable/nodes/1.DFoHPpz8.js         0.66 kB │ gzip:  0.44 kB
+.svelte-kit/output/client/_app/immutable/chunks/Beqi9dRN.js          1.32 kB │ gzip:  0.65 kB
+.svelte-kit/output/client/_app/immutable/chunks/DUTjbZNf.js          1.73 kB │ gzip:  0.88 kB
+.svelte-kit/output/client/_app/immutable/nodes/7.DkORP9R2.js         2.12 kB │ gzip:  1.13 kB
+.svelte-kit/output/client/_app/immutable/entry/app.ChsmvxPK.js       2.34 kB │ gzip:  0.90 kB
+.svelte-kit/output/client/_app/immutable/nodes/2.CPRGWsLT.js         2.96 kB │ gzip:  1.41 kB
+.svelte-kit/output/client/_app/immutable/nodes/4.BOJ9RFuA.js         3.31 kB │ gzip:  1.52 kB
+.svelte-kit/output/client/_app/immutable/nodes/5.z9VUs6YJ.js         3.35 kB │ gzip:  1.58 kB
+.svelte-kit/output/client/_app/immutable/chunks/d5nZe30a.js          4.56 kB │ gzip:  1.82 kB
+.svelte-kit/output/client/_app/immutable/nodes/3.BQoOsMsS.js         6.53 kB │ gzip:  2.75 kB
+.svelte-kit/output/client/_app/immutable/nodes/0.YIwZEq_H.js         8.45 kB │ gzip:  3.38 kB
+.svelte-kit/output/client/_app/immutable/chunks/Bgcvpsbc.js          9.33 kB │ gzip:  3.46 kB
+.svelte-kit/output/client/_app/immutable/nodes/6.Dc_pSGfi.js        13.98 kB │ gzip:  5.35 kB
+.svelte-kit/output/client/_app/immutable/nodes/9.HIW8y-im.js        20.34 kB │ gzip:  7.28 kB
+.svelte-kit/output/client/_app/immutable/chunks/CsnVCSMl.js         42.55 kB │ gzip: 15.72 kB
+.svelte-kit/output/client/_app/immutable/nodes/8.CHb69T4X.js        55.31 kB │ gzip: 16.46 kB
+.svelte-kit/output/client/_app/immutable/chunks/lLwS4Osr.js         64.29 kB │ gzip: 24.76 kB
+
+[32m✓ built in 679ms[39m
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-static
+Wrote site to "../backend/internal/transport/http/web/dist"
+✔ done
+
+Running 24 tests using 2 workers
+
+  ok  1 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (mobile) (2.3s)
+  ok  2 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) (2.6s)
+  ok  3 [webkit] › e2e\documents.spec.ts:104:1 › another member and the admin cannot read the saved resume (3.3s)
+  ok  4 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) (2.3s)
+  ok  6 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (mobile) (1.9s)
+  ok  5 [webkit] › e2e\documents.spec.ts:104:1 › another member and the admin cannot read the saved resume (3.3s)
+  ok  7 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) (2.2s)
+  ok  8 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (mobile) (1.9s)
+  ok  9 [webkit] › e2e\documents.spec.ts:104:1 › another member and the admin cannot read the saved resume (3.2s)
+  ok 10 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) (2.1s)
+  ok 12 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (mobile) (2.0s)
+  ok 11 [webkit] › e2e\documents.spec.ts:104:1 › another member and the admin cannot read the saved resume (3.4s)
+  ok 13 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) (2.5s)
+  ok 14 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (mobile) (2.0s)
+  ok 15 [webkit] › e2e\documents.spec.ts:104:1 › another member and the admin cannot read the saved resume (3.3s)
+  ok 16 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) (2.3s)
+  ok 18 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (mobile) (1.8s)
+  ok 17 [webkit] › e2e\documents.spec.ts:104:1 › another member and the admin cannot read the saved resume (3.1s)
+  ok 19 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) (2.1s)
+  ok 20 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (mobile) (1.8s)
+  ok 21 [webkit] › e2e\documents.spec.ts:104:1 › another member and the admin cannot read the saved resume (3.2s)
+  ok 22 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) (2.2s)
+  ok 24 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (mobile) (1.9s)
+  ok 23 [webkit] › e2e\documents.spec.ts:104:1 › another member and the admin cannot read the saved resume (3.3s)
+
+  24 passed (46.6s)
