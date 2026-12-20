@@ -1,13 +1,10 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
+  import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { tick, untrack } from 'svelte';
   import {
     MEMBER_CONFLICT_NOTICE,
-    type ApiError,
     createApiClient,
-    isMemberConflict,
-    isPasswordChangeGate,
     type ProfileSnapshot,
     type RevisionList,
     type RevisionSummary
@@ -20,10 +17,12 @@
   } from './burst.ts';
   import { applyKnownCheckpoints, mergeCheckpoints, type Checkpoint } from './checkpoints.ts';
   import { diffProfileSnapshots, type SnapshotDiff } from './diff.ts';
+  import { refusal, type Refusal } from './refusal.ts';
+  import Notice from '#lib/ui/Notice.svelte';
+  import RestoreAction from './RestoreAction.svelte';
   import SnapshotDiffView from './SnapshotDiffView.svelte';
 
   type Problem = 'error' | 'member' | 'session' | null;
-  type Refusal = 'gate' | 'member' | 'session' | null;
   type PageResult = { page: RevisionList } | { problem: 'error' | 'member' | 'session' };
   type SnapshotResult = { snapshot: ProfileSnapshot } | { problem: 'error' | 'member' | 'session' };
   type CompareState =
@@ -33,7 +32,11 @@
     | { status: 'ready'; diff: SnapshotDiff };
 
   // refreshKey changes after a profile save completes.
-  let { memberId, refreshKey = 0 }: { memberId: string; refreshKey?: number } = $props();
+  let {
+    memberId,
+    refreshKey = 0,
+    onrestored
+  }: { memberId: string; refreshKey?: number; onrestored?: () => void } = $props();
 
   let dialog = $state<HTMLDialogElement | null>(null);
   let trigger = $state<HTMLButtonElement | null>(null);
@@ -68,6 +71,7 @@
   let checkpointInput = $state<HTMLInputElement | null>(null);
   let nameButton = $state<HTMLButtonElement | null>(null);
   let checkpointSeq = 0;
+  let restoreNotice = $state<string | null>(null);
   // Checkpoints this view wrote, per revision. A list response that left the server before a write
   // committed would otherwise erase its badge, and one that already carries it must not list it twice.
   let knownCheckpoints: Record<string, Checkpoint[]> = {};
@@ -117,6 +121,7 @@
     // Snapshots fetched under the old account must never be shown again.
     snapshots = {};
     knownCheckpoints = {};
+    restoreNotice = null;
     epoch++;
     compareSeq++;
     compare = { status: 'idle' };
@@ -132,14 +137,6 @@
     checkpointError = null;
     checkpointSaving = false;
     checkpointNotice = null;
-  }
-
-  // One reading of the refusals every drawer request treats alike: the password gate, a refused
-  // account check (409 member) and an ended session. Check it before any other status.
-  function refusal(status: number, error: ApiError | undefined): Refusal {
-    if (isPasswordChangeGate(status, error)) return 'gate';
-    if (isMemberConflict(status, error)) return 'member';
-    return status === 401 ? 'session' : null;
   }
 
   // Returns null when this request was superseded or a redirect took over.
@@ -169,20 +166,21 @@
     return result;
   }
 
-  async function loadFirst() {
+  // Resolves true only when this call put a fresh first page on screen.
+  async function loadFirst(): Promise<boolean> {
     const seq = ++requestSeq;
     loading = true;
     loadingMore = false;
     initialProblem = null;
     moreProblem = false;
     const result = await request(null, seq);
-    if (seq !== requestSeq) return;
+    if (seq !== requestSeq) return false;
     loading = false;
-    if (!result) return;
+    if (!result) return false;
     if ('problem' in result) {
       if (result.problem !== 'error') discardHeldHistory();
       initialProblem = result.problem;
-      return;
+      return false;
     }
     const merged = mergeFirstPage(
       { revisions, nextBeforeVersion },
@@ -198,6 +196,7 @@
       if (selectedRevisionId) void runCompare();
       else backToList(false);
     }
+    return true;
   }
 
   async function loadOlder() {
@@ -248,6 +247,7 @@
     requestSeq++;
     compareSeq++;
     resetNaming();
+    restoreNotice = null;
     loading = false;
     loadingMore = false;
   }
@@ -352,6 +352,30 @@
       await tick();
       checkpointInput?.focus();
     }
+  }
+
+  async function restored(version: number) {
+    // The page behind the drawer shows the restored profile; the list gains the new revision.
+    await invalidateAll();
+    onrestored?.();
+    await loadFirst();
+    restoreNotice = `Restored v${version}. The new revision is at the top of the list.`;
+  }
+
+  // A lost answer may still have applied: reread the page and the list. If the newest revision is no
+  // longer the one the preview used, the profile moved on, so open editors restart from it too;
+  // otherwise nothing happened and their drafts stay.
+  async function refreshAfterUncertainRestore(base: string) {
+    await invalidateAll();
+    const fresh = await loadFirst();
+    // Without a fresh list the outcome is unknown, and a stale draft saved over restored data is
+    // worse than a dropped one, so editors restart then too.
+    if (!fresh || revisions[0]?.id !== base) onrestored?.();
+  }
+
+  async function restoreGate() {
+    dialog?.close();
+    await goto(resolve('/change-password'));
   }
 
   async function fetchSnapshot(id: string, seq: number): Promise<SnapshotResult | null> {
@@ -660,6 +684,11 @@
           {checkpointNotice}
         </p>
       {/if}
+      {#if restoreNotice}
+        <p class="history-footer-text" role="status" data-testid="history-restore-notice">
+          {restoreNotice}
+        </p>
+      {/if}
       <div class="history-footer-row">
         <p class="history-footer-text">v{selected.version} selected</p>
         <div class="history-footer-actions">
@@ -682,6 +711,13 @@
           >
             {selected.id === latest?.id ? 'Compare with another' : 'Compare with latest'}
           </button>
+          <RestoreAction
+            {memberId}
+            revision={selected}
+            onrestored={restored}
+            onrefresh={refreshAfterUncertainRestore}
+            ongate={restoreGate}
+          />
         </div>
       </div>
     </footer>
@@ -696,26 +732,7 @@
   actionLabel: string,
   onAction: () => void
 )}
-  <div class={`notice notice--${kind}`} role="alert" data-testid={testId}>
-    <svg class="notice-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      {#if kind === 'warning'}
-        <path d="M10 3.5 2.5 16.5h15L10 3.5Z" />
-        <path d="M10 8.5v3.5" />
-        <path d="M10 14.25v.01" />
-      {:else}
-        <circle cx="10" cy="10" r="7.25" />
-        <path d="M10 6.5v4" />
-        <path d="M10 13.25v.01" />
-      {/if}
-    </svg>
-    <div class="notice-body">
-      <p class="notice-title">{title}</p>
-      <p>{body}</p>
-    </div>
-    <button type="button" class="button notice-action" onclick={onAction}>
-      {actionLabel}
-    </button>
-  </div>
+  <Notice {kind} {testId} {title} {body} {actionLabel} {onAction} />
 {/snippet}
 
 {#snippet comparison(chosen: RevisionSummary)}

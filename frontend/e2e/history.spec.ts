@@ -4,9 +4,16 @@ import {
   type Cookie,
   type Locator,
   type Page,
+  type Route,
   type TestInfo
 } from '@playwright/test';
-import { attachBrowserGuards, enrollActiveMember, getBaseURL, memberHeaders } from './helpers.ts';
+import {
+  attachBrowserGuards,
+  enrollActiveMember,
+  getBaseURL,
+  memberHeaders,
+  waitForTransitions
+} from './helpers.ts';
 
 const uniqueName = (projectName: string) =>
   `h${projectName.slice(0, 3)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -1285,3 +1292,433 @@ raceTest(
     await expect(page).toHaveURL(`${baseURL}/change-password`);
   }
 );
+
+// --- Restore only (CHIT-61) ---
+
+const restorePhone = { width: 390, height: 844 } as const;
+const restoreUrl = /\/api\/v1\/profile\/revisions\/[^/]+\/restore$/;
+
+type LiveEntry = { id: string; version: number };
+
+async function liveProfile(page: Page, baseURL: string) {
+  const response = await page.request.get(`${baseURL}/api/v1/profile`, {
+    headers: await memberHeaders(page)
+  });
+  expect(response.status()).toBe(200);
+  return (await response.json()) as {
+    basics: { version: number };
+    sections: { id: string; slug: string }[];
+  };
+}
+
+async function setBasicsName(page: Page, baseURL: string, name: string) {
+  const { basics } = await liveProfile(page, baseURL);
+  const response = await page.request.put(`${baseURL}/api/v1/profile/basics`, {
+    headers: await memberHeaders(page),
+    data: {
+      expected_version: basics.version,
+      name,
+      title: '',
+      email: '',
+      phone: '',
+      location: {},
+      links: [],
+      summary_variants: [],
+      custom: {}
+    }
+  });
+  expect(response.status()).toBe(200);
+}
+
+async function addWorkEntry(
+  page: Page,
+  baseURL: string,
+  name: string,
+  position: string
+): Promise<LiveEntry> {
+  const work = (await liveProfile(page, baseURL)).sections.find((s) => s.slug === 'work');
+  const response = await page.request.post(
+    `${baseURL}/api/v1/profile/sections/${work?.id}/entries`,
+    { headers: await memberHeaders(page), data: { data: { name, position, startDate: '2022-03' } } }
+  );
+  expect(response.status()).toBe(201);
+  return (await response.json()) as LiveEntry;
+}
+
+async function newestVersion(page: Page, baseURL: string) {
+  const response = await page.request.get(`${baseURL}/api/v1/profile/revisions`, {
+    headers: await memberHeaders(page)
+  });
+  const { revisions } = (await response.json()) as { revisions: { version: number }[] };
+  return revisions[0].version;
+}
+
+async function openRestoreFor(page: Page, version: number) {
+  await page.getByTestId('history-open').click();
+  const drawer = page.getByTestId('history-drawer');
+  await expect(drawer.getByTestId('history-revision').first()).toBeVisible();
+  await ensureBurstOpen(drawer);
+  await drawer.locator(`[data-testid="history-revision"][data-version="${version}"]`).click();
+  await drawer.getByTestId('history-restore').click();
+  const dialog = page.getByTestId('restore-dialog');
+  await expect(dialog.getByTestId('restore-cancel')).toBeFocused();
+  return { drawer, dialog };
+}
+
+test('restore only: previews exact changes, restores, and resets open editors', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await page.setViewportSize(restorePhone);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0011');
+  await setBasicsName(page, baseURL, 'Original Name');
+  const kept = await addWorkEntry(page, baseURL, 'Acme', 'Dev');
+  const dropped = await addWorkEntry(page, baseURL, 'Beta', 'Intern');
+  const targetVersion = await newestVersion(page, baseURL);
+
+  const headers = await memberHeaders(page);
+  await setBasicsName(page, baseURL, 'Changed Name');
+  const edit = await page.request.put(`${baseURL}/api/v1/profile/entries/${kept.id}`, {
+    headers,
+    data: {
+      expected_version: kept.version,
+      data: { name: 'Acme', position: 'Lead', startDate: '2022-03' }
+    }
+  });
+  expect(edit.status()).toBe(200);
+  const removal = await page.request.delete(
+    `${baseURL}/api/v1/profile/entries/${dropped.id}?expected_version=${dropped.version}`,
+    { headers }
+  );
+  expect(removal.status()).toBe(204);
+  const gamma = await addWorkEntry(page, baseURL, 'Gamma', 'Founder');
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await page.getByLabel('Name').fill('Unsaved draft');
+  // An editor open on an entry the restore will remove.
+  await page.locator(`#edit-${gamma.id}`).click();
+  await expect(page.locator('#add-work')).toBeDisabled();
+
+  const { drawer, dialog } = await openRestoreFor(page, targetVersion);
+  await expect(dialog.getByRole('heading', { name: `Restore v${targetVersion}?` })).toBeVisible();
+  const summary = dialog.getByTestId('restore-summary');
+  await expect(summary).toContainText('Basics will change');
+  await expect(summary.getByTestId('restore-group-entries-changed')).toContainText(
+    '1 entry changed'
+  );
+  await expect(summary.getByTestId('restore-group-entries-changed')).toContainText('Acme · Dev');
+  await expect(summary.getByTestId('restore-group-entries-removed')).toContainText(
+    '1 entry removed'
+  );
+  await expect(summary.getByTestId('restore-group-entries-removed')).toContainText('Gamma');
+  await expect(summary.getByTestId('restore-group-entries-back')).toContainText(
+    '1 entry brought back'
+  );
+  await expect(summary.getByTestId('restore-group-entries-back')).toContainText('Beta');
+  await waitForTransitions(dialog);
+  await expectTapTarget(dialog.getByTestId('restore-cancel'));
+  await expectTapTarget(dialog.getByTestId('restore-confirm'));
+  await proofShot(page, testInfo, 'phone', 'restore-preview');
+
+  let posts = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && restoreUrl.test(request.url())) posts++;
+  });
+  await dialog.getByTestId('restore-confirm').dblclick();
+  await expect(dialog).toBeHidden();
+  expect(posts).toBe(1);
+
+  await expect(drawer.getByTestId('history-restore-notice')).toContainText(
+    `Restored v${targetVersion}`
+  );
+  await ensureBurstOpen(drawer);
+  await expect(drawer.getByTestId('history-revision').first()).toContainText(
+    `Restored from v${targetVersion}`
+  );
+  await proofShot(page, testInfo, 'phone', 'restored');
+  await page.keyboard.press('Escape');
+
+  // The open Basics form was rebuilt from the restored profile; the draft is gone.
+  await expect(page.getByLabel('Name')).toHaveValue('Original Name');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('profile-basics')).toContainText('Original Name');
+  const rows = page.getByTestId('entry-row');
+  await expect(rows.filter({ hasText: 'Beta' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'Gamma' })).toHaveCount(0);
+  await expect(rows.filter({ hasText: 'Lead' })).toHaveCount(0);
+  // Its editor closed with it, so the other Add Entry buttons work again.
+  await expect(page.locator(`#edit-${gamma.id}`)).toHaveCount(0);
+  await expect(page.locator('#add-work')).toBeEnabled();
+  guards.assertClean();
+});
+
+test('restore only: a stale preview refreshes, keeps the open form text, and asks again', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await page.setViewportSize(restorePhone);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0012');
+  await setBasicsName(page, baseURL, 'Original Name');
+  const targetVersion = await newestVersion(page, baseURL);
+  await setBasicsName(page, baseURL, 'Changed Name');
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await page.getByLabel('Name').fill('Keep this draft');
+  const bodies: { current_revision_id: string }[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && restoreUrl.test(request.url())) {
+      bodies.push(request.postDataJSON() as { current_revision_id: string });
+    }
+  });
+
+  const { dialog } = await openRestoreFor(page, targetVersion);
+  await expect(dialog.getByTestId('restore-summary')).toContainText('Basics will change');
+  // Another save lands while the dialog is open.
+  await setBasicsName(page, baseURL, 'Saved elsewhere');
+
+  await dialog.getByTestId('restore-confirm').click();
+  const notice = dialog.getByTestId('restore-stale');
+  await expect(notice).toContainText('Your profile changed since this preview opened');
+  await expect(notice).toContainText('may already have applied');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId('restore-cancel')).toBeFocused();
+  await expect(dialog.getByTestId('restore-confirm')).toBeEnabled();
+  await expect(page.getByLabel('Name')).toHaveValue('Keep this draft');
+  expect(bodies).toHaveLength(1);
+  await proofShot(page, testInfo, 'phone', 'restore-stale');
+
+  // The second confirmation uses the revision the rebuilt preview was made from.
+  await dialog.getByTestId('restore-confirm').click();
+  await expect(dialog).toBeHidden();
+  expect(bodies).toHaveLength(2);
+  expect(bodies[1].current_revision_id).not.toBe(bodies[0].current_revision_id);
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Name')).toHaveValue('Original Name');
+  guards.assertClean();
+});
+
+const olderRevisionRow = async (drawer: Locator) => {
+  await expect(drawer.getByTestId('history-revision').first()).toBeVisible();
+  await ensureBurstOpen(drawer);
+  return drawer.getByTestId('history-revision').nth(1);
+};
+
+compareTest(
+  'restore only: restoring the latest revision says nothing changes',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    await page.setViewportSize(restorePhone);
+    let posts = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && restoreUrl.test(request.url())) posts++;
+    });
+    await page.goto(`${baseURL}/profile`);
+    await page.getByTestId('history-open').click();
+    const drawer = page.getByTestId('history-drawer');
+    await expect(drawer.getByTestId('history-revision').first()).toBeVisible();
+    await ensureBurstOpen(drawer);
+    await drawer.getByTestId('history-revision').first().click();
+    await drawer.getByTestId('history-restore').click();
+
+    const dialog = page.getByTestId('restore-dialog');
+    await expect(dialog.getByTestId('restore-noop')).toContainText('makes no changes');
+    await expect(dialog.getByTestId('restore-confirm')).toHaveCount(0);
+    await expect(dialog.getByTestId('restore-cancel')).toHaveText('Close');
+    await dialog.getByTestId('restore-cancel').click();
+    await expect(dialog).toBeHidden();
+    await expect(drawer.getByTestId('history-restore')).toBeFocused();
+    expect(posts).toBe(0);
+    guards.assertClean();
+  }
+);
+
+compareTest(
+  'restore only: a server answer of restored false says nothing changed',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    await page.setViewportSize(restorePhone);
+    const list = await page.request.get(`${baseURL}/api/v1/profile/revisions`, {
+      headers: await memberHeaders(page)
+    });
+    const { revisions } = (await list.json()) as { revisions: unknown[] };
+    await page.route(restoreUrl, (route) =>
+      route.fulfill({ status: 200, json: { restored: false, revision: revisions[0] } })
+    );
+    await page.goto(`${baseURL}/profile`);
+    await page.getByTestId('history-open').click();
+    const drawer = page.getByTestId('history-drawer');
+    await (await olderRevisionRow(drawer)).click();
+    await drawer.getByTestId('history-restore').click();
+    const dialog = page.getByTestId('restore-dialog');
+    await dialog.getByTestId('restore-confirm').click();
+    await expect(dialog.getByTestId('restore-unchanged')).toContainText('Nothing changed');
+    await expect(dialog.getByTestId('restore-confirm')).toHaveCount(0);
+    guards.assertClean();
+  }
+);
+
+compareTest(
+  'restore only: a member refusal is not mistaken for a stale preview',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    await page.setViewportSize(restorePhone);
+    await page.route(restoreUrl, (route) => route.fulfill(memberRefusal));
+    await page.goto(`${baseURL}/profile`);
+    await page.getByTestId('history-open').click();
+    const drawer = page.getByTestId('history-drawer');
+    await (await olderRevisionRow(drawer)).click();
+    await drawer.getByTestId('history-restore').click();
+    const dialog = page.getByTestId('restore-dialog');
+    await dialog.getByTestId('restore-confirm').click();
+    await expect(dialog.getByTestId('restore-member-conflict')).toContainText(
+      'active account could not be confirmed'
+    );
+    await expect(dialog.getByTestId('restore-stale')).toHaveCount(0);
+    await expect(dialog.getByTestId('restore-confirm')).toHaveCount(0);
+    guards.assertClean();
+  }
+);
+
+compareTest(
+  'restore only: a failed or refused request keeps the dialog open and Retry works',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+      allowedConsoleErrors: [...guardOptions.allowedConsoleErrors, /status of 400/]
+    });
+    await page.setViewportSize(restorePhone);
+    const list = await page.request.get(`${baseURL}/api/v1/profile/revisions`, {
+      headers: await memberHeaders(page)
+    });
+    const { revisions } = (await list.json()) as { revisions: unknown[] };
+    const answers = [
+      (route: Route) => route.abort(),
+      (route: Route) =>
+        route.fulfill({
+          status: 400,
+          json: {
+            code: 'invalid_input',
+            message: 'Some fields are not valid',
+            details: [{ field: 'mode', message: 'is required' }]
+          }
+        }),
+      (route: Route) =>
+        route.fulfill({ status: 200, json: { restored: false, revision: revisions[0] } })
+    ];
+    await page.route(restoreUrl, (route) =>
+      (answers.shift() as (r: Route) => Promise<void>)(route)
+    );
+    await page.goto(`${baseURL}/profile`);
+    await page.getByTestId('history-open').click();
+    const drawer = page.getByTestId('history-drawer');
+    await (await olderRevisionRow(drawer)).click();
+    await drawer.getByTestId('history-restore').click();
+    const dialog = page.getByTestId('restore-dialog');
+    await dialog.getByTestId('restore-confirm').click();
+    const error = dialog.getByTestId('restore-error');
+    await expect(error).toContainText('may already have applied');
+    await expect(dialog).toBeVisible();
+    await error.getByRole('button', { name: 'Retry' }).click();
+    // A 400 is a definite refusal, not a lost answer.
+    await expect(error).toContainText('Nothing was changed');
+    await expect(error).not.toContainText('may already have applied');
+    await error.getByRole('button', { name: 'Retry' }).click();
+    await expect(dialog.getByTestId('restore-unchanged')).toBeVisible();
+    guards.assertClean();
+  }
+);
+
+compareTest(
+  'restore only: closing after a lost answer rereads the profile and history',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    await page.setViewportSize(restorePhone);
+    await page.route(restoreUrl, (route) => route.abort());
+    await page.goto(`${baseURL}/profile`);
+    await page.getByTestId('history-open').click();
+    const drawer = page.getByTestId('history-drawer');
+    await (await olderRevisionRow(drawer)).click();
+    await drawer.getByTestId('history-restore').click();
+    const dialog = page.getByTestId('restore-dialog');
+    await dialog.getByTestId('restore-confirm').click();
+    await expect(dialog.getByTestId('restore-error')).toBeVisible();
+
+    const reread = page.waitForRequest(
+      (request) =>
+        request.method() === 'GET' && /\/api\/v1\/profile\/revisions(\?|$)/.test(request.url())
+    );
+    await dialog.getByTestId('restore-cancel').click();
+    await reread;
+    await expect(dialog).toBeHidden();
+    await expect(drawer.getByTestId('history-restore')).toBeFocused();
+    guards.assertClean();
+  }
+);
+
+test('restore only: a lost answer that did apply restarts open editors on close', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await page.setViewportSize(restorePhone);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0013');
+  await setBasicsName(page, baseURL, 'Original Name');
+  const targetVersion = await newestVersion(page, baseURL);
+  await setBasicsName(page, baseURL, 'Changed Name');
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await page.getByLabel('Name').fill('Stale draft');
+  // The server applies the restore, then the answer is lost.
+  await page.route(restoreUrl, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  const { dialog } = await openRestoreFor(page, targetVersion);
+  await dialog.getByTestId('restore-confirm').click();
+  await expect(dialog.getByTestId('restore-error')).toContainText('may already have applied');
+  await dialog.getByTestId('restore-cancel').click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Name')).toHaveValue('Original Name');
+  guards.assertClean();
+});
+
+test('restore only: a lost answer with a failed history reload still restarts open editors', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await page.setViewportSize(restorePhone);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0014');
+  await setBasicsName(page, baseURL, 'Original Name');
+  const targetVersion = await newestVersion(page, baseURL);
+  await setBasicsName(page, baseURL, 'Changed Name');
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await page.getByLabel('Name').fill('Stale draft');
+  // The server applies the restore, then the answer is lost.
+  await page.route(restoreUrl, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  const { dialog } = await openRestoreFor(page, targetVersion);
+  await dialog.getByTestId('restore-confirm').click();
+  await expect(dialog.getByTestId('restore-error')).toContainText('may already have applied');
+  // The list reread after closing fails, so the outcome is unknown to the drawer.
+  await page.route('**/api/v1/profile/revisions', (route) => route.abort());
+  await dialog.getByTestId('restore-cancel').click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Name')).toHaveValue('Original Name');
+  guards.assertClean();
+});
