@@ -30,7 +30,8 @@
     target: RevisionSummary;
     // Called once the server appended the restore revision; the caller refreshes the page and list.
     onrestored: () => void | Promise<void>;
-    onclose: () => void;
+    // True when a lost answer means the restore may already have applied.
+    onclose: (maybeApplied: boolean) => void;
     // The password-change gate (403) ends this flow; the caller closes everything and redirects.
     ongate: () => void;
   } = $props();
@@ -41,6 +42,8 @@
   let submitting = $state(false);
   let submitError = $state<string | null>(null);
   let staleNotice = $state(false);
+  // Set once a request left without an answer, so closing makes the caller reread the profile.
+  let maybeApplied = false;
   // Revisions never change, so a fetched snapshot is kept for this dialog's lifetime.
   const snapshots: Record<string, ProfileSnapshot> = {};
   let seq = 0;
@@ -113,10 +116,12 @@
       ]);
       if (mine !== seq) return;
       if (!isSnapshot(targetSnapshot) || !isSnapshot(currentSnapshot)) {
-        const failed = [targetSnapshot, currentSnapshot].find((r) => !isSnapshot(r));
-        if (failed === 'gate' || failed === 'member' || failed === 'session')
-          endedByRefusal(failed);
-        else phase = { kind: 'load-error' };
+        // A refusal outranks a plain failure, so the account notice is never hidden by it.
+        const failed = [targetSnapshot, currentSnapshot].filter((r) => !isSnapshot(r));
+        const refused = failed.find((r) => r === 'gate' || r === 'member' || r === 'session');
+        if (refused === 'gate' || refused === 'member' || refused === 'session') {
+          endedByRefusal(refused);
+        } else phase = { kind: 'load-error' };
         return;
       }
       phase = {
@@ -167,6 +172,7 @@
     } else if (outcome === 'gate' || outcome === 'member' || outcome === 'session') {
       endedByRefusal(outcome);
     } else if (outcome === 'failed') {
+      maybeApplied = true;
       submitError =
         'Could not confirm the restore. If your connection dropped, it may already have applied. Retry, or close this and check History.';
     }
@@ -236,7 +242,7 @@
   class="restore-dialog"
   bind:this={dialog}
   aria-labelledby="restore-title"
-  {onclose}
+  onclose={() => onclose(maybeApplied)}
   oncancel={(event) => {
     // Closing mid-request would hide the answer of a restore that may still apply.
     if (submitting) event.preventDefault();

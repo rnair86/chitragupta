@@ -85,8 +85,16 @@
   let entryEditor = $state<EntryEditor | null>(null);
 
   function handleRestored() {
-    // An entry the restore removed has nothing left to edit.
-    if (entryEditor?.mode === 'edit' && !findEntry(entryEditor.entryId)) entryEditor = null;
+    // An editor whose entry or section the restore removed has nothing left to edit; keeping it
+    // would also leave every Add Entry button disabled.
+    const editor = entryEditor;
+    if (editor) {
+      const gone =
+        editor.mode === 'edit'
+          ? !findEntry(editor.entryId)
+          : !profile?.sections.some((s) => s.id === editor.sectionId);
+      if (gone) entryEditor = null;
+    }
     restoreEpoch++;
   }
   let sectionStatus = $state<Record<string, string>>({});

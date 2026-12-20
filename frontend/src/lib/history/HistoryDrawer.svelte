@@ -18,7 +18,7 @@
   import { applyKnownCheckpoints, mergeCheckpoints, type Checkpoint } from './checkpoints.ts';
   import { diffProfileSnapshots, type SnapshotDiff } from './diff.ts';
   import { refusal, type Refusal } from './refusal.ts';
-  import RestoreDialog from './RestoreDialog.svelte';
+  import RestoreAction from './RestoreAction.svelte';
   import SnapshotDiffView from './SnapshotDiffView.svelte';
 
   type Problem = 'error' | 'member' | 'session' | null;
@@ -70,9 +70,6 @@
   let checkpointInput = $state<HTMLInputElement | null>(null);
   let nameButton = $state<HTMLButtonElement | null>(null);
   let checkpointSeq = 0;
-  // Restoring: the dialog belongs to the revision chosen when it opened.
-  let restoreTarget = $state<RevisionSummary | null>(null);
-  let restoreButton = $state<HTMLButtonElement | null>(null);
   let restoreNotice = $state<string | null>(null);
   // Checkpoints this view wrote, per revision. A list response that left the server before a write
   // committed would otherwise erase its badge, and one that already carries it must not list it twice.
@@ -123,7 +120,6 @@
     // Snapshots fetched under the old account must never be shown again.
     snapshots = {};
     knownCheckpoints = {};
-    restoreTarget = null;
     restoreNotice = null;
     epoch++;
     compareSeq++;
@@ -248,7 +244,6 @@
     requestSeq++;
     compareSeq++;
     resetNaming();
-    restoreTarget = null;
     restoreNotice = null;
     loading = false;
     loadingMore = false;
@@ -356,33 +351,21 @@
     }
   }
 
-  function openRestore() {
-    if (!selected) return;
-    restoreNotice = null;
-    resetNaming();
-    restoreTarget = selected;
-  }
-
-  async function closeRestore() {
-    restoreTarget = null;
-    await tick();
-    restoreButton?.focus();
-  }
-
-  async function restored() {
-    const version = restoreTarget?.version;
-    restoreTarget = null;
+  async function restored(version: number) {
     // The page behind the drawer shows the restored profile; the list gains the new revision.
     await invalidateAll();
     onrestored?.();
     await loadFirst();
     restoreNotice = `Restored v${version}. The new revision is at the top of the list.`;
-    await tick();
-    restoreButton?.focus();
+  }
+
+  // A lost answer may still have applied: reread the page and the list, but keep open drafts.
+  async function refreshAfterUncertainRestore() {
+    await invalidateAll();
+    await loadFirst();
   }
 
   async function restoreGate() {
-    restoreTarget = null;
     dialog?.close();
     await goto(resolve('/change-password'));
   }
@@ -720,30 +703,18 @@
           >
             {selected.id === latest?.id ? 'Compare with another' : 'Compare with latest'}
           </button>
-          <button
-            type="button"
-            class="button"
-            bind:this={restoreButton}
-            onclick={openRestore}
-            data-testid="history-restore"
-          >
-            Restore this version
-          </button>
+          <RestoreAction
+            {memberId}
+            revision={selected}
+            onrestored={restored}
+            onrefresh={refreshAfterUncertainRestore}
+            ongate={restoreGate}
+          />
         </div>
       </div>
     </footer>
   {/if}
 </dialog>
-
-{#if restoreTarget}
-  <RestoreDialog
-    {memberId}
-    target={restoreTarget}
-    onrestored={restored}
-    onclose={closeRestore}
-    ongate={restoreGate}
-  />
-{/if}
 
 {#snippet notice(
   kind: 'warning' | 'error',

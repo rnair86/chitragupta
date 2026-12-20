@@ -1392,11 +1392,14 @@ test('restore only: previews exact changes, restores, and resets open editors', 
     { headers }
   );
   expect(removal.status()).toBe(204);
-  await addWorkEntry(page, baseURL, 'Gamma', 'Founder');
+  const gamma = await addWorkEntry(page, baseURL, 'Gamma', 'Founder');
 
   await page.goto(`${baseURL}/profile`);
   await page.getByRole('button', { name: 'Edit Basics' }).click();
   await page.getByLabel('Name').fill('Unsaved draft');
+  // An editor open on an entry the restore will remove.
+  await page.locator(`#edit-${gamma.id}`).click();
+  await expect(page.locator('#add-work')).toBeDisabled();
 
   const { drawer, dialog } = await openRestoreFor(page, targetVersion);
   await expect(dialog.getByRole('heading', { name: `Restore v${targetVersion}?` })).toBeVisible();
@@ -1445,6 +1448,9 @@ test('restore only: previews exact changes, restores, and resets open editors', 
   await expect(rows.filter({ hasText: 'Beta' })).toHaveCount(1);
   await expect(rows.filter({ hasText: 'Gamma' })).toHaveCount(0);
   await expect(rows.filter({ hasText: 'Lead' })).toHaveCount(0);
+  // Its editor closed with it, so the other Add Entry buttons work again.
+  await expect(page.locator(`#edit-${gamma.id}`)).toHaveCount(0);
+  await expect(page.locator('#add-work')).toBeEnabled();
   guards.assertClean();
 });
 
@@ -1623,6 +1629,34 @@ compareTest(
     await expect(error).toContainText('may already have applied');
     await error.getByRole('button', { name: 'Retry' }).click();
     await expect(dialog.getByTestId('restore-unchanged')).toBeVisible();
+    guards.assertClean();
+  }
+);
+
+compareTest(
+  'restore only: closing after a lost answer rereads the profile and history',
+  async ({ page }) => {
+    const baseURL = getBaseURL();
+    const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+    await page.setViewportSize(restorePhone);
+    await page.route(restoreUrl, (route) => route.abort());
+    await page.goto(`${baseURL}/profile`);
+    await page.getByTestId('history-open').click();
+    const drawer = page.getByTestId('history-drawer');
+    await (await olderRevisionRow(drawer)).click();
+    await drawer.getByTestId('history-restore').click();
+    const dialog = page.getByTestId('restore-dialog');
+    await dialog.getByTestId('restore-confirm').click();
+    await expect(dialog.getByTestId('restore-error')).toBeVisible();
+
+    const reread = page.waitForRequest(
+      (request) =>
+        request.method() === 'GET' && /\/api\/v1\/profile\/revisions(\?|$)/.test(request.url())
+    );
+    await dialog.getByTestId('restore-cancel').click();
+    await reread;
+    await expect(dialog).toBeHidden();
+    await expect(drawer.getByTestId('history-restore')).toBeFocused();
     guards.assertClean();
   }
 );
