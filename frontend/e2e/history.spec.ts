@@ -1626,7 +1626,9 @@ compareTest(
     await expect(error).toContainText('may already have applied');
     await expect(dialog).toBeVisible();
     await error.getByRole('button', { name: 'Retry' }).click();
-    await expect(error).toContainText('may already have applied');
+    // A 400 is a definite refusal, not a lost answer.
+    await expect(error).toContainText('Nothing was changed');
+    await expect(error).not.toContainText('may already have applied');
     await error.getByRole('button', { name: 'Retry' }).click();
     await expect(dialog.getByTestId('restore-unchanged')).toBeVisible();
     guards.assertClean();
@@ -1660,3 +1662,32 @@ compareTest(
     guards.assertClean();
   }
 );
+
+test('restore only: a lost answer that did apply restarts open editors on close', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, guardOptions);
+  await page.setViewportSize(restorePhone);
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'history-pass-0013');
+  await setBasicsName(page, baseURL, 'Original Name');
+  const targetVersion = await newestVersion(page, baseURL);
+  await setBasicsName(page, baseURL, 'Changed Name');
+
+  await page.goto(`${baseURL}/profile`);
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await page.getByLabel('Name').fill('Stale draft');
+  // The server applies the restore, then the answer is lost.
+  await page.route(restoreUrl, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  const { dialog } = await openRestoreFor(page, targetVersion);
+  await dialog.getByTestId('restore-confirm').click();
+  await expect(dialog.getByTestId('restore-error')).toContainText('may already have applied');
+  await dialog.getByTestId('restore-cancel').click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Name')).toHaveValue('Original Name');
+  guards.assertClean();
+});

@@ -30,8 +30,9 @@
     target: RevisionSummary;
     // Called once the server appended the restore revision; the caller refreshes the page and list.
     onrestored: () => void | Promise<void>;
-    // True when a lost answer means the restore may already have applied.
-    onclose: (maybeApplied: boolean) => void;
+    // Names the revision the preview was built from when a lost answer means the restore may
+    // already have applied, so the caller can tell whether the profile moved on.
+    onclose: (uncertainBase: string | null) => void;
     // The password-change gate (403) ends this flow; the caller closes everything and redirects.
     ongate: () => void;
   } = $props();
@@ -42,8 +43,8 @@
   let submitting = $state(false);
   let submitError = $state<string | null>(null);
   let staleNotice = $state(false);
-  // Set once a request left without an answer, so closing makes the caller reread the profile.
-  let maybeApplied = false;
+  // Set once a request left without any answer; a refusal with an answer is definite and leaves it alone.
+  let uncertainBase: string | null = null;
   // Revisions never change, so a fetched snapshot is kept for this dialog's lifetime.
   const snapshots: Record<string, ProfileSnapshot> = {};
   let seq = 0;
@@ -139,7 +140,8 @@
     const { currentRevisionId } = phase;
     submitting = true;
     submitError = null;
-    let outcome: 'restored' | 'unchanged' | 'stale' | Refusal | 'failed' = 'failed';
+    let outcome: 'restored' | 'unchanged' | 'stale' | Refusal | 'lost' | 'rejected';
+    let rejection = '';
     try {
       const { data, error, response } = await createApiClient(undefined, memberId).POST(
         '/api/v1/profile/revisions/{revision_id}/restore',
@@ -153,8 +155,16 @@
       if (refused) outcome = refused;
       else if (isStale(response.status, error)) outcome = 'stale';
       else if (response.status === 200 && data) outcome = data.restored ? 'restored' : 'unchanged';
+      else {
+        // The server answered, so it did not apply the restore.
+        outcome = 'rejected';
+        rejection =
+          response.status === 400
+            ? (error?.details?.[0]?.message ?? 'The request was not valid.')
+            : `The server answered with HTTP ${response.status}.`;
+      }
     } catch {
-      outcome = 'failed';
+      outcome = 'lost';
     }
     if (closed) return;
     if (outcome === 'restored') {
@@ -171,8 +181,10 @@
       cancelButton?.focus();
     } else if (outcome === 'gate' || outcome === 'member' || outcome === 'session') {
       endedByRefusal(outcome);
-    } else if (outcome === 'failed') {
-      maybeApplied = true;
+    } else if (outcome === 'rejected') {
+      submitError = `Could not restore this version. Nothing was changed. ${rejection}`;
+    } else if (outcome === 'lost') {
+      uncertainBase = currentRevisionId;
       submitError =
         'Could not confirm the restore. If your connection dropped, it may already have applied. Retry, or close this and check History.';
     }
@@ -242,7 +254,7 @@
   class="restore-dialog"
   bind:this={dialog}
   aria-labelledby="restore-title"
-  onclose={() => onclose(maybeApplied)}
+  onclose={() => onclose(uncertainBase)}
   oncancel={(event) => {
     // Closing mid-request would hide the answer of a restore that may still apply.
     if (submitting) event.preventDefault();

@@ -18,6 +18,7 @@
   import { applyKnownCheckpoints, mergeCheckpoints, type Checkpoint } from './checkpoints.ts';
   import { diffProfileSnapshots, type SnapshotDiff } from './diff.ts';
   import { refusal, type Refusal } from './refusal.ts';
+  import Notice from '#lib/ui/Notice.svelte';
   import RestoreAction from './RestoreAction.svelte';
   import SnapshotDiffView from './SnapshotDiffView.svelte';
 
@@ -359,10 +360,13 @@
     restoreNotice = `Restored v${version}. The new revision is at the top of the list.`;
   }
 
-  // A lost answer may still have applied: reread the page and the list, but keep open drafts.
-  async function refreshAfterUncertainRestore() {
+  // A lost answer may still have applied: reread the page and the list. If the newest revision is no
+  // longer the one the preview used, the profile moved on, so open editors restart from it too;
+  // otherwise nothing happened and their drafts stay.
+  async function refreshAfterUncertainRestore(base: string) {
     await invalidateAll();
     await loadFirst();
+    if (revisions[0]?.id !== base) onrestored?.();
   }
 
   async function restoreGate() {
@@ -724,26 +728,7 @@
   actionLabel: string,
   onAction: () => void
 )}
-  <div class={`notice notice--${kind}`} role="alert" data-testid={testId}>
-    <svg class="notice-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      {#if kind === 'warning'}
-        <path d="M10 3.5 2.5 16.5h15L10 3.5Z" />
-        <path d="M10 8.5v3.5" />
-        <path d="M10 14.25v.01" />
-      {:else}
-        <circle cx="10" cy="10" r="7.25" />
-        <path d="M10 6.5v4" />
-        <path d="M10 13.25v.01" />
-      {/if}
-    </svg>
-    <div class="notice-body">
-      <p class="notice-title">{title}</p>
-      <p>{body}</p>
-    </div>
-    <button type="button" class="button notice-action" onclick={onAction}>
-      {actionLabel}
-    </button>
-  </div>
+  <Notice {kind} {testId} {title} {body} {actionLabel} {onAction} />
 {/snippet}
 
 {#snippet comparison(chosen: RevisionSummary)}

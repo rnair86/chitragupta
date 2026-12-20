@@ -14,8 +14,9 @@
     revision: RevisionSummary;
     // The server appended the restore revision; the caller refreshes the page and the list.
     onrestored: (version: number) => void | Promise<void>;
-    // The dialog closed after an answer was lost, so the restore may have applied.
-    onrefresh: () => void | Promise<void>;
+    // The dialog closed after an answer was lost, so the restore may have applied. `base` is the
+    // revision the preview was built from.
+    onrefresh: (base: string) => void | Promise<void>;
     ongate: () => void;
   } = $props();
 
@@ -23,9 +24,9 @@
   let target = $state<RevisionSummary | null>(null);
   let button = $state<HTMLButtonElement | null>(null);
 
-  async function closed(maybeApplied: boolean) {
+  async function closed(uncertainBase: string | null) {
     target = null;
-    if (maybeApplied) await onrefresh();
+    if (uncertainBase) await onrefresh(uncertainBase);
     await tick();
     button?.focus();
   }
