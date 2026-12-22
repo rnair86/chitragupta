@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -51,7 +53,15 @@ func TestParseEntryWriteFailures(t *testing.T) {
 		{"unknown keys in byte order", with(`"zeta":1,"alpha":1`), "invalid_input", "alpha", "Unknown field"},
 		{"empty key", with(`"":1`), "invalid_input", `""`, "Unknown field"},
 		{"unknown before update", with(`"entry_id":"x","nope":1`), "invalid_input", "nope", "Unknown field"},
-		{"idempotency key", with(`"idempotency_key":"k"`), "unsupported_field", "idempotency_key", "This field is not supported yet"},
+		{"empty key value", with(`"idempotency_key":""`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"},
+		{"key with a space", with(`"idempotency_key":"a b"`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"},
+		{"key too long", with(`"idempotency_key":"` + strings.Repeat("k", 129) + `"`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"},
+		{"key not text", with(`"idempotency_key":1`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"},
+		{"null key", with(`"idempotency_key":null`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"},
+		{
+			"number too large to hash", `{"schema_version":1,"idempotency_key":"k","section_id":"` + entrySectionID + `","data":{"n":1e400}}`,
+			"invalid_input", "data", "holds a number that is too large",
+		},
 		{"expected version", with(`"expected_version":1`), "invalid_input", "expected_version", "is not allowed when creating an entry"},
 		{"removed highlights", with(`"remove_highlight_ids":[]`), "invalid_input", "remove_highlight_ids", "is not allowed when creating an entry"},
 		{"no section", `{"schema_version":1,"data":{}}`, "invalid_input", "section_id", "is required"},
@@ -77,6 +87,25 @@ func TestParseEntryWriteFailures(t *testing.T) {
 				t.Errorf("details = %+v, want %+v", coded.Details, want)
 			}
 		})
+	}
+}
+
+func TestParseEntryWriteIdempotencyKey(t *testing.T) {
+	parse := func(input string) EntryWriteRequest {
+		t.Helper()
+		req, err := ParseEntryWrite([]byte(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return req
+	}
+	key := "Az09._:-" + strings.Repeat("k", 120)
+	first := parse(`{"schema_version":1,"idempotency_key":"` + key + `","section_id":"` + entrySectionID + `","data":{"name":"A","n":1}}`)
+	// SHA-256 of the tool name, a line feed and the canonical input without the key.
+	sum := sha256.Sum256([]byte("add_or_update_profile_entry\n" +
+		`{"data":{"n":1,"name":"A"},"schema_version":1,"section_id":"` + entrySectionID + `"}`))
+	if first.IdempotencyKey != key || first.RequestHash != hex.EncodeToString(sum[:]) {
+		t.Errorf("key = %q, hash = %s, want %x", first.IdempotencyKey, first.RequestHash, sum)
 	}
 }
 

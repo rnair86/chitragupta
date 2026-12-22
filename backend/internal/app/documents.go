@@ -29,27 +29,21 @@ func (a *App) SaveResume(ctx context.Context, auth AuthToken, args []byte) ([]by
 		if err != nil {
 			return err
 		}
-		if req.IdempotencyKey != "" {
-			replay, err := a.replayed(ctx, tx, token.ID, req.IdempotencyKey, domain.SaveResumeTool, req.RequestHash, now)
-			if err != nil || replay != nil {
-				response = replay
-				return err
+		record := domain.IdempotencyRecord{
+			APITokenID: token.ID, Key: req.IdempotencyKey, Tool: domain.SaveResumeTool, RequestHash: req.RequestHash,
+		}
+		response, err = a.keyedWrite(ctx, tx, record, now, func() ([]byte, error) {
+			result, err := a.appendResume(ctx, tx, token, req, now)
+			if err != nil {
+				return nil, err
 			}
-		}
-		result, err := a.appendResume(ctx, tx, token, req, now)
-		if err != nil {
-			return err
-		}
-		if response, err = json.Marshal(result); err != nil {
-			return fmt.Errorf("encoding the result: %w", err)
-		}
-		if req.IdempotencyKey == "" {
-			return nil
-		}
-		return tx.SaveIdempotencyRecord(ctx, domain.IdempotencyRecord{
-			APITokenID: token.ID, Key: req.IdempotencyKey, Tool: domain.SaveResumeTool,
-			RequestHash: req.RequestHash, Response: response, CreatedAt: recordedTime(now),
+			encoded, err := json.Marshal(result)
+			if err != nil {
+				return nil, fmt.Errorf("encoding the result: %w", err)
+			}
+			return encoded, nil
 		})
+		return err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("saving resume: %w", err)

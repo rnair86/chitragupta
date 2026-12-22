@@ -3,12 +3,14 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
@@ -497,4 +499,120 @@ func TestBracketDetailIndexes(t *testing.T) {
 			t.Errorf("%s = %+v, want %s", field, err.Details, want)
 		}
 	}
+}
+
+// keyed adds an idempotency key to a write input.
+func keyed(key, input string) string {
+	return `{"idempotency_key":"` + key + `",` + strings.TrimPrefix(input, "{")
+}
+
+func (e *saveEnv) writeRaw(input string) string {
+	e.t.Helper()
+	raw, err := e.app.AddOrUpdateProfileEntry(e.t.Context(), e.auth, []byte(input))
+	if err != nil {
+		e.t.Fatalf("write %s: %v", input, err)
+	}
+	return string(raw)
+}
+
+// profileRows counts everything a profile write can store.
+func (e *saveEnv) profileRows() string {
+	return fmt.Sprint(len(e.store.profileEntries), len(e.store.profileRevisions), len(e.store.idempotency))
+}
+
+func (e *saveEnv) wantWriteCode(input, code string) {
+	e.t.Helper()
+	before := e.profileRows()
+	_, err := e.app.AddOrUpdateProfileEntry(e.t.Context(), e.auth, []byte(input))
+	var coded *domain.Error
+	if !errors.As(err, &coded) || coded.Code != code {
+		e.t.Fatalf("write %s = %v, want %s", input, err, code)
+	}
+	if after := e.profileRows(); after != before {
+		e.t.Errorf("a refused write stored rows: %s, was %s", after, before)
+	}
+}
+
+func TestProfileEntryReplayReturnsTheFirstAnswerAfterLaterChanges(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	create := keyed("k1", entryInput(workSectionID, newWorkData))
+	first := env.writeRaw(create)
+	var result domain.EntryWriteResult
+	if err := json.Unmarshal([]byte(first), &result); err != nil {
+		t.Fatal(err)
+	}
+
+	update := keyed("k2", updateInput(result.Entry.EntryID, 1, `{"name":"Example Analytics","position":"Lead","startDate":"2020-01"}`, ""))
+	updated := env.writeRaw(update)
+	env.writeRaw(updateInput(result.Entry.EntryID, 2, `{"name":"Renamed","position":"Lead","startDate":"2020-01"}`, ""))
+
+	before := env.profileRows()
+	// The stale expected_version of the second call shows the key is checked before versions.
+	for input, want := range map[string]string{create: first, update: updated} {
+		if got := env.writeRaw(input); got != want {
+			t.Errorf("replay = %s, want %s", got, want)
+		}
+	}
+	if after := env.profileRows(); after != before {
+		t.Errorf("replays wrote: %s, was %s", after, before)
+	}
+	if v := env.store.profileEntries[result.Entry.EntryID].Version; v != 3 {
+		t.Errorf("entry version = %d, want 3", v)
+	}
+}
+
+func TestProfileEntryKeyReuseIsRefused(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	env.auth.Token.Scopes = append(env.auth.Token.Scopes, domain.ScopeDocumentsWrite)
+	env.store.apiTokens[env.auth.Token.ID] = env.auth.Token
+
+	input := keyed("k1", entryInput(workSectionID, newWorkData))
+	env.writeRaw(input)
+	env.wantWriteCode(strings.Replace(input, "Data Engineer", "Data Engineer ", 1), "idempotency_key_reused")
+	env.wantCode(createInput(`"idempotency_key":"k1",`), "idempotency_key_reused")
+
+	env.mustSave(createInput(`"idempotency_key":"saved",`))
+	env.wantWriteCode(keyed("saved", entryInput(workSectionID, newWorkData)), "idempotency_key_reused")
+}
+
+func TestFailedProfileEntryWriteLeavesTheKeyFree(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	env.wantWriteCode(keyed("k1", entryInput(workSectionID, `{"name":"A"}`)), "invalid_input")
+	env.writeRaw(keyed("k1", entryInput(workSectionID, newWorkData)))
+}
+
+func TestProfileEntryReplayRechecksTokenAndRate(t *testing.T) {
+	env := newWriteEnv(t, Options{WriteRate: 2})
+	input := keyed("k1", entryInput(workSectionID, newWorkData))
+	env.writeRaw(input)
+
+	token := env.store.apiTokens[env.auth.Token.ID]
+	token.RevokedAt = &env.now
+	env.store.apiTokens[token.ID] = token
+	if _, err := env.app.AddOrUpdateProfileEntry(t.Context(), env.auth, []byte(input)); !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("replay with a revoked token = %v, want ErrForbidden", err)
+	}
+	// Both calls drew on the allowance, so a third is refused before anything else.
+	env.wantWriteCode(input, "rate_limited")
+}
+
+func TestProfileEntryKeyExpires(t *testing.T) {
+	env := newWriteEnv(t, Options{IdempotencyTTL: time.Hour})
+	input := keyed("k1", entryInput(workSectionID, newWorkData))
+	first := env.writeRaw(input)
+	env.now = env.now.Add(time.Hour + time.Millisecond)
+	if again := env.writeRaw(input); again == first {
+		t.Errorf("an expired key replayed %s", again)
+	}
+}
+
+func TestKeyedProfileEntryWriteRollsBackWhenTheRecordFails(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	boom := errors.New("disk full")
+	env.store.failIdempotencySave = boom
+	_, err := env.addEntry(keyed("k1", entryInput(workSectionID, newWorkData)))
+	if !errors.Is(err, boom) {
+		t.Fatalf("write = %v, want the storage error", err)
+	}
+	env.wantNoEntry()
 }

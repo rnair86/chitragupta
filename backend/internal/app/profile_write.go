@@ -36,41 +36,55 @@ func (a *App) writeEntryForToken(ctx context.Context, auth AuthToken, args []byt
 	}
 	var response []byte
 	err = a.store.InTx(ctx, func(tx domain.Tx) error {
-		token, err := a.verifyWriter(ctx, tx, auth, domain.ScopeProfileWrite, a.now().UTC())
+		now := a.now().UTC()
+		token, err := a.verifyWriter(ctx, tx, auth, domain.ScopeProfileWrite, now)
 		if err != nil {
 			return err
 		}
-		starting, err := a.startingSnapshot(ctx, tx, token.UserID)
-		if err != nil {
-			return err
+		record := domain.IdempotencyRecord{
+			APITokenID: token.ID, Key: req.IdempotencyKey, Tool: domain.AddOrUpdateProfileEntryTool, RequestHash: req.RequestHash,
 		}
-		write := a.createEntry
-		if req.EntryID != "" {
-			write = a.updateEntry
-		}
-		entry, outcome, err := write(ctx, tx, token.UserID, req)
-		if err != nil {
-			return err
-		}
-		actor := writeActor{createdBy: domain.CreatedByAgent, apiTokenID: &token.ID}
-		revision, err := a.appendRevisionIfChanged(ctx, tx, token.UserID, actor, starting, "")
-		if err != nil {
-			return err
-		}
-
-		result := domain.EntryWriteResult{Entry: domain.EntryResult{
-			EntryID: entry.ID, SectionID: entry.SectionID, Version: entry.Version,
-			Outcome: outcome, HighlightIDs: orderedHighlightIDs(entry.Data),
-		}}
-		if revision != nil {
-			result.Revision = &domain.WrittenRevision{ID: revision.ID, Version: revision.Version}
-		}
-		if response, err = json.Marshal(result); err != nil {
-			return fmt.Errorf("encoding the result: %w", err)
-		}
-		return nil
+		// The replay lookup comes before IDs and versions, which the first call may have moved.
+		response, err = a.keyedWrite(ctx, tx, record, now, func() ([]byte, error) {
+			return a.writeEntry(ctx, tx, token, req)
+		})
+		return err
 	})
 	return response, err
+}
+
+// writeEntry applies one create or update, appends its revision and returns the encoded result.
+func (a *App) writeEntry(ctx context.Context, tx domain.Tx, token domain.APIToken, req domain.EntryWriteRequest) ([]byte, error) {
+	starting, err := a.startingSnapshot(ctx, tx, token.UserID)
+	if err != nil {
+		return nil, err
+	}
+	write := a.createEntry
+	if req.EntryID != "" {
+		write = a.updateEntry
+	}
+	entry, outcome, err := write(ctx, tx, token.UserID, req)
+	if err != nil {
+		return nil, err
+	}
+	actor := writeActor{createdBy: domain.CreatedByAgent, apiTokenID: &token.ID}
+	revision, err := a.appendRevisionIfChanged(ctx, tx, token.UserID, actor, starting, "")
+	if err != nil {
+		return nil, err
+	}
+
+	result := domain.EntryWriteResult{Entry: domain.EntryResult{
+		EntryID: entry.ID, SectionID: entry.SectionID, Version: entry.Version,
+		Outcome: outcome, HighlightIDs: orderedHighlightIDs(entry.Data),
+	}}
+	if revision != nil {
+		result.Revision = &domain.WrittenRevision{ID: revision.ID, Version: revision.Version}
+	}
+	response, err := json.Marshal(result)
+	if err != nil {
+		return nil, fmt.Errorf("encoding the result: %w", err)
+	}
+	return response, nil
 }
 
 // createEntry adds an entry to the requested section and returns it with its outcome.

@@ -17,9 +17,11 @@ const AddOrUpdateProfileEntryTool = "add_or_update_profile_entry"
 const ProfileWriteSchemaVersion = 1
 
 // EntryWriteRequest is an add_or_update_profile_entry call that passed every check that needs no
-// stored data. SectionID is set on a create; EntryID, ExpectedVersion, RemoveHighlightIDs and
+// stored data. IdempotencyKey and RequestHash are "" when the caller sent no key. SectionID is set on a create; EntryID, ExpectedVersion, RemoveHighlightIDs and
 // SentHighlights on an update. DisplayStyle is "" and IsFeatured nil when the caller left them out.
 type EntryWriteRequest struct {
+	IdempotencyKey     string
+	RequestHash        string
 	SectionID          string
 	EntryID            string
 	ExpectedVersion    int
@@ -36,7 +38,7 @@ var profileEntryKeys = []string{
 }
 
 // ParseEntryWrite runs the shape and duplicate steps of profile-write.v1 section 4.1 and reports the
-// first failure. Idempotency keys are refused until they ship, so one is never silently ignored.
+// first failure.
 func ParseEntryWrite(raw []byte) (EntryWriteRequest, error) {
 	var req EntryWriteRequest
 	// IsValid also refuses duplicate names and invalid UTF-8, which decoding would paper over.
@@ -55,12 +57,9 @@ func ParseEntryWrite(raw []byte) (EntryWriteRequest, error) {
 			return req, InvalidField(cmp.Or(key, `""`), nil, "Unknown field")
 		}
 	}
-	if _, present := args["idempotency_key"]; present {
-		return req, &Error{
-			Code:    "unsupported_field",
-			Message: "Some fields are not supported yet",
-			Details: []Detail{{Field: "idempotency_key", Message: "This field is not supported yet"}},
-		}
+	var err error
+	if req.IdempotencyKey, err = idempotencyKey(args); err != nil {
+		return req, err
 	}
 
 	if _, update := args["entry_id"]; update {
@@ -99,13 +98,22 @@ func ParseEntryWrite(raw []byte) (EntryWriteRequest, error) {
 		}
 		req.IsFeatured = &featured
 	}
-	if req.EntryID == "" {
+	if req.EntryID != "" {
+		if err := req.parseSentHighlights(); err != nil {
+			return req, err
+		}
+		if err := req.checkDuplicateHighlights(); err != nil {
+			return req, err
+		}
+	}
+	if req.IdempotencyKey == "" {
 		return req, nil
 	}
-	if err := req.parseSentHighlights(); err != nil {
-		return req, err
+	// data is the one value no rule has read yet, so only it can hold a number RFC 8785 cannot write.
+	if req.RequestHash, err = requestHash(AddOrUpdateProfileEntryTool, args); err != nil {
+		return req, InvalidField("data", nil, "holds a number that is too large")
 	}
-	return req, req.checkDuplicateHighlights()
+	return req, nil
 }
 
 func (req *EntryWriteRequest) parseCreateTarget(args map[string]any) error {
