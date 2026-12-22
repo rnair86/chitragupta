@@ -1,7 +1,11 @@
 // Package domain holds the entities, errors and ports every other layer depends on.
 package domain
 
-import "errors"
+import (
+	"errors"
+	"strconv"
+	"strings"
+)
 
 var (
 	ErrNotFound     = errors.New("not found")
@@ -27,4 +31,36 @@ type Detail struct {
 	Message     string `json:"message,omitempty"`
 	Category    string `json:"category,omitempty"`
 	RetryAfterS *int   `json:"retry_after_s,omitempty"`
+}
+
+// BracketIndexes moves each detail's list position into its field path, as a single-item write
+// reports it: data.highlights[1].text, with no index (profile-write.v1 section 6).
+func (e *Error) BracketIndexes() {
+	for i, detail := range e.Details {
+		if detail.Index == nil {
+			continue
+		}
+		at := "[" + strconv.Itoa(*detail.Index) + "]"
+		if rest, ok := strings.CutPrefix(detail.Field, "data.highlights"); ok {
+			e.Details[i].Field = "data.highlights" + at + rest
+		} else {
+			e.Details[i].Field = detail.Field + at
+		}
+		e.Details[i].Index = nil
+	}
+}
+
+// AtBatchIndex places err's details at item index of the batch list: the field gains the list name
+// and Index names the item. An error without a coded Error is returned as it is.
+func AtBatchIndex(err error, list string, index int) error {
+	var coded *Error
+	if !errors.As(err, &coded) {
+		return err
+	}
+	coded.BracketIndexes()
+	for i := range coded.Details {
+		coded.Details[i].Field = list + "." + coded.Details[i].Field
+		coded.Details[i].Index = &index
+	}
+	return err
 }
