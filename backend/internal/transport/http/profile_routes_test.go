@@ -30,6 +30,7 @@ type profileDTO struct {
 		SortOrder int    `json:"sort_order"`
 		IsHidden  bool   `json:"is_hidden"`
 		IsCustom  bool   `json:"is_custom"`
+		Version   int    `json:"version"`
 		Entries   []struct {
 			ID           string         `json:"id"`
 			Data         map[string]any `json:"data"`
@@ -114,8 +115,8 @@ func TestProfileRouteDefaultSectionsAndMemberIsolation(t *testing.T) {
 	}
 	for i, want := range wantDefaults {
 		got := aliceInitial.Sections[i]
-		if got.Slug != want.Slug || got.Title != want.Title || got.EntryType != string(want.EntryType) || got.SortOrder != want.SortOrder || got.Entries == nil {
-			t.Errorf("section[%d] = %+v, want %+v", i, got, want)
+		if got.Slug != want.Slug || got.Title != want.Title || got.EntryType != string(want.EntryType) || got.SortOrder != want.SortOrder || got.Version != 1 || got.Entries == nil {
+			t.Errorf("section[%d] = %+v, want %+v with version 1", i, got, want)
 		}
 	}
 
@@ -143,6 +144,20 @@ func TestProfileRouteDefaultSectionsAndMemberIsolation(t *testing.T) {
 		}); err != nil {
 			return err
 		}
+		editedSection := aliceInitial.Sections[0]
+		if err := tx.UpdateProfileSectionForRestore(ctx, domain.ProfileSection{
+			ID:        editedSection.ID,
+			UserID:    alice.ID,
+			Slug:      editedSection.Slug,
+			Title:     editedSection.Title,
+			EntryType: domain.EntryType(editedSection.EntryType),
+			SortOrder: editedSection.SortOrder,
+			IsHidden:  editedSection.IsHidden,
+			IsCustom:  editedSection.IsCustom,
+			Version:   7,
+		}); err != nil {
+			return err
+		}
 		return tx.CreateProfileEntry(ctx, domain.ProfileEntry{
 			ID: domain.NewID(), UserID: bob.ID, SectionID: bobProfile.Sections[0].ID,
 			EntryType: domain.EntryTypeWork, Data: map[string]any{"name": "Bob Secret Co", "position": "Lead", "startDate": "2021-01"},
@@ -162,6 +177,22 @@ func TestProfileRouteDefaultSectionsAndMemberIsolation(t *testing.T) {
 	}
 	if !strings.Contains(aliceResp.Body.String(), "Alice Only") || !strings.Contains(aliceResp.Body.String(), "Alice Co") {
 		t.Fatalf("alice response missing own data: %s", aliceResp.Body)
+	}
+	var aliceAfter profileDTO
+	if err := json.Unmarshal(aliceResp.Body.Bytes(), &aliceAfter); err != nil {
+		t.Fatal(err)
+	}
+	if len(aliceAfter.Sections) != len(aliceInitial.Sections) {
+		t.Fatalf("alice sections len = %d, want %d", len(aliceAfter.Sections), len(aliceInitial.Sections))
+	}
+	for _, got := range aliceAfter.Sections {
+		wantVersion := 1
+		if got.ID == aliceInitial.Sections[0].ID {
+			wantVersion = 7
+		}
+		if got.Version != wantVersion {
+			t.Errorf("section %s version = %d, want %d", got.Slug, got.Version, wantVersion)
+		}
 	}
 
 	bobResp := doJSON(env.handler, http.MethodGet, testBase+"/api/v1/profile", "", nil, bobCookie)

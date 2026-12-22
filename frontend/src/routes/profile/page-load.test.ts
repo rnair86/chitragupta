@@ -64,6 +64,7 @@ describe('profile page load', () => {
           sort_order: 0,
           is_hidden: false,
           is_custom: false,
+          version: 1,
           entries: []
         }
       ]

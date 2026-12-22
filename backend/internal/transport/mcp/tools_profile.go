@@ -130,7 +130,7 @@ var getProfileOutputSchema = json.RawMessage(`{
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["id", "slug", "title", "entry_type", "sort_order", "is_hidden", "is_custom", "entries"],
+            "required": ["id", "slug", "title", "entry_type", "sort_order", "is_hidden", "is_custom", "version", "entries"],
             "additionalProperties": false,
             "properties": {
               "id": { "type": "string" },
@@ -140,6 +140,7 @@ var getProfileOutputSchema = json.RawMessage(`{
               "sort_order": { "type": "integer" },
               "is_hidden": { "type": "boolean" },
               "is_custom": { "type": "boolean" },
+              "version": { "type": "integer", "minimum": 1 },
               "entries": {
                 "type": "array",
                 "items": {
@@ -205,7 +206,7 @@ var getProfileOutputSchema = json.RawMessage(`{
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["id", "slug", "title", "entry_type", "sort_order", "is_hidden", "is_custom", "entries"],
+            "required": ["id", "slug", "title", "entry_type", "sort_order", "is_hidden", "is_custom", "version", "entries"],
             "additionalProperties": false,
             "properties": {
               "id": { "type": "string" },
@@ -215,6 +216,7 @@ var getProfileOutputSchema = json.RawMessage(`{
               "sort_order": { "type": "integer" },
               "is_hidden": { "type": "boolean" },
               "is_custom": { "type": "boolean" },
+              "version": { "type": "integer", "minimum": 1 },
               "entries": {
                 "type": "array",
                 "items": {
@@ -333,6 +335,7 @@ type mcpFullSection struct {
 	SortOrder int              `json:"sort_order"`
 	IsHidden  bool             `json:"is_hidden"`
 	IsCustom  bool             `json:"is_custom"`
+	Version   int              `json:"version"`
 	Entries   []mcpFullEntry   `json:"entries"`
 }
 
@@ -344,6 +347,7 @@ type mcpSummarySection struct {
 	SortOrder int               `json:"sort_order"`
 	IsHidden  bool              `json:"is_hidden"`
 	IsCustom  bool              `json:"is_custom"`
+	Version   int               `json:"version"`
 	Entries   []mcpSummaryEntry `json:"entries"`
 }
 
@@ -419,6 +423,7 @@ func registerProfileTools(add func(*mcp.Tool, domain.TokenScope, mcp.ToolHandler
 					SortOrder: sec.SortOrder,
 					IsHidden:  sec.IsHidden,
 					IsCustom:  sec.IsCustom,
+					Version:   sec.Version,
 					Entries:   entries,
 				})
 			}
@@ -458,6 +463,7 @@ func registerProfileTools(add func(*mcp.Tool, domain.TokenScope, mcp.ToolHandler
 				SortOrder: sec.SortOrder,
 				IsHidden:  sec.IsHidden,
 				IsCustom:  sec.IsCustom,
+				Version:   sec.Version,
 				Entries:   entries,
 			})
 		}

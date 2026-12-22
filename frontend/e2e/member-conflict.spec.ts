@@ -69,6 +69,7 @@ function profileFor(name: string, withEntry = false) {
         sort_order: 0,
         is_hidden: false,
         is_custom: false,
+        version: 1,
         entries: withEntry
           ? [
               {
