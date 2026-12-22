@@ -27,3 +27,12 @@ Verdict: Verified.
 | PW 3.4 | Browser create with a blank highlight id | new ID assigned, unchanged | as expected | TestBrowserCreateTreatsABlankHighlightIDAsNew | pass |
 
 Verdict: Verified.
+
+### Run 2026-12-22T17:30Z
+- Revision: c1015e02a0b44e7d1899075d952dfbc35cc4aec8 (clean)
+- Environment: local, Windows, go 1.27.4, built binary on 127.0.0.1:8097, fictional seed profile
+- Execution: the run 2 script; go test -race ./... ; go vet ./...
+- Artifacts: run3/live-output.log (matches run 2 except generated IDs; every live row above reran)
+- Statement coverage: app/profile_write.go 97.2% (70/72), domain/profile_write.go 100% (39/39)
+
+Verdict: Verified.
