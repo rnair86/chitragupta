@@ -684,6 +684,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -694,6 +698,7 @@
           "sort_order",
           "is_hidden",
           "is_custom",
+          "version",
           "entries"
         ],
         "type": "object"

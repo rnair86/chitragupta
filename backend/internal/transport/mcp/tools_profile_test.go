@@ -45,9 +45,11 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	var workSecID string
+	var workSection domain.ProfileSection
 	for _, s := range aliceProfile.Sections {
 		if s.Slug == "work" {
 			workSecID = s.ID
+			workSection = s
 		}
 	}
 	if _, err := env.app.CreateProfileEntry(ctx, env.alice.ID, workSecID, json.RawMessage(`{
@@ -77,7 +79,7 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 	}
 	// Add a hidden custom section to verify include_hidden filtering.
 	if err := env.store.InTx(ctx, func(tx domain.Tx) error {
-		return tx.CreateProfileSection(ctx, domain.ProfileSection{
+		if err := tx.CreateProfileSection(ctx, domain.ProfileSection{
 			ID:        domain.NewID(),
 			UserID:    env.alice.ID,
 			Slug:      "hidden-notes",
@@ -86,7 +88,11 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 			SortOrder: 10,
 			IsHidden:  true,
 			IsCustom:  true,
-		})
+		}); err != nil {
+			return err
+		}
+		workSection.Version = 3
+		return tx.UpdateProfileSectionForRestore(ctx, workSection)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -144,6 +150,43 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 		}
 		return txt
 	}
+	type sectionVersion struct {
+		Slug    string `json:"slug"`
+		Version int    `json:"version"`
+	}
+	checkSectionVersions := func(t *testing.T, payload string, wantWork, wantHidden int) {
+		t.Helper()
+		var decoded struct {
+			Sections []sectionVersion `json:"sections"`
+		}
+		if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
+			t.Fatalf("decoding sections: %v", err)
+		}
+		seenWork, seenHidden := false, false
+		for _, sec := range decoded.Sections {
+			if sec.Version < 1 {
+				t.Errorf("section %s version = %d, want >= 1", sec.Slug, sec.Version)
+			}
+			switch sec.Slug {
+			case "work":
+				seenWork = true
+				if sec.Version != wantWork {
+					t.Errorf("work section version = %d, want %d", sec.Version, wantWork)
+				}
+			case "hidden-notes":
+				seenHidden = true
+				if sec.Version != wantHidden {
+					t.Errorf("hidden-notes section version = %d, want %d", sec.Version, wantHidden)
+				}
+			}
+		}
+		if !seenWork {
+			t.Errorf("work section missing from %s", payload)
+		}
+		if wantHidden > 0 && !seenHidden {
+			t.Errorf("hidden-notes section missing from %s", payload)
+		}
+	}
 
 	// 1. Default (view: "full", include_hidden: false)
 	fullRes, err := aliceSession.CallTool(ctx, &mcp.CallToolParams{Name: "get_profile", Arguments: map[string]any{}})
@@ -163,6 +206,7 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 	if strings.Contains(fullJSON, `"slug":"hidden-notes"`) {
 		t.Fatalf("hidden section should be omitted when include_hidden=false: %s", fullJSON)
 	}
+	checkSectionVersions(t, fullJSON, 3, 0)
 
 	// 2. view: "summary", include_hidden: true
 	sumRes, err := aliceSession.CallTool(ctx, &mcp.CallToolParams{
@@ -184,6 +228,7 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 			t.Errorf("summary view must omit %q, got: %s", forbidden, sumJSON)
 		}
 	}
+	checkSectionVersions(t, sumJSON, 3, 1)
 
 	// 3. Bob sees only Bob's profile.
 	bobSession := connectMCPClient(t, env.handler, bobToken)

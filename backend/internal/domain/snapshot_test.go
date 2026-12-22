@@ -178,6 +178,8 @@ func TestSnapshotExcludesMetadataAndTreatsClearedAsNeverSet(t *testing.T) {
 	b.Basics.Custom = nil
 	b.Basics.Location.Region = ""
 	b.Sections[1].Entries[1].Version = 50
+	b.Sections[0].Version = 93
+	b.Sections[1].Version = 17
 	b.Sections[1].Entries[1].UpdatedAt = time.Now()
 	b.Sections[1].Entries[1].Data["summary"] = nil
 	b.Sections[1].Entries[1].Data["keywords"] = []any{}

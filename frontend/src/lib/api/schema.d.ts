@@ -532,6 +532,8 @@ export interface components {
       /** Format: int64 */
       sort_order: number;
       title: string;
+      /** Format: int64 */
+      version: number;
     };
     ProfileSnapshotResponse: {
       basics: components['schemas']['SnapshotBasicsResponse'];
