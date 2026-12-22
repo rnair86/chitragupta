@@ -1,0 +1,13 @@
+ok  	github.com/rnair86/chitragupta/backend/cmd/chitragupta	35.530s
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/argon2	1.930s
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	48.905s
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	21.997s
+ok  	github.com/rnair86/chitragupta/backend/internal/app	3.256s
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	1.842s
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	4.184s
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	155.641s
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	47.372s
+ok  	github.com/rnair86/chitragupta/backend/templates	8.807s
+test exit 0
+vet exit 0
+internal\app\profile_restore_test.go

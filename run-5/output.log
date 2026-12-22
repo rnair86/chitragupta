@@ -1,0 +1,40 @@
+[pass] keyed create succeeds
+       {"revision":{"id":"01a29fac-84d4-7e15-a827-a43a41c4c26a","version":13},"entry":{"entry_id":"01a29fac-84d3-7c67-b171-b9c34ec5c11a","section_id":"01a29fac-8208-7299-addb-facf15486f8c","version":1,"outcome":"created","highlight_ids":["01a29fac-84d3-7370-b027-81e3831c4bf7"]}}
+[pass] repeat returns the same bytes and stores nothing
+       rows {'profile_entries': 11, 'profile_revisions': 13, 'idempotency_keys': 1} -> {'profile_entries': 11, 'profile_revisions': 13, 'idempotency_keys': 1}
+[pass] keyed update succeeds
+       {"revision":{"id":"01a29fac-8500-7aeb-84b0-682e34ea065d","version":14},"entry":{"entry_id":"01a29fac-84d3-7c67-b171-b9c34ec5c11a","section_id":"01a29fac-8208-7299-addb-facf15486f8c","version":2,"outcome":"updated","highlight_ids":["01a29fac-84d3-7370-b027-81e3831c4bf7"]}}
+[pass] replays answer as before after the profile changed (stale expected_version included)
+       rows {'profile_entries': 11, 'profile_revisions': 15, 'idempotency_keys': 2} -> {'profile_entries': 11, 'profile_revisions': 15, 'idempotency_keys': 2}, entry version 3; replayed update = {"revision":{"id":"01a29fac-8500-7aeb-84b0-682e34ea065d","version":14},"entry":{"entry_id":"01a29fac-84d3-7c67-b171-b9c34ec5c11a","section_id":"01a29fac-8208-7299-addb-facf15486f8c","version":2,"outcome":"updated","highlight_ids":["01a29fac-84d3-7370-b027-81e3831c4bf7"]}}
+[pass] same key, another payload
+       {"error":{"code":"idempotency_key_reused","message":"This idempotency key was already used with a different request"}}
+[pass] save_resume with its own key
+       {"outcome":"created","document":{"id":"01a29fac-8551-79c2-87a6-971e8ed40626","kind":"resume","title":"Proof resume","company":"","role":"","template":{"id":"01a29fac-7fd7-7e03-9eda-75c509437861","builtin_key":"resume-classic","name":"Classic","version":1},"version":1,"updated_at":"2026-12-22T21:33:33Z"},"revision":{"id":"01a29fac-8552-7bb5-9db1-d480ab5fbed1","version":1,"content_schema_version":1,"template":{"id":"01a29fac-7fd7-7e03-9eda-75c509437861","version":1},"source_profile_revision_id":"01a29fac-850c-731d-ae70-87085980b396","created_by":"agent","api_token_id":"01a29fac-84b4-7d33-a942-65208743f46a","api_token_name":"proof","created_at":"2026-12-22T21:33:33Z"}}
+[pass] save_resume replay is unchanged by the shared helper
+[pass] key first used by save_resume
+       {"error":{"code":"idempotency_key_reused","message":"This idempotency key was already used with a different request"}}
+[pass] save_resume with a profile write's key
+       {"error":{"code":"idempotency_key_reused","message":"This idempotency key was already used with a different request"}}
+[pass] failed call stores no record
+       {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"data.position","message":"is required"}]}}
+[pass] its key can be reused
+       {"revision":{"id":"01a29fac-8586-79f9-aefa-9dfdc4e8394e","version":16},"entry":{"entry_id":"01a29fac-8585-78e4-bfb3-98a859a2b816","section_id":"01a29fac-8208-7299-addb-facf15486f8c","version":1,"outcome":"created","highlight_ids":["01a29fac-8585-7019-bfb6-3ad1d043eecd"]}}
+[pass] bad key
+       {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"idempotency_key","message":"must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"}]}}
+[pass] keyed 1e400 is refused by data validation
+       {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"data.custom.n","message":"number is out of range"}]}}
+[pass] unknown section is reported before the number
+       {"error":{"code":"not_found","message":"Some IDs were not found","details":[{"field":"section_id","message":"01960a3e-8000-7a00-8000-000000000999 not found"}]}}
+[pass] used key with that payload is reused
+       {"error":{"code":"idempotency_key_reused","message":"This idempotency key was already used with a different request"}}
+[pass] 8 concurrent calls with one key write once
+       1 distinct answer(s), 1 entry added
+[pass] stored records hold no profile text
+       5 records, sample: {"revision":{"id":"01a29fac-84d4-7e15-a827-a43a41c4c26a","version":13},"entry":{"entry_id":"01a29fac-84d3-7c67-b171-b9c34ec5c11a","section_id":"01a29fac-8208-7299-addb-facf15486f8c","version":1,"outcome":"created","highlight_ids":["01a29fac-84d3-7370-b027-81e3831c4bf7"]}}
+[pass] replay survives a server restart
+[pass] revoked token cannot replay (refused at authentication over HTTP)
+       HTTP 401 {"code":"unauthorized","message":"Valid API token required"}
+[pass] replays draw on WRITE_RATE
+       refused after 38 replays: {"error":{"code":"rate_limited","message":"Too many requests. Try again shortly","details":[{"retry_after_s":2}]}}
+
+0 failed
