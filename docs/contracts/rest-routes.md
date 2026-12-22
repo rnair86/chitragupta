@@ -779,13 +779,22 @@ Section management, reorder and profile entry flags. The request and response sh
 | `PUT /profile/section-order` | 200 | 400, 401, 403, 404, 409 |
 | `PUT /profile/sections/{section_id}/entry-order` | 200 | 400, 401, 403, 404, 409 |
 
-Every route can also return 413, 421, 500 and a cross-origin 403. An unknown, malformed, deleted or another member's ID is 404 `not_found`. Each write and its revision (`created_by: user`, the rules of section 4.2) share one transaction. Unlike the Phase 4 handlers as built, every Phase 9 profile write, including sections 4.2 to 4.6 once extended here, checks the session and the account again inside that transaction before it looks at targets or versions. Browser writes have no idempotency key and do not count against `WRITE_RATE`.
+Every route can also return 413, 421, 500 and a cross-origin 403. An unknown, malformed, deleted or another member's ID is 404 `not_found`. Each write and its revision (`created_by: user`, the rules of section 4.2) share one transaction. Browser writes have no idempotency key and do not count against `WRITE_RATE`.
+
+**Credential re-check.** From Phase 9 these operations check the credential again inside their write transaction, before any target is read. The handlers as built check it only in middleware.
+
+* `POST /profile/sections`, `PUT /profile/sections/{section_id}`, `DELETE /profile/sections/{section_id}`
+* `PUT /profile/section-order`, `PUT /profile/sections/{section_id}/entry-order`
+* `PUT /profile/basics`
+* `POST /profile/sections/{section_id}/entries`, `PUT /profile/entries/{entry_id}`, `DELETE /profile/entries/{entry_id}`
+
+In this order: a session that is gone or expired, or an account that is gone or disabled, is 401 `unauthorized`; then `must_change_password` is 403 `forbidden` (`errors.v1.md` section 4); then a role other than `user` is 403 `forbidden`. Nothing is written. Restore and checkpoints (sections 8.4 and 8.5), document export and token routes are not changed by this contract.
 
 Introductions are summary variants and are saved through `PUT /profile/basics` (section 4.2), which keeps replacing the list: a variant left out is deleted. Grouped skills are `skill` entries and need no route.
 
 ### 9.1 `POST /profile/sections`
 
-Adds a custom section. Request: `{ "title": "Conference Talks" }`. Title, slug, `entry_type`, placement and the 50-section cap follow `profile-write.v1.md` section 3.2. Passing the cap is 400 `invalid_input` on `field: title`. Response: 201 with the section in the shape of section 4.1, `entries: []`.
+Adds a custom section. Request: `{ "title": "Conference Talks" }`. Title, slug, `entry_type`, placement and the creation-only 50-section cap follow `profile-write.v1.md` section 3.2. Passing the cap is 400 `invalid_input` on `field: title`. Response: 201 with the section in the shape of section 4.1, `entries: []`.
 
 ### 9.2 `PUT /profile/sections/{section_id}`
 
@@ -804,7 +813,7 @@ Soft-deletes an empty custom section. Checks in order:
 
 ### 9.4 Reorder
 
-Both reorder routes take the complete new order, plus the ID and version of each row that moves:
+Both reorder routes take the complete new order, plus the ID and version of each row that moves or is renumbered:
 
 ```json
 {
@@ -816,15 +825,15 @@ Both reorder routes take the complete new order, plus the ID and version of each
 }
 ```
 
-* The scope is every live section of the member (hidden ones included), or every live entry of the section in the path.
-* A row **moves** when its position in `order` differs from its position now (`sort_order`, then `id`). Neighbors that shift are moved rows and must be listed.
+* The scope is every live section of the member (hidden ones included), or every live entry of the section in the path. `order` has no length cap.
+* A row **moves** when its position in `order` differs from its position now (`sort_order`, then `id`). It is **renumbered** when its new position, counted from `0`, differs from its stored `sort_order`. `moved` must list every row that does either, so shifted neighbors are listed, and so is a row that stays in place but sits after a gap or in a tie.
 * Checks in order, all before any write:
   1. Shape: no ID twice in either list, and each `moved.id` is in `order` (400 `invalid_input`).
   2. Every ID is a live row in the scope (404).
   3. `order` holds every live row in the scope; otherwise 409 `conflict` on `field: order` (a row was added since the page loaded).
   4. Every `moved` item has the current version, whether or not it still moves; otherwise 409 `conflict` on `field: moved.expected_version` with its `index`, listing all stale items.
-  5. Every row that moves is in `moved`; otherwise 409 `conflict` on `field: order`.
-* Any failure moves nothing. An `order` equal to the current order writes nothing. Otherwise each row's `sort_order` becomes its position (`0` upwards), and each row whose stored `sort_order` changes gets `version + 1`. Restore and deletion can leave gaps or ties, so this may renumber a row that did not move.
+  5. Every row that moves or is renumbered is in `moved`; otherwise 409 `conflict` on `field: order`.
+* Any failure moves nothing. An `order` equal to the current order writes nothing. Otherwise each renumbered row's `sort_order` becomes its position and its `version` rises by 1. No other row is written, so no row changes without a version check. Restore and deletion can leave gaps or ties: with stored values `0, 1, 3`, swapping the first two also renumbers the third to `2`, so all three are listed.
 * A row whose version changed for another reason (a text edit) blocks a reorder only if it is in `moved`.
 * Response: 200 with `{ "items": [ { "id", "sort_order", "version" } ] }` for every row in the scope, in the new order.
 

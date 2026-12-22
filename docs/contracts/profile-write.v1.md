@@ -78,7 +78,7 @@ An item is one of:
 * An item with both `section_id` and `ref`, or neither, is `invalid_input`.
 * A rename changes only `title` and `version`. `slug`, `entry_type`, `is_custom`, `is_hidden` and `sort_order` never change over MCP.
 * A created section has `entry_type: "generic"`, `is_custom: true`, `is_hidden: false`, `version: 1`, and a `sort_order` one above the highest live section, in request order.
-* A member has at most 50 live sections. A request that would pass this is `invalid_input` on `sections.title`.
+* **Cap on creating:** a create is refused when it would take the member past 50 live sections (`invalid_input` on `sections.title`). The cap applies only to creating. Restore does not check it and can leave more than 50 (delete one of 50, create a replacement, restore to before the deletion: 51). Renames, reorders and other writes still work then.
 
 **Slug.** The server derives it from the title: lowercase the ASCII letters, turn each run of characters outside `a-z0-9` into one `-`, trim `-` from both ends, cut to 50 characters and trim again; an empty result becomes `section`. If any of the member's sections, **live or deleted**, already has that slug, the server appends `-2`, `-3` and so on until it is unused. A used slug is never given out again, and the title is stored as sent.
 
@@ -94,6 +94,21 @@ An item is one of:
 An item with `entry_id` is an update; without it, a create. A field the item's kind does not list (`section_id` on an update, `expected_version` on a create) is `invalid_input`.
 
 `section_ref` must equal the `ref` of a create item in this request's `sections`. To address an existing section use `section_id`.
+
+Several entries may name the same section: `section_id` and `section_ref` may repeat across `entries`, and a section renamed in `sections` may also be named by entries. This is valid:
+
+```json
+{
+  "schema_version": 1,
+  "sections": [{ "ref": "talks", "title": "Conference Talks" }],
+  "entries": [
+    { "section_ref": "talks", "data": { "title": "Pipelines on a Budget" } },
+    { "section_ref": "talks", "data": { "title": "Testing Data Loads" } },
+    { "section_id": "01960a3e-8000-7a00-8000-000000000105", "data": { "name": "Go" } },
+    { "section_id": "01960a3e-8000-7a00-8000-000000000105", "data": { "name": "SQL" } }
+  ]
+}
+```
 
 **Entry data.** `data` follows `rest-routes.md` section 4.3 (keys, kinds, limits, empty values), with one difference for highlights (section 3.4).
 
@@ -135,12 +150,12 @@ The first failing step decides the response. Nothing is written unless every ste
 | 1 | Scope interception (MCP transport) | `forbidden` | one |
 | 2 | `WRITE_RATE` for the member (replays count) | `rate_limited` with `[{ "retry_after_s": N }]` | one |
 | 3 | **Shape:** `schema_version`, unknown keys, JSON types, required and not-allowed fields, list caps, and the values that need no stored data (basics fields, section titles, `ref` and key patterns) | `invalid_input`, `unsupported_schema_version` | first |
-| 4 | **Duplicates:** the same `ref`, `section_id`, `entry_id` or variant `id` twice; a repeated or overlapping highlight ID inside one entry; a `section_ref` that no create item declares | `invalid_input` | first |
+| 4 | **Duplicates**, each checked on its own: `sections[].ref`, `sections[].section_id`, `entries[].entry_id` or `basics.summary_variants[].id` twice; a repeated or overlapping highlight ID inside one entry. Also a `section_ref` that no create item declares. `entries[].section_id` and `section_ref` may repeat | `invalid_input` | first |
 | 5 | Inside the write transaction: **the token is checked again** (not revoked, not expired, owner enabled, still holds `profile:write`) | `forbidden` | one |
 | 6 | **Idempotency replay** | the stored result, or `idempotency_key_reused` | one |
 | 7 | **ID resolution:** variant, section, entry and highlight IDs are live rows of this member | `not_found` | **all** bad IDs |
 | 8 | **Versions:** `basics`, then `sections`, then `entries` | `conflict` | **all** stale items |
-| 9 | **Entry data:** field definitions, type-specific flags, new highlights with an `id`, merged list caps, the section cap | `invalid_input` or `unsupported_field` | first |
+| 9 | **Entry data:** field definitions, type-specific flags, new highlights with an `id`, merged list caps, the section creation cap | `invalid_input` or `unsupported_field` | first |
 
 Step 7 runs in the order: variant IDs, section items, then entry items (`entry_id` or `section_id`, `remove_highlight_ids`, highlight IDs). The highlights of an unresolved entry are not resolved. Deleted rows, unknown IDs and another member's IDs are reported identically.
 
@@ -152,7 +167,7 @@ After step 9, the same transaction applies basics, then sections in request orde
 
 * A row is written, and its `version` rises by 1, only if a stored value changes. Otherwise it is reported `unchanged`.
 * **One revision.** The call appends at most one revision of its own (`created_by: "agent"`, the token's `api_token_id`, empty `change_summary`), and none when the snapshot's `content_hash` equals the latest. As for every profile write, a member with no revisions also gets "Starting profile" first (design §6.3).
-* Phase 8 restore undoes the whole call by restoring the revision before it.
+* **Undo.** Restoring the revision before the call (Phase 8, browser) reverts entry, title and basics changes and soft-deletes entries the call added. It does **not** remove a section the call created: restore hides newer sections rather than deleting them. After restoring an import, each imported custom section is still live, hidden and empty. `get_profile` leaves it out unless `include_hidden` is set, it keeps its slug (a repeat import gets `-2`), and it counts toward the live sections. The member can delete it (`rest-routes.md` section 9.3).
 
 ### 4.3 Idempotency
 
@@ -176,7 +191,9 @@ Both tools and `save_resume` draw from one `WRITE_RATE` allowance per member (de
 
 An **entry result** is `{ "entry_id", "section_id", "version", "outcome", "highlight_ids" }`, with `highlight_ids` in stored order (`[]` when there are none). `outcome` is `created`, `updated` or `unchanged`; for `basics`, `created` means the first saved row.
 
-So a caller maps each `ref` to `sections[].section_id`, each new entry to the `entry_id` at its `index`, and new highlights and variants to the IDs it did not send.
+A caller maps each `ref` to `sections[].section_id` and each new entry to the `entry_id` at its `index`.
+
+**New highlight and variant IDs.** New items are always stored in the order they were sent, under both ordering rules (sections 3.1 and 3.4). So take the IDs in `highlight_ids` or `summary_variant_ids` that the entry or basics did not have before the call, in the listed order: the first belongs to the first item sent without an `id`, and so on. The earlier IDs are those `get_profile` (`view: "full"`) reported at the `expected_version` sent; on a create there are none. An omitted item that was kept is among the earlier IDs, so it is not mistaken for a new one.
 
 ## 6. Errors
 

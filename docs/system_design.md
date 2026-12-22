@@ -195,7 +195,7 @@ Default sections are inserted when a non-admin user is created, and by the Phase
 
 * `slug` is a stable machine name; `title` is the renamable heading. A slug a member has used is reserved for good: a new section takes a suffixed slug (`-2`, `-3`) and keeps its title (enforced in Phase 9 by choosing against live and deleted rows, `profile-write.v1.md` §3.2).
 * Standard sections can be renamed, reordered and hidden, not deleted.
-* Custom sections (Phase 9) use the `generic` entry type and can be deleted only when empty. Deletion is soft, so the slug stays reserved and restore can bring the section back. A member has at most 50 live sections.
+* Custom sections (Phase 9) use the `generic` entry type and can be deleted only when empty. Deletion is soft, so the slug stays reserved and restore can bring the section back. Creating a section is refused past 50 live sections. The cap is on creation only: restore can leave more.
 * MCP can create and rename sections. Hiding, deleting and reordering are browser-only (`rest-routes.md` §9).
 * Hidden sections are left out of new resumes by default; `get_profile` returns them only when asked.
 * Basics (name, contact, summary variants) are not a section.
@@ -241,7 +241,7 @@ Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (
   * entries absent from the snapshot are soft-deleted;
   * entries in the snapshot but deleted since are un-deleted with their original IDs;
   * sections that did not exist in the snapshot are hidden, not deleted, and their entries soft-deleted;
-  * sections in the snapshot but deleted since are un-deleted with their original IDs and slugs;
+  * sections in the snapshot but deleted since are un-deleted with their original IDs and slugs, even if that takes the member past the section creation cap;
   * a basics, entry or section row gets a higher version only if a stored value changes.
 * **Restore modes:** `restore_only` applies the snapshot as above. `restore_and_merge` also takes explicit one-to-one section and entry pairs of the same entry type, a choice (`restored` or `current`) for every conflict, and newer entries to keep, appended after the restored ones. Conflicts and row changes are decided by canonical (RFC 8785, pruned) equality. A manual pair keeps the current entry's ID and leaves the restored entry's ID soft-deleted. Everything is validated before any write.
 * Snapshots carry `snapshot_schema_version`; pure upgrade functions in `internal/domain` read older snapshots.
@@ -250,8 +250,8 @@ Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (
 
 * Entries, basics, sections and documents carry a `version`. Updates must send `expected_version`; a mismatch returns `ErrConflict` (HTTP 409, MCP `conflict`). Versions only increase for an ID and never reset.
 * Deleting an entry sets `deleted_at`, bumps its version and removes its chunks. Repositories filter deleted rows everywhere.
-* A reorder sends the complete new order and the ID and version of every row that changes position. A stale or missing one is a conflict and nothing moves (`rest-routes.md` §9.4).
-* Every write checks the credential inside its transaction first, then looks for an idempotency replay, then checks targets and versions. Browser profile writes follow this from Phase 9 and have no replay step.
+* A reorder sends the complete new order and the ID and version of every row that changes position or `sort_order`. A stale or missing one is a conflict and nothing moves (`rest-routes.md` §9.4).
+* Every write checks the credential inside its transaction first, then looks for an idempotency replay, then checks targets and versions. The browser basics, entry and section writes listed in `rest-routes.md` §9 follow this from Phase 9 and have no replay step.
 
 ## 7. Documents, Templates and Rendering
 
