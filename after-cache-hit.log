@@ -1,0 +1,13 @@
+2026-12-22T19:35:00.3278728Z Version: 20261111.635
+2026-12-22T19:35:00.3288639Z Image: ubuntu-24.04
+2026-12-22T19:35:00.3289272Z Version: 20261129.29.1
+2026-12-22T19:36:26.8694802Z Cache Size: ~62 MB (64492699 B)
+2026-12-22T19:36:27.4630471Z Cache restored successfully
+2026-12-22T19:36:29.7462118Z Cache hit for: playwright-debs-ubuntu24-20261129.29.1-1.66.0
+2026-12-22T19:36:31.9565760Z Cache Size: ~211 MB (221611929 B)
+2026-12-22T19:36:32.3006639Z Cache restored successfully
+2026-12-22T19:36:32.3314774Z Cache restored from key: playwright-debs-ubuntu24-20261129.29.1-1.66.0
+2026-12-22T19:36:32.3678610Z https://archive.ubuntu.com/ubuntu/	priority:2
+2026-12-22T19:36:32.3679554Z https://security.ubuntu.com/ubuntu/	priority:3
+2026-12-22T19:36:43.0168030Z Fetched 14.9 MB in 6s (2695 kB/s)
+2026-12-22T19:36:45.9785844Z Need to get 0 B/222 MB of archives.
