@@ -1,0 +1,41 @@
+PASS tool is listed for profile:write with only schema_version, idempotency_key, entries
+     ['entries', 'idempotency_key', 'schema_version']
+>>> batch_upsert_profile_entries {"schema_version": 1, "entries": []}
+<<< HTTP 200 isError=True {"error": {"code": "forbidden", "message": "This token does not have the required scope for this tool"}}
+PASS AC4 Tailoring token: hidden and forbidden
+     {'error': {'code': 'forbidden', 'message': 'This token does not have the required scope for this tool'}}
+>>> batch_upsert_profile_entries {"schema_version": 1, "idempotency_key": "import-1", "entries": [{"section_id": "01a29ff7-cd06-7dc3-b5bb-1710fc1ac37e", "data": {"name": "Databases"}}, {"entry_id": "01a29ff7-cd10-74d2-85d0-c6d8812eb696", "expected_version": 1, "data": {"name": "Northstar Labs", "position": "Senior Engineer", "startDate": "2020"}}, {"section_id": "01a29ff7-cd06-7dc2-8528-f585e8cf3d17", "data": {"name": "Pipelines", "startDate": "May 2024"}}]}
+<<< HTTP 200 isError=True {"error": {"code": "invalid_input", "message": "Some fields are not valid", "details": [{"index": 2, "field": "entries.data.startDate", "message": "must be a date written YYYY, YYYY-MM or YYYY-MM-DD"}]}}
+PASS AC2 one bad item: invalid_input at its zero-based index and nothing written
+     [{'index': 2, 'field': 'entries.data.startDate', 'message': 'must be a date written YYYY, YYYY-MM or YYYY-MM-DD'}] rows before={'profile_entries': 10, 'profile_revisions': 12, 'idempotency_keys': 0} after={'profile_entries': 10, 'profile_revisions': 12, 'idempotency_keys': 0}
+>>> batch_upsert_profile_entries {"schema_version": 1, "idempotency_key": "import-1", "entries": [{"section_id": "01a29ff7-cd06-7dc3-b5bb-1710fc1ac37e", "data": {"name": "Databases"}}, {"entry_id": "01a29ff7-cd10-74d2-85d0-c6d8812eb696", "expected_version": 1, "data": {"name": "Northstar Labs", "position": "Senior Engineer", "startDate": "2020"}}, {"section_id": "01a29ff7-cd06-7dc3-b5bb-1710fc1ac37e", "data": {"name": "Testing"}}]}
+<<< HTTP 200 isError=False {"revision": {"id": "01a29ff7-cde0-7605-b1f8-31454a217923", "version": 13}, "sections": [], "entries": [{"index": 0, "entry_id": "01a29ff7-cddf-749f-9fe2-f82bd3f656e5", "section_id": "01a29ff7-cd06-7dc3-b5bb-1710fc1ac37e", "version": 1, "outcome": "created", "highlight_ids": []}, {"index": 1, "entry_id": "01a29ff7-cd10-74d2-85d0-c6d8812eb696", "section_id": "01a29ff7-cd06-7dc0-9ff2-b1f7cc62d014", "version": 2, "outcome": "updated", "highlight_ids": ["01a29ff7-cd10-74d1-81cb-7884a146f6e8"]}, {"index": 2, "entry_id": "01a29ff7-cddf-7d61-88b1-7f1f00fc9eeb", "section_id": "01a29ff7-cd06-7dc3-b5bb-1710fc1ac37e", "version": 1, "outcome": "created", "highlight_ids": []}]}
+PASS AC2 key reusable after the failure; AC1 creates and update apply, results in request order
+     [{'index': 0, 'entry_id': '01a29ff7-cddf-749f-9fe2-f82bd3f656e5', 'section_id': '01a29ff7-cd06-7dc3-b5bb-1710fc1ac37e', 'version': 1, 'outcome': 'created', 'highlight_ids': []}, {'index': 1, 'entry_id': '01a29ff7-cd10-74d2-85d0-c6d8812eb696', 'section_id': '01a29ff7-cd06-7dc0-9ff2-b1f7cc62d014', 'version': 2, 'outcome': 'updated', 'highlight_ids': ['01a29ff7-cd10-74d1-81cb-7884a146f6e8']}, {'index': 2, 'entry_id': '01a29ff7-cddf-7d61-88b1-7f1f00fc9eeb', 'section_id': '01a29ff7-cd06-7dc3-b5bb-1710fc1ac37e', 'version': 1, 'outcome': 'created', 'highlight_ids': []}]
+PASS AC1 exactly one new revision, two new entries, one key record
+     rows before={'profile_entries': 10, 'profile_revisions': 12, 'idempotency_keys': 0} after={'profile_entries': 12, 'profile_revisions': 13, 'idempotency_keys': 1}
+PASS AC1 new entries in one section keep request order
+     ['Engineering', 'Databases', 'Testing']
+>>> batch_upsert_profile_entries {"schema_version": 1, "idempotency_key": "import-1", "entries": [{"section_id": "01a29ff7-cd06-7dc3-b5bb-1710fc1ac37e", "data": {"name": "Databases"}}, {"entry_id": "01a29ff7-cd10-74d2-85d0-c6d8812eb696", "expected_version": 1, "data": {"name": "Northstar Labs", "position": "Senior Engineer", "startDate": "2020"}}, {"section_id": "01a29ff7-cd06-7dc3-b5bb-1710fc1ac37e", "data": {"name": "Testing"}}]}
+<<< HTTP 200 isError=False {"revision": {"id": "01a29ff7-cde0-7605-b1f8-31454a217923", "version": 13}, "sections": [], "entries": [{"index": 0, "entry_id": "01a29ff7-cddf-749f-9fe2-f82bd3f656e5", "section_id": "01a29ff7-cd06-7dc3-b5bb-1710fc1ac37e", "version": 1, "outcome": "created", "highlight_ids": []}, {"index": 1, "entry_id": "01a29ff7-cd10-74d2-85d0-c6d8812eb696", "section_id": "01a29ff7-cd06-7dc0-9ff2-b1f7cc62d014", "version": 2, "outcome": "updated", "highlight_ids": ["01a29ff7-cd10-74d1-81cb-7884a146f6e8"]}, {"index": 2, "entry_id": "01a29ff7-cddf-7d61-88b1-7f1f00fc9eeb", "section_id": "01a29ff7-cd06-7dc3-b5bb-1710fc1ac37e", "version": 1, "outcome": "created", "highlight_ids": []}]}
+PASS replay under the same key returns the same answer and writes nothing
+     same=True rows={'profile_entries': 12, 'profile_revisions': 13, 'idempotency_keys': 1}
+>>> batch_upsert_profile_entries {"schema_version": 1, "entries": [{"entry_id": "01960a3e-8000-7a00-8000-000000000999", "expected_version": 1, "data": {"name": "Northstar Labs", "position": "Engineer", "startDate": "2020"}}, {"section_id": "01a29ff7-cd06-7dc3-b5bb-1710fc1ac37e", "data": {"name": "Ok"}}, {"section_id": "01960a3e-8000-7a00-8000-000000000999", "data": {"name": "Nope"}}]}
+<<< HTTP 200 isError=True {"error": {"code": "not_found", "message": "Some IDs were not found", "details": [{"index": 0, "field": "entries.entry_id", "message": "01960a3e-8000-7a00-8000-000000000999 not found"}, {"index": 2, "field": "entries.section_id", "message": "01960a3e-8000-7a00-8000-000000000999 not found"}]}}
+PASS AC3 all unknown IDs listed with index
+     [{'index': 0, 'field': 'entries.entry_id', 'message': '01960a3e-8000-7a00-8000-000000000999 not found'}, {'index': 2, 'field': 'entries.section_id', 'message': '01960a3e-8000-7a00-8000-000000000999 not found'}]
+>>> batch_upsert_profile_entries {"schema_version": 1, "entries": [{"entry_id": "01a29ff7-cd10-74d2-85d0-c6d8812eb696", "expected_version": 1, "data": {"name": "Northstar Labs", "position": "Engineer", "startDate": "2020"}}, {"entry_id": "01a29ff7-cddf-749f-9fe2-f82bd3f656e5", "expected_version": 9, "data": {"name": "x"}}]}
+<<< HTTP 200 isError=True {"error": {"code": "conflict", "message": "Your profile changed since you loaded it", "details": [{"index": 0, "field": "entries.expected_version", "message": "entry changed since you loaded it"}, {"index": 1, "field": "entries.expected_version", "message": "entry changed since you loaded it"}]}}
+PASS AC3 all stale versions listed with index
+     [{'index': 0, 'field': 'entries.expected_version', 'message': 'entry changed since you loaded it'}, {'index': 1, 'field': 'entries.expected_version', 'message': 'entry changed since you loaded it'}]
+>>> batch_upsert_profile_entries {"schema_version": 1, "entries": []}
+<<< HTTP 200 isError=True {"error": {"code": "invalid_input", "message": "Some fields are not valid", "details": [{"field": "entries", "message": "Send basics, sections or entries"}]}}
+PASS AC4 empty request
+     [{'field': 'entries', 'message': 'Send basics, sections or entries'}]
+PASS AC4 201 entries
+     [{'field': 'entries', 'message': 'must have at most 200 items'}]
+PASS 200 entries are accepted as one revision
+     entries=200 rows={'profile_entries': 212, 'profile_revisions': 14, 'idempotency_keys': 1}
+PASS AC6 body over 1 MB
+     HTTP 413 {"code":"invalid_input","message":"The request body is larger than 1 MB"}
+13/13 checks passed
