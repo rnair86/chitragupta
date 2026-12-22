@@ -36,30 +36,40 @@ func (a *App) CreateProfileEntry(ctx context.Context, userID, sectionID string, 
 		if err := finishEntryData(section.EntryType, data, nil); err != nil {
 			return err
 		}
-		sortOrder, err := tx.NextEntrySortOrder(ctx, userID, sectionID)
-		if err != nil {
+		if created, err = a.insertEntry(ctx, tx, section, data, "full", false); err != nil {
 			return err
 		}
-		created = domain.ProfileEntry{
-			ID:           domain.NewID(),
-			UserID:       userID,
-			SectionID:    sectionID,
-			EntryType:    section.EntryType,
-			Data:         data,
-			DisplayStyle: "full",
-			SortOrder:    sortOrder,
-			Version:      1,
-			UpdatedAt:    a.now(),
-		}
-		if err := tx.CreateProfileEntry(ctx, created); err != nil {
-			return fmt.Errorf("writing profile entry: %w", err)
-		}
-		return a.appendRevisionIfChanged(ctx, tx, userID, starting, "")
+		_, err = a.appendRevisionIfChanged(ctx, tx, userID, browserWriter, starting, "")
+		return err
 	})
 	if err != nil {
 		return domain.ProfileEntry{}, err
 	}
 	return created, nil
+}
+
+// insertEntry stores validated data as a new entry at the end of section.
+func (a *App) insertEntry(ctx context.Context, tx domain.Tx, section domain.ProfileSection, data map[string]any, displayStyle string, isFeatured bool) (domain.ProfileEntry, error) {
+	sortOrder, err := tx.NextEntrySortOrder(ctx, section.UserID, section.ID)
+	if err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	entry := domain.ProfileEntry{
+		ID:           domain.NewID(),
+		UserID:       section.UserID,
+		SectionID:    section.ID,
+		EntryType:    section.EntryType,
+		Data:         data,
+		DisplayStyle: displayStyle,
+		IsFeatured:   isFeatured,
+		SortOrder:    sortOrder,
+		Version:      1,
+		UpdatedAt:    a.now(),
+	}
+	if err := tx.CreateProfileEntry(ctx, entry); err != nil {
+		return domain.ProfileEntry{}, fmt.Errorf("writing profile entry: %w", err)
+	}
+	return entry, nil
 }
 
 // UpdateProfileEntry replaces a live entry's data at expectedVersion (rest-routes 4.5).
@@ -98,7 +108,8 @@ func (a *App) UpdateProfileEntry(ctx context.Context, userID, entryID string, ex
 				return fmt.Errorf("writing profile entry: %w", err)
 			}
 		}
-		return a.appendRevisionIfChanged(ctx, tx, userID, starting, "")
+		_, err = a.appendRevisionIfChanged(ctx, tx, userID, browserWriter, starting, "")
+		return err
 	})
 	if err != nil {
 		return domain.ProfileEntry{}, err
@@ -123,7 +134,8 @@ func (a *App) DeleteProfileEntry(ctx context.Context, userID, entryID string, ex
 		if err := tx.SoftDeleteProfileEntry(ctx, userID, entryID, current.Version+1, a.now()); err != nil {
 			return fmt.Errorf("deleting profile entry: %w", err)
 		}
-		return a.appendRevisionIfChanged(ctx, tx, userID, starting, "")
+		_, err = a.appendRevisionIfChanged(ctx, tx, userID, browserWriter, starting, "")
+		return err
 	})
 }
 

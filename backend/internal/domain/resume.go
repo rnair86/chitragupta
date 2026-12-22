@@ -100,7 +100,7 @@ func ParseSaveResume(raw []byte) (SaveResumeRequest, error) {
 	if !jsontext.Value(raw).IsValid() || dec.Decode(&args) != nil || args == nil {
 		return SaveResumeRequest{}, invalidArguments()
 	}
-	if err := checkSchemaVersion(args); err != nil {
+	if err := checkSchemaVersion(args, SaveResumeSchemaVersion); err != nil {
 		return SaveResumeRequest{}, err
 	}
 	if err := checkResumeKeys(args); err != nil {
@@ -120,7 +120,8 @@ func invalidArguments() error {
 	return fmt.Errorf("decoding arguments: %w %w", ErrInvalidInput, &Error{Code: "invalid_input", Message: "Arguments must be a JSON object"})
 }
 
-func checkSchemaVersion(args map[string]any) error {
+// checkSchemaVersion requires args to carry supported, the schema version of the calling tool's input.
+func checkSchemaVersion(args map[string]any, supported int) error {
 	v, present := args["schema_version"]
 	if !present {
 		return InvalidField("schema_version", nil, "is required")
@@ -129,11 +130,11 @@ func checkSchemaVersion(args map[string]any) error {
 	if !ok {
 		return InvalidField("schema_version", nil, "must be an integer")
 	}
-	if f != SaveResumeSchemaVersion {
+	if f != float64(supported) {
 		return &Error{
 			Code:    "unsupported_schema_version",
 			Message: "This schema version is not supported",
-			Details: []Detail{{Field: "schema_version", Message: "Supported versions: 1"}},
+			Details: []Detail{{Field: "schema_version", Message: "Supported versions: " + strconv.Itoa(supported)}},
 		}
 	}
 	return nil

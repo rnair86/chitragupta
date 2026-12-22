@@ -61,7 +61,8 @@ func (a *App) SaveProfileBasics(ctx context.Context, userID string, in BasicsInp
 		} else if err := tx.UpsertProfileBasics(ctx, next); err != nil {
 			return fmt.Errorf("writing profile basics: %w", err)
 		}
-		return a.appendRevisionIfChanged(ctx, tx, userID, starting, "")
+		_, err = a.appendRevisionIfChanged(ctx, tx, userID, browserWriter, starting, "")
+		return err
 	})
 	if err != nil {
 		return domain.ProfileBasics{}, err
@@ -90,27 +91,36 @@ func (a *App) startingSnapshot(ctx context.Context, tx domain.Tx, userID string)
 	return &snap, nil
 }
 
+// writeActor is who a profile revision is recorded as. apiTokenID is nil for a browser write.
+type writeActor struct {
+	createdBy  string
+	apiTokenID *string
+}
+
+var browserWriter = writeActor{createdBy: "user"}
+
 // appendRevisionIfChanged snapshots the profile as the transaction sees it and appends a revision
 // unless the snapshot hashes the same as the member's latest revision (profile-snapshot.v1 section 3).
 // starting is the pre-change snapshot from startingSnapshot (nil when the member already has
 // revisions). A member's first changing write appends it as version 1 ("Starting profile") before
 // the change; a first write that leaves the content as it was appends nothing.
-func (a *App) appendRevisionIfChanged(ctx context.Context, tx domain.Tx, userID string, starting *domain.ProfileSnapshot, changeSummary string) error {
+// It returns the revision recording this write, or nil when it appended none.
+func (a *App) appendRevisionIfChanged(ctx context.Context, tx domain.Tx, userID string, actor writeActor, starting *domain.ProfileSnapshot, changeSummary string) (*domain.ProfileRevision, error) {
 	profile, err := loadProfile(ctx, tx, userID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	snap, err := domain.NewProfileSnapshot(profile)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	nextVersion := 1
 	if starting != nil {
 		if starting.ContentHash == snap.ContentHash {
-			return nil
+			return nil, nil
 		}
-		if err := a.createRevision(ctx, tx, userID, 1, *starting, "Starting profile", "system"); err != nil {
-			return err
+		if _, err := a.createRevision(ctx, tx, userID, 1, *starting, "Starting profile", writeActor{createdBy: "system"}); err != nil {
+			return nil, err
 		}
 		nextVersion = 2
 	} else {
@@ -118,17 +128,17 @@ func (a *App) appendRevisionIfChanged(ctx context.Context, tx domain.Tx, userID 
 		switch {
 		case errors.Is(err, domain.ErrNotFound):
 		case err != nil:
-			return fmt.Errorf("reading the latest profile revision: %w", err)
+			return nil, fmt.Errorf("reading the latest profile revision: %w", err)
 		case latest.ContentHash == snap.ContentHash:
-			return nil
+			return nil, nil
 		default:
 			nextVersion = latest.Version + 1
 		}
 	}
-	return a.createRevision(ctx, tx, userID, nextVersion, snap, changeSummary, "user")
+	return a.createRevision(ctx, tx, userID, nextVersion, snap, changeSummary, actor)
 }
 
-func (a *App) createRevision(ctx context.Context, tx domain.Tx, userID string, version int, snap domain.ProfileSnapshot, changeSummary, createdBy string) error {
+func (a *App) createRevision(ctx context.Context, tx domain.Tx, userID string, version int, snap domain.ProfileSnapshot, changeSummary string, actor writeActor) (*domain.ProfileRevision, error) {
 	rev := domain.ProfileRevision{
 		ID:                    domain.NewID(),
 		UserID:                userID,
@@ -136,12 +146,13 @@ func (a *App) createRevision(ctx context.Context, tx domain.Tx, userID string, v
 		SnapshotJSON:          string(snap.JSON),
 		SnapshotSchemaVersion: snap.SchemaVersion,
 		ContentHash:           snap.ContentHash,
-		CreatedBy:             createdBy,
+		CreatedBy:             actor.createdBy,
+		APITokenID:            actor.apiTokenID,
 		ChangeSummary:         changeSummary,
 		CreatedAt:             a.now(),
 	}
 	if err := tx.CreateProfileRevision(ctx, rev); err != nil {
-		return fmt.Errorf("appending profile revision: %w", err)
+		return nil, fmt.Errorf("appending profile revision: %w", err)
 	}
-	return nil
+	return &rev, nil
 }

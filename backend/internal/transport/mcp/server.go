@@ -77,6 +77,7 @@ func NewHandler(cfg Config, opts ...Option) http.Handler {
 	}
 
 	registerProfileTools(addScopedTool, cfg)
+	registerProfileWriteTools(addScopedTool, cfg)
 	registerDocumentTools(addScopedTool, cfg)
 	registerDocumentReadTools(addScopedTool, cfg)
 	registerRenderTools(addScopedTool, cfg)

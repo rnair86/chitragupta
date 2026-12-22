@@ -14,12 +14,8 @@ import (
 // SaveResume runs steps 2 to 9 of save_resume.v1 section 2.7 and returns the compact JSON of the
 // result. A replayed idempotency key returns the bytes stored by the original call.
 func (a *App) SaveResume(ctx context.Context, auth AuthToken, args []byte) ([]byte, error) {
-	if ok, retryAfter := a.writeThrottle.Allow(auth.User.ID); !ok {
-		return nil, &domain.Error{
-			Code:    "rate_limited",
-			Message: "Too many requests. Try again shortly",
-			Details: []domain.Detail{{RetryAfterS: &retryAfter}},
-		}
+	if err := a.allowWrite(auth.User.ID); err != nil {
+		return nil, err
 	}
 	req, err := domain.ParseSaveResume(args)
 	if err != nil {
@@ -59,6 +55,19 @@ func (a *App) SaveResume(ctx context.Context, auth AuthToken, args []byte) ([]by
 		return nil, fmt.Errorf("saving resume: %w", err)
 	}
 	return response, nil
+}
+
+// allowWrite takes one call from the member's WRITE_RATE allowance, which every MCP write shares.
+func (a *App) allowWrite(userID string) error {
+	ok, retryAfter := a.writeThrottle.Allow(userID)
+	if ok {
+		return nil
+	}
+	return &domain.Error{
+		Code:    "rate_limited",
+		Message: "Too many requests. Try again shortly",
+		Details: []domain.Detail{{RetryAfterS: &retryAfter}},
+	}
 }
 
 // verifyWriter re-checks the token inside the write transaction, so a revocation or a disabled
