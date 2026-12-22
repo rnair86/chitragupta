@@ -120,7 +120,12 @@ func TestAddProfileEntryRejectsAndWritesNothing(t *testing.T) {
 			input: entryInput(workSectionID, newWorkData), code: "not_found", field: "section_id",
 		},
 		"parse failure": {input: `[]`, code: "invalid_input"},
-		"bad field":     {input: entryInput(workSectionID, `{"name":"A"}`), code: "invalid_input", field: "data.position"},
+		// A create resolves its section before it looks at highlight ids.
+		"unknown section before repeated highlight ids": {
+			input: entryInput(otherID, `{"highlights":[{"id":"`+otherID+`","text":"a"},{"id":"`+otherID+`","text":"b"}]}`),
+			code:  "not_found", field: "section_id",
+		},
+		"bad field": {input: entryInput(workSectionID, `{"name":"A"}`), code: "invalid_input", field: "data.position"},
 		"display style on a skill": {
 			change: func(env *saveEnv) {
 				section := env.store.profileSections[workSectionID]
@@ -257,6 +262,25 @@ func TestUpdateProfileEntryRemovesEveryHighlight(t *testing.T) {
 	}
 }
 
+func TestUpdateProfileEntryKeepsAnOmittedFeaturedFlag(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	section := env.store.profileSections[workSectionID]
+	section.EntryType = domain.EntryTypeSkill
+	env.store.profileSections[workSectionID] = section
+	created, err := env.addEntry(entryInput(workSectionID, `{"name":"Go"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.Entry.EntryID
+	if _, err := env.addEntry(updateInput(id, 1, `{"name":"Go"}`, `,"is_featured":true`)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := env.addEntry(updateInput(id, 2, `{"name":"Go"}`, ""))
+	if err != nil || got.Entry.Outcome != "unchanged" || got.Entry.Version != 2 || !env.store.profileEntries[id].IsFeatured {
+		t.Errorf("omitted flag = %+v, stored %+v, %v", got.Entry, env.store.profileEntries[id], err)
+	}
+}
+
 // Omitted flags are kept, an equal update writes nothing, and a flag-only change is a change.
 func TestUpdateProfileEntryOutcomeFollowsStoredValues(t *testing.T) {
 	env := newWriteEnv(t, Options{})
@@ -377,6 +401,22 @@ func TestUpdateProfileEntryRejectsAndWritesNothing(t *testing.T) {
 		"stale version before bad data": {
 			input: func(e domain.EntryResult) string { return updateInput(e.EntryID, 2, badData, "") },
 			code:  "conflict", fields: []string{"expected_version"},
+		},
+		"101 unknown highlights": {
+			input: func(e domain.EntryResult) string {
+				items := make([]string, 101)
+				for i := range items {
+					items[i] = `{"id":"` + domain.NewID() + `","text":"x"}`
+				}
+				return updateInput(e.EntryID, 1, `{"highlights":[`+strings.Join(items, ",")+`]}`, "")
+			},
+			code: "invalid_input", fields: []string{"data.highlights"},
+		},
+		"malformed highlight id before a stale version": {
+			input: func(e domain.EntryResult) string {
+				return updateInput(e.EntryID, 9, `{"highlights":[{"id":"x","text":"x"}]}`, "")
+			},
+			code: "invalid_input", fields: []string{"data.highlights[0].id"},
 		},
 		"missing required field": {
 			input: func(e domain.EntryResult) string { return updateInput(e.EntryID, 1, badData, "") },

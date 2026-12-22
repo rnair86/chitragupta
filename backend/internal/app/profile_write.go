@@ -132,7 +132,7 @@ func (a *App) updateEntry(ctx context.Context, tx domain.Tx, userID string, req 
 	for i, id := range req.RemoveHighlightIDs {
 		missing("remove_highlight_ids", i, id)
 	}
-	for _, h := range domain.SentHighlightIDs(req.Data) {
+	for _, h := range req.SentHighlights {
 		missing("data.highlights.id", h.Index, h.ID)
 	}
 	if len(unknown) > 0 {

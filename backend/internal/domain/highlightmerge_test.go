@@ -33,6 +33,12 @@ func TestMergeHighlights(t *testing.T) {
 		"partial list never reorders": {
 			sent: highlightList("C", "c2", "A", "a2"), want: highlightList("A", "a2", "B", "b", "C", "c2"),
 		},
+		"removal with a partial list": {
+			sent: highlightList("B", "b2"), removed: []string{"C"}, want: highlightList("A", "a", "B", "b2"),
+		},
+		"removal with a partial list never reorders": {
+			sent: highlightList("C", "c", "", "d"), removed: []string{"B"}, want: highlightList("A", "a", "C", "c", "", "d"),
+		},
 		"new ones keep request order": {
 			sent: highlightList("", "d", "A", "a", "", "e"), want: highlightList("A", "a", "B", "b", "C", "c", "", "d", "", "e"),
 		},

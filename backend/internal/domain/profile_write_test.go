@@ -167,14 +167,62 @@ func TestParseEntryWriteUpdateFailures(t *testing.T) {
 	}
 }
 
-// A repeated ID is a duplicate on a create too, reported before the rule against ids on a create.
-func TestParseEntryWriteRepeatedHighlightOnCreate(t *testing.T) {
-	item := `{"id":"` + bulletID + `","text":"x"}`
+// Ids are not allowed on a create at all, so the update-only checks leave a create to the later
+// step that says so, after its section is resolved.
+func TestParseEntryWriteLeavesCreateHighlightsToLaterSteps(t *testing.T) {
+	items := strings.Repeat(`,{"id":"`+bulletID+`","text":"x"}`, 101)[1:]
 	_, err := ParseEntryWrite([]byte(`{"schema_version":1,"section_id":"` + entrySectionID + `","data":{"highlights":[` +
-		item + `,` + item + `]}}`))
-	var coded *Error
-	if !errors.As(err, &coded) || coded.Details[0].Message != "repeats an earlier highlight" {
+		items + `]}}`))
+	if err != nil {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func TestParseEntryWriteUpdateHighlights(t *testing.T) {
+	parse := func(highlights, extra string) (EntryWriteRequest, error) {
+		return ParseEntryWrite([]byte(`{"schema_version":1,"entry_id":"` + entryID + `","expected_version":1,` +
+			`"data":{"highlights":[` + highlights + `]}` + extra + `}`))
+	}
+	got, err := parse(`{"text":"a"},{"id":null,"text":"b"},{"id":"  ","text":"c"},{"id":" `+strings.ToUpper(bulletID)+` ","text":"d"}`, "")
+	if err != nil || !reflect.DeepEqual(got.SentHighlights, []SentHighlight{{Index: 3, ID: bulletID}}) {
+		t.Errorf("sent = %+v, %v", got.SentHighlights, err)
+	}
+
+	removals := make([]string, 100)
+	for i := range removals {
+		removals[i] = NewID()
+	}
+	if _, err := parse(strings.Repeat(`,{"text":"x"}`, 100)[1:], `,"remove_highlight_ids":["`+strings.Join(removals, `","`)+`"]`); err != nil {
+		t.Errorf("100 highlights and 100 removals = %v", err)
+	}
+
+	index := 1
+	compact := strings.ReplaceAll(bulletID, "-", "")
+	for name, tc := range map[string]struct {
+		highlights string
+		want       Detail
+	}{
+		// The cap comes before the duplicate check and the id check.
+		"101 items": {
+			highlights: strings.Repeat(`,{"id":"`+bulletID+`","text":"x"}`, 101)[1:],
+			want:       Detail{Field: "data.highlights", Message: "must have at most 100 items"},
+		},
+		"compact id": {highlights: `{"text":"a"},{"id":"` + compact + `","text":"x"}`},
+		"braced id":  {highlights: `{"text":"a"},{"id":"{` + bulletID + `}","text":"x"}`},
+		"urn id":     {highlights: `{"text":"a"},{"id":"urn:uuid:` + bulletID + `","text":"x"}`},
+		"not an id":  {highlights: `{"text":"a"},{"id":"x","text":"x"}`},
+		"number id":  {highlights: `{"text":"a"},{"id":5,"text":"x"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if tc.want.Field == "" {
+				tc.want = Detail{Field: "data.highlights.id", Index: &index, Message: "must be a UUID"}
+			}
+			_, err := parse(tc.highlights, "")
+			var coded *Error
+			if !errors.As(err, &coded) || coded.Code != "invalid_input" || !reflect.DeepEqual(coded.Details, []Detail{tc.want}) {
+				t.Errorf("error = %v, details = %+v, want %+v", err, coded, tc.want)
+			}
+		})
 	}
 }
 

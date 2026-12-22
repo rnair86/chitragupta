@@ -450,9 +450,12 @@ func TestUpdateProfileEntryFlagsAndUnchanged(t *testing.T) {
 	id := env.created(t, session, createArgs(skills.ID, data, nil)).Entry.EntryID
 	before := len(env.revisions(t, env.alice.ID))
 
-	text, isError := env.read(t, session, writeTool, updateArgs(id, 1, data, nil))
-	if isError || !strings.HasPrefix(text, `{"revision":null,`) || !strings.Contains(text, `"version":1,"outcome":"unchanged","highlight_ids":[]`) {
-		t.Errorf("equal update = %s", text)
+	equal := env.created(t, session, updateArgs(id, 1, data, nil))
+	want := domain.EntryWriteResult{Entry: domain.EntryResult{
+		EntryID: id, SectionID: skills.ID, Version: 1, Outcome: "unchanged", HighlightIDs: []string{},
+	}}
+	if !reflect.DeepEqual(equal, want) {
+		t.Errorf("equal update = %+v", equal)
 	}
 	if after := len(env.revisions(t, env.alice.ID)); after != before {
 		t.Errorf("revisions went from %d to %d", before, after)
@@ -533,9 +536,19 @@ func TestUpdateProfileEntryRejectsAndWritesNothing(t *testing.T) {
 				return args
 			}(), "invalid_input", []string{"data.highlights[0].id"},
 		},
-		"101 merged":    {tooMany(), "invalid_input", []string{"data.highlights"}},
-		"stale version": {with(id, 2, "", nil), "conflict", []string{"expected_version"}},
-		"wrong flag":    {with(id, 1, "is_featured", true), "invalid_input", []string{"is_featured"}},
+		"101 unknown": {
+			func() map[string]any {
+				ids := make([]string, 101)
+				for i := range ids {
+					ids[i] = domain.NewID()
+				}
+				return highlights(ids...)
+			}(), "invalid_input", []string{"data.highlights"},
+		},
+		"compact highlight id": {highlights(strings.ReplaceAll(first, "-", "")), "invalid_input", []string{"data.highlights[0].id"}},
+		"101 merged":           {tooMany(), "invalid_input", []string{"data.highlights"}},
+		"stale version":        {with(id, 2, "", nil), "conflict", []string{"expected_version"}},
+		"wrong flag":           {with(id, 1, "is_featured", true), "invalid_input", []string{"is_featured"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			text, isError := env.read(t, session, writeTool, tc.args)

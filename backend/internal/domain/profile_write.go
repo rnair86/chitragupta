@@ -8,7 +8,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"uuid"
 )
 
 // AddOrUpdateProfileEntryTool is the MCP tool name of the single entry write (profile-write.v1 section 2).
@@ -18,14 +17,15 @@ const AddOrUpdateProfileEntryTool = "add_or_update_profile_entry"
 const ProfileWriteSchemaVersion = 1
 
 // EntryWriteRequest is an add_or_update_profile_entry call that passed every check that needs no
-// stored data. EntryID is "" on a create and SectionID on an update. DisplayStyle is "" and
-// IsFeatured nil when the caller left them out.
+// stored data. SectionID is set on a create; EntryID, ExpectedVersion, RemoveHighlightIDs and
+// SentHighlights on an update. DisplayStyle is "" and IsFeatured nil when the caller left them out.
 type EntryWriteRequest struct {
 	SectionID          string
 	EntryID            string
 	ExpectedVersion    int
 	Data               map[string]any
 	RemoveHighlightIDs []string
+	SentHighlights     []SentHighlight
 	DisplayStyle       string
 	IsFeatured         *bool
 }
@@ -99,6 +99,12 @@ func ParseEntryWrite(raw []byte) (EntryWriteRequest, error) {
 		}
 		req.IsFeatured = &featured
 	}
+	if req.EntryID == "" {
+		return req, nil
+	}
+	if err := req.parseSentHighlights(); err != nil {
+		return req, err
+	}
 	return req, req.checkDuplicateHighlights()
 }
 
@@ -163,7 +169,7 @@ func (req *EntryWriteRequest) checkDuplicateHighlights() error {
 		removed[id] = true
 	}
 	sent := map[string]bool{}
-	for _, h := range SentHighlightIDs(req.Data) {
+	for _, h := range req.SentHighlights {
 		if sent[h.ID] {
 			return InvalidField("data.highlights.id", &h.Index, "repeats an earlier highlight")
 		}
@@ -175,25 +181,36 @@ func (req *EntryWriteRequest) checkDuplicateHighlights() error {
 	return nil
 }
 
-// SentHighlight is a highlight ID in a request, at its position in data.highlights.
+// SentHighlight is a highlight ID an update sent, at its position in data.highlights.
 type SentHighlight struct {
 	Index int
 	ID    string
 }
 
-// SentHighlightIDs lists the IDs in unvalidated data.highlights, in the form ValidateEntryData
-// stores them. Items and IDs it cannot read are left for that validation to report.
-func SentHighlightIDs(data map[string]any) []SentHighlight {
-	var out []SentHighlight
-	items, _ := data["highlights"].([]any)
+// parseSentHighlights caps data.highlights before anything looks its IDs up, and reads them in the
+// form ValidateEntryData stores. A null or blank id marks a new highlight, as it does there. A list
+// or item of the wrong shape is left for that validation to report.
+func (req *EntryWriteRequest) parseSentHighlights() error {
+	items, _ := req.Data["highlights"].([]any)
+	if err := CheckHighlightCount(items); err != nil {
+		return err
+	}
 	for i, item := range items {
 		h, _ := item.(map[string]any)
-		s, _ := h["id"].(string)
-		if id, err := uuid.Parse(strings.TrimSpace(s)); err == nil {
-			out = append(out, SentHighlight{Index: i, ID: id.String()})
+		if h["id"] == nil {
+			continue
 		}
+		s, ok := h["id"].(string)
+		s = strings.TrimSpace(s)
+		if ok && s == "" {
+			continue
+		}
+		if !ok || !uuidPattern.MatchString(s) {
+			return InvalidField("data.highlights.id", &i, "must be a UUID")
+		}
+		req.SentHighlights = append(req.SentHighlights, SentHighlight{Index: i, ID: strings.ToLower(s)})
 	}
-	return out
+	return nil
 }
 
 // EntryWriteResult is the structured content of add_or_update_profile_entry (profile-write.v1 section 5).
