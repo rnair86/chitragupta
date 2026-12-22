@@ -38,7 +38,7 @@ type fakeStore struct {
 	profileEntries   map[string]domain.ProfileEntry
 	profileRevisions map[string]domain.ProfileRevision
 	// checkpoints stands in for profile_checkpoints; it is a slice so the zero value needs no init.
-	checkpoints []domain.ProfileCheckpoint
+	checkpoints      []domain.ProfileCheckpoint
 	templates        map[string]domain.Template
 	templateSources  map[string]string
 	templateVersions map[templateVersionKey]domain.TemplateVersion
@@ -52,7 +52,11 @@ type fakeStore struct {
 	txMu sync.Mutex
 	// failIdempotencySave makes the last write of a save fail.
 	failIdempotencySave error
-	pruneBatches        []int64
+	// failRevisionRead, failSectionRead and failRevisionCreate fail those profile calls inside a write.
+	failRevisionRead   error
+	failSectionRead    error
+	failRevisionCreate error
+	pruneBatches       []int64
 }
 
 func newFakeStore() *fakeStore {
@@ -352,6 +356,9 @@ func (s *fakeStore) CreateProfileEntry(_ context.Context, e domain.ProfileEntry)
 }
 
 func (s *fakeStore) ProfileSectionByID(_ context.Context, userID, sectionID string) (domain.ProfileSection, error) {
+	if s.failSectionRead != nil {
+		return domain.ProfileSection{}, s.failSectionRead
+	}
 	sec, ok := s.profileSections[sectionID]
 	if !ok || sec.UserID != userID || sec.DeletedAt != nil {
 		return domain.ProfileSection{}, domain.ErrNotFound
@@ -448,6 +455,9 @@ func (s *fakeStore) UpsertProfileBasicsForRestore(ctx context.Context, b domain.
 }
 
 func (s *fakeStore) LatestProfileRevision(_ context.Context, userID string) (domain.ProfileRevision, error) {
+	if s.failRevisionRead != nil {
+		return domain.ProfileRevision{}, s.failRevisionRead
+	}
 	var latest domain.ProfileRevision
 	found := false
 	for _, r := range s.profileRevisions {
@@ -503,6 +513,9 @@ func (s *fakeStore) revisionSummary(r domain.ProfileRevision) domain.ProfileRevi
 }
 
 func (s *fakeStore) CreateProfileRevision(_ context.Context, rev domain.ProfileRevision) error {
+	if s.failRevisionCreate != nil {
+		return s.failRevisionCreate
+	}
 	s.profileRevisions[rev.ID] = rev
 	return nil
 }
@@ -601,6 +614,9 @@ func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 		revisions:           maps.Clone(s.revisions),
 		idempotency:         maps.Clone(s.idempotency),
 		failIdempotencySave: s.failIdempotencySave,
+		failRevisionRead:    s.failRevisionRead,
+		failSectionRead:     s.failSectionRead,
+		failRevisionCreate:  s.failRevisionCreate,
 		// Artifacts are shared, not copied: a stored artifact is never rolled back.
 		artifacts:        s.artifacts,
 		artifactMu:       s.artifactMu,

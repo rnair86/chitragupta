@@ -7,12 +7,14 @@ import (
 	"encoding/json/jsontext"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 )
 
 // AddOrUpdateProfileEntryTool is the MCP tool name of the single entry write (profile-write.v1 section 2).
 const AddOrUpdateProfileEntryTool = "add_or_update_profile_entry"
+
+// ProfileWriteSchemaVersion is the profile write input version this server accepts (profile-write.v1 section 1).
+const ProfileWriteSchemaVersion = 1
 
 // EntryCreateRequest is an add_or_update_profile_entry create that passed every check that needs no
 // stored data. DisplayStyle is "" and IsFeatured nil when the caller left them out.
@@ -39,7 +41,7 @@ func ParseEntryCreate(raw []byte) (EntryCreateRequest, error) {
 	if !jsontext.Value(raw).IsValid() || dec.Decode(&args) != nil || args == nil {
 		return req, invalidArguments()
 	}
-	if err := checkSchemaVersion(args); err != nil {
+	if err := checkSchemaVersion(args, ProfileWriteSchemaVersion); err != nil {
 		return req, err
 	}
 	for _, key := range slices.Sorted(maps.Keys(args)) {
@@ -95,23 +97,6 @@ func ParseEntryCreate(raw []byte) (EntryCreateRequest, error) {
 		req.IsFeatured = &featured
 	}
 	return req, nil
-}
-
-// BracketDetailIndexes rewrites a coded error's list positions into the field path, as a single-item
-// write reports them: data.highlights[1].text, with no index (profile-write.v1 section 6).
-func BracketDetailIndexes(err *Error) {
-	for i, detail := range err.Details {
-		if detail.Index == nil {
-			continue
-		}
-		at := "[" + strconv.Itoa(*detail.Index) + "]"
-		if rest, ok := strings.CutPrefix(detail.Field, "data.highlights"); ok {
-			err.Details[i].Field = "data.highlights" + at + rest
-		} else {
-			err.Details[i].Field = detail.Field + at
-		}
-		err.Details[i].Index = nil
-	}
 }
 
 // EntryWriteResult is the structured content of add_or_update_profile_entry (profile-write.v1 section 5).

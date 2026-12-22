@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
@@ -19,7 +21,7 @@ func (a *App) AddOrUpdateProfileEntry(ctx context.Context, auth AuthToken, args 
 	if err != nil {
 		var coded *domain.Error
 		if errors.As(err, &coded) {
-			domain.BracketDetailIndexes(coded)
+			bracketDetailIndexes(coded)
 		}
 		return nil, fmt.Errorf("writing a profile entry: %w", err)
 	}
@@ -108,6 +110,23 @@ func (a *App) addEntry(ctx context.Context, tx domain.Tx, section domain.Profile
 		displayStyle = "full"
 	}
 	return a.insertEntry(ctx, tx, section, data, displayStyle, req.IsFeatured != nil && *req.IsFeatured)
+}
+
+// bracketDetailIndexes rewrites a coded error's list positions into the field path, as a single-item
+// write reports them: data.highlights[1].text, with no index (profile-write.v1 section 6).
+func bracketDetailIndexes(err *domain.Error) {
+	for i, detail := range err.Details {
+		if detail.Index == nil {
+			continue
+		}
+		at := "[" + strconv.Itoa(*detail.Index) + "]"
+		if rest, ok := strings.CutPrefix(detail.Field, "data.highlights"); ok {
+			err.Details[i].Field = "data.highlights" + at + rest
+		} else {
+			err.Details[i].Field = detail.Field + at
+		}
+		err.Details[i].Index = nil
+	}
 }
 
 // orderedHighlightIDs returns the IDs in stored order, never nil.
