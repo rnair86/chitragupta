@@ -262,6 +262,18 @@ func TestAddProfileEntryRejectsAndWritesNothing(t *testing.T) {
 			data("highlights", []any{map[string]any{"id": unknown, "text": "x"}}),
 			"invalid_input", "data.highlights[0].id",
 		},
+		"highlight with a null id": {
+			data("highlights", []any{map[string]any{"text": "a"}, map[string]any{"id": nil, "text": "b"}}),
+			"invalid_input", "data.highlights[1].id",
+		},
+		"highlight with an empty id": {
+			data("highlights", []any{map[string]any{"text": "a"}, map[string]any{"id": "", "text": "b"}}),
+			"invalid_input", "data.highlights[1].id",
+		},
+		"highlight with a blank id": {
+			data("highlights", []any{map[string]any{"text": "a"}, map[string]any{"id": "  ", "text": "b"}}),
+			"invalid_input", "data.highlights[1].id",
+		},
 		"empty highlight": {
 			data("highlights", []any{map[string]any{"text": "a"}, map[string]any{"text": ""}}),
 			"invalid_input", "data.highlights[1].text",

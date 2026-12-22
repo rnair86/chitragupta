@@ -386,3 +386,18 @@ func TestBrowserEntryWritesStayAttributedToTheUser(t *testing.T) {
 		}
 	}
 }
+
+// The MCP create refuses any highlight id key; the browser create reads a blank one as absent (rest-routes 4.3).
+func TestBrowserCreateTreatsABlankHighlightIDAsNew(t *testing.T) {
+	svc, _, userID := newMember(t)
+	entry, err := svc.CreateProfileEntry(t.Context(), userID, sectionID(t, svc, userID, "work"), json.RawMessage(
+		`{"name":"A","position":"B","startDate":"2020","highlights":[{"id":null,"text":"a"},{"id":"","text":"b"},{"id":"  ","text":"c"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range highlightsOf(t, entry) {
+		if h["id"] == "" {
+			t.Errorf("highlight %v got no new ID", h)
+		}
+	}
+}

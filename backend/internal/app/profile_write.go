@@ -91,7 +91,15 @@ func (a *App) addEntry(ctx context.Context, tx domain.Tx, section domain.Profile
 	if req.IsFeatured != nil && section.EntryType != domain.EntryTypeSkill {
 		return none, domain.InvalidField("is_featured", nil, notAllowed)
 	}
-	// With no existing IDs, a highlight that carries one is refused.
+	// Read the raw request: validation turns a null or blank id into the same thing as no id.
+	highlights, _ := req.Data["highlights"].([]any)
+	for i, item := range highlights {
+		if h, ok := item.(map[string]any); ok {
+			if _, present := h["id"]; present {
+				return none, domain.InvalidField("data.highlights.id", &i, "is not allowed when creating an entry")
+			}
+		}
+	}
 	if err := finishEntryData(section.EntryType, data, nil); err != nil {
 		return none, err
 	}
