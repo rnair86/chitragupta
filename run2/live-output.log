@@ -1,0 +1,32 @@
+seed member: demo
+work section: 01a29eab-3357-7b65-ac04-996bdf38e4d4
+## create
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"revision\":{\"id\":\"01a29eab-3744-7b10-99c9-d6ba9e48819f\",\"version\":13},\"entry\":{\"entry_id\":\"01a29eab-3742-7f9d-9ca2-662f0be91d0b\",\"section_id\":\"01a29eab-3357-7b65-ac04-996bdf38e4d4\",\"version\":1,\"outcome\":\"created\",\"highlight_ids\":[\"01a29eab-3742-7f9b-a275-8c69ea99636d\",\"01a29eab-3742-7f9c-b17e-356f9b036ab7\"]}}"}],"structuredContent":{"revision":{"id":"01a29eab-3744-7b10-99c9-d6ba9e48819f","version":13},"entry":{"entry_id":"01a29eab-3742-7f9d-9ca2-662f0be91d0b","section_id":"01a29eab-3357-7b65-ac04-996bdf38e4d4","version":1,"outcome":"created","highlight_ids":["01a29eab-3742-7f9b-a275-8c69ea99636d","01a29eab-3742-7f9c-b17e-356f9b036ab7"]}}}}
+## tailoring tools/list
+['get_document', 'get_profile', 'list_documents', 'render_document', 'save_resume']
+## tailoring call
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"error\":{\"code\":\"forbidden\",\"message\":\"This token does not have the required scope for this tool\"}}"}],"structuredContent":{"error":{"code":"forbidden","message":"This token does not have the required scope for this tool"}},"isError":true}}
+## unknown section
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"error\":{\"code\":\"not_found\",\"message\":\"Some IDs were not found\",\"details\":[{\"field\":\"section_id\",\"message\":\"01960a3e-8000-7a00-8000-000000000999 not found\"}]}}"}],"structuredContent":{"error":{"code":"not_found","message":"Some IDs were not found","details":[{"field":"section_id","message":"01960a3e-8000-7a00-8000-000000000999 not found"}]}},"isError":true}}
+## highlight id null
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"error\":{\"code\":\"invalid_input\",\"message\":\"Some fields are not valid\",\"details\":[{\"field\":\"data.highlights[0].id\",\"message\":\"is not allowed when creating an entry\"}]}}"}],"structuredContent":{"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"data.highlights[0].id","message":"is not allowed when creating an entry"}]}},"isError":true}}
+## highlight id ""
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"error\":{\"code\":\"invalid_input\",\"message\":\"Some fields are not valid\",\"details\":[{\"field\":\"data.highlights[0].id\",\"message\":\"is not allowed when creating an entry\"}]}}"}],"structuredContent":{"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"data.highlights[0].id","message":"is not allowed when creating an entry"}]}},"isError":true}}
+## highlight id "  "
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"error\":{\"code\":\"invalid_input\",\"message\":\"Some fields are not valid\",\"details\":[{\"field\":\"data.highlights[0].id\",\"message\":\"is not allowed when creating an entry\"}]}}"}],"structuredContent":{"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"data.highlights[0].id","message":"is not allowed when creating an entry"}]}},"isError":true}}
+## history
+(1, 'system', None, 'Starting profile')
+(2, 'user', None, '')
+(3, 'user', None, '')
+(4, 'user', None, '')
+(5, 'user', None, '')
+(6, 'user', None, '')
+(7, 'user', None, '')
+(8, 'user', None, '')
+(9, 'user', None, '')
+(10, 'user', None, '')
+(11, 'user', None, '')
+(12, 'user', None, '')
+(13, 'agent', 'Profile import', '')
+[(1, 1, 'full', 0)]
+## profile text in server log: 0
