@@ -20,7 +20,7 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 
 	// Seed Alice's basics, visible work entry (with highlights + summary), soft-deleted work entry,
 	// and a hidden education section. Seed Bob's distinct profile to prove strict isolation.
-	if _, err := env.app.SaveProfileBasics(ctx, env.alice.ID, app.BasicsInput{
+	if _, err := env.app.SaveProfileBasics(ctx, env.aliceSession, app.BasicsInput{
 		ExpectedVersion: 0,
 		Name:            "Alice Example",
 		Title:           "Staff Engineer",
@@ -32,7 +32,7 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.app.SaveProfileBasics(ctx, env.bob.ID, app.BasicsInput{
+	if _, err := env.app.SaveProfileBasics(ctx, env.bobSession, app.BasicsInput{
 		ExpectedVersion: 0,
 		Name:            "Bob Secret",
 		Title:           "Architect",
@@ -52,7 +52,7 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 			workSection = s
 		}
 	}
-	if _, err := env.app.CreateProfileEntry(ctx, env.alice.ID, workSecID, json.RawMessage(`{
+	if _, err := env.app.CreateProfileEntry(ctx, env.aliceSession, workSecID, json.RawMessage(`{
 		"name": "Example Robotics",
 		"position": "Staff Engineer",
 		"employment_type": "full_time",
@@ -66,7 +66,7 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 	}`)); err != nil {
 		t.Fatal(err)
 	}
-	deletedEntry, err := env.app.CreateProfileEntry(ctx, env.alice.ID, workSecID, json.RawMessage(`{
+	deletedEntry, err := env.app.CreateProfileEntry(ctx, env.aliceSession, workSecID, json.RawMessage(`{
 		"name": "Deleted Corp",
 		"position": "Intern",
 		"startDate": "2019-06"
@@ -74,7 +74,7 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := env.app.DeleteProfileEntry(ctx, env.alice.ID, deletedEntry.ID, deletedEntry.Version); err != nil {
+	if err := env.app.DeleteProfileEntry(ctx, env.aliceSession, deletedEntry.ID, deletedEntry.Version); err != nil {
 		t.Fatal(err)
 	}
 	// Add a hidden custom section to verify include_hidden filtering.

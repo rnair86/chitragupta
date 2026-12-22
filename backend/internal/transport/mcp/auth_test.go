@@ -21,14 +21,16 @@ import (
 )
 
 type testMCPEnv struct {
-	app      *app.App
-	store    *sqlite.Store
-	handler  http.Handler
-	logs     *bytes.Buffer
-	alice    domain.User
-	bob      domain.User
-	admin    domain.User
-	renderer *fakeRenderer
+	app          *app.App
+	store        *sqlite.Store
+	handler      http.Handler
+	logs         *bytes.Buffer
+	alice        domain.User
+	bob          domain.User
+	admin        domain.User
+	aliceSession domain.Session
+	bobSession   domain.Session
+	renderer     *fakeRenderer
 }
 
 func newTestMCPEnv(t *testing.T, opts ...mcptransport.Option) *testMCPEnv {
@@ -68,6 +70,35 @@ func newTestMCPEnvWith(t *testing.T, appOpts app.Options, opts ...mcptransport.O
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Browser profile writes used as test setup need active, non-gated members with sessions.
+	aliceSession, bobSession := domain.Session{}, domain.Session{}
+	now := time.Now().UTC()
+	err = store.InTx(ctx, func(tx domain.Tx) error {
+		for _, member := range []struct {
+			user    domain.User
+			token   string
+			session *domain.Session
+		}{
+			{alice, "alice-session-" + alice.ID, &aliceSession},
+			{bob, "bob-session-" + bob.ID, &bobSession},
+		} {
+			if err := tx.UpdateUserPassword(ctx, member.user.ID, member.user.PasswordHash, false); err != nil {
+				return err
+			}
+			sess := domain.Session{
+				ID: domain.NewID(), UserID: member.user.ID, TokenHash: member.token,
+				ExpiresAt: now.Add(time.Hour), CreatedAt: now,
+			}
+			if err := tx.CreateSession(ctx, sess); err != nil {
+				return err
+			}
+			*member.session = sess
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
@@ -81,14 +112,16 @@ func newTestMCPEnvWith(t *testing.T, appOpts app.Options, opts ...mcptransport.O
 	}, opts...)
 
 	return &testMCPEnv{
-		app:      application,
-		store:    store,
-		handler:  handler,
-		logs:     &logs,
-		alice:    alice,
-		bob:      bob,
-		admin:    admin,
-		renderer: renderer,
+		app:          application,
+		store:        store,
+		handler:      handler,
+		logs:         &logs,
+		alice:        alice,
+		bob:          bob,
+		admin:        admin,
+		aliceSession: aliceSession,
+		bobSession:   bobSession,
+		renderer:     renderer,
 	}
 }
 

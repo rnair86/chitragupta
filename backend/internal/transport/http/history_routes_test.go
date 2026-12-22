@@ -477,6 +477,17 @@ type restoreDTO struct {
 
 func restoreURL(id string) string { return testBase + "/api/v1/profile/revisions/" + id + "/restore" }
 
+// sessionFor returns the browser session behind an active member's cookie, for tests that call
+// app browser writes directly as setup.
+func (e *authTestEnv) sessionFor(t *testing.T, cookie *http.Cookie) domain.Session {
+	t.Helper()
+	auth, err := e.app.AuthenticateSession(context.Background(), cookie.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return auth.Session
+}
+
 func restoreBody(current string) string {
 	return `{"current_revision_id":"` + current + `","mode":"restore_only"}`
 }
@@ -487,17 +498,18 @@ func (e *authTestEnv) restorableMember(t *testing.T, username string) (userID st
 	t.Helper()
 	ctx := context.Background()
 	userID, cookie = e.activeMember(t, username)
-	if _, err := e.app.SaveProfileBasics(ctx, userID, app.BasicsInput{ExpectedVersion: 0, Name: "Jordan Example", Custom: json.RawMessage(`{}`)}); err != nil {
+	session := e.sessionFor(t, cookie)
+	if _, err := e.app.SaveProfileBasics(ctx, session, app.BasicsInput{ExpectedVersion: 0, Name: "Jordan Example", Custom: json.RawMessage(`{}`)}); err != nil {
 		t.Fatal(err)
 	}
 	profile, err := e.app.GetProfile(ctx, userID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.app.CreateProfileEntry(ctx, userID, profile.Sections[0].ID, json.RawMessage(`{"name":"Acme","position":"Engineer","startDate":"2022"}`)); err != nil {
+	if _, err := e.app.CreateProfileEntry(ctx, session, profile.Sections[0].ID, json.RawMessage(`{"name":"Acme","position":"Engineer","startDate":"2022"}`)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.app.SaveProfileBasics(ctx, userID, app.BasicsInput{ExpectedVersion: 1, Name: "Renamed", Custom: json.RawMessage(`{}`)}); err != nil {
+	if _, err := e.app.SaveProfileBasics(ctx, session, app.BasicsInput{ExpectedVersion: 1, Name: "Renamed", Custom: json.RawMessage(`{}`)}); err != nil {
 		t.Fatal(err)
 	}
 	page, err := e.app.ListProfileRevisions(ctx, userID, nil)
@@ -662,20 +674,21 @@ func TestRestoreMergeRouteAppliesPairsConflictsAndKeptEntries(t *testing.T) {
 	env := newAuthTestEnv(t, false, 50, nil)
 	ctx := context.Background()
 	userID, cookie := env.activeMember(t, "maya")
+	session := env.sessionFor(t, cookie)
 
 	profile, err := env.app.GetProfile(ctx, userID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	workID := profile.Sections[0].ID
-	if _, err := env.app.SaveProfileBasics(ctx, userID, app.BasicsInput{ExpectedVersion: 0, Name: "Jordan Example", Custom: json.RawMessage(`{}`)}); err != nil {
+	if _, err := env.app.SaveProfileBasics(ctx, session, app.BasicsInput{ExpectedVersion: 0, Name: "Jordan Example", Custom: json.RawMessage(`{}`)}); err != nil {
 		t.Fatal(err)
 	}
-	e1, err := env.app.CreateProfileEntry(ctx, userID, workID, json.RawMessage(`{"name":"Acme","position":"Engineer","startDate":"2022"}`))
+	e1, err := env.app.CreateProfileEntry(ctx, session, workID, json.RawMessage(`{"name":"Acme","position":"Engineer","startDate":"2022"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	e2, err := env.app.CreateProfileEntry(ctx, userID, workID, json.RawMessage(`{"name":"Beta","position":"Intern","startDate":"2019"}`))
+	e2, err := env.app.CreateProfileEntry(ctx, session, workID, json.RawMessage(`{"name":"Beta","position":"Intern","startDate":"2019"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -692,7 +705,7 @@ func TestRestoreMergeRouteAppliesPairsConflictsAndKeptEntries(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.app.UpdateProfileEntry(ctx, userID, e1.ID, e1.Version, json.RawMessage(`{"name":"Acme","position":"Staff Engineer","startDate":"2022"}`)); err != nil {
+	if _, err := env.app.UpdateProfileEntry(ctx, session, e1.ID, e1.Version, json.RawMessage(`{"name":"Acme","position":"Staff Engineer","startDate":"2022"}`)); err != nil {
 		t.Fatal(err)
 	}
 	if err := env.store.InTx(ctx, func(tx domain.Tx) error {
@@ -706,14 +719,14 @@ func TestRestoreMergeRouteAppliesPairsConflictsAndKeptEntries(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.app.DeleteProfileEntry(ctx, userID, e2.ID, e2.Version); err != nil {
+	if err := env.app.DeleteProfileEntry(ctx, session, e2.ID, e2.Version); err != nil {
 		t.Fatal(err)
 	}
-	replacement, err := env.app.CreateProfileEntry(ctx, userID, newerWork.ID, json.RawMessage(`{"name":"Beta","position":"Senior Intern","startDate":"2019"}`))
+	replacement, err := env.app.CreateProfileEntry(ctx, session, newerWork.ID, json.RawMessage(`{"name":"Beta","position":"Senior Intern","startDate":"2019"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept, err := env.app.CreateProfileEntry(ctx, userID, newerWork.ID, json.RawMessage(`{"name":"Gamma","position":"Lead","startDate":"2024"}`))
+	kept, err := env.app.CreateProfileEntry(ctx, session, newerWork.ID, json.RawMessage(`{"name":"Gamma","position":"Lead","startDate":"2024"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -786,13 +799,15 @@ func TestRestoreMergeRouteErrorsAndOpenAPISchema(t *testing.T) {
 	env := newAuthTestEnv(t, false, 50, nil)
 	ctx := context.Background()
 	userID, cookie := env.activeMember(t, "maya")
-	noorID, _ := env.activeMember(t, "noor")
+	noorID, noorCookie := env.activeMember(t, "noor")
+	session := env.sessionFor(t, cookie)
+	noorSession := env.sessionFor(t, noorCookie)
 	noorProfile, err := env.app.GetProfile(ctx, noorID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	foreignWorkID := noorProfile.Sections[0].ID
-	foreignEntry, err := env.app.CreateProfileEntry(ctx, noorID, foreignWorkID, json.RawMessage(`{"name":"Other","position":"Eng","startDate":"2020"}`))
+	foreignEntry, err := env.app.CreateProfileEntry(ctx, noorSession, foreignWorkID, json.RawMessage(`{"name":"Other","position":"Eng","startDate":"2020"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -803,7 +818,7 @@ func TestRestoreMergeRouteErrorsAndOpenAPISchema(t *testing.T) {
 	}
 	workID := profile.Sections[0].ID
 	eduID := profile.Sections[1].ID
-	e1, err := env.app.CreateProfileEntry(ctx, userID, workID, json.RawMessage(`{"name":"Acme","position":"Engineer","startDate":"2022"}`))
+	e1, err := env.app.CreateProfileEntry(ctx, session, workID, json.RawMessage(`{"name":"Acme","position":"Engineer","startDate":"2022"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -814,7 +829,7 @@ func TestRestoreMergeRouteErrorsAndOpenAPISchema(t *testing.T) {
 	targetID := targetPage.Revisions[0].ID
 
 	// Update e1 to create a conflict, and add a newer section.
-	if _, err := env.app.UpdateProfileEntry(ctx, userID, e1.ID, e1.Version, json.RawMessage(`{"name":"Acme","position":"Director","startDate":"2022"}`)); err != nil {
+	if _, err := env.app.UpdateProfileEntry(ctx, session, e1.ID, e1.Version, json.RawMessage(`{"name":"Acme","position":"Director","startDate":"2022"}`)); err != nil {
 		t.Fatal(err)
 	}
 	newerEdu := domain.ProfileSection{ID: domain.NewID(), UserID: userID, Slug: "edu-2", Title: "More Edu", EntryType: domain.EntryTypeEducation, SortOrder: 20, IsCustom: true, Version: 1}
@@ -823,7 +838,7 @@ func TestRestoreMergeRouteErrorsAndOpenAPISchema(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	newerEduEntry, err := env.app.CreateProfileEntry(ctx, userID, newerEdu.ID, json.RawMessage(`{"institution":"U","area":"CS","studyType":"BS"}`))
+	newerEduEntry, err := env.app.CreateProfileEntry(ctx, session, newerEdu.ID, json.RawMessage(`{"institution":"U","area":"CS","studyType":"BS"}`))
 	if err != nil {
 		t.Fatal(err)
 	}

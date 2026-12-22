@@ -3,6 +3,8 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"maps"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -58,7 +60,7 @@ func TestCreateEntryAssignsIDsVersionAndRevisions(t *testing.T) {
 	svc, store, userID := newMember(t)
 	work := sectionID(t, svc, userID, "work")
 
-	first, err := svc.CreateProfileEntry(ctx, userID, work, json.RawMessage(workData))
+	first, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), work, json.RawMessage(workData))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +80,7 @@ func TestCreateEntryAssignsIDsVersionAndRevisions(t *testing.T) {
 		t.Errorf("revisions = %+v, want the starting profile then the entry", revs)
 	}
 
-	second, err := svc.CreateProfileEntry(ctx, userID, work, json.RawMessage(`{"name":"B","position":"C","startDate":"2020"}`))
+	second, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), work, json.RawMessage(`{"name":"B","position":"C","startDate":"2020"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +137,7 @@ func TestCreateEntryRejectsAndWritesNothing(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := svc.CreateProfileEntry(ctx, userID, tc.section, json.RawMessage(tc.data))
+			_, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), tc.section, json.RawMessage(tc.data))
 			tc.check(t, err)
 			p, _ := svc.GetProfile(ctx, userID)
 			for _, s := range p.Sections {
@@ -154,7 +156,7 @@ func TestUpdateEntryKeepsHighlightIDs(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
 	work := sectionID(t, svc, userID, "work")
-	created, err := svc.CreateProfileEntry(ctx, userID, work, json.RawMessage(workData))
+	created, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), work, json.RawMessage(workData))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +165,7 @@ func TestUpdateEntryKeepsHighlightIDs(t *testing.T) {
 
 	body := `{"name":"Example Robotics","position":"Senior Data Engineer","startDate":"2022-03",
 		"highlights":[{"id":"` + keep + `","text":"Mentored three engineers."},{"text":"Moved jobs to Go."}]}`
-	updated, err := svc.UpdateProfileEntry(ctx, userID, created.ID, 1, json.RawMessage(body))
+	updated, err := svc.UpdateProfileEntry(ctx, memberSession(store, userID), created.ID, 1, json.RawMessage(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +195,7 @@ func TestUpdateEntryIdenticalKeepsVersionAndAddsNoRevision(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
 	work := sectionID(t, svc, userID, "work")
-	created, err := svc.CreateProfileEntry(ctx, userID, work, json.RawMessage(workData))
+	created, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), work, json.RawMessage(workData))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +203,7 @@ func TestUpdateEntryIdenticalKeepsVersionAndAddsNoRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	same, err := svc.UpdateProfileEntry(ctx, userID, created.ID, 1, data)
+	same, err := svc.UpdateProfileEntry(ctx, memberSession(store, userID), created.ID, 1, data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,17 +219,17 @@ func TestUpdateEntryRejectsAndWritesNothing(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
 	work := sectionID(t, svc, userID, "work")
-	created, err := svc.CreateProfileEntry(ctx, userID, work, json.RawMessage(workData))
+	created, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), work, json.RawMessage(workData))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sibling, err := svc.CreateProfileEntry(ctx, userID, work, json.RawMessage(`{"name":"B","position":"C","startDate":"2020","highlights":[{"text":"x"}]}`))
+	sibling, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), work, json.RawMessage(`{"name":"B","position":"C","startDate":"2020","highlights":[{"text":"x"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	siblingHighlight := highlightsOf(t, sibling)[0]["id"].(string)
 	other, _, otherID := newMemberNamed(t, svc, store, "othermember")
-	foreign, err := other.CreateProfileEntry(ctx, otherID, sectionID(t, other, otherID, "work"), json.RawMessage(workData))
+	foreign, err := other.CreateProfileEntry(ctx, memberSession(store, otherID), sectionID(t, other, otherID, "work"), json.RawMessage(workData))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +268,7 @@ func TestUpdateEntryRejectsAndWritesNothing(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := svc.UpdateProfileEntry(ctx, userID, tc.entryID, tc.expected, json.RawMessage(tc.data))
+			_, err := svc.UpdateProfileEntry(ctx, memberSession(store, userID), tc.entryID, tc.expected, json.RawMessage(tc.data))
 			tc.check(t, err)
 			stored, _ := store.ProfileEntryByID(ctx, userID, created.ID)
 			if stored.Version != 1 || stored.Data["position"] != "Data Engineer" {
@@ -283,16 +285,16 @@ func TestDeleteEntrySoftDeletesAndKeepsRevisions(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
 	work := sectionID(t, svc, userID, "work")
-	created, err := svc.CreateProfileEntry(ctx, userID, work, json.RawMessage(workData))
+	created, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), work, json.RawMessage(workData))
 	if err != nil {
 		t.Fatal(err)
 	}
 	before := store.revisionsFor(userID)
 
-	if err := svc.DeleteProfileEntry(ctx, userID, created.ID, 2); !errors.Is(err, domain.ErrConflict) {
+	if err := svc.DeleteProfileEntry(ctx, memberSession(store, userID), created.ID, 2); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("stale delete err = %v, want ErrConflict", err)
 	}
-	if err := svc.DeleteProfileEntry(ctx, userID, created.ID, 1); err != nil {
+	if err := svc.DeleteProfileEntry(ctx, memberSession(store, userID), created.ID, 1); err != nil {
 		t.Fatal(err)
 	}
 	p, _ := svc.GetProfile(ctx, userID)
@@ -312,7 +314,7 @@ func TestDeleteEntrySoftDeletesAndKeepsRevisions(t *testing.T) {
 			t.Errorf("revision %d changed: %+v -> %+v", i, r, after[i])
 		}
 	}
-	if err := svc.DeleteProfileEntry(ctx, userID, created.ID, 2); !errors.Is(err, domain.ErrNotFound) {
+	if err := svc.DeleteProfileEntry(ctx, memberSession(store, userID), created.ID, 2); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("second delete err = %v, want ErrNotFound", err)
 	}
 }
@@ -321,11 +323,11 @@ func TestDeleteEntryOfAnotherMemberIsNotFound(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
 	other, _, otherID := newMemberNamed(t, svc, store, "othermember")
-	foreign, err := other.CreateProfileEntry(ctx, otherID, sectionID(t, other, otherID, "work"), json.RawMessage(workData))
+	foreign, err := other.CreateProfileEntry(ctx, memberSession(store, otherID), sectionID(t, other, otherID, "work"), json.RawMessage(workData))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.DeleteProfileEntry(ctx, userID, foreign.ID, 1); !errors.Is(err, domain.ErrNotFound) {
+	if err := svc.DeleteProfileEntry(ctx, memberSession(store, userID), foreign.ID, 1); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 	if store.profileEntries[foreign.ID].DeletedAt != nil {
@@ -340,6 +342,7 @@ func newMemberNamed(t *testing.T, svc *App, store *fakeStore, username string) (
 	if err != nil {
 		t.Fatal(err)
 	}
+	activateMember(store, user.ID)
 	return svc, store, user.ID
 }
 
@@ -350,7 +353,7 @@ func TestEntryFailureAfterTheStartingRevisionStoresNeitherRevision(t *testing.T)
 	svc := New(failing, &fakeHasher{})
 	work := sectionID(t, svc, userID, "work")
 
-	if _, err := svc.CreateProfileEntry(ctx, userID, work, json.RawMessage(workData)); err == nil {
+	if _, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), work, json.RawMessage(workData)); err == nil {
 		t.Fatal("create succeeded although the second revision append failed")
 	}
 	if n := len(store.revisionsFor(userID)); n != 0 {
@@ -364,15 +367,15 @@ func TestEntryFailureAfterTheStartingRevisionStoresNeitherRevision(t *testing.T)
 func TestBrowserEntryWritesStayAttributedToTheUser(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
-	entry, err := svc.CreateProfileEntry(ctx, userID, sectionID(t, svc, userID, "work"), json.RawMessage(workData))
+	entry, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), sectionID(t, svc, userID, "work"), json.RawMessage(workData))
 	if err != nil {
 		t.Fatal(err)
 	}
-	updated, err := svc.UpdateProfileEntry(ctx, userID, entry.ID, 1, json.RawMessage(`{"name":"B","position":"C","startDate":"2020"}`))
+	updated, err := svc.UpdateProfileEntry(ctx, memberSession(store, userID), entry.ID, 1, json.RawMessage(`{"name":"B","position":"C","startDate":"2020"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.DeleteProfileEntry(ctx, userID, entry.ID, updated.Version); err != nil {
+	if err := svc.DeleteProfileEntry(ctx, memberSession(store, userID), entry.ID, updated.Version); err != nil {
 		t.Fatal(err)
 	}
 
@@ -389,8 +392,8 @@ func TestBrowserEntryWritesStayAttributedToTheUser(t *testing.T) {
 
 // The MCP create refuses any highlight id key; the browser create reads a blank one as absent (rest-routes 4.3).
 func TestBrowserCreateTreatsABlankHighlightIDAsNew(t *testing.T) {
-	svc, _, userID := newMember(t)
-	entry, err := svc.CreateProfileEntry(t.Context(), userID, sectionID(t, svc, userID, "work"), json.RawMessage(
+	svc, store, userID := newMember(t)
+	entry, err := svc.CreateProfileEntry(t.Context(), memberSession(store, userID), sectionID(t, svc, userID, "work"), json.RawMessage(
 		`{"name":"A","position":"B","startDate":"2020","highlights":[{"id":null,"text":"a"},{"id":"","text":"b"},{"id":"  ","text":"c"}]}`))
 	if err != nil {
 		t.Fatal(err)
@@ -399,5 +402,65 @@ func TestBrowserCreateTreatsABlankHighlightIDAsNew(t *testing.T) {
 		if h["id"] == "" {
 			t.Errorf("highlight %v got no new ID", h)
 		}
+	}
+}
+
+func TestProfileEntryWritesRecheckTheSessionInsideTheTransaction(t *testing.T) {
+	operations := []struct {
+		name string
+		run  func(svc *App, session domain.Session, work string, entry domain.ProfileEntry) error
+	}{
+		{"create", func(svc *App, session domain.Session, work string, _ domain.ProfileEntry) error {
+			_, err := svc.CreateProfileEntry(t.Context(), session, work, json.RawMessage(`{"name":"Second","position":"Eng","startDate":"2020"}`))
+			return err
+		}},
+		{"update", func(svc *App, session domain.Session, _ string, entry domain.ProfileEntry) error {
+			_, err := svc.UpdateProfileEntry(t.Context(), session, entry.ID, entry.Version, json.RawMessage(`{"name":"Changed","position":"Changed","startDate":"2020"}`))
+			return err
+		}},
+		{"delete", func(svc *App, session domain.Session, _ string, entry domain.ProfileEntry) error {
+			return svc.DeleteProfileEntry(t.Context(), session, entry.ID, entry.Version)
+		}},
+	}
+	for _, op := range operations {
+		for _, tc := range sessionDenialCases() {
+			t.Run(op.name+"/"+tc.name, func(t *testing.T) {
+				ctx := t.Context()
+				svc, store, userID := newMember(t)
+				session := memberSession(store, userID)
+				work := sectionID(t, svc, userID, "work")
+				entry, err := svc.CreateProfileEntry(ctx, session, work, json.RawMessage(workData))
+				if err != nil {
+					t.Fatal(err)
+				}
+				basicsBefore := maps.Clone(store.profileBasics)
+				sectionsBefore := maps.Clone(store.profileSections)
+				entriesBefore := maps.Clone(store.profileEntries)
+				revisionsBefore := maps.Clone(store.profileRevisions)
+
+				tc.mutate(store, userID, session)
+				tc.want(t, op.run(svc, session, work, entry))
+
+				if !reflect.DeepEqual(store.profileBasics, basicsBefore) ||
+					!reflect.DeepEqual(store.profileSections, sectionsBefore) ||
+					!reflect.DeepEqual(store.profileEntries, entriesBefore) ||
+					!reflect.DeepEqual(store.profileRevisions, revisionsBefore) {
+					t.Error("a refused entry write changed profile rows or revisions")
+				}
+			})
+		}
+	}
+}
+
+func TestCreateSeedProfileEntryNeedsNoSession(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+	work := sectionID(t, svc, userID, "work")
+	entry, err := svc.CreateSeedProfileEntry(ctx, userID, work, json.RawMessage(workData))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Version != 1 || entry.SectionID != work || len(store.revisionsFor(userID)) != 2 {
+		t.Errorf("entry = %+v, revisions = %d", entry, len(store.revisionsFor(userID)))
 	}
 }

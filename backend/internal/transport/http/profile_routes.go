@@ -186,9 +186,9 @@ func registerProfileRoutes(api huma.API, deps apiDeps) {
 		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict},
 		Middlewares: memberOnly,
 	}, func(ctx context.Context, _ *getProfileInput) (*getProfileOutput, error) {
-		auth, ok := authSessionFromContext(ctx)
-		if !ok {
-			return nil, mapDomainError(ctx, deps.cfg.Logger, domain.ErrUnauthorized, "Sign in to continue")
+		auth, err := requireAuthSession(ctx, deps.cfg.Logger)
+		if err != nil {
+			return nil, err
 		}
 		profile, err := deps.cfg.App.GetProfile(ctx, auth.User.ID)
 		if err != nil {
@@ -259,9 +259,9 @@ func registerProfileBasicsRoutes(api huma.API, deps apiDeps) {
 		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict},
 		Middlewares: huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleUser)},
 	}, func(ctx context.Context, in *putBasicsInput) (*putBasicsOutput, error) {
-		auth, ok := authSessionFromContext(ctx)
-		if !ok {
-			return nil, mapDomainError(ctx, deps.cfg.Logger, domain.ErrUnauthorized, "Sign in to continue")
+		auth, err := requireAuthSession(ctx, deps.cfg.Logger)
+		if err != nil {
+			return nil, err
 		}
 		b := in.Body
 		links := make([]domain.Link, 0, len(b.Links))
@@ -272,7 +272,7 @@ func registerProfileBasicsRoutes(api huma.API, deps apiDeps) {
 		for _, v := range b.SummaryVariants {
 			variants = append(variants, domain.SummaryVariant{ID: v.ID, Name: v.Name, Headline: v.Headline, Summary: v.Summary})
 		}
-		saved, err := deps.cfg.App.SaveProfileBasics(ctx, auth.User.ID, app.BasicsInput{
+		saved, err := deps.cfg.App.SaveProfileBasics(ctx, auth.Session, app.BasicsInput{
 			ExpectedVersion: b.ExpectedVersion,
 			Name:            b.Name,
 			Title:           b.Title,
@@ -322,12 +322,12 @@ type entryOutput struct {
 
 func registerProfileEntryRoutes(api huma.API, deps apiDeps) {
 	memberOnly := huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleUser)}
-	member := func(ctx context.Context) (string, error) {
-		auth, ok := authSessionFromContext(ctx)
-		if !ok {
-			return "", mapDomainError(ctx, deps.cfg.Logger, domain.ErrUnauthorized, "Sign in to continue")
+	member := func(ctx context.Context) (domain.Session, error) {
+		auth, err := requireAuthSession(ctx, deps.cfg.Logger)
+		if err != nil {
+			return domain.Session{}, err
 		}
-		return auth.User.ID, nil
+		return auth.Session, nil
 	}
 
 	huma.Register(api, huma.Operation{
@@ -340,11 +340,11 @@ func registerProfileEntryRoutes(api huma.API, deps apiDeps) {
 		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
 		Middlewares:   memberOnly,
 	}, func(ctx context.Context, in *createEntryInput) (*entryOutput, error) {
-		userID, err := member(ctx)
+		session, err := member(ctx)
 		if err != nil {
 			return nil, err
 		}
-		created, err := deps.cfg.App.CreateProfileEntry(ctx, userID, in.SectionID, json.RawMessage(in.Body.Data))
+		created, err := deps.cfg.App.CreateProfileEntry(ctx, session, in.SectionID, json.RawMessage(in.Body.Data))
 		if err != nil {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
 		}
@@ -360,11 +360,11 @@ func registerProfileEntryRoutes(api huma.API, deps apiDeps) {
 		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
 		Middlewares: memberOnly,
 	}, func(ctx context.Context, in *updateEntryInput) (*entryOutput, error) {
-		userID, err := member(ctx)
+		session, err := member(ctx)
 		if err != nil {
 			return nil, err
 		}
-		saved, err := deps.cfg.App.UpdateProfileEntry(ctx, userID, in.EntryID, in.Body.ExpectedVersion, json.RawMessage(in.Body.Data))
+		saved, err := deps.cfg.App.UpdateProfileEntry(ctx, session, in.EntryID, in.Body.ExpectedVersion, json.RawMessage(in.Body.Data))
 		if err != nil {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
 		}
@@ -381,11 +381,11 @@ func registerProfileEntryRoutes(api huma.API, deps apiDeps) {
 		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
 		Middlewares:   memberOnly,
 	}, func(ctx context.Context, in *deleteEntryInput) (*struct{}, error) {
-		userID, err := member(ctx)
+		session, err := member(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if err := deps.cfg.App.DeleteProfileEntry(ctx, userID, in.EntryID, in.ExpectedVersion); err != nil {
+		if err := deps.cfg.App.DeleteProfileEntry(ctx, session, in.EntryID, in.ExpectedVersion); err != nil {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
 		}
 		return nil, nil

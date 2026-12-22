@@ -2,7 +2,10 @@ package httptransport
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -114,6 +117,69 @@ func TestGetProfileIncludesFieldDefinitions(t *testing.T) {
 	}
 	if strings.Contains(w.Body.String(), `"enum_values":null`) || strings.Contains(w.Body.String(), `"enum_values":[]`) {
 		t.Errorf("enum_values present on a non-enum field: %s", w.Body)
+	}
+}
+
+func TestProfileEntryRoutesRecheckSessionInsideTheWrite(t *testing.T) {
+	env, hook := newHookedAuthEnv(t)
+	operations := []struct {
+		name string
+		run  func(env *authTestEnv, cookie *http.Cookie, work string, entry entryDTO) *httptest.ResponseRecorder
+	}{
+		{"create", func(env *authTestEnv, cookie *http.Cookie, work string, _ entryDTO) *httptest.ResponseRecorder {
+			return doJSON(env.handler, http.MethodPost, entriesPath(work),
+				`{"data":{"name":"Blocked","position":"Engineer","startDate":"2020"}}`, sameOrigin, cookie)
+		}},
+		{"update", func(env *authTestEnv, cookie *http.Cookie, _ string, entry entryDTO) *httptest.ResponseRecorder {
+			return doJSON(env.handler, http.MethodPut, entryPath(entry.ID),
+				`{"expected_version":`+strconv.Itoa(entry.Version)+`,"data":{"name":"Blocked","position":"Engineer","startDate":"2020"}}`,
+				sameOrigin, cookie)
+		}},
+		{"delete", func(env *authTestEnv, cookie *http.Cookie, _ string, entry entryDTO) *httptest.ResponseRecorder {
+			return doJSON(env.handler, http.MethodDelete, deletePath(entry.ID, entry.Version), "", sameOrigin, cookie)
+		}},
+	}
+	for opIdx, op := range operations {
+		for caseIdx, tc := range sessionAfterMiddlewareCases() {
+			t.Run(op.name+"/"+tc.name, func(t *testing.T) {
+				ctx := t.Context()
+				user, cookie := activeMember(t, env, fmt.Sprintf("entryrecheck%d%d%s", opIdx, caseIdx, op.name))
+				p, _ := getProfileDTO(t, env, cookie)
+				work := sectionBySlug(t, p, "work")
+				w := doJSON(env.handler, http.MethodPost, entriesPath(work),
+					`{"data":{"name":"Baseline","position":"Engineer","startDate":"2020"}}`, sameOrigin, cookie)
+				if w.Code != http.StatusCreated {
+					t.Fatalf("baseline create = %d %s", w.Code, w.Body)
+				}
+				entry := decodeEntry(t, w.Body.Bytes())
+				beforeProfile, err := env.app.GetProfile(ctx, user.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				beforeRevisions, err := env.app.ListProfileRevisions(ctx, user.ID, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				tc.arm(t, env, hook, cookie)
+				assertSessionAfterMiddlewareOutcome(t, op.run(env, cookie, work, entry), tc)
+
+				afterProfile, err := env.app.GetProfile(ctx, user.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				afterRevisions, err := env.app.ListProfileRevisions(ctx, user.ID, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(beforeProfile, afterProfile) {
+					t.Errorf("profile changed after refused write: before %+v, after %+v", beforeProfile, afterProfile)
+				}
+				if !reflect.DeepEqual(beforeRevisions, afterRevisions) {
+					t.Errorf("revisions changed after refused write: before %+v, after %+v", beforeRevisions, afterRevisions)
+				}
+			})
+		}
 	}
 }
 

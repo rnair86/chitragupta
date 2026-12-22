@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
@@ -26,6 +27,25 @@ func (s *fakeStore) revisionsFor(userID string) []domain.ProfileRevision {
 	return out
 }
 
+// memberSession returns a browser session for userID, adding one when the test has none.
+func memberSession(store *fakeStore, userID string) domain.Session {
+	for _, s := range store.sessions {
+		if s.UserID == userID {
+			return s
+		}
+	}
+	return addSession(store, userID, "session-"+userID)
+}
+
+// activateMember clears the first-sign-in password gate and gives the member a session, as
+// after they changed their temporary password. Tests that exercise the gate set it again.
+func activateMember(store *fakeStore, userID string) domain.Session {
+	user := store.users[userID]
+	user.MustChangePassword = false
+	store.users[userID] = user
+	return memberSession(store, userID)
+}
+
 func newMember(t *testing.T) (*App, *fakeStore, string) {
 	t.Helper()
 	store := newFakeStore()
@@ -34,7 +54,146 @@ func newMember(t *testing.T) (*App, *fakeStore, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	activateMember(store, user.ID)
 	return svc, store, user.ID
+}
+
+type sessionDenial struct {
+	name   string
+	mutate func(store *fakeStore, userID string, session domain.Session)
+	want   func(t *testing.T, err error)
+}
+
+func mustChangeError(t *testing.T, err error) {
+	t.Helper()
+	var coded *domain.Error
+	if !errors.As(err, &coded) || coded.Code != "forbidden" ||
+		coded.Message != "Change your password to continue" ||
+		len(coded.Details) != 1 ||
+		coded.Details[0].Field != "must_change_password" ||
+		coded.Details[0].Message != "A new password is required" {
+		t.Fatalf("error = %#v, want the must_change_password forbidden gate", err)
+	}
+}
+
+func unauthorizedError(t *testing.T, err error) {
+	t.Helper()
+	if !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("error = %v, want ErrUnauthorized", err)
+	}
+}
+
+func forbiddenRoleError(t *testing.T, err error) {
+	t.Helper()
+	if !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("error = %v, want ErrForbidden", err)
+	}
+}
+
+func mutateDeletedSession(store *fakeStore, _ string, session domain.Session) {
+	delete(store.sessions, session.ID)
+}
+
+func mutateExpiredSession(store *fakeStore, _ string, session domain.Session) {
+	s := store.sessions[session.ID]
+	s.ExpiresAt = time.Now().UTC().Add(-time.Minute)
+	store.sessions[session.ID] = s
+}
+
+func mutateRemovedAccount(store *fakeStore, userID string, _ domain.Session) {
+	delete(store.users, userID)
+}
+
+func mutateDisabledAccount(store *fakeStore, userID string, _ domain.Session) {
+	u := store.users[userID]
+	at := time.Now().UTC()
+	u.DisabledAt = &at
+	store.users[userID] = u
+}
+
+func mutateMustChangePassword(store *fakeStore, userID string, _ domain.Session) {
+	u := store.users[userID]
+	u.MustChangePassword = true
+	store.users[userID] = u
+}
+
+func mutateNonUserRole(store *fakeStore, userID string, _ domain.Session) {
+	u := store.users[userID]
+	u.Role = domain.RoleAdmin
+	store.users[userID] = u
+}
+
+// sessionDenialCases are the credential changes that must stop a write inside its transaction,
+// including combinations that prove the check order (401 before gate before role).
+func sessionDenialCases() []sessionDenial {
+	return []sessionDenial{
+		{name: "deleted session", mutate: mutateDeletedSession, want: unauthorizedError},
+		{name: "expired session", mutate: mutateExpiredSession, want: unauthorizedError},
+		{name: "removed account", mutate: mutateRemovedAccount, want: unauthorizedError},
+		{name: "disabled account", mutate: mutateDisabledAccount, want: unauthorizedError},
+		{name: "must change password", mutate: mutateMustChangePassword, want: mustChangeError},
+		{name: "admin role", mutate: mutateNonUserRole, want: forbiddenRoleError},
+		{name: "deleted session wins over account state and role", mutate: func(store *fakeStore, userID string, session domain.Session) {
+			mutateDeletedSession(store, userID, session)
+			mutateDisabledAccount(store, userID, session)
+			mutateMustChangePassword(store, userID, session)
+			mutateNonUserRole(store, userID, session)
+		}, want: unauthorizedError},
+		{name: "expired session wins over the gate", mutate: func(store *fakeStore, userID string, session domain.Session) {
+			mutateExpiredSession(store, userID, session)
+			mutateMustChangePassword(store, userID, session)
+		}, want: unauthorizedError},
+		{name: "disabled account wins over the gate", mutate: func(store *fakeStore, userID string, session domain.Session) {
+			mutateDisabledAccount(store, userID, session)
+			mutateMustChangePassword(store, userID, session)
+		}, want: unauthorizedError},
+		{name: "removed account wins over the gate", mutate: func(store *fakeStore, userID string, session domain.Session) {
+			mutateMustChangePassword(store, userID, session)
+			mutateRemovedAccount(store, userID, session)
+		}, want: unauthorizedError},
+		{name: "gate wins over the role", mutate: func(store *fakeStore, userID string, session domain.Session) {
+			mutateMustChangePassword(store, userID, session)
+			mutateNonUserRole(store, userID, session)
+		}, want: mustChangeError},
+	}
+}
+
+func TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction(t *testing.T) {
+	for _, tc := range sessionDenialCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			svc, store, userID := newMember(t)
+			session := memberSession(store, userID)
+			tc.mutate(store, userID, session)
+
+			// A stale expected_version would be a conflict if the target were read first.
+			saved, err := svc.SaveProfileBasics(ctx, session, basicsInput(9, "Blocked Save"))
+			tc.want(t, err)
+			if saved.Version != 0 || saved.Name != "" || saved.UserID != "" {
+				t.Errorf("saved = %+v, want zero value", saved)
+			}
+			if _, ok := store.profileBasics[userID]; ok {
+				t.Error("basics were written by a refused save")
+			}
+			if n := len(store.revisionsFor(userID)); n != 0 {
+				t.Errorf("revisions = %d, want 0", n)
+			}
+		})
+	}
+}
+
+// Seed writes use a session-less path reserved for the seed command; they still write basics and
+// revisions through the same core.
+func TestSaveSeedProfileBasicsNeedsNoSession(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+	saved, err := svc.SaveSeedProfileBasics(ctx, userID, basicsInput(0, "Seed Name"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Version != 1 || saved.Name != "Seed Name" || store.profileBasics[userID].Name != "Seed Name" {
+		t.Errorf("saved = %+v, stored = %+v", saved, store.profileBasics[userID])
+	}
 }
 
 func basicsInput(expected int, name string) BasicsInput {
@@ -53,7 +212,7 @@ func TestSaveBasicsFirstSaveWritesVersionOneAndTheStartingProfilePlusOneRevision
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
 
-	saved, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example"))
+	saved, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(0, "Jordan Example"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,11 +251,11 @@ func TestSaveBasicsFirstSaveWritesVersionOneAndTheStartingProfilePlusOneRevision
 func TestSaveBasicsEqualContentIsANoOp(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
-	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example")); err != nil {
+	if _, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(0, "Jordan Example")); err != nil {
 		t.Fatal(err)
 	}
 
-	again, err := svc.SaveProfileBasics(ctx, userID, basicsInput(1, "Jordan Example"))
+	again, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(1, "Jordan Example"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +274,7 @@ func TestSaveBasicsChangeAppendsTheNextRevision(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
 	for i, name := range []string{"Jordan Example", "Jordan Q. Example", "Jordan Example"} {
-		saved, err := svc.SaveProfileBasics(ctx, userID, basicsInput(i, name))
+		saved, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(i, name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -140,12 +299,12 @@ func TestSaveBasicsChangeAppendsTheNextRevision(t *testing.T) {
 func TestSaveBasicsStaleVersionConflictsAndWritesNothing(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
-	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example")); err != nil {
+	if _, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(0, "Jordan Example")); err != nil {
 		t.Fatal(err)
 	}
 
 	for _, stale := range []int{0, 2} {
-		_, err := svc.SaveProfileBasics(ctx, userID, basicsInput(stale, "Someone Else"))
+		_, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(stale, "Someone Else"))
 		if !errors.Is(err, domain.ErrConflict) {
 			t.Fatalf("expected_version %d: err = %v, want ErrConflict", stale, err)
 		}
@@ -180,7 +339,7 @@ func TestSaveBasicsFailedRevisionAppendCommitsNothing(t *testing.T) {
 	_, store, userID := newMember(t)
 	svc := New(failingRevisions{store}, &fakeHasher{})
 
-	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example")); err == nil {
+	if _, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(0, "Jordan Example")); err == nil {
 		t.Fatal("save succeeded although the revision append failed")
 	}
 	if _, ok := store.profileBasics[userID]; ok {
@@ -193,7 +352,7 @@ func TestSaveBasicsFailedRevisionAppendCommitsNothing(t *testing.T) {
 
 func TestSaveBasicsNormalizesInput(t *testing.T) {
 	ctx := t.Context()
-	svc, _, userID := newMember(t)
+	svc, store, userID := newMember(t)
 	in := BasicsInput{
 		Name:     "  Jordan Example \t",
 		Title:    " Data Engineer ",
@@ -206,7 +365,7 @@ func TestSaveBasicsNormalizesInput(t *testing.T) {
 		},
 		Custom: json.RawMessage(`{"seeking": "Senior roles", "monogram": "JE"}`),
 	}
-	saved, err := svc.SaveProfileBasics(ctx, userID, in)
+	saved, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +454,7 @@ func TestSaveBasicsRejectsInvalidInput(t *testing.T) {
 			in := basicsInput(0, "Jordan Example")
 			tc.edit(&in)
 
-			_, err := svc.SaveProfileBasics(ctx, userID, in)
+			_, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), in)
 			if !errors.Is(err, domain.ErrInvalidInput) {
 				t.Fatalf("err = %v, want ErrInvalidInput", err)
 			}
@@ -320,13 +479,13 @@ func TestSaveBasicsRejectsInvalidInput(t *testing.T) {
 
 func TestSaveBasicsAcceptsBoundaryValues(t *testing.T) {
 	ctx := t.Context()
-	svc, _, userID := newMember(t)
+	svc, store, userID := newMember(t)
 	in := basicsInput(0, strings.Repeat("a", 200))
 	in.Email = ""
 	in.Links = slices.Repeat([]domain.Link{{Label: "L", URL: "http://example.com"}}, 20)
 	in.Custom = json.RawMessage(`{"monogram":"JQEX","n":9007199254740991,"m":-9007199254740991,"tiny":1e-400,"f":1.5e300}`)
 	in.SummaryVariants = []domain.SummaryVariant{{Name: "Default", Summary: strings.Repeat("a", 10_000)}}
-	if _, err := svc.SaveProfileBasics(ctx, userID, in); err != nil {
+	if _, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), in); err != nil {
 		t.Fatalf("boundary values rejected: %v", err)
 	}
 }
@@ -336,7 +495,7 @@ func TestSaveBasicsAcceptsBoundaryValues(t *testing.T) {
 func TestSaveBasicsNoOpStillAppendsARevisionWhenTheLatestSnapshotDiffers(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
-	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example")); err != nil {
+	if _, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(0, "Jordan Example")); err != nil {
 		t.Fatal(err)
 	}
 	old := store.revisionsFor(userID)[1]
@@ -344,7 +503,7 @@ func TestSaveBasicsNoOpStillAppendsARevisionWhenTheLatestSnapshotDiffers(t *test
 	old.ContentHash = strings.Repeat("0", 64)
 	store.profileRevisions[old.ID] = old
 
-	again, err := svc.SaveProfileBasics(ctx, userID, basicsInput(1, "Jordan Example"))
+	again, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(1, "Jordan Example"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +535,7 @@ func TestSaveBasicsWrittenButUnchangedSnapshotAppendsNoRevision(t *testing.T) {
 	}
 	store.profileRevisions[existing.ID] = existing
 
-	saved, err := svc.SaveProfileBasics(ctx, userID, BasicsInput{ExpectedVersion: 0})
+	saved, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), BasicsInput{ExpectedVersion: 0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,10 +549,10 @@ func TestSaveBasicsWrittenButUnchangedSnapshotAppendsNoRevision(t *testing.T) {
 
 func TestSaveBasicsEmptyVariantIDMeansNew(t *testing.T) {
 	ctx := t.Context()
-	svc, _, userID := newMember(t)
+	svc, store, userID := newMember(t)
 	in := basicsInput(0, "Jordan Example")
 	in.SummaryVariants = []domain.SummaryVariant{{ID: "", Name: "A", Summary: "One."}, {ID: "   ", Name: "B", Summary: "Two."}}
-	saved, err := svc.SaveProfileBasics(ctx, userID, in)
+	saved, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,12 +569,12 @@ func TestSaveBasicsKeepsRewrittenNumberTokens(t *testing.T) {
 	svc, store, userID := newMember(t)
 	in := basicsInput(0, "Jordan Example")
 	in.Custom = json.RawMessage(`{"n":1}`)
-	if _, err := svc.SaveProfileBasics(ctx, userID, in); err != nil {
+	if _, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), in); err != nil {
 		t.Fatal(err)
 	}
 	in.ExpectedVersion = 1
 	in.Custom = json.RawMessage(`{"n":1.0}`)
-	saved, err := svc.SaveProfileBasics(ctx, userID, in)
+	saved, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +590,7 @@ func TestSaveBasicsAllEmptyFirstSaveAppendsNoRevisionThenTheNextChangeAppendsBot
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
 
-	saved, err := svc.SaveProfileBasics(ctx, userID, BasicsInput{ExpectedVersion: 0})
+	saved, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), BasicsInput{ExpectedVersion: 0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,7 +601,7 @@ func TestSaveBasicsAllEmptyFirstSaveAppendsNoRevisionThenTheNextChangeAppendsBot
 		t.Fatalf("revisions = %d, want 0", n)
 	}
 
-	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(1, "Jordan Example")); err != nil {
+	if _, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(1, "Jordan Example")); err != nil {
 		t.Fatal(err)
 	}
 	revs := store.revisionsFor(userID)
@@ -481,7 +640,7 @@ func TestSaveBasicsFailureAfterTheStartingRevisionStoresNeitherRevision(t *testi
 	failing := &failingSecondRevision{fakeStore: store}
 	svc := New(failing, &fakeHasher{})
 
-	if _, err := svc.SaveProfileBasics(ctx, userID, basicsInput(0, "Jordan Example")); err == nil {
+	if _, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(0, "Jordan Example")); err == nil {
 		t.Fatal("save succeeded although the second revision append failed")
 	}
 	if failing.creates != 2 {

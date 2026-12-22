@@ -1,11 +1,15 @@
 package httptransport
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
@@ -184,5 +188,214 @@ func TestPutBasicsGuards(t *testing.T) {
 		map[string]string{"Origin": "http://evil.test", "Sec-Fetch-Site": "cross-site"}, cookie)
 	if w.Code != http.StatusForbidden {
 		t.Errorf("cross-site = %d %s", w.Code, w.Body)
+	}
+}
+
+// hookStore lets a test change data or the user row read inside the app's write transaction,
+// modelling a concurrent revocation, expiry, disable, gate flip or role change between the
+// session middleware and the write.
+type hookStore struct {
+	domain.Store
+	armed  bool
+	before func(domain.Store)
+	wrap   func(domain.Tx) domain.Tx
+}
+
+func (h *hookStore) arm(before func(domain.Store), wrap func(domain.Tx) domain.Tx) {
+	h.armed, h.before, h.wrap = true, before, wrap
+}
+
+func (h *hookStore) InTx(ctx context.Context, fn func(domain.Tx) error) error {
+	if !h.armed {
+		return h.Store.InTx(ctx, fn)
+	}
+	h.armed = false
+	before, wrap := h.before, h.wrap
+	h.before, h.wrap = nil, nil
+	if before != nil {
+		before(h.Store)
+	}
+	return h.Store.InTx(ctx, func(tx domain.Tx) error {
+		if wrap != nil {
+			tx = wrap(tx)
+		}
+		return fn(tx)
+	})
+}
+
+type overrideUserTx struct {
+	domain.Tx
+	userID string
+	alter  func(*domain.User)
+}
+
+func (t overrideUserTx) UserByID(ctx context.Context, id string) (domain.User, error) {
+	u, err := t.Tx.UserByID(ctx, id)
+	if err == nil && id == t.userID {
+		t.alter(&u)
+	}
+	return u, err
+}
+
+func newHookedAuthEnv(t *testing.T) (*authTestEnv, *hookStore) {
+	t.Helper()
+	var hook *hookStore
+	env := newAuthTestEnvWithStore(t, false, 50, nil, func(base domain.Store) domain.Store {
+		hook = &hookStore{Store: base}
+		return hook
+	})
+	return env, hook
+}
+
+type sessionAfterMiddlewareCase struct {
+	name          string
+	arm           func(t *testing.T, env *authTestEnv, hook *hookStore, cookie *http.Cookie)
+	wantStatus    int
+	wantCode      string
+	wantMessage   string
+	wantField     string
+	wantDetailMsg string
+}
+
+func sessionAfterMiddlewareCases() []sessionAfterMiddlewareCase {
+	return []sessionAfterMiddlewareCase{
+		{
+			name: "deleted session", wantStatus: http.StatusUnauthorized, wantCode: "unauthorized", wantMessage: "Sign in to continue",
+			arm: func(t *testing.T, env *authTestEnv, hook *hookStore, cookie *http.Cookie) {
+				ctx := t.Context()
+				auth, err := env.app.AuthenticateSession(ctx, cookie.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				sessionID := auth.Session.ID
+				hook.arm(func(base domain.Store) {
+					if err := base.InTx(ctx, func(tx domain.Tx) error { return tx.DeleteSession(ctx, sessionID) }); err != nil {
+						t.Errorf("deleting session before transaction: %v", err)
+					}
+				}, nil)
+			},
+		},
+		{
+			name: "expired session", wantStatus: http.StatusUnauthorized, wantCode: "unauthorized", wantMessage: "Sign in to continue",
+			arm: func(t *testing.T, env *authTestEnv, hook *hookStore, cookie *http.Cookie) {
+				ctx := t.Context()
+				auth, err := env.app.AuthenticateSession(ctx, cookie.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				sessionID, past := auth.Session.ID, time.Now().UTC().Add(-time.Minute)
+				hook.arm(func(base domain.Store) {
+					if err := base.InTx(ctx, func(tx domain.Tx) error { return tx.UpdateSessionExpiry(ctx, sessionID, past) }); err != nil {
+						t.Errorf("expiring session before transaction: %v", err)
+					}
+				}, nil)
+			},
+		},
+		{
+			name: "disabled account", wantStatus: http.StatusUnauthorized, wantCode: "unauthorized", wantMessage: "Sign in to continue",
+			arm: func(t *testing.T, env *authTestEnv, hook *hookStore, cookie *http.Cookie) {
+				ctx := t.Context()
+				auth, err := env.app.AuthenticateSession(ctx, cookie.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				userID := auth.User.ID
+				hook.arm(nil, func(tx domain.Tx) domain.Tx {
+					return overrideUserTx{Tx: tx, userID: userID, alter: func(u *domain.User) {
+						at := time.Now().UTC()
+						u.DisabledAt = &at
+					}}
+				})
+			},
+		},
+		{
+			name: "must change password", wantStatus: http.StatusForbidden, wantCode: "forbidden",
+			wantMessage: "Change your password to continue", wantField: "must_change_password", wantDetailMsg: "A new password is required",
+			arm: func(t *testing.T, env *authTestEnv, hook *hookStore, cookie *http.Cookie) {
+				ctx := t.Context()
+				auth, err := env.app.AuthenticateSession(ctx, cookie.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				userID := auth.User.ID
+				user, err := env.store.UserByID(ctx, userID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				hook.arm(func(base domain.Store) {
+					if err := base.InTx(ctx, func(tx domain.Tx) error {
+						return tx.UpdateUserPassword(ctx, userID, user.PasswordHash, true)
+					}); err != nil {
+						t.Errorf("setting must_change_password before transaction: %v", err)
+					}
+				}, nil)
+			},
+		},
+		{
+			name: "admin role", wantStatus: http.StatusForbidden, wantCode: "forbidden", wantMessage: "You do not have access to this",
+			arm: func(t *testing.T, env *authTestEnv, hook *hookStore, cookie *http.Cookie) {
+				ctx := t.Context()
+				auth, err := env.app.AuthenticateSession(ctx, cookie.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				userID := auth.User.ID
+				hook.arm(nil, func(tx domain.Tx) domain.Tx {
+					return overrideUserTx{Tx: tx, userID: userID, alter: func(u *domain.User) { u.Role = domain.RoleAdmin }}
+				})
+			},
+		},
+	}
+}
+
+func assertSessionAfterMiddlewareOutcome(t *testing.T, w *httptest.ResponseRecorder, tc sessionAfterMiddlewareCase) {
+	t.Helper()
+	if w.Code != tc.wantStatus {
+		t.Fatalf("status = %d %s, want %d", w.Code, w.Body, tc.wantStatus)
+	}
+	var got errorEnvelope
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decoding error body %s: %v", w.Body, err)
+	}
+	if got.Code != tc.wantCode || got.Message != tc.wantMessage {
+		t.Fatalf("body = %s, want code %q message %q", w.Body, tc.wantCode, tc.wantMessage)
+	}
+	if tc.wantField == "" {
+		if len(got.Details) != 0 {
+			t.Errorf("details = %+v, want none", got.Details)
+		}
+		return
+	}
+	if len(got.Details) != 1 || got.Details[0].Field != tc.wantField || got.Details[0].Message != tc.wantDetailMsg {
+		t.Errorf("details = %+v, want one on %s with %q", got.Details, tc.wantField, tc.wantDetailMsg)
+	}
+}
+
+func TestPutBasicsRechecksSessionInsideTheWrite(t *testing.T) {
+	env, hook := newHookedAuthEnv(t)
+	for i, tc := range sessionAfterMiddlewareCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			user, cookie := activeMember(t, env, fmt.Sprintf("basicsrecheck%d", i))
+			tc.arm(t, env, hook, cookie)
+
+			w := doJSON(env.handler, http.MethodPut, basicsPath, basicsBody(0, "Blocked Save"), sameOrigin, cookie)
+			assertSessionAfterMiddlewareOutcome(t, w, tc)
+
+			profile, err := env.app.GetProfile(ctx, user.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if profile.Basics.Version != 0 || profile.Basics.Name != "" {
+				t.Errorf("basics changed: %+v", profile.Basics)
+			}
+			page, err := env.app.ListProfileRevisions(ctx, user.ID, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page.Revisions) != 0 {
+				t.Errorf("revisions = %d, want 0", len(page.Revisions))
+			}
+		})
 	}
 }

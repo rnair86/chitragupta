@@ -36,6 +36,16 @@ func authSessionFromContext(ctx context.Context) (app.AuthSession, bool) {
 	return auth, ok
 }
 
+// requireAuthSession returns the authenticated session requireSession stored in ctx, or the
+// mapped 401 when a handler ran without it.
+func requireAuthSession(ctx context.Context, logger *slog.Logger) (app.AuthSession, error) {
+	auth, ok := authSessionFromContext(ctx)
+	if !ok {
+		return app.AuthSession{}, mapDomainError(ctx, logger, domain.ErrUnauthorized, "Sign in to continue")
+	}
+	return auth, nil
+}
+
 func buildSessionCookie(token string, expiresAt time.Time, ttl time.Duration, secure bool) *http.Cookie {
 	maxAge := int(ttl.Seconds())
 	if maxAge <= 0 {
