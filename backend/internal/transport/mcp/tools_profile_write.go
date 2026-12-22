@@ -20,12 +20,12 @@ var profileEntryInputSchema = json.RawMessage(`{
       "type": "string",
       "pattern": "^[A-Za-z0-9._:-]{1,128}$"
     },
-    "entry_id": {"description": "Updates are not supported yet. Rejected with unsupported_field.", "$ref": "#/$defs/uuid"},
-    "expected_version": {"description": "Updates only. Rejected on a create.", "type": "integer", "minimum": 1},
-    "section_id": {"description": "Required to create an entry.", "$ref": "#/$defs/uuid"},
+    "entry_id": {"description": "Required to update an entry.", "$ref": "#/$defs/uuid"},
+    "expected_version": {"description": "Required to update an entry: the version get_profile reported.", "type": "integer", "minimum": 1},
+    "section_id": {"description": "Required to create an entry. Not allowed on an update.", "$ref": "#/$defs/uuid"},
     "data": {"type": "object"},
     "remove_highlight_ids": {
-      "description": "Updates only. Rejected on a create.",
+      "description": "Updates only: the only way to delete highlights.",
       "type": "array",
       "maxItems": 100,
       "items": {"$ref": "#/$defs/uuid"}
@@ -114,9 +114,12 @@ var profileEntryOutputSchema = json.RawMessage(`{
   ]
 }`)
 
-const profileEntryDescription = "Add one entry to a section of the Master Profile. Take section_id from " +
-	"get_profile; data follows that section's entry type, and new highlights carry text only. " +
-	"Every call adds a new entry, so do not repeat a call that succeeded. Updating an entry is not supported yet."
+const profileEntryDescription = "Create or update one entry of the Master Profile; data follows the section's " +
+	"entry type. To create, send section_id from get_profile; new highlights carry text only, and every " +
+	"create adds a new entry, so do not repeat one that succeeded. To update, send entry_id and " +
+	"expected_version. data replaces the stored fields, so an omitted optional field is cleared. " +
+	"Highlights are merged instead: one with an id changes its text, one without is added, and only " +
+	"remove_highlight_ids deletes."
 
 func registerProfileWriteTools(register func(*mcp.Tool, domain.TokenScope, mcp.ToolHandler), cfg Config) {
 	register(&mcp.Tool{

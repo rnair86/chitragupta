@@ -16,13 +16,18 @@ const AddOrUpdateProfileEntryTool = "add_or_update_profile_entry"
 // ProfileWriteSchemaVersion is the profile write input version this server accepts (profile-write.v1 section 1).
 const ProfileWriteSchemaVersion = 1
 
-// EntryCreateRequest is an add_or_update_profile_entry create that passed every check that needs no
-// stored data. DisplayStyle is "" and IsFeatured nil when the caller left them out.
-type EntryCreateRequest struct {
-	SectionID    string
-	Data         map[string]any
-	DisplayStyle string
-	IsFeatured   *bool
+// EntryWriteRequest is an add_or_update_profile_entry call that passed every check that needs no
+// stored data. SectionID is set on a create; EntryID, ExpectedVersion, RemoveHighlightIDs and
+// SentHighlights on an update. DisplayStyle is "" and IsFeatured nil when the caller left them out.
+type EntryWriteRequest struct {
+	SectionID          string
+	EntryID            string
+	ExpectedVersion    int
+	Data               map[string]any
+	RemoveHighlightIDs []string
+	SentHighlights     []SentHighlight
+	DisplayStyle       string
+	IsFeatured         *bool
 }
 
 var profileEntryKeys = []string{
@@ -30,10 +35,10 @@ var profileEntryKeys = []string{
 	"remove_highlight_ids", "display_style", "is_featured",
 }
 
-// ParseEntryCreate runs the shape step of profile-write.v1 section 4.1 and reports the first failure.
-// Updates and idempotency keys are refused until they ship, so neither is ever silently ignored.
-func ParseEntryCreate(raw []byte) (EntryCreateRequest, error) {
-	var req EntryCreateRequest
+// ParseEntryWrite runs the shape and duplicate steps of profile-write.v1 section 4.1 and reports the
+// first failure. Idempotency keys are refused until they ship, so one is never silently ignored.
+func ParseEntryWrite(raw []byte) (EntryWriteRequest, error) {
+	var req EntryWriteRequest
 	// IsValid also refuses duplicate names and invalid UTF-8, which decoding would paper over.
 	var args map[string]any
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -50,32 +55,23 @@ func ParseEntryCreate(raw []byte) (EntryCreateRequest, error) {
 			return req, InvalidField(cmp.Or(key, `""`), nil, "Unknown field")
 		}
 	}
-	for _, key := range []string{"entry_id", "idempotency_key"} {
-		if _, present := args[key]; present {
-			return req, &Error{
-				Code:    "unsupported_field",
-				Message: "Some fields are not supported yet",
-				Details: []Detail{{Field: key, Message: "This field is not supported yet"}},
-			}
-		}
-	}
-	for _, key := range []string{"expected_version", "remove_highlight_ids"} {
-		if _, present := args[key]; present {
-			return req, InvalidField(key, nil, "is not allowed when creating an entry")
+	if _, present := args["idempotency_key"]; present {
+		return req, &Error{
+			Code:    "unsupported_field",
+			Message: "Some fields are not supported yet",
+			Details: []Detail{{Field: "idempotency_key", Message: "This field is not supported yet"}},
 		}
 	}
 
-	v, present := args["section_id"]
-	if !present {
-		return req, InvalidField("section_id", nil, "is required")
-	}
-	id, err := uuidValue("section_id", v)
-	if err != nil {
+	if _, update := args["entry_id"]; update {
+		if err := req.parseUpdateTarget(args); err != nil {
+			return req, err
+		}
+	} else if err := req.parseCreateTarget(args); err != nil {
 		return req, err
 	}
-	req.SectionID = strings.ToLower(id)
 
-	v, present = args["data"]
+	v, present := args["data"]
 	if !present {
 		return req, InvalidField("data", nil, "is required")
 	}
@@ -84,6 +80,13 @@ func ParseEntryCreate(raw []byte) (EntryCreateRequest, error) {
 		return req, InvalidField("data", nil, "must be a JSON object")
 	}
 
+	if v, present := args["remove_highlight_ids"]; present {
+		ids, err := parseRemovedHighlights(v)
+		if err != nil {
+			return req, err
+		}
+		req.RemoveHighlightIDs = ids
+	}
 	if v, present := args["display_style"]; present {
 		if req.DisplayStyle, ok = v.(string); !ok || (req.DisplayStyle != "full" && req.DisplayStyle != "compact") {
 			return req, InvalidField("display_style", nil, "must be one of full, compact")
@@ -96,7 +99,118 @@ func ParseEntryCreate(raw []byte) (EntryCreateRequest, error) {
 		}
 		req.IsFeatured = &featured
 	}
-	return req, nil
+	if req.EntryID == "" {
+		return req, nil
+	}
+	if err := req.parseSentHighlights(); err != nil {
+		return req, err
+	}
+	return req, req.checkDuplicateHighlights()
+}
+
+func (req *EntryWriteRequest) parseCreateTarget(args map[string]any) error {
+	for _, key := range []string{"expected_version", "remove_highlight_ids"} {
+		if _, present := args[key]; present {
+			return InvalidField(key, nil, "is not allowed when creating an entry")
+		}
+	}
+	v, present := args["section_id"]
+	if !present {
+		return InvalidField("section_id", nil, "is required")
+	}
+	id, err := uuidValue("section_id", v)
+	req.SectionID = strings.ToLower(id)
+	return err
+}
+
+func (req *EntryWriteRequest) parseUpdateTarget(args map[string]any) error {
+	if _, present := args["section_id"]; present {
+		return InvalidField("section_id", nil, "is not allowed when updating an entry")
+	}
+	id, err := uuidValue("entry_id", args["entry_id"])
+	if err != nil {
+		return err
+	}
+	req.EntryID = strings.ToLower(id)
+	v, present := args["expected_version"]
+	if !present {
+		return InvalidField("expected_version", nil, "is required")
+	}
+	req.ExpectedVersion, err = positiveInt("expected_version", v)
+	return err
+}
+
+func parseRemovedHighlights(v any) ([]string, error) {
+	const field = "remove_highlight_ids"
+	items, ok := v.([]any)
+	if !ok {
+		return nil, InvalidField(field, nil, "must be a list")
+	}
+	if len(items) > maxHighlights {
+		return nil, InvalidField(field, nil, "must have at most %d items", maxHighlights)
+	}
+	ids := make([]string, 0, len(items))
+	for i, item := range items {
+		s, ok := item.(string)
+		if !ok || !uuidPattern.MatchString(s) {
+			return nil, InvalidField(field, &i, "must be a UUID")
+		}
+		ids = append(ids, strings.ToLower(s))
+	}
+	return ids, nil
+}
+
+func (req *EntryWriteRequest) checkDuplicateHighlights() error {
+	removed := map[string]bool{}
+	for i, id := range req.RemoveHighlightIDs {
+		if removed[id] {
+			return InvalidField("remove_highlight_ids", &i, "repeats an earlier highlight")
+		}
+		removed[id] = true
+	}
+	sent := map[string]bool{}
+	for _, h := range req.SentHighlights {
+		if sent[h.ID] {
+			return InvalidField("data.highlights.id", &h.Index, "repeats an earlier highlight")
+		}
+		if removed[h.ID] {
+			return InvalidField("data.highlights.id", &h.Index, "is also in remove_highlight_ids")
+		}
+		sent[h.ID] = true
+	}
+	return nil
+}
+
+// SentHighlight is a highlight ID an update sent, at its position in data.highlights.
+type SentHighlight struct {
+	Index int
+	ID    string
+}
+
+// parseSentHighlights caps data.highlights before anything looks its IDs up, and reads them in the
+// form ValidateEntryData stores. A null or blank id marks a new highlight, as it does there. A list
+// or item of the wrong shape is left for that validation to report.
+func (req *EntryWriteRequest) parseSentHighlights() error {
+	items, _ := req.Data["highlights"].([]any)
+	if err := CheckHighlightCount(items); err != nil {
+		return err
+	}
+	for i, item := range items {
+		h, _ := item.(map[string]any)
+		if h["id"] == nil {
+			continue
+		}
+		s, ok := h["id"].(string)
+		s = strings.TrimSpace(s)
+		if ok && s == "" {
+			continue
+		}
+		if !ok || !uuidPattern.MatchString(s) {
+			return InvalidField("data.highlights.id", &i, "must be a UUID")
+		}
+		req.SentHighlights = append(req.SentHighlights, SentHighlight{Index: i, ID: strings.ToLower(s)})
+	}
+	return nil
 }
 
 // EntryWriteResult is the structured content of add_or_update_profile_entry (profile-write.v1 section 5).

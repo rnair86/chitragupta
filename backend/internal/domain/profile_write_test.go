@@ -4,19 +4,20 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
 
 const entrySectionID = "01960a3e-8000-7a00-8000-000000000101"
 
-func TestParseEntryCreate(t *testing.T) {
-	got, err := ParseEntryCreate([]byte(`{"schema_version":1,"section_id":"01960A3E-8000-7A00-8000-000000000101",` +
+func TestParseEntryWrite(t *testing.T) {
+	got, err := ParseEntryWrite([]byte(`{"schema_version":1,"section_id":"01960A3E-8000-7A00-8000-000000000101",` +
 		`"data":{"name":"A","custom":{"n":1.50}},"display_style":"compact","is_featured":false}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	featured := false
-	want := EntryCreateRequest{
+	want := EntryWriteRequest{
 		SectionID:    entrySectionID,
 		Data:         map[string]any{"name": "A", "custom": map[string]any{"n": json.Number("1.50")}},
 		DisplayStyle: "compact",
@@ -26,13 +27,13 @@ func TestParseEntryCreate(t *testing.T) {
 		t.Errorf("request = %+v, want %+v", got, want)
 	}
 
-	got, err = ParseEntryCreate([]byte(`{"schema_version":1,"section_id":"` + entrySectionID + `","data":{}}`))
+	got, err = ParseEntryWrite([]byte(`{"schema_version":1,"section_id":"` + entrySectionID + `","data":{}}`))
 	if err != nil || got.DisplayStyle != "" || got.IsFeatured != nil {
 		t.Errorf("omitted flags = %+v, %v", got, err)
 	}
 }
 
-func TestParseEntryCreateFailures(t *testing.T) {
+func TestParseEntryWriteFailures(t *testing.T) {
 	const tail = `"section_id":"` + entrySectionID + `","data":{}`
 	with := func(extra string) string { return `{"schema_version":1,` + tail + `,` + extra + `}` }
 	tests := []struct {
@@ -50,7 +51,6 @@ func TestParseEntryCreateFailures(t *testing.T) {
 		{"unknown keys in byte order", with(`"zeta":1,"alpha":1`), "invalid_input", "alpha", "Unknown field"},
 		{"empty key", with(`"":1`), "invalid_input", `""`, "Unknown field"},
 		{"unknown before update", with(`"entry_id":"x","nope":1`), "invalid_input", "nope", "Unknown field"},
-		{"update", with(`"entry_id":"x","idempotency_key":"k"`), "unsupported_field", "entry_id", "This field is not supported yet"},
 		{"idempotency key", with(`"idempotency_key":"k"`), "unsupported_field", "idempotency_key", "This field is not supported yet"},
 		{"expected version", with(`"expected_version":1`), "invalid_input", "expected_version", "is not allowed when creating an entry"},
 		{"removed highlights", with(`"remove_highlight_ids":[]`), "invalid_input", "remove_highlight_ids", "is not allowed when creating an entry"},
@@ -64,7 +64,7 @@ func TestParseEntryCreateFailures(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := ParseEntryCreate([]byte(tt.input))
+			_, err := ParseEntryWrite([]byte(tt.input))
 			var coded *Error
 			if !errors.As(err, &coded) || coded.Code != tt.code {
 				t.Fatalf("error = %v, want %s", err, tt.code)
@@ -75,6 +75,152 @@ func TestParseEntryCreateFailures(t *testing.T) {
 			want := []Detail{{Field: tt.field, Message: tt.message}}
 			if !reflect.DeepEqual(coded.Details, want) {
 				t.Errorf("details = %+v, want %+v", coded.Details, want)
+			}
+		})
+	}
+}
+
+const (
+	entryID  = "01960a3e-9000-7b00-8000-000000000201"
+	bulletID = "01960a3e-a000-7c00-8000-000000000301"
+	otherID  = "01960a3e-a000-7c00-8000-000000000302"
+)
+
+func TestParseEntryWriteUpdate(t *testing.T) {
+	got, err := ParseEntryWrite([]byte(`{"schema_version":1,"entry_id":"` + strings.ToUpper(entryID) + `","expected_version":7,` +
+		`"data":{},"remove_highlight_ids":["` + strings.ToUpper(bulletID) + `"],"is_featured":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	featured := true
+	want := EntryWriteRequest{
+		EntryID: entryID, ExpectedVersion: 7, Data: map[string]any{},
+		RemoveHighlightIDs: []string{bulletID}, IsFeatured: &featured,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("request = %+v, want %+v", got, want)
+	}
+}
+
+func TestParseEntryWriteUpdateFailures(t *testing.T) {
+	update := func(extra string) string {
+		return `{"schema_version":1,"entry_id":"` + entryID + `","expected_version":1,` + extra + `}`
+	}
+	removing := func(ids ...string) string {
+		return update(`"data":{},"remove_highlight_ids":["` + strings.Join(ids, `","`) + `"]`)
+	}
+	highlights := func(extra string, ids ...string) string {
+		items := []string{}
+		for _, id := range ids {
+			items = append(items, `{"id":"`+id+`","text":"x"}`)
+		}
+		return update(`"data":{"highlights":[` + strings.Join(items, ",") + `]}` + extra)
+	}
+	many := make([]string, 101)
+	for i := range many {
+		many[i] = NewID()
+	}
+	index := func(i int) *int { return &i }
+	for name, tc := range map[string]struct {
+		input, field, message string
+		index                 *int
+	}{
+		"section_id": {
+			input: update(`"data":{},"section_id":"` + entrySectionID + `"`), field: "section_id",
+			message: "is not allowed when updating an entry",
+		},
+		"entry_id not a uuid": {
+			input: `{"schema_version":1,"entry_id":null,"expected_version":1,"data":{}}`, field: "entry_id", message: "must be a UUID",
+		},
+		"no expected_version": {
+			input: `{"schema_version":1,"entry_id":"` + entryID + `","data":{}}`, field: "expected_version", message: "is required",
+		},
+		"version zero": {
+			input: `{"schema_version":1,"entry_id":"` + entryID + `","expected_version":0,"data":{}}`,
+			field: "expected_version", message: "must be a whole number of 1 or more",
+		},
+		"no data":          {input: `{"schema_version":1,"entry_id":"` + entryID + `","expected_version":1}`, field: "data", message: "is required"},
+		"removals no list": {input: update(`"data":{},"remove_highlight_ids":null`), field: "remove_highlight_ids", message: "must be a list"},
+		"removal no uuid":  {input: removing(bulletID, "x"), field: "remove_highlight_ids", message: "must be a UUID", index: index(1)},
+		"101 removals":     {input: removing(many...), field: "remove_highlight_ids", message: "must have at most 100 items"},
+		"removed twice": {
+			input: removing(bulletID, strings.ToUpper(bulletID)), field: "remove_highlight_ids",
+			message: "repeats an earlier highlight", index: index(1),
+		},
+		"sent twice": {
+			input: highlights("", bulletID, otherID, strings.ToUpper(bulletID)), field: "data.highlights.id",
+			message: "repeats an earlier highlight", index: index(2),
+		},
+		"sent and removed": {
+			input: highlights(`,"remove_highlight_ids":["`+bulletID+`"]`, otherID, bulletID), field: "data.highlights.id",
+			message: "is also in remove_highlight_ids", index: index(1),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseEntryWrite([]byte(tc.input))
+			var coded *Error
+			want := []Detail{{Field: tc.field, Message: tc.message, Index: tc.index}}
+			if !errors.As(err, &coded) || coded.Code != "invalid_input" || !reflect.DeepEqual(coded.Details, want) {
+				t.Errorf("error = %v, details = %+v, want %+v", err, coded, want)
+			}
+		})
+	}
+}
+
+// Ids are not allowed on a create at all, so the update-only checks leave a create to the later
+// step that says so, after its section is resolved.
+func TestParseEntryWriteLeavesCreateHighlightsToLaterSteps(t *testing.T) {
+	items := strings.Repeat(`,{"id":"`+bulletID+`","text":"x"}`, 101)[1:]
+	_, err := ParseEntryWrite([]byte(`{"schema_version":1,"section_id":"` + entrySectionID + `","data":{"highlights":[` +
+		items + `]}}`))
+	if err != nil {
+		t.Errorf("error = %v", err)
+	}
+}
+
+func TestParseEntryWriteUpdateHighlights(t *testing.T) {
+	parse := func(highlights, extra string) (EntryWriteRequest, error) {
+		return ParseEntryWrite([]byte(`{"schema_version":1,"entry_id":"` + entryID + `","expected_version":1,` +
+			`"data":{"highlights":[` + highlights + `]}` + extra + `}`))
+	}
+	got, err := parse(`{"text":"a"},{"id":null,"text":"b"},{"id":"  ","text":"c"},{"id":" `+strings.ToUpper(bulletID)+` ","text":"d"}`, "")
+	if err != nil || !reflect.DeepEqual(got.SentHighlights, []SentHighlight{{Index: 3, ID: bulletID}}) {
+		t.Errorf("sent = %+v, %v", got.SentHighlights, err)
+	}
+
+	removals := make([]string, 100)
+	for i := range removals {
+		removals[i] = NewID()
+	}
+	if _, err := parse(strings.Repeat(`,{"text":"x"}`, 100)[1:], `,"remove_highlight_ids":["`+strings.Join(removals, `","`)+`"]`); err != nil {
+		t.Errorf("100 highlights and 100 removals = %v", err)
+	}
+
+	index := 1
+	compact := strings.ReplaceAll(bulletID, "-", "")
+	for name, tc := range map[string]struct {
+		highlights string
+		want       Detail
+	}{
+		// The cap comes before the duplicate check and the id check.
+		"101 items": {
+			highlights: strings.Repeat(`,{"id":"`+bulletID+`","text":"x"}`, 101)[1:],
+			want:       Detail{Field: "data.highlights", Message: "must have at most 100 items"},
+		},
+		"compact id": {highlights: `{"text":"a"},{"id":"` + compact + `","text":"x"}`},
+		"braced id":  {highlights: `{"text":"a"},{"id":"{` + bulletID + `}","text":"x"}`},
+		"urn id":     {highlights: `{"text":"a"},{"id":"urn:uuid:` + bulletID + `","text":"x"}`},
+		"not an id":  {highlights: `{"text":"a"},{"id":"x","text":"x"}`},
+		"number id":  {highlights: `{"text":"a"},{"id":5,"text":"x"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if tc.want.Field == "" {
+				tc.want = Detail{Field: "data.highlights.id", Index: &index, Message: "must be a UUID"}
+			}
+			_, err := parse(tc.highlights, "")
+			var coded *Error
+			if !errors.As(err, &coded) || coded.Code != "invalid_input" || !reflect.DeepEqual(coded.Details, []Detail{tc.want}) {
+				t.Errorf("error = %v, details = %+v, want %+v", err, coded, tc.want)
 			}
 		})
 	}

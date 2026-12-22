@@ -3,6 +3,7 @@ package mcptransport_test
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -239,7 +240,7 @@ func TestAddProfileEntryRejectsAndWritesNothing(t *testing.T) {
 		"fractional version":       {with("schema_version", 1.5), "invalid_input", "schema_version"},
 		"later version":            {with("schema_version", 2), "unsupported_schema_version", "schema_version"},
 		"unknown key":              {with("extra", 1), "invalid_input", "extra"},
-		"update":                   {with("entry_id", unknown), "unsupported_field", "entry_id"},
+		"entry_id with section_id": {with("entry_id", unknown), "invalid_input", "section_id"},
 		"idempotency key":          {with("idempotency_key", "a"), "unsupported_field", "idempotency_key"},
 		"expected_version":         {with("expected_version", 1), "invalid_input", "expected_version"},
 		"remove_highlight_ids":     {with("remove_highlight_ids", []any{}), "invalid_input", "remove_highlight_ids"},
@@ -342,5 +343,237 @@ func TestAddProfileEntryInputSchemaMatchesTheContract(t *testing.T) {
 	want := []string{"data", "display_style", "entry_id", "expected_version", "idempotency_key", "is_featured", "remove_highlight_ids", "schema_version", "section_id"}
 	if got.AdditionalProperties || !slices.Equal(got.Required, []string{"schema_version", "data"}) || !slices.Equal(keys, want) {
 		t.Errorf("inputSchema = %s", raw)
+	}
+}
+
+func updateArgs(entryID string, version int, data map[string]any, extra map[string]any) map[string]any {
+	args := map[string]any{"schema_version": 1, "entry_id": entryID, "expected_version": version, "data": data}
+	for k, v := range extra {
+		args[k] = v
+	}
+	return args
+}
+
+// profile-write.v1 section 8.5.
+func TestUpdateProfileEntryKeepsUnsentHighlights(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.bob.ID)
+	work := env.sectionBySlug(t, env.bob.ID, "work")
+	entry := workEntry()
+	entry["employment_type"], entry["summary"] = "full_time", "Old summary."
+	created := env.created(t, session, createArgs(work.ID, entry, nil)).Entry
+
+	got := env.created(t, session, updateArgs(strings.ToUpper(created.EntryID), 1, map[string]any{
+		"name": "Example Robotics", "position": "Senior Data Engineer", "startDate": "2022-03",
+		"highlights": []any{map[string]any{"text": "Introduced schema checks on every load."}},
+	}, nil))
+	ids := got.Entry.HighlightIDs
+	if got.Entry.EntryID != created.EntryID || got.Entry.SectionID != work.ID || got.Entry.Version != 2 ||
+		got.Entry.Outcome != "updated" || len(ids) != 3 || !slices.Equal(ids[:2], created.HighlightIDs) {
+		t.Fatalf("result = %+v", got.Entry)
+	}
+	stored, err := env.store.ProfileEntryByID(t.Context(), env.bob.ID, created.EntryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"employment_type", "summary"} {
+		if v, present := stored.Data[key]; present {
+			t.Errorf("%s = %v, want it cleared", key, v)
+		}
+	}
+	latest := env.revisions(t, env.bob.ID)[0]
+	if got.Revision == nil || got.Revision.ID != latest.ID || latest.CreatedBy != "agent" || latest.APITokenID == nil {
+		t.Errorf("result revision = %+v, latest = %+v", got.Revision, latest)
+	}
+}
+
+// The profile-write.v1 section 3.4 example table, through the tool.
+func TestUpdateProfileEntryHighlightTable(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+	// A, B and C are the stored highlights; D is a new one.
+	type item struct{ name, text string }
+	for name, tc := range map[string]struct {
+		sent          []item
+		removed, want []string
+	}{
+		"text update":   {sent: []item{{"B", "new text"}}, want: []string{"A", "new text", "C"}},
+		"partial + new": {sent: []item{{"B", "B"}, {"", "D"}}, want: []string{"A", "B", "C", "D"}},
+		"full reorder":  {sent: []item{{"C", "C"}, {"A", "A"}, {"B", "B"}}, want: []string{"C", "A", "B"}},
+		"survivors + new": {
+			sent: []item{{"C", "C"}, {"", "D"}, {"A", "A"}}, removed: []string{"B"}, want: []string{"C", "D", "A"},
+		},
+		"removal only": {removed: []string{"B"}, want: []string{"A", "C"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			entry := workEntry()
+			entry["highlights"] = []any{map[string]any{"text": "A"}, map[string]any{"text": "B"}, map[string]any{"text": "C"}}
+			created := env.created(t, session, createArgs(env.sectionID, entry, nil)).Entry
+			idOf := map[string]string{"A": created.HighlightIDs[0], "B": created.HighlightIDs[1], "C": created.HighlightIDs[2]}
+
+			sent := []any{}
+			for _, i := range tc.sent {
+				h := map[string]any{"text": i.text}
+				if i.name != "" {
+					h["id"] = idOf[i.name]
+				}
+				sent = append(sent, h)
+			}
+			removed := []string{}
+			for _, n := range tc.removed {
+				removed = append(removed, idOf[n])
+			}
+			entry["highlights"] = sent
+			got := env.created(t, session, updateArgs(created.EntryID, 1, entry, map[string]any{"remove_highlight_ids": removed})).Entry
+
+			stored, err := env.store.ProfileEntryByID(t.Context(), env.alice.ID, created.EntryID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			texts, ids := []string{}, []string{}
+			for _, h := range stored.Data["highlights"].([]any) {
+				texts = append(texts, h.(map[string]any)["text"].(string))
+				ids = append(ids, h.(map[string]any)["id"].(string))
+			}
+			if !slices.Equal(texts, tc.want) || !slices.Equal(ids, got.HighlightIDs) {
+				t.Errorf("texts = %v, want %v; ids = %v, result %v", texts, tc.want, ids, got.HighlightIDs)
+			}
+		})
+	}
+}
+
+func TestUpdateProfileEntryFlagsAndUnchanged(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+	skills := env.sectionBySlug(t, env.alice.ID, "skills")
+	data := map[string]any{"name": "Go"}
+	id := env.created(t, session, createArgs(skills.ID, data, nil)).Entry.EntryID
+	before := len(env.revisions(t, env.alice.ID))
+
+	equal := env.created(t, session, updateArgs(id, 1, data, nil))
+	want := domain.EntryWriteResult{Entry: domain.EntryResult{
+		EntryID: id, SectionID: skills.ID, Version: 1, Outcome: "unchanged", HighlightIDs: []string{},
+	}}
+	if !reflect.DeepEqual(equal, want) {
+		t.Errorf("equal update = %+v", equal)
+	}
+	if after := len(env.revisions(t, env.alice.ID)); after != before {
+		t.Errorf("revisions went from %d to %d", before, after)
+	}
+
+	got := env.created(t, session, updateArgs(id, 1, data, map[string]any{"is_featured": true}))
+	stored, err := env.store.ProfileEntryByID(t.Context(), env.alice.ID, id)
+	if err != nil || got.Entry.Outcome != "updated" || got.Entry.Version != 2 || got.Revision == nil || !stored.IsFeatured {
+		t.Errorf("flag change = %+v, stored %+v, %v", got, stored, err)
+	}
+
+	volunteer := env.sectionBySlug(t, env.alice.ID, "volunteer")
+	shelter := map[string]any{"organization": "Example Shelter"}
+	vid := env.created(t, session, createArgs(volunteer.ID, shelter, nil)).Entry.EntryID
+	env.created(t, session, updateArgs(vid, 1, shelter, map[string]any{"display_style": "compact"}))
+	stored, err = env.store.ProfileEntryByID(t.Context(), env.alice.ID, vid)
+	if err != nil || stored.DisplayStyle != "compact" || stored.Version != 2 {
+		t.Errorf("volunteer = %+v, %v", stored, err)
+	}
+}
+
+func TestUpdateProfileEntryRejectsAndWritesNothing(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+	created := env.created(t, session, createArgs(env.sectionID, workEntry(), nil)).Entry
+	bobsSession, _ := env.importSession(t, env.bob.ID)
+	bobsWork := env.sectionBySlug(t, env.bob.ID, "work")
+	bobs := env.created(t, bobsSession, createArgs(bobsWork.ID, workEntry(), nil)).Entry
+
+	const unknown = "01960a3e-8000-7a00-8000-000000000999"
+	id, first := created.EntryID, created.HighlightIDs[0]
+	with := func(entryID string, version int, key string, value any) map[string]any {
+		data := workEntry()
+		delete(data, "highlights")
+		args := updateArgs(entryID, version, data, nil)
+		if key != "" {
+			args[key] = value
+		}
+		return args
+	}
+	highlights := func(ids ...string) map[string]any {
+		items := []any{}
+		for _, h := range ids {
+			items = append(items, map[string]any{"id": h, "text": "x"})
+		}
+		data := workEntry()
+		data["highlights"] = items
+		return updateArgs(id, 1, data, nil)
+	}
+	tooMany := func() map[string]any {
+		items := []any{}
+		for range 99 {
+			items = append(items, map[string]any{"text": "x"})
+		}
+		data := workEntry()
+		data["highlights"] = items
+		return updateArgs(id, 1, data, nil)
+	}
+
+	entries := env.sectionBySlug(t, env.alice.ID, "work").Entries
+	before := len(env.revisions(t, env.alice.ID))
+	for name, tc := range map[string]struct {
+		args   map[string]any
+		code   string
+		fields []string
+	}{
+		"unknown entry":          {with(unknown, 1, "", nil), "not_found", []string{"entry_id"}},
+		"another member's entry": {with(bobs.EntryID, 1, "", nil), "not_found", []string{"entry_id"}},
+		"unknown highlight":      {highlights(unknown), "not_found", []string{"data.highlights[0].id"}},
+		"another entry's highlight": {
+			with(id, 1, "remove_highlight_ids", []string{bobs.HighlightIDs[0]}), "not_found", []string{"remove_highlight_ids[0]"},
+		},
+		"repeated highlight": {highlights(first, first), "invalid_input", []string{"data.highlights[1].id"}},
+		"sent and removed": {
+			func() map[string]any {
+				args := highlights(first)
+				args["remove_highlight_ids"] = []string{first}
+				return args
+			}(), "invalid_input", []string{"data.highlights[0].id"},
+		},
+		"101 unknown": {
+			func() map[string]any {
+				ids := make([]string, 101)
+				for i := range ids {
+					ids[i] = domain.NewID()
+				}
+				return highlights(ids...)
+			}(), "invalid_input", []string{"data.highlights"},
+		},
+		"compact highlight id": {highlights(strings.ReplaceAll(first, "-", "")), "invalid_input", []string{"data.highlights[0].id"}},
+		"101 merged":           {tooMany(), "invalid_input", []string{"data.highlights"}},
+		"stale version":        {with(id, 2, "", nil), "conflict", []string{"expected_version"}},
+		"wrong flag":           {with(id, 1, "is_featured", true), "invalid_input", []string{"is_featured"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			text, isError := env.read(t, session, writeTool, tc.args)
+			var body struct {
+				Error struct {
+					Code    string          `json:"code"`
+					Details []domain.Detail `json:"details"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(text), &body); err != nil {
+				t.Fatal(err)
+			}
+			fields := []string{}
+			for _, d := range body.Error.Details {
+				fields = append(fields, d.Field)
+			}
+			if !isError || body.Error.Code != tc.code || !slices.Equal(fields, tc.fields) {
+				t.Errorf("result = %s, want %s on %v", text, tc.code, tc.fields)
+			}
+		})
+	}
+	if after := len(env.revisions(t, env.alice.ID)); after != before {
+		t.Errorf("revisions went from %d to %d", before, after)
+	}
+	if now := env.sectionBySlug(t, env.alice.ID, "work").Entries; !reflect.DeepEqual(now, entries) {
+		t.Errorf("entries changed: %+v", now)
 	}
 }

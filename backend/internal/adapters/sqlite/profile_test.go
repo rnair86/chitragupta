@@ -344,7 +344,7 @@ func TestProfileEntryReadsAndWritesAreOwnerScoped(t *testing.T) {
 
 	t.Run("update", func(t *testing.T) {
 		later := now.Add(time.Minute)
-		next := domain.ProfileEntry{ID: entryA, UserID: userA, Version: 2, UpdatedAt: later,
+		next := domain.ProfileEntry{ID: entryA, UserID: userA, Version: 2, UpdatedAt: later, DisplayStyle: "compact", IsFeatured: true,
 			Data: map[string]any{"name": "Acme", "position": "Lead", "startDate": "2022-01"}}
 		if err := store.InTx(ctx, func(tx domain.Tx) error { return tx.UpdateProfileEntry(ctx, next) }); err != nil {
 			t.Fatal(err)
@@ -353,7 +353,7 @@ func TestProfileEntryReadsAndWritesAreOwnerScoped(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Version != 2 || got.Data["position"] != "Lead" || !got.UpdatedAt.Equal(later) || got.SortOrder != 3 || got.DisplayStyle != "full" {
+		if got.Version != 2 || got.Data["position"] != "Lead" || !got.UpdatedAt.Equal(later) || got.SortOrder != 3 || got.DisplayStyle != "compact" || !got.IsFeatured {
 			t.Errorf("after update = %+v", got)
 		}
 		foreign := next

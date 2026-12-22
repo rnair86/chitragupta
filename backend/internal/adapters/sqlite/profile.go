@@ -321,9 +321,9 @@ func (w writer) UpdateProfileEntry(ctx context.Context, e domain.ProfileEntry) e
 	}
 	res, err := w.q.ExecContext(ctx, `
 		UPDATE profile_entries
-		SET data_json = ?, version = ?, updated_at = ?
+		SET data_json = ?, display_style = ?, is_featured = ?, version = ?, updated_at = ?
 		WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
-		string(dataBytes), e.Version, e.UpdatedAt.UTC().UnixMilli(), e.ID, e.UserID)
+		string(dataBytes), e.DisplayStyle, boolToInt(e.IsFeatured), e.Version, e.UpdatedAt.UTC().UnixMilli(), e.ID, e.UserID)
 	if err != nil {
 		return fmt.Errorf("updating profile entry %s: %w", e.ID, err)
 	}
