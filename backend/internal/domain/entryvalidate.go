@@ -197,8 +197,8 @@ func normalizeHighlights(path string, v any) (any, error) {
 	if !ok {
 		return nil, InvalidField(path, nil, "must be a list")
 	}
-	if len(items) > maxHighlights {
-		return nil, InvalidField(path, nil, "must have at most %d items", maxHighlights)
+	if err := CheckHighlightCount(items); err != nil {
+		return nil, err
 	}
 	if len(items) == 0 {
 		return nil, nil
@@ -243,6 +243,14 @@ func normalizeHighlights(path string, v any) (any, error) {
 		out = append(out, map[string]any{"id": id, "text": text})
 	}
 	return out, nil
+}
+
+// CheckHighlightCount applies the per-entry limit to a sent or merged highlight list.
+func CheckHighlightCount(items []any) error {
+	if len(items) > maxHighlights {
+		return InvalidField("data.highlights", nil, "must have at most %d items", maxHighlights)
+	}
+	return nil
 }
 
 // validPartialDate accepts YYYY, YYYY-MM and YYYY-MM-DD with a real calendar month and day.

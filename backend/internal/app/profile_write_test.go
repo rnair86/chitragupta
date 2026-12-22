@@ -4,6 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
@@ -184,6 +188,222 @@ func TestAddProfileEntryRateLimit(t *testing.T) {
 	var coded *domain.Error
 	if !errors.As(err, &coded) || coded.Code != "rate_limited" || len(coded.Details) != 1 || coded.Details[0].RetryAfterS == nil {
 		t.Errorf("write over the rate = %v", err)
+	}
+}
+
+func updateInput(entryID string, version int, data, extra string) string {
+	return `{"schema_version":1,"entry_id":"` + entryID + `","expected_version":` + strconv.Itoa(version) + `,"data":` + data + extra + `}`
+}
+
+// newWrittenEntry adds a work entry with two highlights and returns its result.
+func newWrittenEntry(t *testing.T, env *saveEnv) domain.EntryResult {
+	t.Helper()
+	created, err := env.addEntry(entryInput(workSectionID, newWorkData))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return created.Entry
+}
+
+const keptWorkData = `{"name":"Example Analytics","position":"Data Engineer","startDate":"2020-01"}`
+
+func TestUpdateProfileEntryKeepsHighlightsAndClearsFields(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	created, err := env.addEntry(entryInput(workSectionID, strings.Replace(newWorkData, "{", `{"summary":"To be cleared.",`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := created.Entry
+	first, second := entry.HighlightIDs[0], entry.HighlightIDs[1]
+
+	result, err := env.addEntry(updateInput(entry.EntryID, 1,
+		`{"name":"Example Robotics","position":"Lead","startDate":"2021","highlights":[{"id":"`+strings.ToUpper(second)+`","text":"Changed."},{"text":"Third."}]}`,
+		`,"display_style":"compact"`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := env.store.profileEntries[entry.EntryID]
+	ids := result.Entry.HighlightIDs
+	if result.Entry.Outcome != "updated" || result.Entry.Version != 2 || len(ids) != 3 || ids[0] != first || ids[1] != second || ids[2] == "" {
+		t.Errorf("result = %+v", result.Entry)
+	}
+	if _, present := stored.Data["summary"]; present || stored.Data["name"] != "Example Robotics" || stored.DisplayStyle != "compact" || stored.Version != 2 {
+		t.Errorf("stored = %+v", stored)
+	}
+	want := []any{
+		map[string]any{"id": first, "text": "First."},
+		map[string]any{"id": second, "text": "Changed."},
+		map[string]any{"id": ids[2], "text": "Third."},
+	}
+	if !reflect.DeepEqual(stored.Data["highlights"], want) {
+		t.Errorf("highlights = %v, want %v", stored.Data["highlights"], want)
+	}
+	if result.Revision == nil || env.store.profileRevisions[result.Revision.ID].CreatedBy != domain.CreatedByAgent {
+		t.Errorf("revision = %+v", result.Revision)
+	}
+}
+
+func TestUpdateProfileEntryRemovesEveryHighlight(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	entry := newWrittenEntry(t, env)
+	result, err := env.addEntry(updateInput(entry.EntryID, 1, keptWorkData,
+		`,"remove_highlight_ids":["`+entry.HighlightIDs[0]+`","`+entry.HighlightIDs[1]+`"]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, present := env.store.profileEntries[entry.EntryID].Data["highlights"]; present ||
+		result.Entry.HighlightIDs == nil || len(result.Entry.HighlightIDs) != 0 {
+		t.Errorf("result = %+v, data = %v", result.Entry, env.store.profileEntries[entry.EntryID].Data)
+	}
+}
+
+// Omitted flags are kept, an equal update writes nothing, and a flag-only change is a change.
+func TestUpdateProfileEntryOutcomeFollowsStoredValues(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	entry := newWrittenEntry(t, env)
+	before := env.store.profileEntries[entry.EntryID]
+	revisions := len(env.store.profileRevisions)
+
+	equal, err := env.addEntry(updateInput(entry.EntryID, 1, keptWorkData, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if equal.Entry.Outcome != "unchanged" || equal.Entry.Version != 1 || equal.Revision != nil || len(equal.Entry.HighlightIDs) != 2 {
+		t.Errorf("equal update = %+v", equal)
+	}
+	if !reflect.DeepEqual(env.store.profileEntries[entry.EntryID], before) || len(env.store.profileRevisions) != revisions {
+		t.Errorf("an equal update wrote rows: %+v", env.store.profileEntries[entry.EntryID])
+	}
+
+	flagged, err := env.addEntry(updateInput(entry.EntryID, 1, keptWorkData, `,"display_style":"compact"`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flagged.Entry.Outcome != "updated" || flagged.Entry.Version != 2 || flagged.Revision == nil {
+		t.Errorf("flag change = %+v", flagged)
+	}
+	kept, err := env.addEntry(updateInput(entry.EntryID, 2, keptWorkData, ""))
+	if err != nil || kept.Entry.Outcome != "unchanged" || env.store.profileEntries[entry.EntryID].DisplayStyle != "compact" {
+		t.Errorf("omitted flag = %+v, %v", kept, err)
+	}
+}
+
+func TestUpdateProfileEntryRejectsAndWritesNothing(t *testing.T) {
+	const unknown = "01960a3e-8000-7a00-8000-000000000999"
+	const badData = `{"name":"A"}`
+	highlights := func(n int, id string) string {
+		items := make([]string, 0, n+1)
+		if id != "" {
+			items = append(items, `{"id":"`+id+`","text":"x"}`)
+		}
+		for range n {
+			items = append(items, `{"text":"x"}`)
+		}
+		return `{"name":"A","position":"B","startDate":"2020","highlights":[` + strings.Join(items, ",") + `]}`
+	}
+	for name, tc := range map[string]struct {
+		input  func(e domain.EntryResult) string
+		change func(env *saveEnv, e domain.EntryResult)
+		code   string
+		fields []string
+	}{
+		"unknown entry": {
+			input: func(domain.EntryResult) string { return updateInput(unknown, 1, keptWorkData, "") },
+			code:  "not_found", fields: []string{"entry_id"},
+		},
+		"another member's entry": {
+			change: func(env *saveEnv, e domain.EntryResult) {
+				stored := env.store.profileEntries[e.EntryID]
+				stored.UserID = domain.NewID()
+				env.store.profileEntries[e.EntryID] = stored
+			},
+			input: func(e domain.EntryResult) string { return updateInput(e.EntryID, 1, keptWorkData, "") },
+			code:  "not_found", fields: []string{"entry_id"},
+		},
+		"deleted entry": {
+			change: func(env *saveEnv, e domain.EntryResult) {
+				stored := env.store.profileEntries[e.EntryID]
+				stored.DeletedAt = &env.now
+				env.store.profileEntries[e.EntryID] = stored
+			},
+			input: func(e domain.EntryResult) string { return updateInput(e.EntryID, 1, keptWorkData, "") },
+			code:  "not_found", fields: []string{"entry_id"},
+		},
+		// Every bad highlight ID is listed, ahead of the stale version and the bad data.
+		"unknown highlights": {
+			input: func(e domain.EntryResult) string {
+				return updateInput(e.EntryID, 9, `{"highlights":[{"id":"`+unknown+`","text":"x"}]}`,
+					`,"remove_highlight_ids":["`+e.HighlightIDs[0]+`","`+domain.NewID()+`"]`)
+			},
+			code: "not_found", fields: []string{"remove_highlight_ids[1]", "data.highlights[0].id"},
+		},
+		"stale version before bad data": {
+			input: func(e domain.EntryResult) string { return updateInput(e.EntryID, 2, badData, "") },
+			code:  "conflict", fields: []string{"expected_version"},
+		},
+		"missing required field": {
+			input: func(e domain.EntryResult) string { return updateInput(e.EntryID, 1, badData, "") },
+			code:  "invalid_input", fields: []string{"data.position"},
+		},
+		"flag on the wrong type": {
+			input: func(e domain.EntryResult) string {
+				return updateInput(e.EntryID, 1, keptWorkData, `,"is_featured":false`)
+			},
+			code: "invalid_input", fields: []string{"is_featured"},
+		},
+		"101 merged highlights": {
+			input: func(e domain.EntryResult) string { return updateInput(e.EntryID, 1, highlights(99, ""), "") },
+			code:  "invalid_input", fields: []string{"data.highlights"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newWriteEnv(t, Options{})
+			entry := newWrittenEntry(t, env)
+			if tc.change != nil {
+				tc.change(env, entry)
+			}
+			entries, revisions := maps.Clone(env.store.profileEntries), len(env.store.profileRevisions)
+			_, err := env.addEntry(tc.input(entry))
+			var coded *domain.Error
+			if !errors.As(err, &coded) || coded.Code != tc.code {
+				t.Fatalf("write = %v, want %s", err, tc.code)
+			}
+			fields := []string{}
+			for _, d := range coded.Details {
+				fields = append(fields, d.Field)
+			}
+			if !slices.Equal(fields, tc.fields) {
+				t.Errorf("fields = %v, want %v", fields, tc.fields)
+			}
+			if !reflect.DeepEqual(env.store.profileEntries, entries) || len(env.store.profileRevisions) != revisions {
+				t.Error("a refused write stored rows")
+			}
+		})
+	}
+}
+
+func TestUpdateProfileEntryAcceptsExactly100MergedHighlights(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	entry := newWrittenEntry(t, env)
+	items := strings.Repeat(`,{"text":"x"}`, 98)[1:]
+	result, err := env.addEntry(updateInput(entry.EntryID, 1,
+		`{"name":"A","position":"B","startDate":"2020","highlights":[`+items+`]}`, ""))
+	if err != nil || len(result.Entry.HighlightIDs) != 100 {
+		t.Errorf("merged = %d, %v", len(result.Entry.HighlightIDs), err)
+	}
+}
+
+func TestUpdateProfileEntryRollsBackOnStorageFailures(t *testing.T) {
+	boom := errors.New("disk full")
+	env := newWriteEnv(t, Options{})
+	entry := newWrittenEntry(t, env)
+	env.store.failRevisionCreate = boom
+	before := env.store.profileEntries[entry.EntryID]
+	if _, err := env.addEntry(updateInput(entry.EntryID, 1, `{"name":"A","position":"B","startDate":"2020"}`, "")); !errors.Is(err, boom) {
+		t.Errorf("write = %v, want the storage error", err)
+	}
+	if !reflect.DeepEqual(env.store.profileEntries[entry.EntryID], before) {
+		t.Errorf("entry = %+v, want it rolled back", env.store.profileEntries[entry.EntryID])
 	}
 }
 

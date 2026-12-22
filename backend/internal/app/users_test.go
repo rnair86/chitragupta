@@ -390,7 +390,8 @@ func (s *fakeStore) UpdateProfileEntry(_ context.Context, e domain.ProfileEntry)
 	if !ok || cur.UserID != e.UserID || cur.DeletedAt != nil {
 		return domain.ErrNotFound
 	}
-	cur.Data, cur.Version, cur.UpdatedAt = e.Data, e.Version, e.UpdatedAt
+	cur.Data, cur.DisplayStyle, cur.IsFeatured = e.Data, e.DisplayStyle, e.IsFeatured
+	cur.Version, cur.UpdatedAt = e.Version, e.UpdatedAt
 	s.profileEntries[e.ID] = cur
 	return nil
 }
