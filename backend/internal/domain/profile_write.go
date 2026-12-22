@@ -17,8 +17,9 @@ const AddOrUpdateProfileEntryTool = "add_or_update_profile_entry"
 const ProfileWriteSchemaVersion = 1
 
 // EntryWriteRequest is an add_or_update_profile_entry call that passed every check that needs no
-// stored data. IdempotencyKey and RequestHash are "" when the caller sent no key. SectionID is set on a create; EntryID, ExpectedVersion, RemoveHighlightIDs and
-// SentHighlights on an update. DisplayStyle is "" and IsFeatured nil when the caller left them out.
+// stored data. IdempotencyKey and RequestHash are "" when the caller sent no key. SectionID is set on
+// a create; EntryID, ExpectedVersion, RemoveHighlightIDs and SentHighlights on an update.
+// DisplayStyle is "" and IsFeatured nil when the caller left them out.
 type EntryWriteRequest struct {
 	IdempotencyKey     string
 	RequestHash        string

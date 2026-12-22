@@ -355,6 +355,43 @@ func TestAddProfileEntryReplaysByIdempotencyKey(t *testing.T) {
 	}
 }
 
+func TestFailedAddProfileEntryLeavesTheKeyFree(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+	key := map[string]any{"idempotency_key": "k"}
+
+	bad := createArgs(env.sectionID, map[string]any{"name": "Example Analytics"}, key)
+	if text, isError := env.read(t, session, writeTool, bad); !isError || !strings.Contains(text, `"code":"invalid_input"`) {
+		t.Fatalf("incomplete entry = %s", text)
+	}
+	env.created(t, session, createArgs(env.sectionID, workEntry(), key))
+}
+
+// Over HTTP a revoked token is refused at authentication, so this covers the recheck in the write.
+func TestAddProfileEntryReplayRechecksTheToken(t *testing.T) {
+	env := newSaveToolEnv(t)
+	ctx := t.Context()
+	_, raw := env.importSession(t, env.alice.ID)
+	auth, err := env.app.AuthenticateAPIToken(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, err := json.Marshal(createArgs(env.sectionID, workEntry(), map[string]any{"idempotency_key": "k"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.app.AddOrUpdateProfileEntry(ctx, auth, args); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.app.RevokeAPIToken(ctx, env.alice.ID, auth.Token.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := env.app.AddOrUpdateProfileEntry(ctx, auth, args); !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("replay with a revoked token = %v, want forbidden", err)
+	}
+}
+
 // One token's key is shared by every write tool (profile-write.v1 section 4.3).
 func TestProfileEntryAndSaveResumeShareKeys(t *testing.T) {
 	env := newSaveToolEnv(t)
