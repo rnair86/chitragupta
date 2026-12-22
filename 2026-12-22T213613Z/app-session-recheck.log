@@ -1,0 +1,240 @@
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/deleted_session
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/expired_session
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/session_at_its_exact_expiry_instant
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/removed_account
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/disabled_account
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/must_change_password
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/admin_role
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/deleted_session_wins_over_account_state_and_role
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/expired_session_wins_over_the_gate
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/disabled_account_wins_over_the_gate
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/removed_account_wins_over_the_gate
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/gate_wins_over_the_role
+--- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction (0.01s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/deleted_session (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/expired_session (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/removed_account (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/disabled_account (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/must_change_password (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/admin_role (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/gate_wins_over_the_role (0.00s)
+=== RUN   TestSaveSeedProfileBasicsNeedsNoSession
+--- PASS: TestSaveSeedProfileBasicsNeedsNoSession (0.00s)
+=== RUN   TestSaveBasicsFirstSaveWritesVersionOneAndTheStartingProfilePlusOneRevision
+--- PASS: TestSaveBasicsFirstSaveWritesVersionOneAndTheStartingProfilePlusOneRevision (0.00s)
+=== RUN   TestSaveBasicsEqualContentIsANoOp
+--- PASS: TestSaveBasicsEqualContentIsANoOp (0.00s)
+=== RUN   TestSaveBasicsChangeAppendsTheNextRevision
+--- PASS: TestSaveBasicsChangeAppendsTheNextRevision (0.00s)
+=== RUN   TestSaveBasicsStaleVersionConflictsAndWritesNothing
+--- PASS: TestSaveBasicsStaleVersionConflictsAndWritesNothing (0.00s)
+=== RUN   TestSaveBasicsFailedRevisionAppendCommitsNothing
+--- PASS: TestSaveBasicsFailedRevisionAppendCommitsNothing (0.00s)
+=== RUN   TestSaveBasicsNormalizesInput
+--- PASS: TestSaveBasicsNormalizesInput (0.00s)
+=== RUN   TestSaveBasicsRejectsInvalidInput
+=== RUN   TestSaveBasicsRejectsInvalidInput/name_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/title_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/email_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/email_without_at
+=== RUN   TestSaveBasicsRejectsInvalidInput/email_with_two_ats
+=== RUN   TestSaveBasicsRejectsInvalidInput/email_empty_side
+=== RUN   TestSaveBasicsRejectsInvalidInput/phone_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/name_on_two_lines
+=== RUN   TestSaveBasicsRejectsInvalidInput/city_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/country_code_shape
+=== RUN   TestSaveBasicsRejectsInvalidInput/too_many_links
+=== RUN   TestSaveBasicsRejectsInvalidInput/link_label_empty
+=== RUN   TestSaveBasicsRejectsInvalidInput/link_url_relative
+=== RUN   TestSaveBasicsRejectsInvalidInput/link_url_scheme
+=== RUN   TestSaveBasicsRejectsInvalidInput/too_many_variants
+=== RUN   TestSaveBasicsRejectsInvalidInput/variant_name_empty
+=== RUN   TestSaveBasicsRejectsInvalidInput/variant_summary_empty
+=== RUN   TestSaveBasicsRejectsInvalidInput/variant_summary_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/variant_headline_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/variant_id_not_a_uuid
+=== RUN   TestSaveBasicsRejectsInvalidInput/variant_ids_repeat
+=== RUN   TestSaveBasicsRejectsInvalidInput/monogram_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/monogram_not_text
+=== RUN   TestSaveBasicsRejectsInvalidInput/seeking_not_text
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_number_out_of_range
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_integer_too_big
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_negative_integer_too_big
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_not_an_object
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_null
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_malformed
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_trailing_data
+--- PASS: TestSaveBasicsRejectsInvalidInput (0.04s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/name_too_long (0.01s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/title_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/email_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/email_without_at (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/email_with_two_ats (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/email_empty_side (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/phone_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/name_on_two_lines (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/city_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/country_code_shape (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/too_many_links (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/link_label_empty (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/link_url_relative (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/link_url_scheme (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/too_many_variants (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/variant_name_empty (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/variant_summary_empty (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/variant_summary_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/variant_headline_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/variant_id_not_a_uuid (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/variant_ids_repeat (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/monogram_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/monogram_not_text (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/seeking_not_text (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_number_out_of_range (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_integer_too_big (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_negative_integer_too_big (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_not_an_object (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_null (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_malformed (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_trailing_data (0.00s)
+=== RUN   TestSaveBasicsAcceptsBoundaryValues
+--- PASS: TestSaveBasicsAcceptsBoundaryValues (0.00s)
+=== RUN   TestSaveBasicsNoOpStillAppendsARevisionWhenTheLatestSnapshotDiffers
+--- PASS: TestSaveBasicsNoOpStillAppendsARevisionWhenTheLatestSnapshotDiffers (0.00s)
+=== RUN   TestSaveBasicsWrittenButUnchangedSnapshotAppendsNoRevision
+--- PASS: TestSaveBasicsWrittenButUnchangedSnapshotAppendsNoRevision (0.00s)
+=== RUN   TestSaveBasicsEmptyVariantIDMeansNew
+--- PASS: TestSaveBasicsEmptyVariantIDMeansNew (0.00s)
+=== RUN   TestSaveBasicsKeepsRewrittenNumberTokens
+--- PASS: TestSaveBasicsKeepsRewrittenNumberTokens (0.00s)
+=== RUN   TestSaveBasicsAllEmptyFirstSaveAppendsNoRevisionThenTheNextChangeAppendsBoth
+--- PASS: TestSaveBasicsAllEmptyFirstSaveAppendsNoRevisionThenTheNextChangeAppendsBoth (0.00s)
+=== RUN   TestSaveBasicsFailureAfterTheStartingRevisionStoresNeitherRevision
+--- PASS: TestSaveBasicsFailureAfterTheStartingRevisionStoresNeitherRevision (0.00s)
+=== RUN   TestCreateEntryAssignsIDsVersionAndRevisions
+--- PASS: TestCreateEntryAssignsIDsVersionAndRevisions (0.00s)
+=== RUN   TestCreateEntryRejectsAndWritesNothing
+=== RUN   TestCreateEntryRejectsAndWritesNothing/foreign_section
+=== RUN   TestCreateEntryRejectsAndWritesNothing/unknown_section
+=== RUN   TestCreateEntryRejectsAndWritesNothing/unknown_key
+=== RUN   TestCreateEntryRejectsAndWritesNothing/invalid_date
+=== RUN   TestCreateEntryRejectsAndWritesNothing/invalid_enum
+=== RUN   TestCreateEntryRejectsAndWritesNothing/supplied_highlight_id
+=== RUN   TestCreateEntryRejectsAndWritesNothing/not_an_object
+--- PASS: TestCreateEntryRejectsAndWritesNothing (0.01s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/foreign_section (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/unknown_section (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/unknown_key (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/invalid_date (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/invalid_enum (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/supplied_highlight_id (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/not_an_object (0.00s)
+=== RUN   TestUpdateEntryKeepsHighlightIDs
+--- PASS: TestUpdateEntryKeepsHighlightIDs (0.00s)
+=== RUN   TestUpdateEntryIdenticalKeepsVersionAndAddsNoRevision
+--- PASS: TestUpdateEntryIdenticalKeepsVersionAndAddsNoRevision (0.00s)
+=== RUN   TestUpdateEntryRejectsAndWritesNothing
+=== RUN   TestUpdateEntryRejectsAndWritesNothing/stale_version
+=== RUN   TestUpdateEntryRejectsAndWritesNothing/another_member's_entry
+=== RUN   TestUpdateEntryRejectsAndWritesNothing/unknown_entry
+=== RUN   TestUpdateEntryRejectsAndWritesNothing/unknown_key
+=== RUN   TestUpdateEntryRejectsAndWritesNothing/highlight_of_another_entry
+--- PASS: TestUpdateEntryRejectsAndWritesNothing (0.01s)
+    --- PASS: TestUpdateEntryRejectsAndWritesNothing/stale_version (0.00s)
+    --- PASS: TestUpdateEntryRejectsAndWritesNothing/another_member's_entry (0.00s)
+    --- PASS: TestUpdateEntryRejectsAndWritesNothing/unknown_entry (0.00s)
+    --- PASS: TestUpdateEntryRejectsAndWritesNothing/unknown_key (0.00s)
+    --- PASS: TestUpdateEntryRejectsAndWritesNothing/highlight_of_another_entry (0.00s)
+=== RUN   TestDeleteEntrySoftDeletesAndKeepsRevisions
+--- PASS: TestDeleteEntrySoftDeletesAndKeepsRevisions (0.00s)
+=== RUN   TestDeleteEntryOfAnotherMemberIsNotFound
+--- PASS: TestDeleteEntryOfAnotherMemberIsNotFound (0.00s)
+=== RUN   TestBrowserEntryWritesStayAttributedToTheUser
+--- PASS: TestBrowserEntryWritesStayAttributedToTheUser (0.00s)
+=== RUN   TestBrowserCreateTreatsABlankHighlightIDAsNew
+--- PASS: TestBrowserCreateTreatsABlankHighlightIDAsNew (0.00s)
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/deleted_session
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/expired_session
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/session_at_its_exact_expiry_instant
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/removed_account
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/disabled_account
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/must_change_password
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/admin_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/expired_session_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/disabled_account_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/removed_account_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/gate_wins_over_the_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/deleted_session
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/expired_session
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/session_at_its_exact_expiry_instant
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/removed_account
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/disabled_account
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/must_change_password
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/admin_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/expired_session_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/disabled_account_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/removed_account_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/gate_wins_over_the_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/deleted_session
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/expired_session
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/session_at_its_exact_expiry_instant
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/removed_account
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/disabled_account
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/must_change_password
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/admin_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/expired_session_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/disabled_account_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/removed_account_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/gate_wins_over_the_role
+--- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction (0.08s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/deleted_session (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/expired_session (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/removed_account (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/disabled_account (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/must_change_password (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/admin_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/gate_wins_over_the_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/deleted_session (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/expired_session (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/removed_account (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/disabled_account (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/must_change_password (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/admin_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/gate_wins_over_the_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/deleted_session (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/expired_session (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/removed_account (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/disabled_account (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/must_change_password (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/admin_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/gate_wins_over_the_role (0.00s)
+=== RUN   TestCreateSeedProfileEntryNeedsNoSession
+--- PASS: TestCreateSeedProfileEntryNeedsNoSession (0.00s)
+=== RUN   TestBrowserUpdateKeepsTheDisplayFlags
+--- PASS: TestBrowserUpdateKeepsTheDisplayFlags (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/app	2.618s

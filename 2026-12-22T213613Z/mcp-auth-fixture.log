@@ -1,0 +1,6 @@
+=== RUN   TestMCPAuthAndMethodRejections
+--- PASS: TestMCPAuthAndMethodRejections (0.60s)
+=== RUN   TestGetProfileToolFullSummaryIsolationAndValidation
+--- PASS: TestGetProfileToolFullSummaryIsolationAndValidation (0.79s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	5.664s

@@ -1,0 +1,52 @@
+=== RUN   TestPutBasicsSavesReloadsAndRecordsTheStartingProfileAndOneRevision
+--- PASS: TestPutBasicsSavesReloadsAndRecordsTheStartingProfileAndOneRevision (1.32s)
+=== RUN   TestPutBasicsGuards
+--- PASS: TestPutBasicsGuards (0.83s)
+=== RUN   TestPutBasicsRechecksSessionInsideTheWrite
+=== RUN   TestPutBasicsRechecksSessionInsideTheWrite/deleted_session
+=== RUN   TestPutBasicsRechecksSessionInsideTheWrite/expired_session
+=== RUN   TestPutBasicsRechecksSessionInsideTheWrite/disabled_account
+=== RUN   TestPutBasicsRechecksSessionInsideTheWrite/must_change_password
+=== RUN   TestPutBasicsRechecksSessionInsideTheWrite/admin_role
+--- PASS: TestPutBasicsRechecksSessionInsideTheWrite (3.43s)
+    --- PASS: TestPutBasicsRechecksSessionInsideTheWrite/deleted_session (0.60s)
+    --- PASS: TestPutBasicsRechecksSessionInsideTheWrite/expired_session (0.63s)
+    --- PASS: TestPutBasicsRechecksSessionInsideTheWrite/disabled_account (0.64s)
+    --- PASS: TestPutBasicsRechecksSessionInsideTheWrite/must_change_password (0.66s)
+    --- PASS: TestPutBasicsRechecksSessionInsideTheWrite/admin_role (0.59s)
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/create/deleted_session
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/create/expired_session
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/create/disabled_account
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/create/must_change_password
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/create/admin_role
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/update/deleted_session
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/update/expired_session
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/update/disabled_account
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/update/must_change_password
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/update/admin_role
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/delete/deleted_session
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/delete/expired_session
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/delete/disabled_account
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/delete/must_change_password
+=== RUN   TestProfileEntryRoutesRecheckSessionInsideTheWrite/delete/admin_role
+--- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite (14.31s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/create/deleted_session (0.93s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/create/expired_session (0.87s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/create/disabled_account (0.88s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/create/must_change_password (0.96s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/create/admin_role (0.91s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/update/deleted_session (0.94s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/update/expired_session (0.88s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/update/disabled_account (0.94s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/update/must_change_password (0.89s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/update/admin_role (0.90s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/delete/deleted_session (0.96s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/delete/expired_session (0.95s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/delete/disabled_account (0.98s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/delete/must_change_password (1.07s)
+    --- PASS: TestProfileEntryRoutesRecheckSessionInsideTheWrite/delete/admin_role (0.97s)
+=== RUN   TestEntryRoutesCreateEditDelete
+--- PASS: TestEntryRoutesCreateEditDelete (1.79s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	26.030s
