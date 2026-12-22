@@ -3,7 +3,7 @@
 * **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (core rules), §9.2 and §9.3 (contract rules and files), §10 (security), §11.5 (limits) and §11.6 (user lifecycle). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** every failure uses the body in `errors.v1.md`. This file says which status and code a route returns; that file defines the shape.
-* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7 and Phase 8 routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
+* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8 and Phase 9 routes are binding detail (Phase 9 pending approval). Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
 
 ## 1. Conventions
 
@@ -172,6 +172,7 @@ Every route can also return 413, 421, 500 and, for state-changing routes, a cros
 
 * Returns 200 with the signed-in member's Master Profile: `basics` and every live section (`deleted_at IS NULL`) ordered by `sort_order` ascending then `id` ascending, each with its live entries ordered by `sort_order` ascending then `id` ascending.
 * **Empty basics and initial version:** a newly created member or an existing member upgraded from schema `0002` has no `profile_basics` row until their first save. `GET /profile` returns an empty `basics` object with `name`, `title`, `email` and `phone` set to `""`, `location` set to `{}`, `links` set to `[]`, `summary_variants` set to `[]`, `custom` set to `{}`, and `version` set to `0`. The first basics save sends `expected_version: 0` and writes `version: 1`.
+* **Section version (from Phase 9):** each section object also carries `version` (integer, `>= 1`), sent back as `expected_version` by the section routes (section 9). It is not part of snapshots.
 * **Default sections:** a new or migrated member receives the ten standard sections in default order (`work`, `education`, `projects`, `skills`, `certificates`, `awards`, `publications`, `volunteer`, `languages`, `interests`), each with `entries: []`.
 * **Isolation and role:** only the authenticated member's rows are returned. A signed-in `admin` gets 403 `forbidden`.
 * **Field definitions:** `field_definitions` lists all eleven entry types (design §6.2) in the order work, education, project, skill, certificate, award, publication, volunteer, language, interest, generic. Each item is `{ "entry_type", "fields" }`; each field is `{ "key", "label", "kind", "required" }` plus `enum_values` (the allowed values in order) for the `enum` kind only. Forms are built from these definitions, so the example below shows one type and one field.
@@ -198,6 +199,7 @@ Every route can also return 413, 421, 500 and, for state-changing routes, a cros
       "sort_order": 0,
       "is_hidden": false,
       "is_custom": false,
+      "version": 1,
       "entries": [
         {
           "id": "01960a3e-9000-7b00-8000-000000000201",
@@ -322,7 +324,8 @@ Adds an entry to one of the member's live sections. Request:
 
 * `data` is required and follows section 4.3.
 * An unknown, another member's or deleted `section_id` is 404 `not_found`.
-* The entry takes the section's `entry_type`, `display_style: "full"`, `is_featured: false`, `version: 1`, and a `sort_order` one above the highest live entry in that section (`0` for the first).
+* **Flags (from Phase 9):** optional `display_style` (`"full"` or `"compact"`, `work` and `volunteer` only) and `is_featured` (boolean, `skill` only). On another type, or a wrong value, it is 400 `invalid_input` on that field.
+* The entry takes the section's `entry_type`, `display_style: "full"` and `is_featured: false` unless sent, `version: 1`, and a `sort_order` one above the highest live entry in that section (`0` for the first).
 * The entry write and the revision rule of section 4.2 run in one transaction.
 * **Response.** 201 with the entry in the shape of an entry in `GET /profile` (section 4.1).
 
@@ -333,8 +336,9 @@ Replaces one live entry's `data` as one explicit save. Request: `{ "expected_ver
 * `expected_version` is required, an integer of at least 1. `data` follows section 4.3.
 * An unknown, another member's or deleted `entry_id` is 404 `not_found`.
 * A stale `expected_version` is 409 `conflict` with `details: [{ "field": "expected_version", "message": "entry changed since you loaded it" }]` and writes nothing.
-* `display_style`, `is_featured`, `sort_order` and the section do not change.
-* If the validated `data` equals the stored `data`, the row is not written and the response keeps the `version`. Otherwise `version` goes up by one and `updated_at` is set. Either way the revision rule of section 4.2 runs in the same transaction.
+* **Flags (from Phase 9):** the request may also carry `display_style` and `is_featured`, with the rules of section 4.4. Omitted means unchanged. Before Phase 9 neither is accepted and both keep their values.
+* `sort_order` and the section do not change.
+* If the validated `data` and flags equal the stored ones, the row is not written and the response keeps the `version`. Otherwise `version` goes up by one and `updated_at` is set. Either way the revision rule of section 4.2 runs in the same transaction.
 * **Response.** 200 with the saved entry, in the same shape as section 4.4.
 
 ### 4.6 `DELETE /profile/entries/{entry_id}?expected_version=N`
@@ -763,23 +767,99 @@ Adds a named checkpoint to any of the member's saved revisions. It changes no pr
 * Restore: rollback on a failure mid-transaction, stale `current_revision_id` (409), repeat restore (`restored: false`), a manual pair keeps `current_entry_id` and leaves `restored_entry_id` inactive, incompatible pair (400), unresolved conflict (400), and saved documents byte-identical before and after.
 * Hard delete removes only the target member's checkpoints and revisions.
 
-## 9. Test-only route
+## 9. Phase 9 routes
+
+Section management, reorder and profile entry flags. The request and response shapes for MCP writes are in `profile-write.v1.md`. All routes are `session`, role `user`, require the member header and are not gate exempt.
+
+| Method and path | Success | Failures |
+| --- | --- | --- |
+| `POST /profile/sections` | 201 | 400, 401, 403, 409 |
+| `PUT /profile/sections/{section_id}` | 200 | 400, 401, 403, 404, 409 |
+| `DELETE /profile/sections/{section_id}?expected_version=N` | 204 | 400, 401, 403, 404, 409 |
+| `PUT /profile/section-order` | 200 | 400, 401, 403, 404, 409 |
+| `PUT /profile/sections/{section_id}/entry-order` | 200 | 400, 401, 403, 404, 409 |
+
+Every route can also return 413, 421, 500 and a cross-origin 403. An unknown, malformed, deleted or another member's ID is 404 `not_found`. Each write and its revision (`created_by: user`, the rules of section 4.2) share one transaction. Unlike the Phase 4 handlers as built, every Phase 9 profile write, including sections 4.2 to 4.6 once extended here, checks the session and the account again inside that transaction before it looks at targets or versions. Browser writes have no idempotency key and do not count against `WRITE_RATE`.
+
+Introductions are summary variants and are saved through `PUT /profile/basics` (section 4.2), which keeps replacing the list: a variant left out is deleted. Grouped skills are `skill` entries and need no route.
+
+### 9.1 `POST /profile/sections`
+
+Adds a custom section. Request: `{ "title": "Conference Talks" }`. Title, slug, `entry_type`, placement and the 50-section cap follow `profile-write.v1.md` section 3.2. Passing the cap is 400 `invalid_input` on `field: title`. Response: 201 with the section in the shape of section 4.1, `entries: []`.
+
+### 9.2 `PUT /profile/sections/{section_id}`
+
+Renames, hides or shows a standard or custom section. Request, all required: `{ "expected_version": 1, "title": "Experience", "is_hidden": false }`. `slug`, `entry_type`, `is_custom` and `sort_order` never change here. A stale version is 409 `conflict` on `field: expected_version` ("section changed since you loaded it"). An equal request writes nothing and keeps the version. Response: 200 with the section and its live entries.
+
+### 9.3 `DELETE /profile/sections/{section_id}?expected_version=N`
+
+Soft-deletes an empty custom section. Checks in order:
+
+1. The section exists (404).
+2. It is custom; a standard section is 400 `invalid_input` on `field: section_id` ("standard sections cannot be deleted").
+3. The version matches (409 on `expected_version`).
+4. It has no live entry; otherwise 409 `conflict` on `field: section_id` ("section still has entries").
+
+`deleted_at` is set and `version` rises by 1. The row is kept, so its slug stays reserved and a later restore can bring the section back.
+
+### 9.4 Reorder
+
+Both reorder routes take the complete new order, plus the ID and version of each row that moves:
+
+```json
+{
+  "order": ["01960a3e-9000-7b00-8000-000000000202", "01960a3e-9000-7b00-8000-000000000201", "01960a3e-9000-7b00-8000-000000000203"],
+  "moved": [
+    { "id": "01960a3e-9000-7b00-8000-000000000202", "expected_version": 2 },
+    { "id": "01960a3e-9000-7b00-8000-000000000201", "expected_version": 7 }
+  ]
+}
+```
+
+* The scope is every live section of the member (hidden ones included), or every live entry of the section in the path.
+* A row **moves** when its position in `order` differs from its position now (`sort_order`, then `id`). Neighbors that shift are moved rows and must be listed.
+* Checks in order, all before any write:
+  1. Shape: no ID twice in either list, and each `moved.id` is in `order` (400 `invalid_input`).
+  2. Every ID is a live row in the scope (404).
+  3. `order` holds every live row in the scope; otherwise 409 `conflict` on `field: order` (a row was added since the page loaded).
+  4. Every `moved` item has the current version, whether or not it still moves; otherwise 409 `conflict` on `field: moved.expected_version` with its `index`, listing all stale items.
+  5. Every row that moves is in `moved`; otherwise 409 `conflict` on `field: order`.
+* Any failure moves nothing. An `order` equal to the current order writes nothing. Otherwise each row's `sort_order` becomes its position (`0` upwards), and each row whose stored `sort_order` changes gets `version + 1`. Restore and deletion can leave gaps or ties, so this may renumber a row that did not move.
+* A row whose version changed for another reason (a text edit) blocks a reorder only if it is in `moved`.
+* Response: 200 with `{ "items": [ { "id", "sort_order", "version" } ] }` for every row in the scope, in the new order.
+
+### 9.5 Stale reorder example
+
+An agent renamed the second section, so it is at version 2. The page, loaded earlier, swaps it with the first and sends version 1:
+
+```http
+409 Conflict
+
+{
+  "code": "conflict",
+  "message": "Your profile changed since you loaded it",
+  "details": [{ "index": 0, "field": "moved.expected_version", "message": "changed since you loaded it" }]
+}
+```
+
+No section moves. The SPA reads `GET /profile` again.
+
+## 10. Test-only route
 
 Phase 3's exit requires "admin gets 403 on a user-only test route". That route is registered only in test builds, is not part of this contract, and never appears in `openapi.json`.
 
-## 10. Later routes by phase (planned, not binding)
+## 11. Later routes by phase (planned, not binding)
 
 Paths are fixed by each phase's own contract. Every route here follows the conventions in section 1.
 
 | Phase | Area | Auth |
 | --- | --- | --- |
-| 4 | Profile basics, sections and entries (remaining write routes) | `session`, role `user` |
 | 13 | Admin: temporary password, disable, hard delete, export, backup, status | `session`, role `admin` |
 | 16 | Duplicates endpoint polled after a save (design §8.4); path and DTOs fixed by that phase's own contract | `session`, role `user` |
 
 `/mcp` is not a REST route: `POST` only, `bearer` only, every other method is 405 with `Allow: POST` (design §10). Its tools are defined in `mcp-tools.md` (Phase 5).
 
-## 11. Rules for implementers
+## 12. Rules for implementers
 
 * Handlers are registered with Huma; the OpenAPI document and the TypeScript client are generated from these types and a CI diff check fails when they drift.
 * Role checks and the gate run in middleware before handlers; no handler repeats them.
@@ -795,3 +875,4 @@ Approved together with `errors.v1.md`. Phase 3 implementation may begin. Any lat
 | rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/26 | 2026-12-10 |
 | rnair86 (maintainer) | pending (Phase 7 routes, together with `render_document.v1.md`) | |
 | rnair86 (maintainer) | pending (Phase 8 member check, starting profile revision and history routes) | |
+| rnair86 (maintainer) | pending (Phase 9 section, reorder and entry-flag routes, together with `profile-write.v1.md`) | |

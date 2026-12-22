@@ -193,9 +193,10 @@ The [web UX guidelines](DESIGN.md) specify the palette, type scale, layout and i
 
 Default sections are inserted when a non-admin user is created, and by the Phase 4 migration for existing non-admin users: Work, Education, Projects, Skills, Certificates, Awards, Publications, Volunteer, Languages, Interests.
 
-* `slug` is a stable machine name; `title` is the renamable heading. Reserved section slugs are never reused (enforced in Phase 9).
+* `slug` is a stable machine name; `title` is the renamable heading. A slug a member has used is reserved for good: a new section takes a suffixed slug (`-2`, `-3`) and keeps its title (enforced in Phase 9 by choosing against live and deleted rows, `profile-write.v1.md` §3.2).
 * Standard sections can be renamed, reordered and hidden, not deleted.
-* Custom sections (Phase 9) use the `generic` entry type and can be deleted only when empty.
+* Custom sections (Phase 9) use the `generic` entry type and can be deleted only when empty. Deletion is soft, so the slug stays reserved and restore can bring the section back. A member has at most 50 live sections.
+* MCP can create and rename sections. Hiding, deleting and reordering are browser-only (`rest-routes.md` §9).
 * Hidden sections are left out of new resumes by default; `get_profile` returns them only when asked.
 * Basics (name, contact, summary variants) are not a section.
 
@@ -227,19 +228,20 @@ Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (
 * Every entry may carry a free-form `custom{}` map for extras.
 * Definitions change only by adding optional fields; a rename or retype needs a Go migration step and a `snapshot_schema_version` bump.
 * Dates are ISO strings; durations are computed at render time.
-* `display_style` and `is_featured` are profile defaults that each document can override.
+* `display_style` and `is_featured` are profile defaults that each document can override. Profile writes set `display_style` only on `work` and `volunteer` entries, and `is_featured` only on `skill` entries (Phase 9).
 * An entry's `entry_type` must match its section's type; entries move only between sections of the same type.
 
 ### 6.3 Revisions
 
 * Every explicit save (form submit or agent call) appends one `profile_revisions` row in the same transaction. There is no autosave of the Master Profile.
 * Snapshots follow `docs/contracts/profile-snapshot.v1.md`: canonical JSON per RFC 8785 holding basics and every live section (hidden ones included), each with its live entries. They exclude `version`, `updated_at` and `deleted_at`, and, inside basics and each entry's data (but not inside `custom`), omit every key whose value is absent, null or empty, so adding an optional field leaves existing hashes unchanged. Section and entry arrays are ordered by `sort_order`, then `id`; highlights and other lists keep the user's order. `content_hash` is the SHA-256 of those bytes. A save whose `content_hash` equals the latest revision's is skipped.
-* `batch_upsert_profile_entries` produces exactly one revision.
+* `batch_upsert_profile_entries` appends at most one revision of its own, and none when the content is unchanged; the starting profile below is separate.
 * **Starting profile:** before a member's first changing profile write (no revisions yet), the same transaction stores the untouched profile as revision 1 (`created_by: system`, no token, "Starting profile"), and the write appends revision 2. A write that leaves `content_hash` unchanged appends neither. No backfill for 0.x databases.
 * **Restore** (Phase 8, `rest-routes.md` section 8.4) restores the whole profile in one transaction and is forward-only: it appends a new revision ("Restored from vN") unless the resulting `content_hash` equals the latest revision's. The request names the latest revision the user previewed; a stale one is a conflict.
   * entries absent from the snapshot are soft-deleted;
   * entries in the snapshot but deleted since are un-deleted with their original IDs;
   * sections that did not exist in the snapshot are hidden, not deleted, and their entries soft-deleted;
+  * sections in the snapshot but deleted since are un-deleted with their original IDs and slugs;
   * a basics, entry or section row gets a higher version only if a stored value changes.
 * **Restore modes:** `restore_only` applies the snapshot as above. `restore_and_merge` also takes explicit one-to-one section and entry pairs of the same entry type, a choice (`restored` or `current`) for every conflict, and newer entries to keep, appended after the restored ones. Conflicts and row changes are decided by canonical (RFC 8785, pruned) equality. A manual pair keeps the current entry's ID and leaves the restored entry's ID soft-deleted. Everything is validated before any write.
 * Snapshots carry `snapshot_schema_version`; pure upgrade functions in `internal/domain` read older snapshots.
@@ -248,6 +250,8 @@ Field-definition types (embedded definitions; kinds `text`, `longtext`, `date` (
 
 * Entries, basics, sections and documents carry a `version`. Updates must send `expected_version`; a mismatch returns `ErrConflict` (HTTP 409, MCP `conflict`). Versions only increase for an ID and never reset.
 * Deleting an entry sets `deleted_at`, bumps its version and removes its chunks. Repositories filter deleted rows everywhere.
+* A reorder sends the complete new order and the ID and version of every row that changes position. A stale or missing one is a conflict and nothing moves (`rest-routes.md` §9.4).
+* Every write checks the credential inside its transaction first, then looks for an idempotency replay, then checks targets and versions. Browser profile writes follow this from Phase 9 and have no replay step.
 
 ## 7. Documents, Templates and Rendering
 
@@ -372,16 +376,16 @@ Tokens hold a set of scopes. Write scopes imply `read`.
 
 * Token page presets: Read only; Tailoring (`read` + `documents:write`, default); Profile import (`read` + `profile:write`, expiry `PROFILE_TOKEN_TTL`). Every token holding `profile:write` expires within `PROFILE_TOKEN_TTL`, however it was created. An "advanced" option allows any combination.
 * `tools/list` shows only tools the token's scopes allow. Calls to other tools are intercepted on `tools/call` and return `isError` with `forbidden`.
-* `get_profile` (`docs/contracts/get_profile.v1.md`) has a full view and a summary view (`view: summary`: basics, sections and entry headers with IDs, dates and versions, without highlight text).
+* `get_profile` (`docs/contracts/get_profile.v1.md`) has a full view and a summary view (`view: summary`: basics, sections and entry headers with IDs, dates and versions, without highlight text). From Phase 9 both views return each section's `version`, which snapshots leave out.
 * `render_document` may store an artifact under a `read` token; the per-user render rate applies.
-* `batch_upsert_profile_entries` accepts optional `basics` and `sections` (create or rename) in the same revision.
+* `batch_upsert_profile_entries` accepts optional `basics` and `sections` (create or rename) in the same revision. A new entry names a section created in the same call by its request-local `ref` (`profile-write.v1.md`).
 * Agent writes record `api_token_id`; the history shows the token name.
 * Profile history, restore and checkpoints are browser-only: no scope, tool or resource exposes them.
 
 ### 9.2 Contract rules
 
 1. Unknown or foreign IDs reject the whole call and list the bad IDs. A tool that resolves IDs in more than one step lists every bad ID of the first failing step, in the step order its contract fixes (`save_resume`: target, then profile references).
-2. Highlights are matched by ID (with ID = update, without = new); deletion only via `remove_highlight_ids`.
+2. Highlights are matched by ID (with ID = update, without = new); deletion only via `remove_highlight_ids`. MCP writes merge Introductions (summary variants) by ID the same way and cannot delete them. An optional entry data field omitted on update is cleared; omitted display flags are kept.
 3. Write tools accept an optional `idempotency_key` (per token, `IDEMPOTENCY_TTL`). A retry returns the original result; a different payload with the same key returns `idempotency_key_reused`. The request hash covers the tool name and the canonical JSON of the parsed input, without the key, so reordered keys still match. The key is checked before the version check.
 4. Errors use `structuredContent.error { code, message, details[] }` with `isError: true`. Validation details are `{ index, field, message }` (`index` is the item's position in a list input such as a batch, omitted for single-item input). Codes: `conflict`, `forbidden`, `not_found`, `invalid_input`, `unsupported_schema_version`, `unsupported_field`, `idempotency_key_reused`, `rate_limited` and `busy` (details `[{ retry_after_s }]`), `render_failed` (details `[{ category }]`), `internal_error`. `details` is always a list of objects whose unused fields are omitted, and is itself omitted when empty (never `null` or `[]`); a real `index` of `0` is sent.
 5. `save_resume` accepts `schema_version` N and N-1. Fields for phases not yet built are rejected with `unsupported_field`; keys the contract does not define are `invalid_input`. For nested single-item input, `field` is a path with bracketed positions (`content.sections[0].entries[1].highlight_ids[2]`) and `index` is omitted.
@@ -427,7 +431,7 @@ Each file lives in `docs/contracts/` and is written and approved by the maintain
 | `resume-content.v1.md` (frozen `content_json`) | 6 |
 | `template-data.v1.md` (`data.json`, `theme.json`, template rules, compile fixture) | 6 |
 | `render_document.v1.md` (with signed-link format) | 7 |
-| `profile-write.v1` | 9 |
+| `profile-write.v1.md` | 9 |
 | `save_cover_letter.v1` and prompts | 12 |
 | `search_profile.v1` | 14 |
 | `match_job_description.v1` | 15 |

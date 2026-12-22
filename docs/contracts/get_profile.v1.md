@@ -3,7 +3,8 @@
 * **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (user isolation), §6.1–6.4 (Master Profile, entry types, versions), §9.1–9.3 (MCP scopes and contract rules), `docs/contracts/mcp-tools.md` and `docs/contracts/rest-routes.md` §4.1. If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** MCP `tools/call` for `get_profile` from Phase 5 on.
-* **Out of scope:** MCP transport and token management (CHIT-21, CHIT-22), profile writes (`profile-write.v1`, Phase 9) and search (`search_profile.v1`, Phase 14).
+* **Phase 9 change (pending approval):** each section object carries `version`.
+* **Out of scope:** MCP transport and token management (CHIT-21, CHIT-22), profile writes (`profile-write.v1.md`) and search (`search_profile.v1`, Phase 14).
 
 `get_profile` returns the authenticated member's Master Profile in either a full layout (complete entry data, stable highlight IDs and field definitions) or a compact summary layout (basics, sections and entry headers with IDs, dates, versions and highlight counts, without highlight text).
 
@@ -85,6 +86,7 @@ Identical in `full` and `summary`, ordered by `sort_order` ascending then `id` a
 | `sort_order` | integer | Section display order. |
 | `is_hidden` | boolean | Always `false` unless `include_hidden: true` was passed. |
 | `is_custom` | boolean | `false` for the ten standard sections; `true` for user-added `generic` sections. |
+| `version` | integer | From Phase 9. Optimistic-concurrency version (`>= 1`); passed as `expected_version` to rename a section (`profile-write.v1.md` section 3.2) and by the browser section routes. Returned in both views and never part of snapshots. |
 | `entries` | array | Live entries ordered by `sort_order` ascending then `id` ascending; `[]` when empty. Entry shape depends on `view` (sections 3.3 and 3.4). |
 
 ### 3.3 Entry object (`view: "full"`)
@@ -254,7 +256,7 @@ Follows `mcp-tools.md` section 5.2 (`type: "object"` with a `oneOf` of the mutua
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["id", "slug", "title", "entry_type", "sort_order", "is_hidden", "is_custom", "entries"],
+            "required": ["id", "slug", "title", "entry_type", "sort_order", "is_hidden", "is_custom", "version", "entries"],
             "additionalProperties": false,
             "properties": {
               "id": { "type": "string" },
@@ -264,6 +266,7 @@ Follows `mcp-tools.md` section 5.2 (`type: "object"` with a `oneOf` of the mutua
               "sort_order": { "type": "integer" },
               "is_hidden": { "type": "boolean" },
               "is_custom": { "type": "boolean" },
+              "version": { "type": "integer", "minimum": 1 },
               "entries": {
                 "type": "array",
                 "items": {
@@ -329,7 +332,7 @@ Follows `mcp-tools.md` section 5.2 (`type: "object"` with a `oneOf` of the mutua
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["id", "slug", "title", "entry_type", "sort_order", "is_hidden", "is_custom", "entries"],
+            "required": ["id", "slug", "title", "entry_type", "sort_order", "is_hidden", "is_custom", "version", "entries"],
             "additionalProperties": false,
             "properties": {
               "id": { "type": "string" },
@@ -339,6 +342,7 @@ Follows `mcp-tools.md` section 5.2 (`type: "object"` with a `oneOf` of the mutua
               "sort_order": { "type": "integer" },
               "is_hidden": { "type": "boolean" },
               "is_custom": { "type": "boolean" },
+              "version": { "type": "integer", "minimum": 1 },
               "entries": {
                 "type": "array",
                 "items": {
@@ -458,6 +462,7 @@ MCP `CallToolResult` (`field_definitions` is shown with the `work` entry type fo
         "sort_order": 0,
         "is_hidden": false,
         "is_custom": false,
+        "version": 1,
         "entries": [
           {
             "id": "01960a3e-9000-7b00-8000-000000000201",
@@ -513,7 +518,7 @@ MCP `CallToolResult` (`field_definitions` is shown with the `work` entry type fo
   "content": [
     {
       "type": "text",
-      "text": "{\"view\":\"full\",\"basics\":{\"name\":\"Jordan Example\",\"title\":\"Data Engineer\",\"email\":\"jordan@example.com\",\"phone\":\"\",\"location\":{\"city\":\"Springfield\",\"countryCode\":\"US\"},\"links\":[{\"label\":\"Portfolio\",\"url\":\"https://example.com/jordan\"}],\"summary_variants\":[{\"id\":\"01960a3e-b000-7d00-8000-000000000401\",\"name\":\"Default\",\"summary\":\"Builds reliable data pipelines for small teams.\"}],\"custom\":{},\"version\":3},\"sections\":[{\"id\":\"01960a3e-8000-7a00-8000-000000000101\",\"slug\":\"work\",\"title\":\"Work\",\"entry_type\":\"work\",\"sort_order\":0,\"is_hidden\":false,\"is_custom\":false,\"entries\":[{\"id\":\"01960a3e-9000-7b00-8000-000000000201\",\"data\":{\"name\":\"Example Robotics\",\"position\":\"Data Engineer\",\"employment_type\":\"full_time\",\"startDate\":\"2022-03\",\"summary\":\"Led data platform reliability for telemetry pipelines.\",\"highlights\":[{\"id\":\"01960a3e-a000-7c00-8000-000000000301\",\"text\":\"Cut nightly batch time from 4 hours to 50 minutes.\"},{\"id\":\"01960a3e-a000-7c00-8000-000000000302\",\"text\":\"Mentored two junior engineers.\"}]},\"display_style\":\"full\",\"is_featured\":false,\"sort_order\":0,\"version\":7,\"updated_at\":\"2026-12-10T22:00:00Z\"}]}],\"field_definitions\":[{\"entry_type\":\"work\",\"fields\":[{\"key\":\"name\",\"label\":\"Company\",\"kind\":\"text\",\"required\":true},{\"key\":\"position\",\"label\":\"Position\",\"kind\":\"text\",\"required\":true},{\"key\":\"employment_type\",\"label\":\"Employment Type\",\"kind\":\"enum\",\"required\":false,\"enum_values\":[\"full_time\",\"part_time\",\"contract\",\"internship\",\"freelance\",\"career_break\",\"other\"]},{\"key\":\"location\",\"label\":\"Location\",\"kind\":\"text\",\"required\":false},{\"key\":\"url\",\"label\":\"URL\",\"kind\":\"url\",\"required\":false},{\"key\":\"startDate\",\"label\":\"Start Date\",\"kind\":\"date\",\"required\":true},{\"key\":\"endDate\",\"label\":\"End Date\",\"kind\":\"date\",\"required\":false},{\"key\":\"summary\",\"label\":\"Summary\",\"kind\":\"longtext\",\"required\":false},{\"key\":\"highlights\",\"label\":\"Highlights\",\"kind\":\"highlights\",\"required\":false}]}]}"
+      "text": "{\"view\":\"full\",\"basics\":{\"name\":\"Jordan Example\",\"title\":\"Data Engineer\",\"email\":\"jordan@example.com\",\"phone\":\"\",\"location\":{\"city\":\"Springfield\",\"countryCode\":\"US\"},\"links\":[{\"label\":\"Portfolio\",\"url\":\"https://example.com/jordan\"}],\"summary_variants\":[{\"id\":\"01960a3e-b000-7d00-8000-000000000401\",\"name\":\"Default\",\"summary\":\"Builds reliable data pipelines for small teams.\"}],\"custom\":{},\"version\":3},\"sections\":[{\"id\":\"01960a3e-8000-7a00-8000-000000000101\",\"slug\":\"work\",\"title\":\"Work\",\"entry_type\":\"work\",\"sort_order\":0,\"is_hidden\":false,\"is_custom\":false,\"version\":1,\"entries\":[{\"id\":\"01960a3e-9000-7b00-8000-000000000201\",\"data\":{\"name\":\"Example Robotics\",\"position\":\"Data Engineer\",\"employment_type\":\"full_time\",\"startDate\":\"2022-03\",\"summary\":\"Led data platform reliability for telemetry pipelines.\",\"highlights\":[{\"id\":\"01960a3e-a000-7c00-8000-000000000301\",\"text\":\"Cut nightly batch time from 4 hours to 50 minutes.\"},{\"id\":\"01960a3e-a000-7c00-8000-000000000302\",\"text\":\"Mentored two junior engineers.\"}]},\"display_style\":\"full\",\"is_featured\":false,\"sort_order\":0,\"version\":7,\"updated_at\":\"2026-12-10T22:00:00Z\"}]}],\"field_definitions\":[{\"entry_type\":\"work\",\"fields\":[{\"key\":\"name\",\"label\":\"Company\",\"kind\":\"text\",\"required\":true},{\"key\":\"position\",\"label\":\"Position\",\"kind\":\"text\",\"required\":true},{\"key\":\"employment_type\",\"label\":\"Employment Type\",\"kind\":\"enum\",\"required\":false,\"enum_values\":[\"full_time\",\"part_time\",\"contract\",\"internship\",\"freelance\",\"career_break\",\"other\"]},{\"key\":\"location\",\"label\":\"Location\",\"kind\":\"text\",\"required\":false},{\"key\":\"url\",\"label\":\"URL\",\"kind\":\"url\",\"required\":false},{\"key\":\"startDate\",\"label\":\"Start Date\",\"kind\":\"date\",\"required\":true},{\"key\":\"endDate\",\"label\":\"End Date\",\"kind\":\"date\",\"required\":false},{\"key\":\"summary\",\"label\":\"Summary\",\"kind\":\"longtext\",\"required\":false},{\"key\":\"highlights\",\"label\":\"Highlights\",\"kind\":\"highlights\",\"required\":false}]}]}"
     }
   ]
 }
@@ -571,6 +576,7 @@ MCP `CallToolResult`:
         "sort_order": 0,
         "is_hidden": false,
         "is_custom": false,
+        "version": 1,
         "entries": [
           {
             "id": "01960a3e-9000-7b00-8000-000000000201",
@@ -594,7 +600,7 @@ MCP `CallToolResult`:
   "content": [
     {
       "type": "text",
-      "text": "{\"view\":\"summary\",\"basics\":{\"name\":\"Jordan Example\",\"title\":\"Data Engineer\",\"email\":\"jordan@example.com\",\"phone\":\"\",\"location\":{\"city\":\"Springfield\",\"countryCode\":\"US\"},\"links\":[{\"label\":\"Portfolio\",\"url\":\"https://example.com/jordan\"}],\"summary_variants\":[{\"id\":\"01960a3e-b000-7d00-8000-000000000401\",\"name\":\"Default\",\"summary\":\"Builds reliable data pipelines for small teams.\"}],\"custom\":{},\"version\":3},\"sections\":[{\"id\":\"01960a3e-8000-7a00-8000-000000000101\",\"slug\":\"work\",\"title\":\"Work\",\"entry_type\":\"work\",\"sort_order\":0,\"is_hidden\":false,\"is_custom\":false,\"entries\":[{\"id\":\"01960a3e-9000-7b00-8000-000000000201\",\"data\":{\"name\":\"Example Robotics\",\"position\":\"Data Engineer\",\"employment_type\":\"full_time\",\"startDate\":\"2022-03\"},\"display_style\":\"full\",\"is_featured\":false,\"sort_order\":0,\"version\":7,\"updated_at\":\"2026-12-10T22:00:00Z\",\"highlight_count\":2}]}]}"
+      "text": "{\"view\":\"summary\",\"basics\":{\"name\":\"Jordan Example\",\"title\":\"Data Engineer\",\"email\":\"jordan@example.com\",\"phone\":\"\",\"location\":{\"city\":\"Springfield\",\"countryCode\":\"US\"},\"links\":[{\"label\":\"Portfolio\",\"url\":\"https://example.com/jordan\"}],\"summary_variants\":[{\"id\":\"01960a3e-b000-7d00-8000-000000000401\",\"name\":\"Default\",\"summary\":\"Builds reliable data pipelines for small teams.\"}],\"custom\":{},\"version\":3},\"sections\":[{\"id\":\"01960a3e-8000-7a00-8000-000000000101\",\"slug\":\"work\",\"title\":\"Work\",\"entry_type\":\"work\",\"sort_order\":0,\"is_hidden\":false,\"is_custom\":false,\"version\":1,\"entries\":[{\"id\":\"01960a3e-9000-7b00-8000-000000000201\",\"data\":{\"name\":\"Example Robotics\",\"position\":\"Data Engineer\",\"employment_type\":\"full_time\",\"startDate\":\"2022-03\"},\"display_style\":\"full\",\"is_featured\":false,\"sort_order\":0,\"version\":7,\"updated_at\":\"2026-12-10T22:00:00Z\",\"highlight_count\":2}]}]}"
     }
   ]
 }
@@ -652,3 +658,4 @@ Approved together with `mcp-tools.md` and the Phase 5 update to `errors.v1.md`. 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
 | rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/45 | 2026-12-12 |
+| rnair86 (maintainer) | pending (Phase 9 section `version`, together with `profile-write.v1.md`) | |
