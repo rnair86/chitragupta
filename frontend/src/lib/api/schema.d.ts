@@ -261,6 +261,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/profile/sections': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add a custom section to the signed-in member's profile and record a revision */
+    post: operations['create-profile-section'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/profile/sections/{section_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Rename, hide or show one of the signed-in member's sections and record a revision when the profile changed */
+    put: operations['update-profile-section'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/profile/sections/{section_id}/entries': {
     parameters: {
       query?: never;
@@ -383,6 +417,9 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+    };
+    CreateSectionInputBody: {
+      title: string;
     };
     CreateUserInputBody: {
       can_edit_templates?: boolean;
@@ -707,6 +744,12 @@ export interface components {
       };
       /** Format: int64 */
       expected_version: number;
+    };
+    UpdateSectionInputBody: {
+      /** Format: int64 */
+      expected_version: number;
+      is_hidden: boolean;
+      title: string;
     };
   };
   responses: never;
@@ -1956,6 +1999,179 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['RestoreOutputBody'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+    };
+  };
+  'create-profile-section': {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateSectionInputBody'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProfileSectionResponse'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+    };
+  };
+  'update-profile-section': {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
+      path: {
+        section_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateSectionInputBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProfileSectionResponse'];
         };
       };
       /** @description Bad Request */

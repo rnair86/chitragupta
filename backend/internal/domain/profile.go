@@ -68,7 +68,7 @@ type ProfileSection struct {
 	IsHidden  bool
 	IsCustom  bool
 	DeletedAt *time.Time
-	// Version starts at 1 and increases by 1 each time a restore changes a stored value of the section.
+	// Version starts at 1 and increases by 1 each time a write changes a stored value of the section.
 	Version int
 	Entries []ProfileEntry
 }
