@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 )
 
 // Vectors are copied verbatim from docs/contracts/profile-snapshot.v1.md section 5.
@@ -320,5 +322,26 @@ func TestDecodeProfileSnapshotRejectsBadRows(t *testing.T) {
 				t.Errorf("err = %q carries the snapshot bytes", err)
 			}
 		})
+	}
+}
+
+// RFC 8785 orders names by UTF-16 code units. The oracle encodes both names; compareUTF16 must agree
+// without allocating, because a write hashes objects whose size the caller picks.
+func TestCompareUTF16(t *testing.T) {
+	names := []string{
+		"", "a", "ab", "b", "A", "0", "\u007f", "\u00e9", "e\u0301", "\ud7ff", "\ue000", "\ufffd", "\uffff",
+		"\U00010000", "\U0001f600", "\U0001f601", "\U000103ff", "\U00010400", "\U0010ffff", "a\U0001f600", "a\ue000", "\U0001f600a",
+	}
+	for _, a := range names {
+		for _, b := range names {
+			want := slices.Compare(utf16.Encode([]rune(a)), utf16.Encode([]rune(b)))
+			if got := compareUTF16(a, b); got != want {
+				t.Errorf("compareUTF16(%+q, %+q) = %d, want %d", a, b, got, want)
+			}
+		}
+	}
+	a, b := "same prefix \U0001f600 a", "same prefix \U0001f600 b"
+	if n := testing.AllocsPerRun(100, func() { compareUTF16(a, b) }); n != 0 {
+		t.Errorf("compareUTF16 allocates %v times per call", n)
 	}
 }
