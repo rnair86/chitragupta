@@ -8,6 +8,21 @@ import (
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
+// entryItemProperties are the input fields of one entry, shared by both write tools.
+const entryItemProperties = `
+    "entry_id": {"description": "Required to update an entry.", "$ref": "#/$defs/uuid"},
+    "expected_version": {"description": "Required to update an entry: the version get_profile reported.", "type": "integer", "minimum": 1},
+    "section_id": {"description": "Required to create an entry. Not allowed on an update.", "$ref": "#/$defs/uuid"},
+    "data": {"type": "object"},
+    "remove_highlight_ids": {
+      "description": "Updates only: the only way to delete highlights.",
+      "type": "array",
+      "maxItems": 100,
+      "items": {"$ref": "#/$defs/uuid"}
+    },
+    "display_style": {"type": "string", "enum": ["full", "compact"]},
+    "is_featured": {"type": "boolean"}`
+
 // The schemas are profile-write.v1 section 7.
 var profileEntryInputSchema = json.RawMessage(`{
   "type": "object",
@@ -20,18 +35,7 @@ var profileEntryInputSchema = json.RawMessage(`{
       "type": "string",
       "pattern": "^[A-Za-z0-9._:-]{1,128}$"
     },
-    "entry_id": {"description": "Required to update an entry.", "$ref": "#/$defs/uuid"},
-    "expected_version": {"description": "Required to update an entry: the version get_profile reported.", "type": "integer", "minimum": 1},
-    "section_id": {"description": "Required to create an entry. Not allowed on an update.", "$ref": "#/$defs/uuid"},
-    "data": {"type": "object"},
-    "remove_highlight_ids": {
-      "description": "Updates only: the only way to delete highlights.",
-      "type": "array",
-      "maxItems": 100,
-      "items": {"$ref": "#/$defs/uuid"}
-    },
-    "display_style": {"type": "string", "enum": ["full", "compact"]},
-    "is_featured": {"type": "boolean"}
+    ` + entryItemProperties + `
   },
   "$defs": {
     "uuid": {
@@ -61,18 +65,7 @@ var batchUpsertInputSchema = json.RawMessage(`{
         "additionalProperties": false,
         "required": ["data"],
         "properties": {
-          "entry_id": {"description": "Required to update an entry.", "$ref": "#/$defs/uuid"},
-          "expected_version": {"description": "Required to update an entry: the version get_profile reported.", "type": "integer", "minimum": 1},
-          "section_id": {"description": "Required to create an entry. Not allowed on an update.", "$ref": "#/$defs/uuid"},
-          "data": {"type": "object"},
-          "remove_highlight_ids": {
-            "description": "Updates only: the only way to delete highlights.",
-            "type": "array",
-            "maxItems": 100,
-            "items": {"$ref": "#/$defs/uuid"}
-          },
-          "display_style": {"type": "string", "enum": ["full", "compact"]},
-          "is_featured": {"type": "boolean"}
+          ` + entryItemProperties + `
         }
       }
     }

@@ -737,6 +737,15 @@ func TestBatchUpsertOfUnchangedEntriesAppendsNoRevision(t *testing.T) {
 	}
 }
 
+func TestBatchUpsertAccepts200Entries(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	items := strings.Split(strings.Repeat(createItem(workSectionID, keptWorkData)+"\n", 200), "\n")[:200]
+	result, err := env.batch(batchInput(items...))
+	if err != nil || len(result.Entries) != 200 {
+		t.Errorf("batch = %d entries, %v", len(result.Entries), err)
+	}
+}
+
 func TestBatchUpsertRefusals(t *testing.T) {
 	const unknown = "01960a3e-8000-7a00-8000-000000000999"
 	env := newWriteEnv(t, Options{})

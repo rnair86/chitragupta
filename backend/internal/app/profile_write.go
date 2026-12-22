@@ -143,7 +143,8 @@ func (a *App) writeEntries(ctx context.Context, tx domain.Tx, userID string, wri
 	var stale []domain.Detail
 	for i, write := range writes {
 		if write.EntryID != "" && write.ExpectedVersion != targets[i].entry.Version {
-			stale = append(stale, locatedDetails(locate, i, staleEntry())...)
+			detail := domain.Detail{Field: "expected_version", Message: "entry changed since you loaded it"}
+			stale = append(stale, locatedDetails(locate, i, staleEntry(detail))...)
 		}
 	}
 	if len(stale) > 0 {
@@ -307,9 +308,6 @@ func checkEntryFlags(entryType domain.EntryType, req domain.EntryWrite) error {
 
 // staleEntry is the conflict of one or more stale expected_version values.
 func staleEntry(details ...domain.Detail) error {
-	if details == nil {
-		details = []domain.Detail{{Field: "expected_version", Message: "entry changed since you loaded it"}}
-	}
 	return fmt.Errorf("checking entry versions: %w %w", domain.ErrConflict, &domain.Error{
 		Code:    "conflict",
 		Message: "Your profile changed since you loaded it",
