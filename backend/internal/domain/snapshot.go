@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // SnapshotSchemaVersion is the profile-snapshot contract version this encoder writes.
@@ -230,8 +231,26 @@ func writeCanonical(b *strings.Builder, v any) error {
 	return nil
 }
 
+// compareUTF16 orders strings by UTF-16 code units (RFC 8785 section 3.2.3) without encoding them.
 func compareUTF16(a, b string) int {
-	return slices.Compare(utf16.Encode([]rune(a)), utf16.Encode([]rune(b)))
+	for a != "" && b != "" {
+		ra, na := utf8.DecodeRuneInString(a)
+		rb, nb := utf8.DecodeRuneInString(b)
+		if ra != rb {
+			// The first code units decide, unless both runes share a high surrogate.
+			return cmp.Or(cmp.Compare(firstUTF16Unit(ra), firstUTF16Unit(rb)), cmp.Compare(ra, rb))
+		}
+		a, b = a[na:], b[nb:]
+	}
+	return cmp.Compare(len(a), len(b))
+}
+
+func firstUTF16Unit(r rune) rune {
+	if r > 0xFFFF {
+		high, _ := utf16.EncodeRune(r)
+		return high
+	}
+	return r
 }
 
 func writeCanonicalString(b *strings.Builder, s string) {

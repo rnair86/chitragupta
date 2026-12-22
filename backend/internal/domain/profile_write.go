@@ -110,10 +110,9 @@ func ParseEntryWrite(raw []byte) (EntryWriteRequest, error) {
 	if req.IdempotencyKey == "" {
 		return req, nil
 	}
-	// data is the one value no rule has read yet, so only it can hold a number RFC 8785 cannot write.
-	if req.RequestHash, err = requestHash(AddOrUpdateProfileEntryTool, args); err != nil {
-		return req, InvalidField("data", nil, "holds a number that is too large")
-	}
+	// Hashing fails only on a number beyond float64 in data, which data validation refuses in its own
+	// later step. Until then the empty hash matches no stored record.
+	req.RequestHash, _ = requestHash(AddOrUpdateProfileEntryTool, args)
 	return req, nil
 }
 

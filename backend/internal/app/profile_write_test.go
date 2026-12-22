@@ -616,3 +616,27 @@ func TestKeyedProfileEntryWriteRollsBackWhenTheRecordFails(t *testing.T) {
 	}
 	env.wantNoEntry()
 }
+
+// Keying a call must not change which check refuses a number too large to hash (profile-write.v1 4.1).
+func TestKeyedProfileEntryNumberOutOfRangeKeepsTheCheckOrder(t *testing.T) {
+	const huge = `{"name":"A","position":"B","startDate":"2020","custom":{"n":1e400}}`
+	env := newWriteEnv(t, Options{})
+	env.wantWriteCode(keyed("k1", entryInput("01960a3e-8000-7a00-8000-000000000999", huge)), "not_found")
+
+	_, err := env.addEntry(keyed("k1", entryInput(workSectionID, huge)))
+	var coded *domain.Error
+	if !errors.As(err, &coded) || coded.Code != "invalid_input" || coded.Details[0].Field != "data.custom.n" {
+		t.Errorf("write = %v, want invalid_input on data.custom.n", err)
+	}
+	env.wantNoEntry()
+
+	env.writeRaw(keyed("used", entryInput(workSectionID, newWorkData)))
+	env.wantWriteCode(keyed("used", entryInput(workSectionID, huge)), "idempotency_key_reused")
+
+	token := env.store.apiTokens[env.auth.Token.ID]
+	token.RevokedAt = &env.now
+	env.store.apiTokens[token.ID] = token
+	if _, err := env.addEntry(keyed("k1", entryInput(workSectionID, huge))); !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("write with a revoked token = %v, want ErrForbidden", err)
+	}
+}

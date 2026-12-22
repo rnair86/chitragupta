@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -429,6 +430,71 @@ func TestAddProfileEntryReplayIsRateLimited(t *testing.T) {
 
 	if text, isError := env.read(t, session, writeTool, args); !isError || !strings.Contains(text, `"code":"rate_limited"`) {
 		t.Errorf("replay over the write rate = %s", text)
+	}
+}
+
+// Calls racing under one key write once, whichever payload wins (profile-write.v1 section 4.3).
+func TestAddProfileEntryConcurrentSameKey(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+
+	input := func(position string) json.RawMessage {
+		return json.RawMessage(`{"schema_version":1,"idempotency_key":"race","section_id":"` + env.sectionID +
+			`","data":{"name":"Example Analytics","position":"` + position + `","startDate":"2020-01"}}`)
+	}
+	reordered := json.RawMessage(`{"data":{"startDate":"2020-01","position":"Engineer","name":"Example Analytics"},"section_id":"` +
+		env.sectionID + `","idempotency_key":"race","schema_version":1}`)
+	calls := []json.RawMessage{
+		input("Engineer"), reordered, input("Manager"), input("Engineer"),
+		reordered, input("Manager"), input("Engineer"), reordered,
+	}
+	results := make([]*mcp.CallToolResult, len(calls))
+	var wg sync.WaitGroup
+	for i, args := range calls {
+		wg.Go(func() {
+			res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: writeTool, Arguments: args})
+			if err != nil {
+				t.Errorf("call %d: %v", i, err)
+			}
+			results[i] = res
+		})
+	}
+	wg.Wait()
+	if t.Failed() {
+		return
+	}
+
+	manager := func(i int) bool { return strings.Contains(string(calls[i]), "Manager") }
+	winners, answers := map[bool]bool{}, map[string]bool{}
+	for i, res := range results {
+		text, isError := env.checkEnvelope(t, session, writeTool, res)
+		if isError {
+			if !strings.Contains(text, `"code":"idempotency_key_reused"`) {
+				t.Errorf("call %d = %s", i, text)
+			}
+			continue
+		}
+		winners[manager(i)], answers[text] = true, true
+	}
+	if len(winners) != 1 || len(answers) != 1 {
+		t.Fatalf("%d payloads and %d distinct answers succeeded, want 1 of each", len(winners), len(answers))
+	}
+	for i, res := range results {
+		if won := winners[manager(i)]; res.IsError == won {
+			t.Errorf("call %d: error = %t, but its payload won = %t", i, res.IsError, won)
+		}
+	}
+	if entries := env.sectionBySlug(t, env.alice.ID, "work").Entries; len(entries) != 2 {
+		t.Errorf("work entries = %d, want the seeded one and one created", len(entries))
+	}
+	agent := 0
+	for _, rev := range env.revisions(t, env.alice.ID) {
+		if rev.CreatedBy == domain.CreatedByAgent {
+			agent++
+		}
+	}
+	if agent != 1 {
+		t.Errorf("agent revisions = %d, want 1", agent)
 	}
 }
 

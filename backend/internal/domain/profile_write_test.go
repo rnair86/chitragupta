@@ -58,10 +58,6 @@ func TestParseEntryWriteFailures(t *testing.T) {
 		{"key too long", with(`"idempotency_key":"` + strings.Repeat("k", 129) + `"`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"},
 		{"key not text", with(`"idempotency_key":1`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"},
 		{"null key", with(`"idempotency_key":null`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"},
-		{
-			"number too large to hash", `{"schema_version":1,"idempotency_key":"k","section_id":"` + entrySectionID + `","data":{"n":1e400}}`,
-			"invalid_input", "data", "holds a number that is too large",
-		},
 		{"expected version", with(`"expected_version":1`), "invalid_input", "expected_version", "is not allowed when creating an entry"},
 		{"removed highlights", with(`"remove_highlight_ids":[]`), "invalid_input", "remove_highlight_ids", "is not allowed when creating an entry"},
 		{"no section", `{"schema_version":1,"data":{}}`, "invalid_input", "section_id", "is required"},
@@ -106,6 +102,16 @@ func TestParseEntryWriteIdempotencyKey(t *testing.T) {
 		`{"data":{"n":1,"name":"A"},"schema_version":1,"section_id":"` + entrySectionID + `"}`))
 	if first.IdempotencyKey != key || first.RequestHash != hex.EncodeToString(sum[:]) {
 		t.Errorf("key = %q, hash = %s, want %x", first.IdempotencyKey, first.RequestHash, sum)
+	}
+}
+
+// A number RFC 8785 cannot write is an entry data error, which data validation reports after the token,
+// key, ID and version checks. The empty hash matches no stored record until then.
+func TestParseEntryWriteLeavesAnUnhashableNumberToDataValidation(t *testing.T) {
+	req, err := ParseEntryWrite([]byte(`{"schema_version":1,"idempotency_key":"k","section_id":"` + entrySectionID +
+		`","data":{"custom":{"n":1e400}}}`))
+	if err != nil || req.IdempotencyKey != "k" || req.RequestHash != "" {
+		t.Errorf("request = %+v, %v", req, err)
 	}
 }
 
