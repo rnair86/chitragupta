@@ -360,3 +360,29 @@ func TestEntryFailureAfterTheStartingRevisionStoresNeitherRevision(t *testing.T)
 		t.Errorf("entries = %d, want 0", len(store.profileEntries))
 	}
 }
+
+func TestBrowserEntryWritesStayAttributedToTheUser(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+	entry, err := svc.CreateProfileEntry(ctx, userID, sectionID(t, svc, userID, "work"), json.RawMessage(workData))
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, err := svc.UpdateProfileEntry(ctx, userID, entry.ID, 1, json.RawMessage(`{"name":"B","position":"C","startDate":"2020"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteProfileEntry(ctx, userID, entry.ID, updated.Version); err != nil {
+		t.Fatal(err)
+	}
+
+	revs := store.revisionsFor(userID)
+	if len(revs) != 4 {
+		t.Fatalf("revisions = %d, want the starting profile and one per write", len(revs))
+	}
+	for _, rev := range revs[1:] {
+		if rev.CreatedBy != "user" || rev.APITokenID != nil {
+			t.Errorf("v%d is created_by %q with token %v, want user with none", rev.Version, rev.CreatedBy, rev.APITokenID)
+		}
+	}
+}

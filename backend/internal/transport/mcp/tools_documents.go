@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/rnair86/chitragupta/backend/internal/app"
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
 
@@ -266,17 +267,18 @@ func registerDocumentTools(register func(*mcp.Tool, domain.TokenScope, mcp.ToolH
 		Description:  saveResumeDescription,
 		InputSchema:  saveResumeInputSchema,
 		OutputSchema: saveResumeOutputSchema,
-	}, domain.ScopeDocumentsWrite, saveResumeHandler(cfg))
+	}, domain.ScopeDocumentsWrite, rawHandler(cfg, domain.SaveResumeTool, cfg.App.SaveResume))
 }
 
-// saveResumeHandler hands the raw arguments to the use case, which applies every rule itself in the
-// contract's order.
-func saveResumeHandler(cfg Config) mcp.ToolHandler {
+// rawHandler hands the raw arguments to a use case that applies every rule itself in its contract's
+// order and returns the result's compact JSON.
+func rawHandler(cfg Config, tool string, call func(context.Context, app.AuthToken, []byte) ([]byte, error)) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		auth, ok := authTokenFromContext(ctx)
 		if !ok || cfg.App == nil {
 			if cfg.Logger != nil {
-				cfg.Logger.LogAttrs(ctx, slog.LevelError, "save_resume without an authenticated app",
+				cfg.Logger.LogAttrs(ctx, slog.LevelError, "tool call without an authenticated app",
+					slog.String("tool", tool),
 					slog.String("request_id", requestIDFromContext(ctx)),
 				)
 			}
@@ -286,7 +288,7 @@ func saveResumeHandler(cfg Config) mcp.ToolHandler {
 		if len(args) == 0 {
 			args = json.RawMessage(`{}`)
 		}
-		result, err := cfg.App.SaveResume(ctx, auth, args)
+		result, err := call(ctx, auth, args)
 		if err != nil {
 			return mapToolError(ctx, cfg.Logger, requestIDFromContext(ctx), err), nil
 		}

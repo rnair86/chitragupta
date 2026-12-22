@@ -97,7 +97,7 @@ func (a *App) RestoreProfile(ctx context.Context, userID, revisionID string, in 
 		if err := a.applyRestore(ctx, tx, userID, target, in); err != nil {
 			return err
 		}
-		if err := a.appendRevisionIfChanged(ctx, tx, userID, nil, fmt.Sprintf("Restored from v%d", stored.Version)); err != nil {
+		if _, err := a.appendRevisionIfChanged(ctx, tx, userID, browserWriter, nil, fmt.Sprintf("Restored from v%d", stored.Version)); err != nil {
 			return err
 		}
 		after, err := tx.LatestProfileRevision(ctx, userID)
