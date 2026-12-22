@@ -1,0 +1,104 @@
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/deleted_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/expired_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/session_at_its_exact_expiry_instant
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/removed_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/disabled_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/must_change_password
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/admin_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/expired_session_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/disabled_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/removed_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/gate_wins_over_the_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/deleted_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/expired_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/session_at_its_exact_expiry_instant
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/removed_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/disabled_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/must_change_password
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/admin_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/expired_session_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/disabled_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/removed_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/gate_wins_over_the_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/deleted_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/expired_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/session_at_its_exact_expiry_instant
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/removed_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/disabled_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/must_change_password
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/admin_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/expired_session_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/disabled_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/removed_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/gate_wins_over_the_role
+--- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction (0.03s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/deleted_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/expired_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/removed_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/disabled_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/must_change_password (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/admin_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/gate_wins_over_the_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/deleted_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/expired_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/removed_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/disabled_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/must_change_password (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/admin_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/gate_wins_over_the_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/deleted_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/expired_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/removed_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/disabled_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/must_change_password (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/admin_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/gate_wins_over_the_role (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/app	2.496s
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite/create/deleted_session
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite/create/expired_session
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite/create/removed_account
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite/create/disabled_account
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite/create/must_change_password
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite/create/admin_role
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite/update/deleted_session
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite/update/expired_session
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite/update/removed_account
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite/update/disabled_account
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite/update/must_change_password
+=== RUN   TestSectionRoutesRecheckSessionInsideTheWrite/update/admin_role
+--- PASS: TestSectionRoutesRecheckSessionInsideTheWrite (10.74s)
+    --- PASS: TestSectionRoutesRecheckSessionInsideTheWrite/create/deleted_session (0.91s)
+    --- PASS: TestSectionRoutesRecheckSessionInsideTheWrite/create/expired_session (0.74s)
+    --- PASS: TestSectionRoutesRecheckSessionInsideTheWrite/create/removed_account (0.80s)
+    --- PASS: TestSectionRoutesRecheckSessionInsideTheWrite/create/disabled_account (0.85s)
+    --- PASS: TestSectionRoutesRecheckSessionInsideTheWrite/create/must_change_password (0.99s)
+    --- PASS: TestSectionRoutesRecheckSessionInsideTheWrite/create/admin_role (0.98s)
+    --- PASS: TestSectionRoutesRecheckSessionInsideTheWrite/update/deleted_session (0.90s)
+    --- PASS: TestSectionRoutesRecheckSessionInsideTheWrite/update/expired_session (0.89s)
+    --- PASS: TestSectionRoutesRecheckSessionInsideTheWrite/update/removed_account (0.82s)
+    --- PASS: TestSectionRoutesRecheckSessionInsideTheWrite/update/disabled_account (0.86s)
+    --- PASS: TestSectionRoutesRecheckSessionInsideTheWrite/update/must_change_password (0.83s)
+    --- PASS: TestSectionRoutesRecheckSessionInsideTheWrite/update/admin_role (0.85s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	14.317s

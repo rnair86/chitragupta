@@ -1,0 +1,12 @@
+== w0.json 350 events in window
+  request source 7550 started 23:31:00.086
+== w1.json 686 events in window
+--- gap 7171 ms after 23:30:52.715 SUBMITTED_TO_RESOLVER_THREAD {"thread_number": 3}
+    resumes 23:30:59.886 PROXY_RESOLUTION_SERVICE_RESOLVED_PROXY_LIST {"net_error": -379}
+  request source 8116 started 23:30:59.928
+  request source 8124 started 23:30:59.935
+--- proxy resolution
+w0.json results {'ERR_HTTP_RESPONSE_CODE_FAILURE': 2005} slower than 1s: 1 [('23:30:59', 7299, 'ERR_HTTP_RESPONSE_CODE_FAILURE')]
+ proxy config: {"new_config": {"auto_detect": true, "from_system": true}}
+w1.json results {'ERR_HTTP_RESPONSE_CODE_FAILURE': 1860} slower than 1s: 4 [('23:30:59', 7315, 'ERR_HTTP_RESPONSE_CODE_FAILURE'), ('23:30:59', 7260, 'ERR_HTTP_RESPONSE_CODE_FAILURE'), ('23:30:59', 7260, 'ERR_HTTP_RESPONSE_CODE_FAILURE'), ('23:30:59', 7173, 'ERR_HTTP_RESPONSE_CODE_FAILURE')]
+ proxy config: {"new_config": {"auto_detect": true, "from_system": true}}

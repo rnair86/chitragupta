@@ -1,0 +1,50 @@
+PASS create: custom, visible, version 1, trimmed title
+     201 {"id":"01a29ff8-e93e-7383-9e9b-d6811eed38f7","slug":"conference-talks","title":"Conference Talks","entry_type":"generic","sort_order":10,"is_hidden":false,"is_custom":true,"version":1,"entries":[]}
+PASS create: stored last
+     order=work,education,projects,skills,certificates,awards,publications,volunteer,languages,interests,conference-talks
+PASS create: duplicate title gets a suffixed slug
+     201 {"id":"01a29ff8-e951-7ead-a653-b85a27db9ec6","slug":"conference-talks-2","title":"Conference Talks","entry_type":"generic","sort_order":11,"is_hidden":false,"is_custom":true,"version":1,"entries":[]}
+PASS create: revisions are Starting profile then one per create
+     [[3, "user", ""], [2, "user", ""], [1, "system", "Starting profile"]]
+PASS update: only title, is_hidden, version change
+     before={"id": "01a29ff8-e737-762d-bc15-29af52abbe91", "slug": "work", "title": "Work", "entry_type": "work", "sort_order": 0, "is_hidden": false, "is_custom": false, "version": 1, "entries": []}
+     after=200 {"id":"01a29ff8-e737-762d-bc15-29af52abbe91","slug":"work","title":"Experience","entry_type":"work","sort_order":0,"is_hidden":true,"is_custom":false,"version":2,"entries":[]}
+PASS update: equal request keeps version and adds no revision
+     200 {"id":"01a29ff8-e737-762d-bc15-29af52abbe91","slug":"work","title":"Experience","entry_type":"work","sort_order":0,"is_hidden":true,"is_custom":false,"version":2,"entries":[]}
+PASS update: stale version is 409
+     409 {"code":"conflict","message":"This section changed since you loaded it","details":[{"field":"expected_version","message":"section changed since you loaded it"}]}
+PASS foreign id is 404
+     404 {"code":"not_found","message":"Not found"}
+PASS unknown id is 404
+     404 {"code":"not_found","message":"Not found"}
+PASS blank title is 400
+     400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"title","message":"is required"}]}
+PASS unknown field is 400
+     400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"slug","message":"unexpected property"}]}
+PASS create: anonymous is 401
+     401 {"code":"unauthorized","message":"Sign in to continue"}
+PASS create: admin is 403
+     403 {"code":"forbidden","message":"You do not have access to this"}
+PASS create: gated member is 403
+     403 {"code":"forbidden","message":"Change your password to continue","details":[{"field":"must_change_password","message":"A new password is required"}]}
+PASS create: missing member header is 409
+     409 {"code":"conflict","message":"The active account could not be confirmed. Reload and try again.","details":[{"field":"member","message":"request member does not match the signed-in session"}]}
+PASS create: cross-origin is 403
+     403 {"code":"forbidden","message":"Cross-origin request blocked"}
+PASS update: anonymous is 401
+     401 {"code":"unauthorized","message":"Sign in to continue"}
+PASS update: admin is 403
+     403 {"code":"forbidden","message":"You do not have access to this"}
+PASS update: gated member is 403
+     403 {"code":"forbidden","message":"Change your password to continue","details":[{"field":"must_change_password","message":"A new password is required"}]}
+PASS update: missing member header is 409
+     409 {"code":"conflict","message":"The active account could not be confirmed. Reload and try again.","details":[{"field":"member","message":"request member does not match the signed-in session"}]}
+PASS update: cross-origin is 403
+     403 {"code":"forbidden","message":"Cross-origin request blocked"}
+PASS refused requests wrote nothing
+     12 sections unchanged
+PASS cap: create with 50 live sections is 400 on title
+     400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"title","message":"a profile holds at most 50 sections"}]}
+PASS cap: rename and hide still work
+     200 {"id":"01a29ff8-ec18-7ad4-a380-1b41ccfb5c08","slug":"extra-49","title":"Renamed at cap","entry_type":"generic","sort_order":49,"is_hidden":true,"is_custom":true,"version":2,"entries":[]}
+0 failures
