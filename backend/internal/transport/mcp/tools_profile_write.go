@@ -16,7 +16,7 @@ var profileEntryInputSchema = json.RawMessage(`{
   "properties": {
     "schema_version": {"type": "integer", "const": 1},
     "idempotency_key": {
-      "description": "Not supported yet. Rejected with unsupported_field.",
+      "description": "Repeating a successful call with the same key returns its first answer and writes nothing.",
       "type": "string",
       "pattern": "^[A-Za-z0-9._:-]{1,128}$"
     },
@@ -116,7 +116,7 @@ var profileEntryOutputSchema = json.RawMessage(`{
 
 const profileEntryDescription = "Create or update one entry of the Master Profile; data follows the section's " +
 	"entry type. To create, send section_id from get_profile; new highlights carry text only, and every " +
-	"create adds a new entry, so do not repeat one that succeeded. To update, send entry_id and " +
+	"create adds a new entry. Send an idempotency_key to retry safely when an answer is lost. To update, send entry_id and " +
 	"expected_version. data replaces the stored fields, so an omitted optional field is cleared. " +
 	"Highlights are merged instead: one with an id changes its text, one without is added, and only " +
 	"remove_highlight_ids deletes."

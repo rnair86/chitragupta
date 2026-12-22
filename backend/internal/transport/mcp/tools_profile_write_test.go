@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -241,7 +242,7 @@ func TestAddProfileEntryRejectsAndWritesNothing(t *testing.T) {
 		"later version":            {with("schema_version", 2), "unsupported_schema_version", "schema_version"},
 		"unknown key":              {with("extra", 1), "invalid_input", "extra"},
 		"entry_id with section_id": {with("entry_id", unknown), "invalid_input", "section_id"},
-		"idempotency key":          {with("idempotency_key", "a"), "unsupported_field", "idempotency_key"},
+		"bad idempotency key":      {with("idempotency_key", "a b"), "invalid_input", "idempotency_key"},
 		"expected_version":         {with("expected_version", 1), "invalid_input", "expected_version"},
 		"remove_highlight_ids":     {with("remove_highlight_ids", []any{}), "invalid_input", "remove_highlight_ids"},
 		"no section_id":            {without("section_id"), "invalid_input", "section_id"},
@@ -316,6 +317,184 @@ func TestAddProfileEntrySharesTheWriteRate(t *testing.T) {
 	}
 	if text, _ := env.call(t, map[string]any{}); !strings.Contains(text, `"code":"rate_limited"`) {
 		t.Errorf("save_resume did not draw on the same allowance: %s", text)
+	}
+}
+
+func TestAddProfileEntryReplaysByIdempotencyKey(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+	args := createArgs(env.sectionID, workEntry(), map[string]any{"idempotency_key": "import-1"})
+
+	first, isError := env.read(t, session, writeTool, args)
+	if isError {
+		t.Fatalf("first call = %s", first)
+	}
+	var created domain.EntryWriteResult
+	if err := json.Unmarshal([]byte(first), &created); err != nil {
+		t.Fatal(err)
+	}
+	// The profile moves on before the retry.
+	env.created(t, session, updateArgs(created.Entry.EntryID, 1, map[string]any{
+		"name": "Example Analytics", "position": "Lead", "startDate": "2020-01",
+	}, nil))
+	revisions := len(env.revisions(t, env.alice.ID))
+
+	again, isError := env.read(t, session, writeTool, args)
+	if isError || again != first {
+		t.Errorf("replay = %s, want %s", again, first)
+	}
+	if got := len(env.revisions(t, env.alice.ID)); got != revisions {
+		t.Errorf("the replay added a revision: %d, was %d", got, revisions)
+	}
+	if entries := env.sectionBySlug(t, env.alice.ID, "work").Entries; len(entries) != 2 {
+		t.Errorf("work entries = %d, want the seeded one and the created one", len(entries))
+	}
+
+	other := createArgs(env.sectionID, workEntry(), map[string]any{"idempotency_key": "import-1", "display_style": "compact"})
+	if text, isError := env.read(t, session, writeTool, other); !isError || !strings.Contains(text, `"code":"idempotency_key_reused"`) {
+		t.Errorf("another payload = %s", text)
+	}
+}
+
+func TestFailedAddProfileEntryLeavesTheKeyFree(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+	key := map[string]any{"idempotency_key": "k"}
+
+	bad := createArgs(env.sectionID, map[string]any{"name": "Example Analytics"}, key)
+	if text, isError := env.read(t, session, writeTool, bad); !isError || !strings.Contains(text, `"code":"invalid_input"`) {
+		t.Fatalf("incomplete entry = %s", text)
+	}
+	env.created(t, session, createArgs(env.sectionID, workEntry(), key))
+}
+
+// Over HTTP a revoked token is refused at authentication, so this covers the recheck in the write.
+func TestAddProfileEntryReplayRechecksTheToken(t *testing.T) {
+	env := newSaveToolEnv(t)
+	ctx := t.Context()
+	_, raw := env.importSession(t, env.alice.ID)
+	auth, err := env.app.AuthenticateAPIToken(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, err := json.Marshal(createArgs(env.sectionID, workEntry(), map[string]any{"idempotency_key": "k"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.app.AddOrUpdateProfileEntry(ctx, auth, args); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.app.RevokeAPIToken(ctx, env.alice.ID, auth.Token.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := env.app.AddOrUpdateProfileEntry(ctx, auth, args); !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("replay with a revoked token = %v, want forbidden", err)
+	}
+}
+
+// One token's key is shared by every write tool (profile-write.v1 section 4.3).
+func TestProfileEntryAndSaveResumeShareKeys(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session := env.sessionFor(t, env.alice.ID, "read", "profile:write", "documents:write")
+	reused := func(tool string, args any) {
+		t.Helper()
+		if text, isError := env.read(t, session, tool, args); !isError || !strings.Contains(text, `"code":"idempotency_key_reused"`) {
+			t.Errorf("%s = %s, want idempotency_key_reused", tool, text)
+		}
+	}
+	entry := func(key string) map[string]any {
+		return createArgs(env.sectionID, workEntry(), map[string]any{"idempotency_key": key})
+	}
+	resume := func(key string) map[string]any {
+		return map[string]any{
+			"schema_version": 1, "title": "Acme", "idempotency_key": key,
+			"content": map[string]any{"sections": []any{}},
+		}
+	}
+
+	if text, isError := env.read(t, session, "save_resume", resume("resume-first")); isError {
+		t.Fatalf("save_resume = %s", text)
+	}
+	reused(writeTool, entry("resume-first"))
+	env.created(t, session, entry("entry-first"))
+	reused("save_resume", resume("entry-first"))
+}
+
+func TestAddProfileEntryReplayIsRateLimited(t *testing.T) {
+	env := newSaveToolEnvWith(t, app.Options{WriteRate: 2})
+	session, _ := env.importSession(t, env.alice.ID)
+	args := createArgs(env.sectionID, workEntry(), map[string]any{"idempotency_key": "k"})
+	env.created(t, session, args)
+	env.created(t, session, args)
+
+	if text, isError := env.read(t, session, writeTool, args); !isError || !strings.Contains(text, `"code":"rate_limited"`) {
+		t.Errorf("replay over the write rate = %s", text)
+	}
+}
+
+// Calls racing under one key write once, whichever payload wins (profile-write.v1 section 4.3).
+func TestAddProfileEntryConcurrentSameKey(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+
+	input := func(position string) json.RawMessage {
+		return json.RawMessage(`{"schema_version":1,"idempotency_key":"race","section_id":"` + env.sectionID +
+			`","data":{"name":"Example Analytics","position":"` + position + `","startDate":"2020-01"}}`)
+	}
+	reordered := json.RawMessage(`{"data":{"startDate":"2020-01","position":"Engineer","name":"Example Analytics"},"section_id":"` +
+		env.sectionID + `","idempotency_key":"race","schema_version":1}`)
+	calls := []json.RawMessage{
+		input("Engineer"), reordered, input("Manager"), input("Engineer"),
+		reordered, input("Manager"), input("Engineer"), reordered,
+	}
+	results := make([]*mcp.CallToolResult, len(calls))
+	var wg sync.WaitGroup
+	for i, args := range calls {
+		wg.Go(func() {
+			res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: writeTool, Arguments: args})
+			if err != nil {
+				t.Errorf("call %d: %v", i, err)
+			}
+			results[i] = res
+		})
+	}
+	wg.Wait()
+	if t.Failed() {
+		return
+	}
+
+	manager := func(i int) bool { return strings.Contains(string(calls[i]), "Manager") }
+	winners, answers := map[bool]bool{}, map[string]bool{}
+	for i, res := range results {
+		text, isError := env.checkEnvelope(t, session, writeTool, res)
+		if isError {
+			if !strings.Contains(text, `"code":"idempotency_key_reused"`) {
+				t.Errorf("call %d = %s", i, text)
+			}
+			continue
+		}
+		winners[manager(i)], answers[text] = true, true
+	}
+	if len(winners) != 1 || len(answers) != 1 {
+		t.Fatalf("%d payloads and %d distinct answers succeeded, want 1 of each", len(winners), len(answers))
+	}
+	for i, res := range results {
+		if won := winners[manager(i)]; res.IsError == won {
+			t.Errorf("call %d: error = %t, but its payload won = %t", i, res.IsError, won)
+		}
+	}
+	if entries := env.sectionBySlug(t, env.alice.ID, "work").Entries; len(entries) != 2 {
+		t.Errorf("work entries = %d, want the seeded one and one created", len(entries))
+	}
+	agent := 0
+	for _, rev := range env.revisions(t, env.alice.ID) {
+		if rev.CreatedBy == domain.CreatedByAgent {
+			agent++
+		}
+	}
+	if agent != 1 {
+		t.Errorf("agent revisions = %d, want 1", agent)
 	}
 }
 

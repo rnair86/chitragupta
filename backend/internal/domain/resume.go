@@ -212,19 +212,15 @@ func checkResumeKeys(args map[string]any) error {
 
 func parseResumeValues(args map[string]any) (SaveResumeRequest, error) {
 	var req SaveResumeRequest
-	if v, present := args["idempotency_key"]; present {
-		s, ok := v.(string)
-		if !ok || !idempotencyKeyPattern.MatchString(s) {
-			return req, InvalidField("idempotency_key", nil, "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -")
-		}
-		req.IdempotencyKey = s
+	var err error
+	if req.IdempotencyKey, err = idempotencyKey(args); err != nil {
+		return req, err
 	}
 	// The targeting table (section 2.2) refuses two targets before looking at any of their values.
 	_, hasDocument := args["document_id"]
 	if _, hasBase := args["base_document_id"]; hasDocument && hasBase {
 		return req, InvalidField("base_document_id", nil, "Use document_id or base_document_id, not both")
 	}
-	var err error
 	if v, present := args["document_id"]; present {
 		if req.DocumentID, err = uuidValue("document_id", v); err != nil {
 			return req, err
@@ -423,6 +419,19 @@ func parseEntrySelection(path string, v any, seenEntries map[string]bool) (Entry
 		entry.HighlightIDs = append(entry.HighlightIDs, id)
 	}
 	return entry, nil
+}
+
+// idempotencyKey reads the optional key of a write tool, "" when the caller sent none.
+func idempotencyKey(args map[string]any) (string, error) {
+	v, present := args["idempotency_key"]
+	if !present {
+		return "", nil
+	}
+	s, ok := v.(string)
+	if !ok || !idempotencyKeyPattern.MatchString(s) {
+		return "", InvalidField("idempotency_key", nil, "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -")
+	}
+	return s, nil
 }
 
 // requestHash is SHA-256 over the tool name, a line feed and the RFC 8785 form of the arguments
