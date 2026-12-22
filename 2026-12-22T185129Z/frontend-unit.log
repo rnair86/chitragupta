@@ -1,0 +1,10 @@
+$ vitest run
+
+ RUN  v5.1.2 D:/Projects/orca-workspace/Chitragupta/CHIT-75-section-versions/frontend
+
+
+ Test Files  17 passed (17)
+      Tests  181 passed (181)
+   Start at  13:50:26
+   Duration  639ms (import 54%, tests 24%, transform 12%, worker 10%)
+

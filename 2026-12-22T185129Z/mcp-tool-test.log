@@ -1,0 +1,4 @@
+=== RUN   TestGetProfileToolFullSummaryIsolationAndValidation
+--- PASS: TestGetProfileToolFullSummaryIsolationAndValidation (0.31s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	0.575s

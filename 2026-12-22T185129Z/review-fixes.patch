@@ -1,0 +1,113 @@
+commit 6270f936570d9badad4541ce97d17a93ea3daf4f
+Author:     rnair86 <rohitmohanihm@gmail.com>
+AuthorDate: Tue Dec 22 13:52:11 2026 -0500
+Commit:     rnair86 <rohitmohanihm@gmail.com>
+CommitDate: Tue Dec 22 13:52:11 2026 -0500
+
+    fix(CHIT-75): tighten section version tests and OpenAPI minimum
+---
+ backend/internal/transport/http/profile_routes.go  |  2 +-
+ .../internal/transport/http/profile_routes_test.go | 11 +++++-----
+ .../internal/transport/mcp/tools_profile_test.go   | 24 ++++++++++++++--------
+ frontend/src/lib/api/openapi.json                  |  1 +
+ 4 files changed, 24 insertions(+), 14 deletions(-)
+
+diff --git a/backend/internal/transport/http/profile_routes.go b/backend/internal/transport/http/profile_routes.go
+index cb4aeed..c8b5112 100644
+--- a/backend/internal/transport/http/profile_routes.go
++++ b/backend/internal/transport/http/profile_routes.go
+@@ -62,7 +62,7 @@ type profileSectionResponse struct {
+ 	SortOrder int                    `json:"sort_order"`
+ 	IsHidden  bool                   `json:"is_hidden"`
+ 	IsCustom  bool                   `json:"is_custom"`
+-	Version   int                    `json:"version"`
++	Version   int                    `json:"version" minimum:"1"`
+ 	Entries   []profileEntryResponse `json:"entries" nullable:"false"`
+ }
+ 
+diff --git a/backend/internal/transport/http/profile_routes_test.go b/backend/internal/transport/http/profile_routes_test.go
+index 0ed8cfe..f7a77b9 100644
+--- a/backend/internal/transport/http/profile_routes_test.go
++++ b/backend/internal/transport/http/profile_routes_test.go
+@@ -116,7 +116,7 @@ func TestProfileRouteDefaultSectionsAndMemberIsolation(t *testing.T) {
+ 	for i, want := range wantDefaults {
+ 		got := aliceInitial.Sections[i]
+ 		if got.Slug != want.Slug || got.Title != want.Title || got.EntryType != string(want.EntryType) || got.SortOrder != want.SortOrder || got.Version != 1 || got.Entries == nil {
+-			t.Errorf("section[%d] = %+v, want %+v", i, got, want)
++			t.Errorf("section[%d] = %+v, want %+v with version 1", i, got, want)
+ 		}
+ 	}
+ 
+@@ -186,11 +186,12 @@ func TestProfileRouteDefaultSectionsAndMemberIsolation(t *testing.T) {
+ 		t.Fatalf("alice sections len = %d, want %d", len(aliceAfter.Sections), len(aliceInitial.Sections))
+ 	}
+ 	for _, got := range aliceAfter.Sections {
+-		if got.Version < 1 {
+-			t.Errorf("section %s version = %d, want >= 1", got.Slug, got.Version)
++		wantVersion := 1
++		if got.ID == aliceInitial.Sections[0].ID {
++			wantVersion = 7
+ 		}
+-		if got.ID == aliceInitial.Sections[0].ID && got.Version != 7 {
+-			t.Errorf("edited section version = %d, want 7", got.Version)
++		if got.Version != wantVersion {
++			t.Errorf("section %s version = %d, want %d", got.Slug, got.Version, wantVersion)
+ 		}
+ 	}
+ 
+diff --git a/backend/internal/transport/mcp/tools_profile_test.go b/backend/internal/transport/mcp/tools_profile_test.go
+index 4a98491..d6e2ae7 100644
+--- a/backend/internal/transport/mcp/tools_profile_test.go
++++ b/backend/internal/transport/mcp/tools_profile_test.go
+@@ -162,23 +162,31 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
+ 		if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
+ 			t.Fatalf("decoding sections: %v", err)
+ 		}
++		wantCount := 10
++		if wantHidden > 0 {
++			wantCount = 11
++		}
++		if len(decoded.Sections) != wantCount {
++			t.Errorf("section count = %d, want %d", len(decoded.Sections), wantCount)
++		}
+ 		seenWork, seenHidden := false, false
+ 		for _, sec := range decoded.Sections {
+-			if sec.Version < 1 {
+-				t.Errorf("section %s version = %d, want >= 1", sec.Slug, sec.Version)
+-			}
++			wantVersion := 1
+ 			switch sec.Slug {
+ 			case "work":
+ 				seenWork = true
+-				if sec.Version != wantWork {
+-					t.Errorf("work section version = %d, want %d", sec.Version, wantWork)
+-				}
++				wantVersion = wantWork
+ 			case "hidden-notes":
+ 				seenHidden = true
+-				if sec.Version != wantHidden {
+-					t.Errorf("hidden-notes section version = %d, want %d", sec.Version, wantHidden)
++				if wantHidden == 0 {
++					t.Errorf("hidden-notes section unexpectedly present")
++				} else {
++					wantVersion = wantHidden
+ 				}
+ 			}
++			if sec.Version != wantVersion {
++				t.Errorf("section %s version = %d, want %d", sec.Slug, sec.Version, wantVersion)
++			}
+ 		}
+ 		if !seenWork {
+ 			t.Errorf("work section missing from %s", payload)
+diff --git a/frontend/src/lib/api/openapi.json b/frontend/src/lib/api/openapi.json
+index 1654e17..be16b91 100644
+--- a/frontend/src/lib/api/openapi.json
++++ b/frontend/src/lib/api/openapi.json
+@@ -687,6 +687,7 @@
+           },
+           "version": {
+             "format": "int64",
++            "minimum": 1,
+             "type": "integer"
+           }
+         },

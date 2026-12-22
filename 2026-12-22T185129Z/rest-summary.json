@@ -1,0 +1,47 @@
+{
+  "status": 200,
+  "basics_version": 1,
+  "section_count": 10,
+  "sections": [
+    {
+      "version": 1,
+      "slug": "work"
+    },
+    {
+      "version": 1,
+      "slug": "education"
+    },
+    {
+      "version": 1,
+      "slug": "projects"
+    },
+    {
+      "version": 1,
+      "slug": "skills"
+    },
+    {
+      "version": 1,
+      "slug": "certificates"
+    },
+    {
+      "version": 1,
+      "slug": "awards"
+    },
+    {
+      "version": 1,
+      "slug": "publications"
+    },
+    {
+      "version": 1,
+      "slug": "volunteer"
+    },
+    {
+      "version": 1,
+      "slug": "languages"
+    },
+    {
+      "version": 1,
+      "slug": "interests"
+    }
+  ]
+}

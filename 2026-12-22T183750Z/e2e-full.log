@@ -1,0 +1,501 @@
+$ playwright test --workers=4
+$ vite build
+vite v8.4.2 building ssr environment for production...
+transforming...
+Γ£ô 203 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/server/.vite/manifest.json                              8.19 kB Γöé gzip:  0.99 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.B7LoMUYk.css         1.16 kB Γöé gzip:  0.47 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.R7CeDQcU.css         5.01 kB Γöé gzip:  1.23 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.WF52Hu3Z.css         7.20 kB Γöé gzip:  1.65 kB
+.svelte-kit/output/server/_app/immutable/assets/_layout.DzVeUsSG.css      19.16 kB Γöé gzip:  4.07 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DoyLwQjr.css        32.75 kB Γöé gzip:  5.02 kB
+.svelte-kit/output/server/chunks/paths.js                                  0.03 kB Γöé gzip:  0.05 kB
+.svelte-kit/output/server/chunks/server.js                                 0.21 kB Γöé gzip:  0.14 kB Γöé map:   0.64 kB
+.svelte-kit/output/server/chunks/index-server.js                           0.21 kB Γöé gzip:  0.18 kB Γöé map:   1.64 kB
+.svelte-kit/output/server/env.js                                           0.29 kB Γöé gzip:  0.18 kB Γöé map:   0.57 kB
+.svelte-kit/output/server/entries/pages/_layout.ts.js                      0.65 kB Γöé gzip:  0.38 kB Γöé map:   1.28 kB
+.svelte-kit/output/server/chunks/navigation.js                             0.70 kB Γöé gzip:  0.35 kB Γöé map:   1.29 kB
+.svelte-kit/output/server/entries/pages/_error.svelte.js                   0.73 kB Γöé gzip:  0.43 kB Γöé map:   0.74 kB
+.svelte-kit/output/server/chunks/state.js                                  0.79 kB Γöé gzip:  0.35 kB Γöé map:   2.30 kB
+.svelte-kit/output/server/entries/pages/_page.ts.js                        1.03 kB Γöé gzip:  0.53 kB Γöé map:   2.30 kB
+.svelte-kit/output/server/entries/pages/admin/_page.ts.js                  1.28 kB Γöé gzip:  0.59 kB Γöé map:   2.59 kB
+.svelte-kit/output/server/entries/pages/profile/_page.ts.js                1.29 kB Γöé gzip:  0.59 kB Γöé map:   2.60 kB
+.svelte-kit/output/server/entries/pages/documents/_page.ts.js              1.31 kB Γöé gzip:  0.60 kB Γöé map:   2.48 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.ts.js                 1.45 kB Γöé gzip:  0.64 kB Γöé map:   2.76 kB
+.svelte-kit/output/server/entries/pages/login/_page.svelte.js              1.59 kB Γöé gzip:  0.71 kB Γöé map:   3.14 kB
+.svelte-kit/output/server/chunks/client.js                                 1.76 kB Γöé gzip:  0.70 kB Γöé map:   8.88 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.ts.js         1.89 kB Γöé gzip:  0.80 kB Γöé map:   3.57 kB
+.svelte-kit/output/server/entries/pages/_page.svelte.js                    2.04 kB Γöé gzip:  0.86 kB Γöé map:   3.12 kB
+.svelte-kit/output/server/index.js                                         2.36 kB Γöé gzip:  0.96 kB Γöé map:   3.40 kB
+.svelte-kit/output/server/entries/pages/change-password/_page.svelte.js    2.44 kB Γöé gzip:  0.90 kB Γöé map:   5.19 kB
+.svelte-kit/output/server/entries/pages/documents/_page.svelte.js          2.87 kB Γöé gzip:  1.11 kB Γöé map:   4.56 kB
+.svelte-kit/output/server/entries/pages/admin/_page.svelte.js              3.91 kB Γöé gzip:  1.40 kB Γöé map:   8.64 kB
+.svelte-kit/output/server/chunks/entry-display.js                          4.22 kB Γöé gzip:  1.45 kB Γöé map:  15.13 kB
+.svelte-kit/output/server/entries/pages/_layout.svelte.js                  4.93 kB Γöé gzip:  1.71 kB Γöé map:  16.58 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.svelte.js            12.63 kB Γöé gzip:  3.54 kB Γöé map:  38.36 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.svelte.js    14.36 kB Γöé gzip:  3.80 kB Γöé map:  27.35 kB
+.svelte-kit/output/server/chunks/functions.js                             43.41 kB Γöé gzip: 10.72 kB Γöé map:  80.48 kB
+.svelte-kit/output/server/chunks/server2.js                               43.57 kB Γöé gzip: 11.91 kB Γöé map: 127.65 kB
+.svelte-kit/output/server/remote-entry.js                                 55.42 kB Γöé gzip: 12.07 kB Γöé map:  92.08 kB
+.svelte-kit/output/server/chunks/internal.js                             117.10 kB Γöé gzip: 31.30 kB Γöé map: 254.30 kB
+.svelte-kit/output/server/entries/pages/profile/_page.svelte.js          120.49 kB Γöé gzip: 26.16 kB Γöé map: 290.98 kB
+.svelte-kit/output/server/chunks/instance.js                             130.74 kB Γöé gzip: 35.40 kB Γöé map: 261.22 kB
+
+Γ£ô built in 1.39s
+Analysing routes
+Building app
+vite v8.4.2 building client environment for production...
+transforming...
+Γ£ô 263 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/client/_app/version.json                           0.02 kB Γöé gzip:  0.04 kB
+.svelte-kit/output/client/.vite/manifest.json                         8.32 kB Γöé gzip:  1.04 kB
+.svelte-kit/output/client/_app/immutable/assets/5.B7LoMUYk.css        1.16 kB Γöé gzip:  0.47 kB
+.svelte-kit/output/client/_app/immutable/assets/6.R7CeDQcU.css        5.01 kB Γöé gzip:  1.23 kB
+.svelte-kit/output/client/_app/immutable/assets/9.RfgaZzc0.css        8.07 kB Γöé gzip:  1.84 kB
+.svelte-kit/output/client/_app/immutable/assets/0.DzVeUsSG.css       19.16 kB Γöé gzip:  4.07 kB
+.svelte-kit/output/client/_app/immutable/assets/8.DoyLwQjr.css       32.75 kB Γöé gzip:  5.02 kB
+.svelte-kit/output/client/_app/immutable/chunks/CjNAHScA.js           0.02 kB Γöé gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/etyt600y.js           0.02 kB Γöé gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/C1xkprkh.js           0.05 kB Γöé gzip:  0.06 kB
+.svelte-kit/output/client/_app/immutable/entry/payload.DSmR2FwN.js    0.06 kB Γöé gzip:  0.07 kB
+.svelte-kit/output/client/_app/immutable/chunks/P3Pd_6ND.js           0.22 kB Γöé gzip:  0.19 kB
+.svelte-kit/output/client/_app/immutable/entry/start.CqzWw_Jk.js      0.52 kB Γöé gzip:  0.30 kB
+.svelte-kit/output/client/_app/immutable/chunks/CbTc9iqE.js           0.65 kB Γöé gzip:  0.40 kB
+.svelte-kit/output/client/_app/immutable/nodes/1.CpUQtM44.js          0.66 kB Γöé gzip:  0.44 kB
+.svelte-kit/output/client/_app/immutable/chunks/Beqi9dRN.js           1.32 kB Γöé gzip:  0.65 kB
+.svelte-kit/output/client/_app/immutable/chunks/DUTjbZNf.js           1.73 kB Γöé gzip:  0.88 kB
+.svelte-kit/output/client/_app/immutable/nodes/7.DXlrzrIZ.js          2.12 kB Γöé gzip:  1.12 kB
+.svelte-kit/output/client/_app/immutable/entry/app.BzasGATu.js        2.34 kB Γöé gzip:  0.90 kB
+.svelte-kit/output/client/_app/immutable/nodes/2.vKUoCuEH.js          2.96 kB Γöé gzip:  1.42 kB
+.svelte-kit/output/client/_app/immutable/nodes/4.Rw0v9SsF.js          3.31 kB Γöé gzip:  1.52 kB
+.svelte-kit/output/client/_app/immutable/nodes/5.4ewLZtGr.js          3.35 kB Γöé gzip:  1.58 kB
+.svelte-kit/output/client/_app/immutable/chunks/d5nZe30a.js           4.56 kB Γöé gzip:  1.82 kB
+.svelte-kit/output/client/_app/immutable/nodes/3.BeT3udEp.js          6.53 kB Γöé gzip:  2.74 kB
+.svelte-kit/output/client/_app/immutable/nodes/0.Dx9dMHL6.js          8.45 kB Γöé gzip:  3.37 kB
+.svelte-kit/output/client/_app/immutable/chunks/Bgcvpsbc.js           9.33 kB Γöé gzip:  3.46 kB
+.svelte-kit/output/client/_app/immutable/nodes/6.ny6TFrD8.js         13.98 kB Γöé gzip:  5.33 kB
+.svelte-kit/output/client/_app/immutable/nodes/9.CSrZYFAV.js         20.35 kB Γöé gzip:  7.28 kB
+.svelte-kit/output/client/_app/immutable/chunks/CQtMAt6D.js          42.56 kB Γöé gzip: 15.73 kB
+.svelte-kit/output/client/_app/immutable/chunks/CZh-2Ims.js          65.20 kB Γöé gzip: 25.09 kB
+.svelte-kit/output/client/_app/immutable/nodes/8.n-3TCWn-.js        111.69 kB Γöé gzip: 33.71 kB
+
+Γ£ô built in 1.23s
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-static
+Wrote site to "../backend/internal/transport/http/web/dist"
+Γ£ö done
+
+Running 220 tests using 4 workers
+
+(node:38868) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:114672) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:78124) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:82164) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok   3 [chromium] ΓÇ║ e2e\auth.spec.ts:7:1 ΓÇ║ redirects unauthenticated browser to /login, signs in admin, persists across reload, and signs out (1.9s)
+  ok   4 [chromium] ΓÇ║ e2e\account-check.spec.ts:148:1 ΓÇ║ the server refuses a request that does not name the signed-in member (2.3s)
+  ok   5 [chromium] ΓÇ║ e2e\auth.spec.ts:85:1 ΓÇ║ meets 44x44 CSS px touch targets on mobile login and signed-in admin shell (1.2s)
+  ok   6 [chromium] ΓÇ║ e2e\auth.spec.ts:163:1 ΓÇ║ places the theme menu beside the username menu and keeps only one menu open (908ms)
+  ok   2 [chromium] ΓÇ║ e2e\account-check.spec.ts:68:1 ΓÇ║ a tab left on one member cannot write after another member signs in (3.9s)
+  ok   1 [chromium] ΓÇ║ e2e\account-check.spec.ts:103:1 ΓÇ║ a profile load held across an account switch is refused and shows nothing of the other member (4.2s)
+  ok   7 [chromium] ΓÇ║ e2e\documents.spec.ts:41:3 ΓÇ║ seeded member finds a saved resume and reads its revisions (desktop) (1.4s)
+  ok   8 [chromium] ΓÇ║ e2e\documents.spec.ts:41:3 ΓÇ║ seeded member finds a saved resume and reads its revisions (mobile) (1.4s)
+  ok  10 [chromium] ΓÇ║ e2e\download.spec.ts:34:1 ΓÇ║ Download PDF exports the displayed revision through a main-frame navigation (1.4s)
+  ok  11 [chromium] ΓÇ║ e2e\download.spec.ts:97:1 ΓÇ║ a second click while the export is pending sends no second request (1.0s)
+  ok  12 [chromium] ΓÇ║ e2e\download.spec.ts:142:3 ΓÇ║ an export failure shows a retry message, navigates nowhere and re-enables (desktop) (1.1s)
+  ok   9 [chromium] ΓÇ║ e2e\documents.spec.ts:104:1 ΓÇ║ another member and the admin cannot read the saved resume (2.0s)
+  ok  14 [chromium] ΓÇ║ e2e\download.spec.ts:195:1 ΓÇ║ a cross-origin export POST is refused and renders nothing (809ms)
+  ok  13 [chromium] ΓÇ║ e2e\download.spec.ts:142:3 ΓÇ║ an export failure shows a retry message, navigates nowhere and re-enables (mobile) (1.1s)
+  ok  15 [chromium] ΓÇ║ e2e\download.spec.ts:211:3 ΓÇ║ a late export success after leaving the revision neither navigates nor shows an error (1.2s)
+  ok  16 [chromium] ΓÇ║ e2e\download.spec.ts:211:3 ΓÇ║ a late export failure after leaving the revision neither navigates nor shows an error (1.1s)
+  ok  17 [chromium] ΓÇ║ e2e\download.spec.ts:272:1 ΓÇ║ a password-change gate during export sends the member to change their password (942ms)
+  ok  20 [chromium] ΓÇ║ e2e\history.spec.ts:194:1 ΓÇ║ shows an empty state for a member with no revisions (1.9s)
+  ok  19 [chromium] ΓÇ║ e2e\history.spec.ts:158:1 ΓÇ║ highlights a burst only while it hides the selected revision (2.2s)
+  ok  18 [chromium] ΓÇ║ e2e\history.spec.ts:111:1 ΓÇ║ pages older revisions into one burst and keeps the selection (2.8s)
+  ok  22 [chromium] ΓÇ║ e2e\history.spec.ts:251:3 ΓÇ║ desktop: retries a failed first load and a failed Load older without losing pages (2.6s)
+  ok  23 [chromium] ΓÇ║ e2e\history.spec.ts:294:3 ΓÇ║ desktop: a refused account check on Load older replaces the loaded rows (2.4s)
+  ok  21 [chromium] ΓÇ║ e2e\history.spec.ts:206:1 ΓÇ║ phone: full-height modal, 44px targets, Escape returns focus to History (4.5s)
+  ok  24 [chromium] ΓÇ║ e2e\history.spec.ts:251:3 ΓÇ║ phone: retries a failed first load and a failed Load older without losing pages (2.9s)
+  ok  27 [chromium] ΓÇ║ e2e\history.spec.ts:414:1 ΓÇ║ a save that finishes while History is open refreshes the list (2.2s)
+  ok  25 [chromium] ΓÇ║ e2e\history.spec.ts:294:3 ΓÇ║ phone: a refused account check on Load older replaces the loaded rows (2.5s)
+  ok  26 [chromium] ΓÇ║ e2e\history.spec.ts:334:1 ΓÇ║ reopening revalidates, hides held rows meanwhile, and shows a save from another tab (3.1s)
+  ok  28 [chromium] ΓÇ║ e2e\history.spec.ts:444:1 ΓÇ║ Load older cannot cancel the refresh a finished save triggered (2.5s)
+  ok  29 [chromium] ΓÇ║ e2e\history.spec.ts:838:1 ΓÇ║ names a checkpoint in place without losing loaded pages or touching the profile (2.7s)
+  ok  30 [chromium] ΓÇ║ e2e\history.spec.ts:1368:1 ΓÇ║ restore only: previews exact changes, restores, and resets open editors (2.8s)
+  ok  31 [chromium] ΓÇ║ e2e\history.spec.ts:1457:1 ΓÇ║ restore only: a stale preview refreshes, keeps the open form text, and asks again (2.5s)
+  ok  32 [chromium] ΓÇ║ e2e\history.spec.ts:1666:1 ΓÇ║ restore only: a lost answer that did apply restarts open editors on close (2.7s)
+  ok  33 [chromium] ΓÇ║ e2e\history.spec.ts:1695:1 ΓÇ║ restore only: a lost answer with a failed history reload still restarts open editors (2.8s)
+  ok  34 [chromium] ΓÇ║ e2e\history.spec.ts:1781:1 ΓÇ║ restore and merge: pairs a recreated entry, keeps a newer one, and confirms once resolved (3.3s)
+  ok  36 [chromium] ΓÇ║ e2e\history.spec.ts:1958:1 ΓÇ║ restore and merge: pairs a newer section, moves its kept entry in, and hides it (3.0s)
+  ok  35 [chromium] ΓÇ║ e2e\history.spec.ts:1875:1 ΓÇ║ restore and merge: a stale preview keeps the choices and open form text, then asks again (3.5s)
+  ok  38 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:158:5 ΓÇ║ member-mismatch refusals on loads ΓÇ║ profile load shows the notice with Reload and no data (554ms)
+  ok  39 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:158:5 ΓÇ║ member-mismatch refusals on loads ΓÇ║ documents load shows the notice with Reload and no data (488ms)
+  ok  40 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:158:5 ΓÇ║ member-mismatch refusals on loads ΓÇ║ document detail load shows the notice with Reload and no data (502ms)
+  ok  41 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:158:5 ΓÇ║ member-mismatch refusals on loads ΓÇ║ tokens load shows the notice with Reload and no data (545ms)
+  ok  42 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:158:5 ΓÇ║ member-mismatch refusals on loads ΓÇ║ admin load shows the notice with Reload and no data (511ms)
+  ok  43 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:173:3 ΓÇ║ member-mismatch refusals on loads ΓÇ║ a refused refresh drops the held profile (871ms)
+  ok  44 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:197:3 ΓÇ║ member-mismatch refusals on loads ΓÇ║ a refused read hides a previously issued token and temporary password (785ms)
+  ok  45 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:225:3 ΓÇ║ member-mismatch refusals on loads ΓÇ║ a refused admin read hides a previously issued temporary password (743ms)
+  ok  37 [chromium] ΓÇ║ e2e\history.spec.ts:2068:1 ΓÇ║ restore and merge: choices that reproduce the latest profile say nothing changes (2.9s)
+  ok  46 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:252:3 ΓÇ║ member-mismatch refusals on loads ΓÇ║ a create that succeeds while the read is already refused never shows the token (658ms)
+  ok  47 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:285:3 ΓÇ║ member-mismatch refusals on loads ΓÇ║ an admin create that succeeds while the read is already refused never shows the password (617ms)
+  ok  48 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:322:3 ΓÇ║ member-mismatch refusals on writes ΓÇ║ BasicsForm: member copy, draft kept; stale copy unchanged; stale then member is exclusive (741ms)
+  ok  49 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:353:3 ΓÇ║ member-mismatch refusals on writes ΓÇ║ DefinitionForm: member copy, draft kept; stale then member is exclusive (764ms)
+  ok  51 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:407:5 ΓÇ║ member-mismatch refusals on writes ΓÇ║ admin create user 409 member keeps its own copy and the typed username (631ms)
+  ok  50 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:384:3 ΓÇ║ member-mismatch refusals on writes ΓÇ║ profile entry delete shows the account notice with Reload (703ms)
+  ok  52 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:407:5 ΓÇ║ member-mismatch refusals on writes ΓÇ║ admin create user 409 username keeps its own copy and the typed username (574ms)
+  ok  53 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:431:3 ΓÇ║ member-mismatch refusals on writes ΓÇ║ token create and revoke show the account notice with Reload (733ms)
+  ok  54 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:458:3 ΓÇ║ member-mismatch refusals on writes ΓÇ║ change-password shows the account notice with Reload (586ms)
+  ok  55 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:477:3 ΓÇ║ member-mismatch refusals on writes ΓÇ║ document export shows the account notice with Reload (550ms)
+  ok  56 [chromium] ΓÇ║ e2e\member-conflict.spec.ts:495:1 ΓÇ║ layout remounts children when the signed-in member changes in place (719ms)
+  ok  58 [chromium] ΓÇ║ e2e\member-enrollment.spec.ts:127:1 ΓÇ║ meets 44x44 CSS px touch targets on the mobile admin and change-password screens (1.2s)
+  ok  59 [chromium] ΓÇ║ e2e\profile.spec.ts:16:1 ΓÇ║ seeded member preserves a stale draft until reload in two tabs (1.2s)
+  ok  60 [chromium] ΓÇ║ e2e\profile.spec.ts:68:1 ΓÇ║ member opens Master Profile with Basics and ten default sections in order; admin gets 403 (2.0s)
+  ok  61 [chromium] ΓÇ║ e2e\profile.spec.ts:122:1 ΓÇ║ meets 44x44 CSS px touch targets on mobile Master Profile navigation (1.4s)
+  ok  57 [chromium] ΓÇ║ e2e\member-enrollment.spec.ts:39:1 ΓÇ║ admin creates a member who must change the temporary password before using the app (2.7s)
+  ok  62 [chromium] ΓÇ║ e2e\profile.spec.ts:152:1 ΓÇ║ keeps the mobile top bar within 390px for a maximum-length username (1.8s)
+  ok  64 [chromium] ΓÇ║ e2e\profile.spec.ts:265:1 ΓÇ║ a stale save keeps the typed text, warns, and Reload Latest loads the saved version (1.9s)
+  ok  63 [chromium] ΓÇ║ e2e\profile.spec.ts:198:1 ΓÇ║ member saves basics, sees them after reload, and an unchanged save stays at the same version (2.2s)
+  ok  65 [chromium] ΓÇ║ e2e\profile.spec.ts:322:1 ΓÇ║ basics form explains client and server validation next to the field (2.1s)
+  ok  66 [chromium] ΓÇ║ e2e\profile.spec.ts:380:1 ΓÇ║ meets 44x44 CSS px touch targets in the mobile basics editor (1.9s)
+  ok  68 [chromium] ΓÇ║ e2e\profile.spec.ts:519:1 ΓÇ║ a stale entry save keeps the typed text, warns, and Reload Latest discards it (2.4s)
+  ok  67 [chromium] ΓÇ║ e2e\profile.spec.ts:439:1 ΓÇ║ member adds a work entry, reorders and edits highlights, then deletes it (2.9s)
+  ok  70 [chromium] ΓÇ║ e2e\profile.spec.ts:642:1 ΓÇ║ an open edit keeps its draft when the entry is deleted elsewhere and the page refreshes (2.5s)
+  ok  69 [chromium] ΓÇ║ e2e\profile.spec.ts:573:1 ΓÇ║ meets 44x44 CSS px touch targets in the mobile entry editor and conflict state (2.9s)
+  ok  71 [chromium] ΓÇ║ e2e\profile.spec.ts:705:1 ΓÇ║ a failed Reload Latest keeps the unsaved draft and says so (2.4s)
+  ok  74 [chromium] ΓÇ║ e2e\profile.spec.ts:842:1 ΓÇ║ two quick submits of a new entry create it once (1.8s)
+  ok  73 [chromium] ΓÇ║ e2e\profile.spec.ts:796:1 ΓÇ║ editing an entry keeps a large custom number it was created with (1.9s)
+  ok  72 [chromium] ΓÇ║ e2e\profile.spec.ts:758:1 ΓÇ║ a stale delete moves focus to Reload Latest inside the dialog (2.2s)
+  ok  75 [chromium] ΓÇ║ e2e\profile.spec.ts:872:1 ΓÇ║ a save whose refresh fails still shows the saved entry (2.1s)
+  ok  76 [chromium] ΓÇ║ e2e\profile.spec.ts:914:3 ΓÇ║ a long unbroken entry title stays clear of the dates and actions on desktop (2.0s)
+  ok  77 [chromium] ΓÇ║ e2e\profile.spec.ts:914:3 ΓÇ║ a long unbroken entry title stays clear of the dates and actions on mobile (2.0s)
+  ok  78 [chromium] ΓÇ║ e2e\smoke.spec.ts:24:1 ΓÇ║ loads SPA shell over plain HTTP on a non-localhost host without CSP, cross-origin, or runtime errors (1.9s)
+  ok  79 [chromium] ΓÇ║ e2e\smoke.spec.ts:69:1 ΓÇ║ reserves the brand mark before the logo loads so the wordmark does not shift (568ms)
+  ok  81 [chromium] ΓÇ║ e2e\smoke.spec.ts:208:1 ΓÇ║ serves SPA fallback on deep links and redirects unauthenticated users to /login (473ms)
+  ok  84 [chromium] ΓÇ║ e2e\smoke.spec.ts:304:1 ΓÇ║ returns JSON 404 for unknown API and MCP subpaths, and enforces /mcp method, auth and origin gates (44ms)
+  ok  85 [chromium] ΓÇ║ e2e\smoke.spec.ts:340:1 ΓÇ║ rejects mismatched Host header with 421 Misdirected Request (11ms)
+  ok  82 [chromium] ΓÇ║ e2e\smoke.spec.ts:235:1 ΓÇ║ loads and reloads a nested deep link without failed asset requests (635ms)
+  ok  83 [chromium] ΓÇ║ e2e\smoke.spec.ts:263:1 ΓÇ║ meets 44x44 CSS px touch target size on mobile viewport without CSP or cross-origin errors (810ms)
+  ok  80 [chromium] ΓÇ║ e2e\smoke.spec.ts:106:1 ΓÇ║ switches Light / Dark / System from the compact theme menu and persists the choice (1.8s)
+(node:74860) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:93056) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  87 [chromium] ΓÇ║ e2e\tokens.spec.ts:255:1 ΓÇ║ meets 44x44 CSS px touch targets and stacked card layout on mobile /tokens (1.9s)
+(node:88736) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  86 [chromium] ΓÇ║ e2e\tokens.spec.ts:51:1 ΓÇ║ member creates a Tailoring token over plain HTTP, selects it without clipboard API, sees policy for profile:write, and revokes it (3.3s)
+(node:9380) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  88 [chromium] ΓÇ║ e2e\history.spec.ts:578:3 ΓÇ║ desktop: compares a revision with the latest as literal, selectable text (1.3s)
+  ok  89 [chromium] ΓÇ║ e2e\history.spec.ts:578:3 ΓÇ║ phone: compares a revision with the latest as literal, selectable text (1.2s)
+  ok  92 [chromium] ΓÇ║ e2e\history.spec.ts:700:1 ΓÇ║ retries a failed snapshot fetch from the comparison (1.1s)
+  ok  90 [chromium] ΓÇ║ e2e\history.spec.ts:638:1 ΓÇ║ compares any two revisions and labels the lower version Older (1.1s)
+  ok  93 [chromium] ΓÇ║ e2e\history.spec.ts:741:1 ΓÇ║ a refusal shows at once while the other snapshot request is still pending (1.1s)
+  ok  91 [chromium] ΓÇ║ e2e\history.spec.ts:666:1 ΓÇ║ a refused account check on a snapshot fetch shows the notice and keeps no data (1.0s)
+  ok  94 [chromium] ΓÇ║ e2e\history.spec.ts:780:1 ΓÇ║ a refusal after the other snapshot already arrived leaves no comparison behind (1.4s)
+  ok  95 [chromium] ΓÇ║ e2e\history.spec.ts:922:3 ΓÇ║ desktop: checkpoint form keeps 44px targets and a refused account writes nothing (1.6s)
+  ok  96 [chromium] ΓÇ║ e2e\history.spec.ts:922:3 ΓÇ║ phone: checkpoint form keeps 44px targets and a refused account writes nothing (1.5s)
+  ok  97 [chromium] ΓÇ║ e2e\history.spec.ts:970:1 ΓÇ║ a checkpoint saved after another row was selected still shows on its own row (1.3s)
+  ok  98 [chromium] ΓÇ║ e2e\history.spec.ts:1510:1 ΓÇ║ restore only: restoring the latest revision says nothing changes (1.2s)
+  ok  99 [chromium] ΓÇ║ e2e\history.spec.ts:1540:1 ΓÇ║ restore only: a server answer of restored false says nothing changed (1.3s)
+  ok 100 [chromium] ΓÇ║ e2e\history.spec.ts:1566:1 ΓÇ║ restore only: a member refusal is not mistaken for a stale preview (1.3s)
+  ok 101 [chromium] ΓÇ║ e2e\history.spec.ts:1589:1 ΓÇ║ restore only: a failed or refused request keeps the dialog open and Retry works (1.4s)
+  ok 102 [chromium] ΓÇ║ e2e\history.spec.ts:1638:1 ΓÇ║ restore only: closing after a lost answer rereads the profile and history (1.4s)
+(node:63188) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 103 [chromium] ΓÇ║ e2e\history.spec.ts:1929:1 ΓÇ║ restore and merge: a member refusal is not mistaken for a stale preview (1.4s)
+(node:99720) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:57204) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:119652) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 104 [chromium] ΓÇ║ e2e\history.spec.ts:1075:1 ΓÇ║ a list refresh that left before the write landed after it keeps the badge once (1.5s)
+  ok 105 [chromium] ΓÇ║ e2e\history.spec.ts:1111:1 ΓÇ║ a list refresh that already carries the write is not doubled when the answer lands (1.5s)
+  x  108 [chromium] ΓÇ║ e2e\history.spec.ts:1251:3 ΓÇ║ a late session refusal after closing and reopening History drops the held rows and shows its notice (6.3s)
+  x  106 [chromium] ΓÇ║ e2e\history.spec.ts:1152:1 ΓÇ║ a write answered after closing and reopening History reaches an older retained row (6.5s)
+  x  107 [chromium] ΓÇ║ e2e\history.spec.ts:1251:3 ΓÇ║ a late member refusal after closing and reopening History drops the held rows and shows its notice (6.4s)
+(node:34028) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:103340) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:115980) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 109 [chromium] ΓÇ║ e2e\history.spec.ts:1270:1 ΓÇ║ a late password gate after History closed does not navigate (8.9s)
+(node:118164) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 112 [chromium] ΓÇ║ e2e\history.spec.ts:1286:1 ΓÇ║ a password gate while History is open sends the member to change their password (1.3s)
+(node:17232) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 113 [webkit] ΓÇ║ e2e\account-check.spec.ts:148:1 ΓÇ║ the server refuses a request that does not name the signed-in member (5.7s)
+  ok 114 [webkit] ΓÇ║ e2e\auth.spec.ts:7:1 ΓÇ║ redirects unauthenticated browser to /login, signs in admin, persists across reload, and signs out (4.9s)
+  ok 115 [webkit] ΓÇ║ e2e\auth.spec.ts:85:1 ΓÇ║ meets 44x44 CSS px touch targets on mobile login and signed-in admin shell (3.3s)
+  ok 111 [webkit] ΓÇ║ e2e\account-check.spec.ts:68:1 ΓÇ║ a tab left on one member cannot write after another member signs in (11.7s)
+  ok 110 [webkit] ΓÇ║ e2e\account-check.spec.ts:103:1 ΓÇ║ a profile load held across an account switch is refused and shows nothing of the other member (11.8s)
+  ok 116 [webkit] ΓÇ║ e2e\auth.spec.ts:163:1 ΓÇ║ places the theme menu beside the username menu and keeps only one menu open (3.4s)
+  ok 117 [webkit] ΓÇ║ e2e\documents.spec.ts:41:3 ΓÇ║ seeded member finds a saved resume and reads its revisions (desktop) (3.6s)
+  ok 118 [webkit] ΓÇ║ e2e\documents.spec.ts:41:3 ΓÇ║ seeded member finds a saved resume and reads its revisions (mobile) (3.0s)
+  ok 120 [webkit] ΓÇ║ e2e\download.spec.ts:34:1 ΓÇ║ Download PDF exports the displayed revision through a main-frame navigation (2.6s)
+  ok 121 [webkit] ΓÇ║ e2e\download.spec.ts:97:1 ΓÇ║ a second click while the export is pending sends no second request (2.6s)
+  ok 119 [webkit] ΓÇ║ e2e\documents.spec.ts:104:1 ΓÇ║ another member and the admin cannot read the saved resume (5.2s)
+  ok 122 [webkit] ΓÇ║ e2e\download.spec.ts:142:3 ΓÇ║ an export failure shows a retry message, navigates nowhere and re-enables (desktop) (3.2s)
+  ok 123 [webkit] ΓÇ║ e2e\download.spec.ts:142:3 ΓÇ║ an export failure shows a retry message, navigates nowhere and re-enables (mobile) (3.1s)
+  ok 124 [webkit] ΓÇ║ e2e\download.spec.ts:195:1 ΓÇ║ a cross-origin export POST is refused and renders nothing (2.9s)
+  ok 125 [webkit] ΓÇ║ e2e\download.spec.ts:211:3 ΓÇ║ a late export success after leaving the revision neither navigates nor shows an error (3.5s)
+  ok 126 [webkit] ΓÇ║ e2e\download.spec.ts:211:3 ΓÇ║ a late export failure after leaving the revision neither navigates nor shows an error (3.3s)
+  ok 127 [webkit] ΓÇ║ e2e\download.spec.ts:272:1 ΓÇ║ a password-change gate during export sends the member to change their password (2.6s)
+  ok 130 [webkit] ΓÇ║ e2e\history.spec.ts:194:1 ΓÇ║ shows an empty state for a member with no revisions (4.2s)
+  ok 128 [webkit] ΓÇ║ e2e\history.spec.ts:111:1 ΓÇ║ pages older revisions into one burst and keeps the selection (5.9s)
+  ok 129 [webkit] ΓÇ║ e2e\history.spec.ts:158:1 ΓÇ║ highlights a burst only while it hides the selected revision (5.4s)
+  ok 131 [webkit] ΓÇ║ e2e\history.spec.ts:206:1 ΓÇ║ phone: full-height modal, 44px targets, Escape returns focus to History (8.3s)
+  ok 133 [webkit] ΓÇ║ e2e\history.spec.ts:294:3 ΓÇ║ desktop: a refused account check on Load older replaces the loaded rows (5.0s)
+  ok 132 [webkit] ΓÇ║ e2e\history.spec.ts:251:3 ΓÇ║ desktop: retries a failed first load and a failed Load older without losing pages (5.5s)
+  ok 134 [webkit] ΓÇ║ e2e\history.spec.ts:251:3 ΓÇ║ phone: retries a failed first load and a failed Load older without losing pages (5.7s)
+  ok 135 [webkit] ΓÇ║ e2e\history.spec.ts:294:3 ΓÇ║ phone: a refused account check on Load older replaces the loaded rows (5.5s)
+  ok 137 [webkit] ΓÇ║ e2e\history.spec.ts:414:1 ΓÇ║ a save that finishes while History is open refreshes the list (5.9s)
+  ok 136 [webkit] ΓÇ║ e2e\history.spec.ts:334:1 ΓÇ║ reopening revalidates, hides held rows meanwhile, and shows a save from another tab (7.5s)
+  ok 138 [webkit] ΓÇ║ e2e\history.spec.ts:444:1 ΓÇ║ Load older cannot cancel the refresh a finished save triggered (7.1s)
+  ok 139 [webkit] ΓÇ║ e2e\history.spec.ts:838:1 ΓÇ║ names a checkpoint in place without losing loaded pages or touching the profile (7.6s)
+  ok 140 [webkit] ΓÇ║ e2e\history.spec.ts:1368:1 ΓÇ║ restore only: previews exact changes, restores, and resets open editors (6.9s)
+  ok 141 [webkit] ΓÇ║ e2e\history.spec.ts:1457:1 ΓÇ║ restore only: a stale preview refreshes, keeps the open form text, and asks again (6.4s)
+  ok 142 [webkit] ΓÇ║ e2e\history.spec.ts:1666:1 ΓÇ║ restore only: a lost answer that did apply restarts open editors on close (6.1s)
+  ok 143 [webkit] ΓÇ║ e2e\history.spec.ts:1695:1 ΓÇ║ restore only: a lost answer with a failed history reload still restarts open editors (6.7s)
+  ok 144 [webkit] ΓÇ║ e2e\history.spec.ts:1781:1 ΓÇ║ restore and merge: pairs a recreated entry, keeps a newer one, and confirms once resolved (7.4s)
+  ok 146 [webkit] ΓÇ║ e2e\history.spec.ts:1958:1 ΓÇ║ restore and merge: pairs a newer section, moves its kept entry in, and hides it (7.4s)
+  ok 148 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:158:5 ΓÇ║ member-mismatch refusals on loads ΓÇ║ profile load shows the notice with Reload and no data (1.2s)
+  ok 145 [webkit] ΓÇ║ e2e\history.spec.ts:1875:1 ΓÇ║ restore and merge: a stale preview keeps the choices and open form text, then asks again (8.2s)
+  ok 149 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:158:5 ΓÇ║ member-mismatch refusals on loads ΓÇ║ documents load shows the notice with Reload and no data (1.5s)
+  ok 150 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:158:5 ΓÇ║ member-mismatch refusals on loads ΓÇ║ document detail load shows the notice with Reload and no data (1.6s)
+  ok 151 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:158:5 ΓÇ║ member-mismatch refusals on loads ΓÇ║ tokens load shows the notice with Reload and no data (1.4s)
+  ok 152 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:158:5 ΓÇ║ member-mismatch refusals on loads ΓÇ║ admin load shows the notice with Reload and no data (1.4s)
+  ok 147 [webkit] ΓÇ║ e2e\history.spec.ts:2068:1 ΓÇ║ restore and merge: choices that reproduce the latest profile say nothing changes (6.2s)
+  ok 154 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:197:3 ΓÇ║ member-mismatch refusals on loads ΓÇ║ a refused read hides a previously issued token and temporary password (1.8s)
+  ok 153 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:173:3 ΓÇ║ member-mismatch refusals on loads ΓÇ║ a refused refresh drops the held profile (2.2s)
+  ok 155 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:225:3 ΓÇ║ member-mismatch refusals on loads ΓÇ║ a refused admin read hides a previously issued temporary password (1.9s)
+  ok 157 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:285:3 ΓÇ║ member-mismatch refusals on loads ΓÇ║ an admin create that succeeds while the read is already refused never shows the password (2.0s)
+  ok 156 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:252:3 ΓÇ║ member-mismatch refusals on loads ΓÇ║ a create that succeeds while the read is already refused never shows the token (2.3s)
+  ok 158 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:322:3 ΓÇ║ member-mismatch refusals on writes ΓÇ║ BasicsForm: member copy, draft kept; stale copy unchanged; stale then member is exclusive (3.0s)
+  ok 159 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:353:3 ΓÇ║ member-mismatch refusals on writes ΓÇ║ DefinitionForm: member copy, draft kept; stale then member is exclusive (3.2s)
+  ok 161 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:407:5 ΓÇ║ member-mismatch refusals on writes ΓÇ║ admin create user 409 member keeps its own copy and the typed username (2.6s)
+  ok 160 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:384:3 ΓÇ║ member-mismatch refusals on writes ΓÇ║ profile entry delete shows the account notice with Reload (2.9s)
+  ok 162 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:407:5 ΓÇ║ member-mismatch refusals on writes ΓÇ║ admin create user 409 username keeps its own copy and the typed username (2.6s)
+  ok 164 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:458:3 ΓÇ║ member-mismatch refusals on writes ΓÇ║ change-password shows the account notice with Reload (2.4s)
+  ok 165 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:477:3 ΓÇ║ member-mismatch refusals on writes ΓÇ║ document export shows the account notice with Reload (2.3s)
+  ok 163 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:431:3 ΓÇ║ member-mismatch refusals on writes ΓÇ║ token create and revoke show the account notice with Reload (3.0s)
+  -  169 [webkit] ΓÇ║ e2e\profile.spec.ts:16:1 ΓÇ║ seeded member preserves a stale draft until reload in two tabs
+  ok 166 [webkit] ΓÇ║ e2e\member-conflict.spec.ts:495:1 ΓÇ║ layout remounts children when the signed-in member changes in place (2.7s)
+  ok 168 [webkit] ΓÇ║ e2e\member-enrollment.spec.ts:127:1 ΓÇ║ meets 44x44 CSS px touch targets on the mobile admin and change-password screens (3.6s)
+  ok 171 [webkit] ΓÇ║ e2e\profile.spec.ts:122:1 ΓÇ║ meets 44x44 CSS px touch targets on mobile Master Profile navigation (4.5s)
+  ok 170 [webkit] ΓÇ║ e2e\profile.spec.ts:68:1 ΓÇ║ member opens Master Profile with Basics and ten default sections in order; admin gets 403 (7.3s)
+  ok 172 [webkit] ΓÇ║ e2e\profile.spec.ts:152:1 ΓÇ║ keeps the mobile top bar within 390px for a maximum-length username (5.4s)
+  ok 167 [webkit] ΓÇ║ e2e\member-enrollment.spec.ts:39:1 ΓÇ║ admin creates a member who must change the temporary password before using the app (9.3s)
+  ok 173 [webkit] ΓÇ║ e2e\profile.spec.ts:198:1 ΓÇ║ member saves basics, sees them after reload, and an unchanged save stays at the same version (6.8s)
+  ok 174 [webkit] ΓÇ║ e2e\profile.spec.ts:265:1 ΓÇ║ a stale save keeps the typed text, warns, and Reload Latest loads the saved version (5.7s)
+  ok 176 [webkit] ΓÇ║ e2e\profile.spec.ts:380:1 ΓÇ║ meets 44x44 CSS px touch targets in the mobile basics editor (5.5s)
+  ok 175 [webkit] ΓÇ║ e2e\profile.spec.ts:322:1 ΓÇ║ basics form explains client and server validation next to the field (7.1s)
+  ok 178 [webkit] ΓÇ║ e2e\profile.spec.ts:519:1 ΓÇ║ a stale entry save keeps the typed text, warns, and Reload Latest discards it (7.0s)
+  ok 177 [webkit] ΓÇ║ e2e\profile.spec.ts:439:1 ΓÇ║ member adds a work entry, reorders and edits highlights, then deletes it (9.0s)
+  ok 179 [webkit] ΓÇ║ e2e\profile.spec.ts:573:1 ΓÇ║ meets 44x44 CSS px touch targets in the mobile entry editor and conflict state (8.2s)
+  ok 180 [webkit] ΓÇ║ e2e\profile.spec.ts:642:1 ΓÇ║ an open edit keeps its draft when the entry is deleted elsewhere and the page refreshes (7.7s)
+  ok 182 [webkit] ΓÇ║ e2e\profile.spec.ts:758:1 ΓÇ║ a stale delete moves focus to Reload Latest inside the dialog (6.5s)
+  ok 181 [webkit] ΓÇ║ e2e\profile.spec.ts:705:1 ΓÇ║ a failed Reload Latest keeps the unsaved draft and says so (7.5s)
+  ok 183 [webkit] ΓÇ║ e2e\profile.spec.ts:796:1 ΓÇ║ editing an entry keeps a large custom number it was created with (6.7s)
+  ok 184 [webkit] ΓÇ║ e2e\profile.spec.ts:842:1 ΓÇ║ two quick submits of a new entry create it once (6.6s)
+  ok 185 [webkit] ΓÇ║ e2e\profile.spec.ts:872:1 ΓÇ║ a save whose refresh fails still shows the saved entry (7.2s)
+  ok 188 [webkit] ΓÇ║ e2e\smoke.spec.ts:24:1 ΓÇ║ loads SPA shell over plain HTTP on a non-localhost host without CSP, cross-origin, or runtime errors (5.1s)
+  ok 187 [webkit] ΓÇ║ e2e\profile.spec.ts:914:3 ΓÇ║ a long unbroken entry title stays clear of the dates and actions on mobile (6.1s)
+  ok 186 [webkit] ΓÇ║ e2e\profile.spec.ts:914:3 ΓÇ║ a long unbroken entry title stays clear of the dates and actions on desktop (7.3s)
+  ok 191 [webkit] ΓÇ║ e2e\smoke.spec.ts:208:1 ΓÇ║ serves SPA fallback on deep links and redirects unauthenticated users to /login (1.7s)
+  ok 189 [webkit] ΓÇ║ e2e\smoke.spec.ts:69:1 ΓÇ║ reserves the brand mark before the logo loads so the wordmark does not shift (2.1s)
+  ok 194 [webkit] ΓÇ║ e2e\smoke.spec.ts:304:1 ΓÇ║ returns JSON 404 for unknown API and MCP subpaths, and enforces /mcp method, auth and origin gates (26ms)
+  ok 195 [webkit] ΓÇ║ e2e\smoke.spec.ts:340:1 ΓÇ║ rejects mismatched Host header with 421 Misdirected Request (8ms)
+  ok 192 [webkit] ΓÇ║ e2e\smoke.spec.ts:235:1 ΓÇ║ loads and reloads a nested deep link without failed asset requests (1.7s)
+  ok 193 [webkit] ΓÇ║ e2e\smoke.spec.ts:263:1 ΓÇ║ meets 44x44 CSS px touch target size on mobile viewport without CSP or cross-origin errors (2.1s)
+(node:109652) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 190 [webkit] ΓÇ║ e2e\smoke.spec.ts:106:1 ΓÇ║ switches Light / Dark / System from the compact theme menu and persists the choice (5.7s)
+(node:106388) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 197 [webkit] ΓÇ║ e2e\tokens.spec.ts:255:1 ΓÇ║ meets 44x44 CSS px touch targets and stacked card layout on mobile /tokens (5.3s)
+(node:83616) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 196 [webkit] ΓÇ║ e2e\tokens.spec.ts:51:1 ΓÇ║ member creates a Tailoring token over plain HTTP, selects it without clipboard API, sees policy for profile:write, and revokes it (9.8s)
+(node:76872) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 198 [webkit] ΓÇ║ e2e\history.spec.ts:578:3 ΓÇ║ desktop: compares a revision with the latest as literal, selectable text (3.1s)
+  ok 199 [webkit] ΓÇ║ e2e\history.spec.ts:578:3 ΓÇ║ phone: compares a revision with the latest as literal, selectable text (2.8s)
+  ok 200 [webkit] ΓÇ║ e2e\history.spec.ts:638:1 ΓÇ║ compares any two revisions and labels the lower version Older (2.7s)
+  ok 202 [webkit] ΓÇ║ e2e\history.spec.ts:700:1 ΓÇ║ retries a failed snapshot fetch from the comparison (2.6s)
+  ok 203 [webkit] ΓÇ║ e2e\history.spec.ts:741:1 ΓÇ║ a refusal shows at once while the other snapshot request is still pending (2.5s)
+  ok 204 [webkit] ΓÇ║ e2e\history.spec.ts:780:1 ΓÇ║ a refusal after the other snapshot already arrived leaves no comparison behind (3.4s)
+  ok 205 [webkit] ΓÇ║ e2e\history.spec.ts:922:3 ΓÇ║ desktop: checkpoint form keeps 44px targets and a refused account writes nothing (3.9s)
+  ok 201 [webkit] ΓÇ║ e2e\history.spec.ts:666:1 ΓÇ║ a refused account check on a snapshot fetch shows the notice and keeps no data (2.8s)
+  ok 206 [webkit] ΓÇ║ e2e\history.spec.ts:922:3 ΓÇ║ phone: checkpoint form keeps 44px targets and a refused account writes nothing (3.9s)
+  ok 207 [webkit] ΓÇ║ e2e\history.spec.ts:970:1 ΓÇ║ a checkpoint saved after another row was selected still shows on its own row (3.5s)
+  ok 208 [webkit] ΓÇ║ e2e\history.spec.ts:1510:1 ΓÇ║ restore only: restoring the latest revision says nothing changes (3.2s)
+  ok 209 [webkit] ΓÇ║ e2e\history.spec.ts:1540:1 ΓÇ║ restore only: a server answer of restored false says nothing changed (3.3s)
+  ok 210 [webkit] ΓÇ║ e2e\history.spec.ts:1566:1 ΓÇ║ restore only: a member refusal is not mistaken for a stale preview (3.2s)
+(node:108452) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 212 [webkit] ΓÇ║ e2e\history.spec.ts:1638:1 ΓÇ║ restore only: closing after a lost answer rereads the profile and history (3.1s)
+  ok 211 [webkit] ΓÇ║ e2e\history.spec.ts:1589:1 ΓÇ║ restore only: a failed or refused request keeps the dialog open and Retry works (3.7s)
+  ok 213 [webkit] ΓÇ║ e2e\history.spec.ts:1929:1 ΓÇ║ restore and merge: a member refusal is not mistaken for a stale preview (3.4s)
+(node:54868) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:111156) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:119704) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 214 [webkit] ΓÇ║ e2e\history.spec.ts:1075:1 ΓÇ║ a list refresh that left before the write landed after it keeps the badge once (3.7s)
+  ok 216 [webkit] ΓÇ║ e2e\history.spec.ts:1152:1 ΓÇ║ a write answered after closing and reopening History reaches an older retained row (3.4s)
+  ok 217 [webkit] ΓÇ║ e2e\history.spec.ts:1251:3 ΓÇ║ a late member refusal after closing and reopening History drops the held rows and shows its notice (3.2s)
+  ok 215 [webkit] ΓÇ║ e2e\history.spec.ts:1111:1 ΓÇ║ a list refresh that already carries the write is not doubled when the answer lands (3.7s)
+  ok 218 [webkit] ΓÇ║ e2e\history.spec.ts:1251:3 ΓÇ║ a late session refusal after closing and reopening History drops the held rows and shows its notice (5.9s)
+  ok 220 [webkit] ΓÇ║ e2e\history.spec.ts:1286:1 ΓÇ║ a password gate while History is open sends the member to change their password (6.0s)
+  ok 219 [webkit] ΓÇ║ e2e\history.spec.ts:1270:1 ΓÇ║ a late password gate after History closed does not navigate (7.0s)
+
+
+  1) [chromium] ΓÇ║ e2e\history.spec.ts:1152:1 ΓÇ║ a write answered after closing and reopening History reaches an older retained row 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByTestId('history-drawer').getByRole('status')
+    Expected: 0
+    Received: 1
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByTestId('history-drawer').getByRole('status') with timeout 5000ms
+      - waiting for getByTestId('history-drawer').getByRole('status')
+        14 ├ù locator resolved to 1 element
+           - unexpected value "1"
+
+
+      1184 |     await expect(drawer).toBeHidden();
+      1185 |     await page.getByTestId('history-open').click();
+    > 1186 |     await expect(drawer.getByRole('status')).toHaveCount(0);
+           |                                              ^
+      1187 |     await expect(userBurst(drawer)).toBeVisible();
+      1188 |
+      1189 |     answer();
+        at D:\Projects\orca-workspace\Chitragupta\CHIT-75-section-versions\frontend\e2e\history.spec.ts:1186:46
+
+    attachment #1: screenshot (image/png) ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+    test-results\history-a-write-answered-a-269a9-aches-an-older-retained-row-chromium\test-failed-1.png
+    ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+
+    attachment #2: screenshot (image/png) ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+    test-results\history-a-write-answered-a-269a9-aches-an-older-retained-row-chromium\test-failed-2.png
+    ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+
+    Error Context: test-results\history-a-write-answered-a-269a9-aches-an-older-retained-row-chromium\error-context.md
+
+  2) [chromium] ΓÇ║ e2e\history.spec.ts:1251:3 ΓÇ║ a late member refusal after closing and reopening History drops the held rows and shows its notice 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByTestId('history-drawer').getByRole('status')
+    Expected: 0
+    Received: 1
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByTestId('history-drawer').getByRole('status') with timeout 5000ms
+      - waiting for getByTestId('history-drawer').getByRole('status')
+        14 ├ù locator resolved to 1 element
+           - unexpected value "1"
+
+
+      1228 |   await expect(drawer).toBeHidden();
+      1229 |   await page.getByTestId('history-open').click();
+    > 1230 |   await expect(drawer.getByRole('status')).toHaveCount(0);
+           |                                            ^
+      1231 |   await expect(userBurst(drawer)).toBeVisible();
+      1232 | }
+      1233 |
+        at closeAndReopen (D:\Projects\orca-workspace\Chitragupta\CHIT-75-section-versions\frontend\e2e\history.spec.ts:1230:44)
+        at D:\Projects\orca-workspace\Chitragupta\CHIT-75-section-versions\frontend\e2e\history.spec.ts:1257:7
+
+    Error: page.waitForResponse: Test ended.
+
+      1212 |   let release = () => {};
+      1213 |   const held = new Promise<void>((resolve) => (release = resolve));
+    > 1214 |   const answered = page.waitForResponse(
+           |                         ^
+      1215 |     (r) =>
+      1216 |       /\/profile\/revisions\/[^/]+\/checkpoints$/.test(r.url()) && r.request().method() === 'POST'
+      1217 |   );
+        at startHeldCheckpoint (D:\Projects\orca-workspace\Chitragupta\CHIT-75-section-versions\frontend\e2e\history.spec.ts:1214:25)
+        at D:\Projects\orca-workspace\Chitragupta\CHIT-75-section-versions\frontend\e2e\history.spec.ts:1256:45
+
+    attachment #1: screenshot (image/png) ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+    test-results\history-a-late-member-refu-62e5d-d-rows-and-shows-its-notice-chromium\test-failed-1.png
+    ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+
+    attachment #2: screenshot (image/png) ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+    test-results\history-a-late-member-refu-62e5d-d-rows-and-shows-its-notice-chromium\test-failed-2.png
+    ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+
+    Error Context: test-results\history-a-late-member-refu-62e5d-d-rows-and-shows-its-notice-chromium\error-context.md
+
+  3) [chromium] ΓÇ║ e2e\history.spec.ts:1251:3 ΓÇ║ a late session refusal after closing and reopening History drops the held rows and shows its notice 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByTestId('history-drawer').getByRole('status')
+    Expected: 0
+    Received: 1
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByTestId('history-drawer').getByRole('status') with timeout 5000ms
+      - waiting for getByTestId('history-drawer').getByRole('status')
+        14 ├ù locator resolved to 1 element
+           - unexpected value "1"
+
+
+      1228 |   await expect(drawer).toBeHidden();
+      1229 |   await page.getByTestId('history-open').click();
+    > 1230 |   await expect(drawer.getByRole('status')).toHaveCount(0);
+           |                                            ^
+      1231 |   await expect(userBurst(drawer)).toBeVisible();
+      1232 | }
+      1233 |
+        at closeAndReopen (D:\Projects\orca-workspace\Chitragupta\CHIT-75-section-versions\frontend\e2e\history.spec.ts:1230:44)
+        at D:\Projects\orca-workspace\Chitragupta\CHIT-75-section-versions\frontend\e2e\history.spec.ts:1257:7
+
+    Error: page.waitForResponse: Test ended.
+
+      1212 |   let release = () => {};
+      1213 |   const held = new Promise<void>((resolve) => (release = resolve));
+    > 1214 |   const answered = page.waitForResponse(
+           |                         ^
+      1215 |     (r) =>
+      1216 |       /\/profile\/revisions\/[^/]+\/checkpoints$/.test(r.url()) && r.request().method() === 'POST'
+      1217 |   );
+        at startHeldCheckpoint (D:\Projects\orca-workspace\Chitragupta\CHIT-75-section-versions\frontend\e2e\history.spec.ts:1214:25)
+        at D:\Projects\orca-workspace\Chitragupta\CHIT-75-section-versions\frontend\e2e\history.spec.ts:1256:45
+
+    attachment #1: screenshot (image/png) ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+    test-results\history-a-late-session-ref-e390b-d-rows-and-shows-its-notice-chromium\test-failed-1.png
+    ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+
+    Error Context: test-results\history-a-late-session-ref-e390b-d-rows-and-shows-its-notice-chromium\error-context.md
+
+  3 failed
+    [chromium] ΓÇ║ e2e\history.spec.ts:1152:1 ΓÇ║ a write answered after closing and reopening History reaches an older retained row 
+    [chromium] ΓÇ║ e2e\history.spec.ts:1251:3 ΓÇ║ a late member refusal after closing and reopening History drops the held rows and shows its notice 
+    [chromium] ΓÇ║ e2e\history.spec.ts:1251:3 ΓÇ║ a late session refusal after closing and reopening History drops the held rows and shows its notice 
+  1 skipped
+  216 passed (3.6m)
+[ELIFECYCLE] Command failed with exit code 1.

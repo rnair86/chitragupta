@@ -1,0 +1,50 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "entries": {
+      "items": {
+        "$ref": "#/components/schemas/ProfileEntryResponse"
+      },
+      "type": "array"
+    },
+    "entry_type": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "is_custom": {
+      "type": "boolean"
+    },
+    "is_hidden": {
+      "type": "boolean"
+    },
+    "slug": {
+      "type": "string"
+    },
+    "sort_order": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "title": {
+      "type": "string"
+    },
+    "version": {
+      "format": "int64",
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "slug",
+    "title",
+    "entry_type",
+    "sort_order",
+    "is_hidden",
+    "is_custom",
+    "version",
+    "entries"
+  ],
+  "type": "object"
+}

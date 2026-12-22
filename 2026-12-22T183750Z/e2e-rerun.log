@@ -1,0 +1,102 @@
+$ playwright test --project=chromium --workers=1 e2e/history.spec.ts -g 'a write answered after closing and reopening History reaches an older retained row|a late member refusal after closing and reopening History drops the held rows and shows its notice|a late session refusal after closing and reopening History drops the held rows and shows its notice'
+$ vite build
+vite v8.4.2 building ssr environment for production...
+transforming...
+Γ£ô 203 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/server/.vite/manifest.json                              8.19 kB Γöé gzip:  0.99 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.B7LoMUYk.css         1.16 kB Γöé gzip:  0.47 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.R7CeDQcU.css         5.01 kB Γöé gzip:  1.23 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.WF52Hu3Z.css         7.20 kB Γöé gzip:  1.65 kB
+.svelte-kit/output/server/_app/immutable/assets/_layout.DzVeUsSG.css      19.16 kB Γöé gzip:  4.07 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DoyLwQjr.css        32.75 kB Γöé gzip:  5.02 kB
+.svelte-kit/output/server/chunks/paths.js                                  0.03 kB Γöé gzip:  0.05 kB
+.svelte-kit/output/server/chunks/server.js                                 0.21 kB Γöé gzip:  0.14 kB Γöé map:   0.64 kB
+.svelte-kit/output/server/chunks/index-server.js                           0.21 kB Γöé gzip:  0.18 kB Γöé map:   1.64 kB
+.svelte-kit/output/server/env.js                                           0.29 kB Γöé gzip:  0.18 kB Γöé map:   0.57 kB
+.svelte-kit/output/server/entries/pages/_layout.ts.js                      0.65 kB Γöé gzip:  0.38 kB Γöé map:   1.28 kB
+.svelte-kit/output/server/chunks/navigation.js                             0.70 kB Γöé gzip:  0.35 kB Γöé map:   1.29 kB
+.svelte-kit/output/server/entries/pages/_error.svelte.js                   0.73 kB Γöé gzip:  0.43 kB Γöé map:   0.74 kB
+.svelte-kit/output/server/chunks/state.js                                  0.79 kB Γöé gzip:  0.35 kB Γöé map:   2.30 kB
+.svelte-kit/output/server/entries/pages/_page.ts.js                        1.03 kB Γöé gzip:  0.53 kB Γöé map:   2.30 kB
+.svelte-kit/output/server/entries/pages/admin/_page.ts.js                  1.28 kB Γöé gzip:  0.59 kB Γöé map:   2.59 kB
+.svelte-kit/output/server/entries/pages/profile/_page.ts.js                1.29 kB Γöé gzip:  0.59 kB Γöé map:   2.60 kB
+.svelte-kit/output/server/entries/pages/documents/_page.ts.js              1.31 kB Γöé gzip:  0.60 kB Γöé map:   2.48 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.ts.js                 1.45 kB Γöé gzip:  0.64 kB Γöé map:   2.76 kB
+.svelte-kit/output/server/entries/pages/login/_page.svelte.js              1.59 kB Γöé gzip:  0.71 kB Γöé map:   3.14 kB
+.svelte-kit/output/server/chunks/client.js                                 1.76 kB Γöé gzip:  0.70 kB Γöé map:   8.88 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.ts.js         1.89 kB Γöé gzip:  0.80 kB Γöé map:   3.57 kB
+.svelte-kit/output/server/entries/pages/_page.svelte.js                    2.04 kB Γöé gzip:  0.86 kB Γöé map:   3.12 kB
+.svelte-kit/output/server/index.js                                         2.36 kB Γöé gzip:  0.96 kB Γöé map:   3.40 kB
+.svelte-kit/output/server/entries/pages/change-password/_page.svelte.js    2.44 kB Γöé gzip:  0.90 kB Γöé map:   5.19 kB
+.svelte-kit/output/server/entries/pages/documents/_page.svelte.js          2.87 kB Γöé gzip:  1.11 kB Γöé map:   4.56 kB
+.svelte-kit/output/server/entries/pages/admin/_page.svelte.js              3.91 kB Γöé gzip:  1.40 kB Γöé map:   8.64 kB
+.svelte-kit/output/server/chunks/entry-display.js                          4.22 kB Γöé gzip:  1.45 kB Γöé map:  15.13 kB
+.svelte-kit/output/server/entries/pages/_layout.svelte.js                  4.93 kB Γöé gzip:  1.71 kB Γöé map:  16.58 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.svelte.js            12.63 kB Γöé gzip:  3.54 kB Γöé map:  38.36 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.svelte.js    14.36 kB Γöé gzip:  3.80 kB Γöé map:  27.35 kB
+.svelte-kit/output/server/chunks/functions.js                             43.41 kB Γöé gzip: 10.72 kB Γöé map:  80.48 kB
+.svelte-kit/output/server/chunks/server2.js                               43.57 kB Γöé gzip: 11.91 kB Γöé map: 127.65 kB
+.svelte-kit/output/server/remote-entry.js                                 55.42 kB Γöé gzip: 12.07 kB Γöé map:  92.08 kB
+.svelte-kit/output/server/chunks/internal.js                             117.10 kB Γöé gzip: 31.29 kB Γöé map: 254.30 kB
+.svelte-kit/output/server/entries/pages/profile/_page.svelte.js          120.49 kB Γöé gzip: 26.16 kB Γöé map: 290.98 kB
+.svelte-kit/output/server/chunks/instance.js                             130.73 kB Γöé gzip: 35.40 kB Γöé map: 261.22 kB
+
+Γ£ô built in 1.23s
+Analysing routes
+Building app
+vite v8.4.2 building client environment for production...
+transforming...
+Γ£ô 263 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/client/_app/version.json                           0.02 kB Γöé gzip:  0.04 kB
+.svelte-kit/output/client/.vite/manifest.json                         8.32 kB Γöé gzip:  1.04 kB
+.svelte-kit/output/client/_app/immutable/assets/5.B7LoMUYk.css        1.16 kB Γöé gzip:  0.47 kB
+.svelte-kit/output/client/_app/immutable/assets/6.R7CeDQcU.css        5.01 kB Γöé gzip:  1.23 kB
+.svelte-kit/output/client/_app/immutable/assets/9.RfgaZzc0.css        8.07 kB Γöé gzip:  1.84 kB
+.svelte-kit/output/client/_app/immutable/assets/0.DzVeUsSG.css       19.16 kB Γöé gzip:  4.07 kB
+.svelte-kit/output/client/_app/immutable/assets/8.DoyLwQjr.css       32.75 kB Γöé gzip:  5.02 kB
+.svelte-kit/output/client/_app/immutable/chunks/CjNAHScA.js           0.02 kB Γöé gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/etyt600y.js           0.02 kB Γöé gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/C1xkprkh.js           0.05 kB Γöé gzip:  0.06 kB
+.svelte-kit/output/client/_app/immutable/entry/payload.DSmR2FwN.js    0.06 kB Γöé gzip:  0.07 kB
+.svelte-kit/output/client/_app/immutable/chunks/P3Pd_6ND.js           0.22 kB Γöé gzip:  0.19 kB
+.svelte-kit/output/client/_app/immutable/entry/start.CqzWw_Jk.js      0.52 kB Γöé gzip:  0.30 kB
+.svelte-kit/output/client/_app/immutable/chunks/CbTc9iqE.js           0.65 kB Γöé gzip:  0.40 kB
+.svelte-kit/output/client/_app/immutable/nodes/1.CpUQtM44.js          0.66 kB Γöé gzip:  0.44 kB
+.svelte-kit/output/client/_app/immutable/chunks/Beqi9dRN.js           1.32 kB Γöé gzip:  0.65 kB
+.svelte-kit/output/client/_app/immutable/chunks/DUTjbZNf.js           1.73 kB Γöé gzip:  0.88 kB
+.svelte-kit/output/client/_app/immutable/nodes/7.DXlrzrIZ.js          2.12 kB Γöé gzip:  1.12 kB
+.svelte-kit/output/client/_app/immutable/entry/app.BzasGATu.js        2.34 kB Γöé gzip:  0.90 kB
+.svelte-kit/output/client/_app/immutable/nodes/2.vKUoCuEH.js          2.96 kB Γöé gzip:  1.42 kB
+.svelte-kit/output/client/_app/immutable/nodes/4.Rw0v9SsF.js          3.31 kB Γöé gzip:  1.52 kB
+.svelte-kit/output/client/_app/immutable/nodes/5.4ewLZtGr.js          3.35 kB Γöé gzip:  1.58 kB
+.svelte-kit/output/client/_app/immutable/chunks/d5nZe30a.js           4.56 kB Γöé gzip:  1.82 kB
+.svelte-kit/output/client/_app/immutable/nodes/3.BeT3udEp.js          6.53 kB Γöé gzip:  2.74 kB
+.svelte-kit/output/client/_app/immutable/nodes/0.Dx9dMHL6.js          8.45 kB Γöé gzip:  3.37 kB
+.svelte-kit/output/client/_app/immutable/chunks/Bgcvpsbc.js           9.33 kB Γöé gzip:  3.46 kB
+.svelte-kit/output/client/_app/immutable/nodes/6.ny6TFrD8.js         13.98 kB Γöé gzip:  5.33 kB
+.svelte-kit/output/client/_app/immutable/nodes/9.CSrZYFAV.js         20.35 kB Γöé gzip:  7.28 kB
+.svelte-kit/output/client/_app/immutable/chunks/CQtMAt6D.js          42.56 kB Γöé gzip: 15.73 kB
+.svelte-kit/output/client/_app/immutable/chunks/CZh-2Ims.js          65.20 kB Γöé gzip: 25.09 kB
+.svelte-kit/output/client/_app/immutable/nodes/8.n-3TCWn-.js        111.69 kB Γöé gzip: 33.71 kB
+
+Γ£ô built in 1.08s
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-static
+Wrote site to "../backend/internal/transport/http/web/dist"
+Γ£ö done
+
+Running 3 tests using 1 worker
+
+(node:117092) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 [chromium] ΓÇ║ e2e\history.spec.ts:1152:1 ΓÇ║ a write answered after closing and reopening History reaches an older retained row (1.4s)
+  ok 2 [chromium] ΓÇ║ e2e\history.spec.ts:1251:3 ΓÇ║ a late member refusal after closing and reopening History drops the held rows and shows its notice (1.2s)
+  ok 3 [chromium] ΓÇ║ e2e\history.spec.ts:1251:3 ΓÇ║ a late session refusal after closing and reopening History drops the held rows and shows its notice (1.2s)
+
+  3 passed (20.3s)

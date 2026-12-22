@@ -1,0 +1,37 @@
+diff --git a/frontend/src/lib/api/openapi.json b/frontend/src/lib/api/openapi.json
+index bb027b9..be16b91 100644
+--- a/frontend/src/lib/api/openapi.json
++++ b/frontend/src/lib/api/openapi.json
+@@ -684,6 +684,11 @@
+           },
+           "title": {
+             "type": "string"
++          },
++          "version": {
++            "format": "int64",
++            "minimum": 1,
++            "type": "integer"
+           }
+         },
+         "required": [
+@@ -694,6 +699,7 @@
+           "sort_order",
+           "is_hidden",
+           "is_custom",
++          "version",
+           "entries"
+         ],
+         "type": "object"
+diff --git a/frontend/src/lib/api/schema.d.ts b/frontend/src/lib/api/schema.d.ts
+index ace5534..377e72a 100644
+--- a/frontend/src/lib/api/schema.d.ts
++++ b/frontend/src/lib/api/schema.d.ts
+@@ -532,6 +532,8 @@ export interface components {
+       /** Format: int64 */
+       sort_order: number;
+       title: string;
++      /** Format: int64 */
++      version: number;
+     };
+     ProfileSnapshotResponse: {
+       basics: components['schemas']['SnapshotBasicsResponse'];

@@ -1,0 +1,4 @@
+=== RUN   TestSnapshotExcludesMetadataAndTreatsClearedAsNeverSet
+--- PASS: TestSnapshotExcludesMetadataAndTreatsClearedAsNeverSet (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	0.988s

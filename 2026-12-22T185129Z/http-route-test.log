@@ -1,0 +1,4 @@
+=== RUN   TestProfileRouteDefaultSectionsAndMemberIsolation
+--- PASS: TestProfileRouteDefaultSectionsAndMemberIsolation (0.59s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	0.829s

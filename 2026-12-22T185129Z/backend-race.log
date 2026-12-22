@@ -1,0 +1,14 @@
+ok  	github.com/rnair86/chitragupta/backend/cmd/chitragupta	20.417s
+?   	github.com/rnair86/chitragupta/backend/cmd/gen-openapi	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/argon2	(cached)
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	(cached)
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	(cached)
+ok  	github.com/rnair86/chitragupta/backend/internal/app	(cached)
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	(cached)
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	(cached)
+?   	github.com/rnair86/chitragupta/backend/internal/sandbox/testhelper	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	74.722s
+?   	github.com/rnair86/chitragupta/backend/internal/transport/http/web	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	23.517s
+?   	github.com/rnair86/chitragupta/backend/seeddata	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/templates	(cached)

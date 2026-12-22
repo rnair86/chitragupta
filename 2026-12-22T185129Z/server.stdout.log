@@ -1,0 +1,11 @@
+{"time":"2026-12-22T13:51:41.1566718-05:00","level":"INFO","msg":"renderer ready","typst_version":"0.15.1","font_fingerprint":"5dc60e866b9d77d8b64254c8fc5808939debf1cae2ab8d8b39e299cd4e2f091b"}
+{"time":"2026-12-22T13:51:41.2465182-05:00","level":"INFO","msg":"bootstrapped admin account","username":"proofadmin"}
+{"time":"2026-12-22T13:51:41.2525912-05:00","level":"INFO","msg":"installed built-in template version","builtin_key":"resume-classic","version":1}
+{"time":"2026-12-22T13:51:41.2685535-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:18095","version":"dev"}
+{"time":"2026-12-22T13:51:41.3838675-05:00","level":"INFO","msg":"request","request_id":"QKZOBXRAPQIIPXILRE2JV4T22J","method":"GET","route":"GET /ready","status":200,"duration":0,"client_ip":"127.0.0.1"}
+{"time":"2026-12-22T13:51:41.8220761-05:00","level":"INFO","msg":"request","request_id":"X6OG4FSJCDWG4UTPRZ43PTAWUE","method":"POST","route":"POST /api/v1/auth/login","status":200,"duration":37533000,"client_ip":"127.0.0.1"}
+{"time":"2026-12-22T13:51:41.8478645-05:00","level":"INFO","msg":"request","request_id":"HCGN7FTXMRMWOTWBROHOCERN3D","method":"GET","route":"GET /api/v1/profile","status":200,"duration":2220300,"client_ip":"127.0.0.1"}
+{"time":"2026-12-22T13:51:41.976599-05:00","level":"INFO","msg":"mcp_request","request_id":"CAOSK573BJATX4XBFO532QLDAI","user_id":"01a29f18-5493-7903-92a2-1bb9ec4ef065","api_token_id":"01a29f18-5528-7dae-9f3a-36a31a204a8d","rpc_method":"tools/call","tool":"get_profile","outcome":"ok","duration":1621200}
+{"time":"2026-12-22T13:51:41.9782655-05:00","level":"INFO","msg":"request","request_id":"CAOSK573BJATX4XBFO532QLDAI","method":"POST","route":"/mcp","status":200,"duration":6052800,"client_ip":"127.0.0.1"}
+{"time":"2026-12-22T13:51:41.9993467-05:00","level":"INFO","msg":"mcp_request","request_id":"XIFIWEUDFXC2KFXVFMH426JYOS","user_id":"01a29f18-5493-7903-92a2-1bb9ec4ef065","api_token_id":"01a29f18-5528-7dae-9f3a-36a31a204a8d","rpc_method":"tools/call","tool":"get_profile","outcome":"ok","duration":1132300}
+{"time":"2026-12-22T13:51:42.0004596-05:00","level":"INFO","msg":"request","request_id":"XIFIWEUDFXC2KFXVFMH426JYOS","method":"POST","route":"/mcp","status":200,"duration":3303800,"client_ip":"127.0.0.1"}

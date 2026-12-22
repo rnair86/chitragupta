@@ -1,0 +1,3 @@
+Finding 5 compatibility check: required section.version breaks clients pinned to the old closed get_profile outputSchema.
+Repository search: rg -n "get_profile|outputSchema|is_custom" frontend backend docs found no checked-in client or fixture consuming the published get_profile outputSchema as a closed contract. docs/contracts/fixtures/profile.json is documented (save_resume.v1.md) as a projection without field_definitions, not a validateable get_profile result.
+No code change; compatibility note will appear in the PR Review Notes.
