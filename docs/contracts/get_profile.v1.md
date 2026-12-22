@@ -3,7 +3,7 @@
 * **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (user isolation), §6.1–6.4 (Master Profile, entry types, versions), §9.1–9.3 (MCP scopes and contract rules), `docs/contracts/mcp-tools.md` and `docs/contracts/rest-routes.md` §4.1. If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** MCP `tools/call` for `get_profile` from Phase 5 on.
-* **Phase 9 change (pending approval):** each section object carries `version`.
+* **Phase 9 change:** each section object carries `version`.
 * **Out of scope:** MCP transport and token management (CHIT-21, CHIT-22), profile writes (`profile-write.v1.md`) and search (`search_profile.v1`, Phase 14).
 
 `get_profile` returns the authenticated member's Master Profile in either a full layout (complete entry data, stable highlight IDs and field definitions) or a compact summary layout (basics, sections and entry headers with IDs, dates, versions and highlight counts, without highlight text).
@@ -658,4 +658,4 @@ Approved together with `mcp-tools.md` and the Phase 5 update to `errors.v1.md`. 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
 | rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/45 | 2026-12-12 |
-| rnair86 (maintainer) | pending (Phase 9 section `version`, together with `profile-write.v1.md`) | |
+| rnair86 (maintainer) | approved (Phase 9 section `version`, together with `profile-write.v1.md`) | 2026-12-22 |

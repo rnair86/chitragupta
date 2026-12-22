@@ -1,6 +1,6 @@
 # profile-write.v1
 
-* **Status:** Draft, awaiting maintainer approval (see Approval).
+* **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (core rules), §6.1-6.4 (sections, entry types, revisions, versions), §9.1-9.3 (scopes and contract rules) and §11.5 (limits). Also `mcp-tools.md`, `errors.v1.md`, `rest-routes.md` and `profile-snapshot.v1.md`. If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** MCP `tools/call` for `add_or_update_profile_entry` and `batch_upsert_profile_entries` from Phase 9 on.
 * **Browser writes:** section, reorder and entry-flag routes are in `rest-routes.md` section 9.
@@ -509,4 +509,4 @@ Both old highlights survive. `employment_type` and `summary`, which the request 
 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
-| rnair86 (maintainer) | pending | |
+| rnair86 (maintainer) | approved, including the choices this contract made beyond CHIT-69 | 2026-12-22 |

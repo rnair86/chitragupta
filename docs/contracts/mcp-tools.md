@@ -3,7 +3,7 @@
 * **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §9.1 (scopes), §9.2 (contract rules), §9.3 (contract files), §10 (security), §11.3 (observability), §11.5 (limits) and §16 (open items). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** HTTP transport rejections and MCP tool errors both use the object shape in `errors.v1.md`.
-* **Scope:** Transport, authentication, scopes, output-schema rules, error handling and tool registration for Phase 5 (`get_profile.v1.md`), Phase 6 (`save_resume.v1.md`), Phase 7 (`render_document.v1.md`) and Phase 9 (`profile-write.v1.md`, pending approval) are binding detail. Later tools and prompts are listed by phase for planning only; each phase's own contract fixes their schemas and rules.
+* **Scope:** Transport, authentication, scopes, output-schema rules, error handling and tool registration for Phase 5 (`get_profile.v1.md`), Phase 6 (`save_resume.v1.md`), Phase 7 (`render_document.v1.md`) and Phase 9 (`profile-write.v1.md`) are binding detail. Later tools and prompts are listed by phase for planning only; each phase's own contract fixes their schemas and rules.
 * **Out of scope:** API token REST routes and CLI (`rest-routes.md`, CHIT-21), MCP server implementation (CHIT-22), and Phase 12+ tools and prompts.
 
 ## 1. Endpoint and transport
@@ -72,7 +72,7 @@ API tokens carry a non-empty set of scopes drawn from three names. Write scopes 
 
 ## 4. Tools and prompts matrix by phase
 
-Each row is registered from its phase on; Phase 5, Phase 6, Phase 7 and Phase 9 rows are binding (Phase 9 pending approval). Later rows are listed for planning and scope alignment; each tool's input and output schemas are fixed by its own contract before its phase.
+Each row is registered from its phase on; Phase 5, Phase 6, Phase 7 and Phase 9 rows are binding. Later rows are listed for planning and scope alignment; each tool's input and output schemas are fixed by its own contract before its phase.
 
 | Name | Kind | Required scope | Phase | Contract | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -266,4 +266,4 @@ Approved together with `get_profile.v1.md` and the Phase 5 update to `errors.v1.
 | --- | --- | --- |
 | rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/45 | 2026-12-12 |
 | rnair86 (maintainer) | pending (Phase 7 `render_document` and additional content blocks, together with `render_document.v1.md`) | |
-| rnair86 (maintainer) | pending (Phase 9 profile write tools, together with `profile-write.v1.md`) | |
+| rnair86 (maintainer) | approved (Phase 9 profile write tools, together with `profile-write.v1.md`) | 2026-12-22 |
