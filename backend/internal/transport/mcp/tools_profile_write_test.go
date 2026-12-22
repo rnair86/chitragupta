@@ -105,6 +105,14 @@ func TestAddProfileEntryCreates(t *testing.T) {
 		t.Errorf("compact entry = %+v, %v", entry, err)
 	}
 
+	volunteer := env.sectionBySlug(t, env.alice.ID, "volunteer")
+	helped := env.created(t, session, createArgs(volunteer.ID, map[string]any{"organization": "Example Shelter"},
+		map[string]any{"display_style": "compact"}))
+	entry, err = env.store.ProfileEntryByID(t.Context(), env.alice.ID, helped.Entry.EntryID)
+	if err != nil || entry.DisplayStyle != "compact" {
+		t.Errorf("volunteer entry = %+v, %v", entry, err)
+	}
+
 	skills := env.sectionBySlug(t, env.alice.ID, "skills")
 	skill := env.created(t, session, createArgs(skills.ID, map[string]any{"name": "Go"}, map[string]any{"is_featured": true}))
 	entry, err = env.store.ProfileEntryByID(t.Context(), env.alice.ID, skill.Entry.EntryID)
@@ -246,6 +254,10 @@ func TestAddProfileEntryRejectsAndWritesNothing(t *testing.T) {
 		"missing required field":   {data("position", ""), "invalid_input", "data.position"},
 		"bad date":                 {data("startDate", "May 2024"), "invalid_input", "data.startDate"},
 		"unknown data key":         {data("nickname", "x"), "unsupported_field", "data.nickname"},
+		"empty list item": {
+			createArgs(skills.ID, map[string]any{"name": "Go", "keywords": []any{"a", ""}}, nil),
+			"invalid_input", "data.keywords[1]",
+		},
 		"highlight with an id": {
 			data("highlights", []any{map[string]any{"id": unknown, "text": "x"}}),
 			"invalid_input", "data.highlights[0].id",
