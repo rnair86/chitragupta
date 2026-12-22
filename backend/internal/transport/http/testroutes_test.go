@@ -35,6 +35,11 @@ type authTestEnv struct {
 
 func newAuthTestEnv(t *testing.T, cookieSecure bool, loginRate int, trusted []netip.Prefix) *authTestEnv {
 	t.Helper()
+	return newAuthTestEnvWithStore(t, cookieSecure, loginRate, trusted, nil)
+}
+
+func newAuthTestEnvWithStore(t *testing.T, cookieSecure bool, loginRate int, trusted []netip.Prefix, wrap func(domain.Store) domain.Store) *authTestEnv {
+	t.Helper()
 	ctx := t.Context()
 	dbPath := filepath.Join(t.TempDir(), "chitragupta.db")
 	store, err := sqlite.Open(ctx, dbPath, sqlite.Options{Version: "v0.1.0"})
@@ -43,9 +48,13 @@ func newAuthTestEnv(t *testing.T, cookieSecure bool, loginRate int, trusted []ne
 	}
 	t.Cleanup(func() { _ = store.Close() })
 
+	var appStore domain.Store = store
+	if wrap != nil {
+		appStore = wrap(appStore)
+	}
 	hasher := argon2.New()
 	renderer := &fakeRenderer{}
-	application := app.NewWithOptions(store, hasher, app.Options{
+	application := app.NewWithOptions(appStore, hasher, app.Options{
 		SessionTTL: 720 * time.Hour,
 		LoginRate:  loginRate,
 		Renderer:   renderer,

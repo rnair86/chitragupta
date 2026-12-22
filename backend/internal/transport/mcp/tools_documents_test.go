@@ -35,10 +35,11 @@ func newSaveToolEnvWith(t *testing.T, appOpts app.Options) *saveToolEnv {
 	t.Helper()
 	ctx := t.Context()
 	env := &saveToolEnv{testMCPEnv: newTestMCPEnvWith(t, appOpts)}
+	env.activateBrowserFixtures(t)
 	if _, err := env.app.SyncBuiltinTemplates(ctx, templates.Builtins()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.app.SaveProfileBasics(ctx, env.alice.ID, app.BasicsInput{Name: "Alice Example", Title: "Engineer"}); err != nil {
+	if _, err := env.app.SaveProfileBasics(ctx, env.aliceSession, app.BasicsInput{Name: "Alice Example", Title: "Engineer"}); err != nil {
 		t.Fatal(err)
 	}
 	profile, err := env.app.GetProfile(ctx, env.alice.ID)
@@ -50,7 +51,7 @@ func newSaveToolEnvWith(t *testing.T, appOpts app.Options) *saveToolEnv {
 			env.sectionID = s.ID
 		}
 	}
-	entry, err := env.app.CreateProfileEntry(ctx, env.alice.ID, env.sectionID, json.RawMessage(
+	entry, err := env.app.CreateProfileEntry(ctx, env.aliceSession, env.sectionID, json.RawMessage(
 		`{"name":"Example Robotics","position":"Engineer","startDate":"2022-03","highlights":[{"text":"Cut runtime."},{"text":"Mentored two."}]}`))
 	if err != nil {
 		t.Fatal(err)
@@ -181,12 +182,12 @@ func TestSaveResumeToolSavesReplaysAndFreezes(t *testing.T) {
 	}
 
 	// Editing and deleting profile rows never changes the saved revision.
-	entry, err := env.app.UpdateProfileEntry(ctx, env.alice.ID, env.entryID, 1, json.RawMessage(
+	entry, err := env.app.UpdateProfileEntry(ctx, env.aliceSession, env.entryID, 1, json.RawMessage(
 		`{"name":"Renamed","position":"Engineer","startDate":"2022-03"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := env.app.DeleteProfileEntry(ctx, env.alice.ID, entry.ID, entry.Version); err != nil {
+	if err := env.app.DeleteProfileEntry(ctx, env.aliceSession, entry.ID, entry.Version); err != nil {
 		t.Fatal(err)
 	}
 	after, err := env.store.DocumentRevision(ctx, env.alice.ID, created.Document.ID, 1)
@@ -261,11 +262,11 @@ func TestSaveResumeToolContractErrors(t *testing.T) {
 		t.Errorf("a refused call wrote revision 3: %v", err)
 	}
 
-	entry, err := env.app.CreateProfileEntry(t.Context(), env.alice.ID, env.sectionID, json.RawMessage(`{"name":"Gone","position":"Engineer","startDate":"2020"}`))
+	entry, err := env.app.CreateProfileEntry(t.Context(), env.aliceSession, env.sectionID, json.RawMessage(`{"name":"Gone","position":"Engineer","startDate":"2020"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := env.app.DeleteProfileEntry(t.Context(), env.alice.ID, entry.ID, entry.Version); err != nil {
+	if err := env.app.DeleteProfileEntry(t.Context(), env.aliceSession, entry.ID, entry.Version); err != nil {
 		t.Fatal(err)
 	}
 	if text, _ := env.call(t, withEntry(map[string]any{"entry_id": entry.ID})); !strings.Contains(text, entry.ID+" not found") {

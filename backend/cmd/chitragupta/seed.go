@@ -63,7 +63,7 @@ func seed(ctx context.Context, getenv func(string) string, stdout io.Writer, for
 			}
 		}
 	}()
-	if _, err := service.SaveProfileBasics(ctx, user.ID, app.BasicsInput{Name: fixture.Name, Title: fixture.Title}); err != nil {
+	if _, err := service.SaveSeedProfileBasics(ctx, user.ID, app.BasicsInput{Name: fixture.Name, Title: fixture.Title}); err != nil {
 		return fmt.Errorf("saving seed basics: %w", err)
 	}
 	profile, err := service.GetProfile(ctx, user.ID)
@@ -71,7 +71,7 @@ func seed(ctx context.Context, getenv func(string) string, stdout io.Writer, for
 		return err
 	}
 	for _, section := range profile.Sections {
-		if _, err := service.CreateProfileEntry(ctx, user.ID, section.ID, fixture.Entries[section.Slug]); err != nil {
+		if _, err := service.CreateSeedProfileEntry(ctx, user.ID, section.ID, fixture.Entries[section.Slug]); err != nil {
 			return fmt.Errorf("saving seed %s: %w", section.Slug, err)
 		}
 	}

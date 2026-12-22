@@ -13,36 +13,67 @@ import (
 )
 
 // CreateProfileEntry adds an entry to one of the member's live sections (rest-routes 4.4).
-// The entry write and the revision append share one transaction.
-func (a *App) CreateProfileEntry(ctx context.Context, userID, sectionID string, rawData json.RawMessage) (domain.ProfileEntry, error) {
+// The entry write and the revision append share one transaction, which first re-checks the
+// session so a revoked or gated session cannot write.
+func (a *App) CreateProfileEntry(ctx context.Context, session domain.Session, sectionID string, rawData json.RawMessage) (domain.ProfileEntry, error) {
 	raw, err := decodeEntryData(rawData)
 	if err != nil {
 		return domain.ProfileEntry{}, err
 	}
 	var created domain.ProfileEntry
 	err = a.store.InTx(ctx, func(tx domain.Tx) error {
-		starting, err := a.startingSnapshot(ctx, tx, userID)
+		user, err := a.checkSessionInTx(ctx, tx, session)
 		if err != nil {
 			return err
 		}
-		section, err := tx.ProfileSectionByID(ctx, userID, sectionID)
-		if err != nil {
-			return fmt.Errorf("reading section for a new entry: %w", err)
-		}
-		data, err := domain.ValidateEntryData(section.EntryType, raw)
-		if err != nil {
-			return err
-		}
-		if err := finishEntryData(section.EntryType, data, nil); err != nil {
-			return err
-		}
-		if created, err = a.insertEntry(ctx, tx, section, data, "full", false); err != nil {
-			return err
-		}
-		_, err = a.appendRevisionIfChanged(ctx, tx, userID, browserWriter, starting, "")
+		created, err = a.createProfileEntryForUser(ctx, tx, user.ID, sectionID, raw)
 		return err
 	})
 	if err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	return created, nil
+}
+
+// CreateSeedProfileEntry adds a seed member's entry without a browser session. Only the seed
+// command uses it; browser routes call CreateProfileEntry so the session re-check runs.
+func (a *App) CreateSeedProfileEntry(ctx context.Context, userID, sectionID string, rawData json.RawMessage) (domain.ProfileEntry, error) {
+	raw, err := decodeEntryData(rawData)
+	if err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	var created domain.ProfileEntry
+	err = a.store.InTx(ctx, func(tx domain.Tx) error {
+		created, err = a.createProfileEntryForUser(ctx, tx, userID, sectionID, raw)
+		return err
+	})
+	if err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	return created, nil
+}
+
+func (a *App) createProfileEntryForUser(ctx context.Context, tx domain.Tx, userID, sectionID string, raw map[string]any) (domain.ProfileEntry, error) {
+	starting, err := a.startingSnapshot(ctx, tx, userID)
+	if err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	section, err := tx.ProfileSectionByID(ctx, userID, sectionID)
+	if err != nil {
+		return domain.ProfileEntry{}, fmt.Errorf("reading section for a new entry: %w", err)
+	}
+	data, err := domain.ValidateEntryData(section.EntryType, raw)
+	if err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	if err := finishEntryData(section.EntryType, data, nil); err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	created, err := a.insertEntry(ctx, tx, section, data, "full", false)
+	if err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	if _, err := a.appendRevisionIfChanged(ctx, tx, userID, browserWriter, starting, ""); err != nil {
 		return domain.ProfileEntry{}, err
 	}
 	return created, nil
@@ -72,43 +103,20 @@ func (a *App) insertEntry(ctx context.Context, tx domain.Tx, section domain.Prof
 	return entry, nil
 }
 
-// UpdateProfileEntry replaces a live entry's data at expectedVersion (rest-routes 4.5).
-func (a *App) UpdateProfileEntry(ctx context.Context, userID, entryID string, expectedVersion int, rawData json.RawMessage) (domain.ProfileEntry, error) {
+// UpdateProfileEntry replaces a live entry's data at expectedVersion (rest-routes 4.5). The
+// session is re-checked first inside the write transaction.
+func (a *App) UpdateProfileEntry(ctx context.Context, session domain.Session, entryID string, expectedVersion int, rawData json.RawMessage) (domain.ProfileEntry, error) {
 	raw, err := decodeEntryData(rawData)
 	if err != nil {
 		return domain.ProfileEntry{}, err
 	}
 	var saved domain.ProfileEntry
 	err = a.store.InTx(ctx, func(tx domain.Tx) error {
-		starting, err := a.startingSnapshot(ctx, tx, userID)
+		user, err := a.checkSessionInTx(ctx, tx, session)
 		if err != nil {
 			return err
 		}
-		current, err := tx.ProfileEntryByID(ctx, userID, entryID)
-		if err != nil {
-			return fmt.Errorf("reading profile entry to update: %w", err)
-		}
-		data, err := domain.ValidateEntryData(current.EntryType, raw)
-		if err != nil {
-			return err
-		}
-		if err := checkEntryVersion(expectedVersion, current.Version); err != nil {
-			return err
-		}
-		if err := finishEntryData(current.EntryType, data, highlightIDs(current.Data)); err != nil {
-			return err
-		}
-		saved = current
-		// Equal data keeps the row and version; the revision check still runs (rest-routes 4.5).
-		if !reflect.DeepEqual(current.Data, data) {
-			saved.Data = data
-			saved.Version = current.Version + 1
-			saved.UpdatedAt = a.now()
-			if err := tx.UpdateProfileEntry(ctx, saved); err != nil {
-				return fmt.Errorf("writing profile entry: %w", err)
-			}
-		}
-		_, err = a.appendRevisionIfChanged(ctx, tx, userID, browserWriter, starting, "")
+		saved, err = a.updateProfileEntryForUser(ctx, tx, user.ID, entryID, expectedVersion, raw)
 		return err
 	})
 	if err != nil {
@@ -117,26 +125,70 @@ func (a *App) UpdateProfileEntry(ctx context.Context, userID, entryID string, ex
 	return saved, nil
 }
 
-// DeleteProfileEntry soft-deletes a live entry at expectedVersion (rest-routes 4.6).
-func (a *App) DeleteProfileEntry(ctx context.Context, userID, entryID string, expectedVersion int) error {
+func (a *App) updateProfileEntryForUser(ctx context.Context, tx domain.Tx, userID, entryID string, expectedVersion int, raw map[string]any) (domain.ProfileEntry, error) {
+	starting, err := a.startingSnapshot(ctx, tx, userID)
+	if err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	current, err := tx.ProfileEntryByID(ctx, userID, entryID)
+	if err != nil {
+		return domain.ProfileEntry{}, fmt.Errorf("reading profile entry to update: %w", err)
+	}
+	data, err := domain.ValidateEntryData(current.EntryType, raw)
+	if err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	if err := checkEntryVersion(expectedVersion, current.Version); err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	if err := finishEntryData(current.EntryType, data, highlightIDs(current.Data)); err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	saved := current
+	// Equal data keeps the row and version; the revision check still runs (rest-routes 4.5).
+	if !reflect.DeepEqual(current.Data, data) {
+		saved.Data = data
+		saved.Version = current.Version + 1
+		saved.UpdatedAt = a.now()
+		if err := tx.UpdateProfileEntry(ctx, saved); err != nil {
+			return domain.ProfileEntry{}, fmt.Errorf("writing profile entry: %w", err)
+		}
+	}
+	if _, err := a.appendRevisionIfChanged(ctx, tx, userID, browserWriter, starting, ""); err != nil {
+		return domain.ProfileEntry{}, err
+	}
+	return saved, nil
+}
+
+// DeleteProfileEntry soft-deletes a live entry at expectedVersion (rest-routes 4.6). The session
+// is re-checked first inside the write transaction.
+func (a *App) DeleteProfileEntry(ctx context.Context, session domain.Session, entryID string, expectedVersion int) error {
 	return a.store.InTx(ctx, func(tx domain.Tx) error {
-		starting, err := a.startingSnapshot(ctx, tx, userID)
+		user, err := a.checkSessionInTx(ctx, tx, session)
 		if err != nil {
 			return err
 		}
-		current, err := tx.ProfileEntryByID(ctx, userID, entryID)
-		if err != nil {
-			return fmt.Errorf("reading profile entry to delete: %w", err)
-		}
-		if err := checkEntryVersion(expectedVersion, current.Version); err != nil {
-			return err
-		}
-		if err := tx.SoftDeleteProfileEntry(ctx, userID, entryID, current.Version+1, a.now()); err != nil {
-			return fmt.Errorf("deleting profile entry: %w", err)
-		}
-		_, err = a.appendRevisionIfChanged(ctx, tx, userID, browserWriter, starting, "")
-		return err
+		return a.deleteProfileEntryForUser(ctx, tx, user.ID, entryID, expectedVersion)
 	})
+}
+
+func (a *App) deleteProfileEntryForUser(ctx context.Context, tx domain.Tx, userID, entryID string, expectedVersion int) error {
+	starting, err := a.startingSnapshot(ctx, tx, userID)
+	if err != nil {
+		return err
+	}
+	current, err := tx.ProfileEntryByID(ctx, userID, entryID)
+	if err != nil {
+		return fmt.Errorf("reading profile entry to delete: %w", err)
+	}
+	if err := checkEntryVersion(expectedVersion, current.Version); err != nil {
+		return err
+	}
+	if err := tx.SoftDeleteProfileEntry(ctx, userID, entryID, current.Version+1, a.now()); err != nil {
+		return fmt.Errorf("deleting profile entry: %w", err)
+	}
+	_, err = a.appendRevisionIfChanged(ctx, tx, userID, browserWriter, starting, "")
+	return err
 }
 
 func checkEntryVersion(expected, stored int) error {

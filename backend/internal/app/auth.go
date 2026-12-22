@@ -205,6 +205,53 @@ func (a *App) AuthenticateSession(ctx context.Context, rawToken string) (AuthSes
 	}, nil
 }
 
+// checkSessionInTx re-reads the session and its owner inside a write transaction, so a profile
+// write cannot commit after the session was revoked or expired, the account was removed or
+// disabled, the password gate turned on, or the role changed while the request waited. It
+// returns the live user. Errors are checked in the middleware's order: 401 for a missing or
+// expired session or a missing or disabled account, then the 403 password gate, then 403 for a
+// role other than user.
+func (a *App) checkSessionInTx(ctx context.Context, tx domain.Tx, session domain.Session) (domain.User, error) {
+	live, err := tx.SessionByTokenHash(ctx, session.TokenHash)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, domain.ErrUnauthorized
+	}
+	if err != nil {
+		return domain.User{}, fmt.Errorf("re-reading session: %w", err)
+	}
+	if !live.ExpiresAt.After(a.now().UTC()) {
+		return domain.User{}, domain.ErrUnauthorized
+	}
+	user, err := tx.UserByID(ctx, live.UserID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.User{}, domain.ErrUnauthorized
+	}
+	if err != nil {
+		return domain.User{}, fmt.Errorf("re-reading session user: %w", err)
+	}
+	if user.DisabledAt != nil {
+		return domain.User{}, domain.ErrUnauthorized
+	}
+	if user.MustChangePassword {
+		return domain.User{}, mustChangePasswordError()
+	}
+	if user.Role != domain.RoleUser {
+		return domain.User{}, domain.ErrForbidden
+	}
+	return user, nil
+}
+
+func mustChangePasswordError() error {
+	return &domain.Error{
+		Code:    "forbidden",
+		Message: "Change your password to continue",
+		Details: []domain.Detail{{
+			Field:   "must_change_password",
+			Message: "A new password is required",
+		}},
+	}
+}
+
 // Logout revokes a single browser session.
 func (a *App) Logout(ctx context.Context, sessionID string) error {
 	if err := a.store.InTx(ctx, func(tx domain.Tx) error {
