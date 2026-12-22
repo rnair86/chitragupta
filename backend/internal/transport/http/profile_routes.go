@@ -293,6 +293,76 @@ func registerProfileBasicsRoutes(api huma.API, deps apiDeps) {
 	})
 }
 
+type createSectionInput struct {
+	MemberCheckHeader
+	Body struct {
+		Title string `json:"title"`
+	}
+}
+
+type updateSectionInput struct {
+	MemberCheckHeader
+	SectionID string `path:"section_id"`
+	Body      struct {
+		ExpectedVersion int    `json:"expected_version" minimum:"1"`
+		Title           string `json:"title"`
+		IsHidden        bool   `json:"is_hidden"`
+	}
+}
+
+type sectionOutput struct {
+	Body profileSectionResponse
+}
+
+func registerProfileSectionRoutes(api huma.API, deps apiDeps) {
+	memberOnly := huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleUser)}
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "create-profile-section",
+		Method:        http.MethodPost,
+		Path:          apiBasePath + "/profile/sections",
+		Summary:       "Add a custom section to the signed-in member's profile and record a revision",
+		Tags:          []string{"profile"},
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict},
+		Middlewares:   memberOnly,
+	}, func(ctx context.Context, in *createSectionInput) (*sectionOutput, error) {
+		auth, err := requireAuthSession(ctx, deps.cfg.Logger)
+		if err != nil {
+			return nil, err
+		}
+		created, err := deps.cfg.App.CreateProfileSection(ctx, auth.Session, in.Body.Title)
+		if err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		return &sectionOutput{Body: toProfileSectionResponse(created)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "update-profile-section",
+		Method:      http.MethodPut,
+		Path:        apiBasePath + "/profile/sections/{section_id}",
+		Summary:     "Rename, hide or show one of the signed-in member's sections and record a revision when the profile changed",
+		Tags:        []string{"profile"},
+		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
+		Middlewares: memberOnly,
+	}, func(ctx context.Context, in *updateSectionInput) (*sectionOutput, error) {
+		auth, err := requireAuthSession(ctx, deps.cfg.Logger)
+		if err != nil {
+			return nil, err
+		}
+		saved, err := deps.cfg.App.UpdateProfileSection(ctx, auth.Session, in.SectionID, app.SectionUpdate{
+			ExpectedVersion: in.Body.ExpectedVersion,
+			Title:           in.Body.Title,
+			IsHidden:        in.Body.IsHidden,
+		})
+		if err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		return &sectionOutput{Body: toProfileSectionResponse(saved)}, nil
+	})
+}
+
 type createEntryInput struct {
 	MemberCheckHeader
 	SectionID string `path:"section_id"`

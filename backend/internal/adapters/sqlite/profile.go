@@ -209,6 +209,18 @@ func (w writer) CreateProfileSection(ctx context.Context, s domain.ProfileSectio
 	return nil
 }
 
+func (w writer) UpdateProfileSection(ctx context.Context, s domain.ProfileSection) error {
+	res, err := w.q.ExecContext(ctx, `
+		UPDATE profile_sections
+		SET title = ?, is_hidden = ?, version = ?
+		WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+		s.Title, boolToInt(s.IsHidden), s.Version, s.ID, s.UserID)
+	if err != nil {
+		return fmt.Errorf("updating profile section %s: %w", s.ID, err)
+	}
+	return requireOneRow(res, "updating profile section "+s.ID)
+}
+
 const entryColumns = `id, user_id, section_id, entry_type, data_json, display_style, is_featured, sort_order, version, updated_at`
 
 func scanProfileEntry(row rowScanner, extra ...any) (domain.ProfileEntry, error) {
