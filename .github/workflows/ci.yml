@@ -132,13 +132,42 @@ jobs:
           node-version: 26
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install frontend dependencies
+        if: matrix.arch == 'amd64'
+        run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - name: Key the apt package cache
+        if: matrix.arch == 'amd64'
+        id: debs-key
+        run: |
+          version=$(pnpm exec playwright --version)
+          echo "key=playwright-debs-$ImageOS-$ImageVersion-${version##* }" >>"$GITHUB_OUTPUT"
+        working-directory: frontend
+      - name: Restore apt packages
+        if: matrix.arch == 'amd64'
+        id: debs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/playwright-debs
+          key: ${{ steps.debs-key.outputs.key }}
       - name: Install Playwright browsers
         if: matrix.arch == 'amd64'
         run: |
-          pnpm install --frozen-lockfile
+          # apt leaves a mirror only on errors, so a slow Azure mirror has to be removed from the list.
+          sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
+          cat /etc/apt/apt-mirrors.txt
+          mkdir -p ~/playwright-debs
+          find ~/playwright-debs -name '*.deb' -exec sudo cp -t /var/cache/apt/archives {} +
           pnpm exec playwright install --with-deps chromium webkit
+          cp /var/cache/apt/archives/*.deb ~/playwright-debs/
           echo '127.0.0.1 chitragupta.test' | sudo tee -a /etc/hosts
         working-directory: frontend
+      - name: Save apt packages
+        if: matrix.arch == 'amd64' && steps.debs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/playwright-debs
+          key: ${{ steps.debs-key.outputs.key }}
       - name: End-to-end tests against the image
         if: matrix.arch == 'amd64'
         run: |
