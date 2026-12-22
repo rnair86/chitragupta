@@ -225,11 +225,15 @@ func (h *hookStore) InTx(ctx context.Context, fn func(domain.Tx) error) error {
 
 type overrideUserTx struct {
 	domain.Tx
-	userID string
-	alter  func(*domain.User)
+	userID  string
+	alter   func(*domain.User)
+	missing bool
 }
 
 func (t overrideUserTx) UserByID(ctx context.Context, id string) (domain.User, error) {
+	if id == t.userID && t.missing {
+		return domain.User{}, domain.ErrNotFound
+	}
 	u, err := t.Tx.UserByID(ctx, id)
 	if err == nil && id == t.userID {
 		t.alter(&u)
@@ -289,6 +293,20 @@ func sessionAfterMiddlewareCases() []sessionAfterMiddlewareCase {
 						t.Errorf("expiring session before transaction: %v", err)
 					}
 				}, nil)
+			},
+		},
+		{
+			name: "removed account", wantStatus: http.StatusUnauthorized, wantCode: "unauthorized", wantMessage: "Sign in to continue",
+			arm: func(t *testing.T, env *authTestEnv, hook *hookStore, cookie *http.Cookie) {
+				ctx := t.Context()
+				auth, err := env.app.AuthenticateSession(ctx, cookie.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				userID := auth.User.ID
+				hook.arm(nil, func(tx domain.Tx) domain.Tx {
+					return overrideUserTx{Tx: tx, userID: userID, missing: true}
+				})
 			},
 		},
 		{

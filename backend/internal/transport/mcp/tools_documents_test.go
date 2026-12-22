@@ -35,6 +35,7 @@ func newSaveToolEnvWith(t *testing.T, appOpts app.Options) *saveToolEnv {
 	t.Helper()
 	ctx := t.Context()
 	env := &saveToolEnv{testMCPEnv: newTestMCPEnvWith(t, appOpts)}
+	env.activateBrowserFixtures(t)
 	if _, err := env.app.SyncBuiltinTemplates(ctx, templates.Builtins()); err != nil {
 		t.Fatal(err)
 	}

@@ -16,6 +16,7 @@ import (
 
 func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 	env := newTestMCPEnv(t)
+	env.activateBrowserFixtures(t)
 	ctx := t.Context()
 
 	// Seed Alice's basics, visible work entry (with highlights + summary), soft-deleted work entry,

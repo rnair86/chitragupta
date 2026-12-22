@@ -70,19 +70,51 @@ func newTestMCPEnvWith(t *testing.T, appOpts app.Options, opts ...mcptransport.O
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Browser profile writes used as test setup need active, non-gated members with sessions.
-	aliceSession, bobSession := domain.Session{}, domain.Session{}
+
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	handler := mcptransport.NewHandler(mcptransport.Config{
+		App:     application,
+		Logger:  logger,
+		Version: "test",
+		RequestIDFromContext: func(context.Context) string {
+			return "test-req-id"
+		},
+	}, opts...)
+
+	return &testMCPEnv{
+		app:      application,
+		store:    store,
+		handler:  handler,
+		logs:     &logs,
+		alice:    alice,
+		bob:      bob,
+		admin:    admin,
+		renderer: renderer,
+	}
+}
+
+// activateBrowserFixtures clears the browser password gate and adds active sessions for the two
+// fixture members. Only tests whose setup uses the browser profile write methods call this; the
+// shared env keeps alice and bob gated so MCP auth tests still exercise a gated member.
+func (e *testMCPEnv) activateBrowserFixtures(t *testing.T) {
+	t.Helper()
+	ctx := t.Context()
 	now := time.Now().UTC()
-	err = store.InTx(ctx, func(tx domain.Tx) error {
+	err := e.store.InTx(ctx, func(tx domain.Tx) error {
 		for _, member := range []struct {
 			user    domain.User
 			token   string
 			session *domain.Session
 		}{
-			{alice, "alice-session-" + alice.ID, &aliceSession},
-			{bob, "bob-session-" + bob.ID, &bobSession},
+			{e.alice, "alice-session-" + e.alice.ID, &e.aliceSession},
+			{e.bob, "bob-session-" + e.bob.ID, &e.bobSession},
 		} {
-			if err := tx.UpdateUserPassword(ctx, member.user.ID, member.user.PasswordHash, false); err != nil {
+			current, err := tx.UserByID(ctx, member.user.ID)
+			if err != nil {
+				return err
+			}
+			if err := tx.UpdateUserPassword(ctx, member.user.ID, current.PasswordHash, false); err != nil {
 				return err
 			}
 			sess := domain.Session{
@@ -98,30 +130,6 @@ func newTestMCPEnvWith(t *testing.T, appOpts app.Options, opts ...mcptransport.O
 	})
 	if err != nil {
 		t.Fatal(err)
-	}
-
-	var logs bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	handler := mcptransport.NewHandler(mcptransport.Config{
-		App:     application,
-		Logger:  logger,
-		Version: "test",
-		RequestIDFromContext: func(context.Context) string {
-			return "test-req-id"
-		},
-	}, opts...)
-
-	return &testMCPEnv{
-		app:          application,
-		store:        store,
-		handler:      handler,
-		logs:         &logs,
-		alice:        alice,
-		bob:          bob,
-		admin:        admin,
-		aliceSession: aliceSession,
-		bobSession:   bobSession,
-		renderer:     renderer,
 	}
 }
 
@@ -192,6 +200,10 @@ func TestMCPAuthAndMethodRejections(t *testing.T) {
 	}
 
 	// Valid member token (even with must_change_password=true) succeeds without Origin/Sec-Fetch-Site.
+	storedAlice, err := env.store.UserByID(ctx, env.alice.ID)
+	if err != nil || !storedAlice.MustChangePassword {
+		t.Fatalf("fixture member must stay password-gated for this check: %+v, %v", storedAlice, err)
+	}
 	tok, plaintext, err := env.app.CreateAPIToken(ctx, env.alice.ID, app.CreateTokenInput{
 		Name:   "Read Token",
 		Scopes: []string{"read"},

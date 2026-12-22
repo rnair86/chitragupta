@@ -438,6 +438,9 @@ func TestProfileEntryWritesRecheckTheSessionInsideTheTransaction(t *testing.T) {
 				entriesBefore := maps.Clone(store.profileEntries)
 				revisionsBefore := maps.Clone(store.profileRevisions)
 
+				if tc.setClock != nil {
+					tc.setClock(svc, session)
+				}
 				tc.mutate(store, userID, session)
 				tc.want(t, op.run(svc, session, work, entry))
 

@@ -59,9 +59,10 @@ func newMember(t *testing.T) (*App, *fakeStore, string) {
 }
 
 type sessionDenial struct {
-	name   string
-	mutate func(store *fakeStore, userID string, session domain.Session)
-	want   func(t *testing.T, err error)
+	name     string
+	mutate   func(store *fakeStore, userID string, session domain.Session)
+	setClock func(app *App, session domain.Session)
+	want     func(t *testing.T, err error)
 }
 
 func mustChangeError(t *testing.T, err error) {
@@ -129,6 +130,10 @@ func sessionDenialCases() []sessionDenial {
 	return []sessionDenial{
 		{name: "deleted session", mutate: mutateDeletedSession, want: unauthorizedError},
 		{name: "expired session", mutate: mutateExpiredSession, want: unauthorizedError},
+		{name: "session at its exact expiry instant", mutate: func(*fakeStore, string, domain.Session) {},
+			setClock: func(app *App, session domain.Session) {
+				app.now = func() time.Time { return session.ExpiresAt }
+			}, want: unauthorizedError},
 		{name: "removed account", mutate: mutateRemovedAccount, want: unauthorizedError},
 		{name: "disabled account", mutate: mutateDisabledAccount, want: unauthorizedError},
 		{name: "must change password", mutate: mutateMustChangePassword, want: mustChangeError},
@@ -164,6 +169,9 @@ func TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction(t *testing.T) {
 			ctx := t.Context()
 			svc, store, userID := newMember(t)
 			session := memberSession(store, userID)
+			if tc.setClock != nil {
+				tc.setClock(svc, session)
+			}
 			tc.mutate(store, userID, session)
 
 			// A stale expected_version would be a conflict if the target were read first.
