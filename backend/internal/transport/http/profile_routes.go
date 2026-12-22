@@ -62,7 +62,7 @@ type profileSectionResponse struct {
 	SortOrder int                    `json:"sort_order"`
 	IsHidden  bool                   `json:"is_hidden"`
 	IsCustom  bool                   `json:"is_custom"`
-	Version   int                    `json:"version"`
+	Version   int                    `json:"version" minimum:"1"`
 	Entries   []profileEntryResponse `json:"entries" nullable:"false"`
 }
 

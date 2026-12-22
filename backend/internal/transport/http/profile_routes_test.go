@@ -116,7 +116,7 @@ func TestProfileRouteDefaultSectionsAndMemberIsolation(t *testing.T) {
 	for i, want := range wantDefaults {
 		got := aliceInitial.Sections[i]
 		if got.Slug != want.Slug || got.Title != want.Title || got.EntryType != string(want.EntryType) || got.SortOrder != want.SortOrder || got.Version != 1 || got.Entries == nil {
-			t.Errorf("section[%d] = %+v, want %+v", i, got, want)
+			t.Errorf("section[%d] = %+v, want %+v with version 1", i, got, want)
 		}
 	}
 
@@ -186,11 +186,12 @@ func TestProfileRouteDefaultSectionsAndMemberIsolation(t *testing.T) {
 		t.Fatalf("alice sections len = %d, want %d", len(aliceAfter.Sections), len(aliceInitial.Sections))
 	}
 	for _, got := range aliceAfter.Sections {
-		if got.Version < 1 {
-			t.Errorf("section %s version = %d, want >= 1", got.Slug, got.Version)
+		wantVersion := 1
+		if got.ID == aliceInitial.Sections[0].ID {
+			wantVersion = 7
 		}
-		if got.ID == aliceInitial.Sections[0].ID && got.Version != 7 {
-			t.Errorf("edited section version = %d, want 7", got.Version)
+		if got.Version != wantVersion {
+			t.Errorf("section %s version = %d, want %d", got.Slug, got.Version, wantVersion)
 		}
 	}
 

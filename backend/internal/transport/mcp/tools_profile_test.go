@@ -162,22 +162,30 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 		if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
 			t.Fatalf("decoding sections: %v", err)
 		}
+		wantCount := 10
+		if wantHidden > 0 {
+			wantCount = 11
+		}
+		if len(decoded.Sections) != wantCount {
+			t.Errorf("section count = %d, want %d", len(decoded.Sections), wantCount)
+		}
 		seenWork, seenHidden := false, false
 		for _, sec := range decoded.Sections {
-			if sec.Version < 1 {
-				t.Errorf("section %s version = %d, want >= 1", sec.Slug, sec.Version)
-			}
+			wantVersion := 1
 			switch sec.Slug {
 			case "work":
 				seenWork = true
-				if sec.Version != wantWork {
-					t.Errorf("work section version = %d, want %d", sec.Version, wantWork)
-				}
+				wantVersion = wantWork
 			case "hidden-notes":
 				seenHidden = true
-				if sec.Version != wantHidden {
-					t.Errorf("hidden-notes section version = %d, want %d", sec.Version, wantHidden)
+				if wantHidden == 0 {
+					t.Errorf("hidden-notes section unexpectedly present")
+				} else {
+					wantVersion = wantHidden
 				}
+			}
+			if sec.Version != wantVersion {
+				t.Errorf("section %s version = %d, want %d", sec.Slug, sec.Version, wantVersion)
 			}
 		}
 		if !seenWork {
