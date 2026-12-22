@@ -161,8 +161,9 @@ type Tx interface {
 	UpsertProfileBasics(ctx context.Context, basics ProfileBasics) error
 	CreateProfileSection(ctx context.Context, section ProfileSection) error
 	CreateProfileEntry(ctx context.Context, entry ProfileEntry) error
-	// UpdateProfileEntry writes data, display_style, is_featured, version and updated_at of a live entry owned by entry.UserID,
-	// and SoftDeleteProfileEntry sets deleted_at and version; both return ErrNotFound otherwise.
+	// UpdateProfileEntry writes data, display_style, is_featured, version and updated_at of a live
+	// entry owned by entry.UserID, and SoftDeleteProfileEntry sets deleted_at and version; both
+	// return ErrNotFound otherwise.
 	UpdateProfileEntry(ctx context.Context, entry ProfileEntry) error
 	SoftDeleteProfileEntry(ctx context.Context, userID, entryID string, version int, deletedAt time.Time) error
 	// ListAllProfileSectionsForUser includes soft-deleted sections, for restore. Only userID's rows are returned.

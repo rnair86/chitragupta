@@ -167,6 +167,17 @@ func TestParseEntryWriteUpdateFailures(t *testing.T) {
 	}
 }
 
+// A repeated ID is a duplicate on a create too, reported before the rule against ids on a create.
+func TestParseEntryWriteRepeatedHighlightOnCreate(t *testing.T) {
+	item := `{"id":"` + bulletID + `","text":"x"}`
+	_, err := ParseEntryWrite([]byte(`{"schema_version":1,"section_id":"` + entrySectionID + `","data":{"highlights":[` +
+		item + `,` + item + `]}}`))
+	var coded *Error
+	if !errors.As(err, &coded) || coded.Details[0].Message != "repeats an earlier highlight" {
+		t.Errorf("error = %v", err)
+	}
+}
+
 // Each tool passes its own version, so raising one tool's version leaves the others alone.
 func TestCheckSchemaVersionUsesTheCallersVersion(t *testing.T) {
 	if err := checkSchemaVersion(map[string]any{"schema_version": json.Number("2")}, 2); err != nil {

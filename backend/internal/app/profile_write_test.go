@@ -288,6 +288,43 @@ func TestUpdateProfileEntryOutcomeFollowsStoredValues(t *testing.T) {
 	}
 }
 
+// An empty highlight list keeps what is stored, while omitted custom data is cleared like any field.
+func TestUpdateProfileEntryEmptyHighlightsAndOmittedCustom(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	created, err := env.addEntry(entryInput(workSectionID, strings.Replace(newWorkData, "{", `{"custom":{"team":"A"},`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := env.addEntry(updateInput(created.Entry.EntryID, 1,
+		`{"name":"Example Analytics","position":"Data Engineer","startDate":"2020-01","highlights":[]}`, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := env.store.profileEntries[created.Entry.EntryID]
+	if _, present := stored.Data["custom"]; present || result.Entry.Version != 2 ||
+		!slices.Equal(result.Entry.HighlightIDs, created.Entry.HighlightIDs) {
+		t.Errorf("result = %+v, data = %v", result.Entry, stored.Data)
+	}
+}
+
+// The store writes both flags on every update, so the browser path must carry them over.
+func TestBrowserUpdateKeepsTheDisplayFlags(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	entry := newWrittenEntry(t, env)
+	stored := env.store.profileEntries[entry.EntryID]
+	stored.DisplayStyle, stored.IsFeatured = "compact", true
+	env.store.profileEntries[entry.EntryID] = stored
+
+	if _, err := env.app.UpdateProfileEntry(t.Context(), env.auth.User.ID, entry.EntryID, 1,
+		json.RawMessage(`{"name":"A","position":"B","startDate":"2020"}`)); err != nil {
+		t.Fatal(err)
+	}
+	got := env.store.profileEntries[entry.EntryID]
+	if got.Version != 2 || got.DisplayStyle != "compact" || !got.IsFeatured {
+		t.Errorf("after a browser update = %+v", got)
+	}
+}
+
 func TestUpdateProfileEntryRejectsAndWritesNothing(t *testing.T) {
 	const unknown = "01960a3e-8000-7a00-8000-000000000999"
 	const badData = `{"name":"A"}`
