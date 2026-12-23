@@ -257,12 +257,13 @@ func parseBasics(v any) (BasicsWrite, error) {
 		}, []string{"name", "summary"}, []string{"id", "headline"}); err != nil {
 			return out, err
 		}
-		// As in PUT /profile/basics, a blank id marks a new variant.
-		if id := strings.TrimSpace(s.ID); id != "" {
-			if !uuidPattern.MatchString(id) {
+		// Only a left-out id creates. PUT /profile/basics also takes a blank one, but the tool's
+		// schema does not (profile-write.v1 section 7.1).
+		if _, present := variant["id"]; present {
+			if !uuidPattern.MatchString(s.ID) {
 				return out, InvalidField(at+".id", nil, "must be a UUID")
 			}
-			out.SentVariants = append(out.SentVariants, SentVariant{Index: i, ID: strings.ToLower(id)})
+			out.SentVariants = append(out.SentVariants, SentVariant{Index: i, ID: strings.ToLower(s.ID)})
 		}
 	}
 

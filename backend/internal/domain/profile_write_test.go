@@ -575,7 +575,7 @@ func TestSectionResultJSON(t *testing.T) {
 const basicsBody = `{"expected_version":2,"name":"N","title":"T","email":"e@example.com","phone":"1",` +
 	`"location":{"address":"A","postalCode":"P","city":"C","region":"R","countryCode":"us"},` +
 	`"links":[{"label":"L","url":"https://example.com"}],"summary_variants":[` +
-	`{"name":"new","summary":"S","id":" "},{"id":"01960A3E-B000-7D00-8000-000000000401","name":"old","headline":"H","summary":"S"}],` +
+	`{"name":"new","summary":"S"},{"id":"01960A3E-B000-7D00-8000-000000000401","name":"old","headline":"H","summary":"S"}],` +
 	`"custom":{"n":1}}`
 
 func basicsOf(body string) []byte {
@@ -593,10 +593,10 @@ func TestParseBatchWriteBasics(t *testing.T) {
 		Location: Location{Address: "A", PostalCode: "P", City: "C", Region: "R", CountryCode: "us"},
 		Links:    []Link{{Label: "L", URL: "https://example.com"}},
 		SummaryVariants: []SummaryVariant{
-			{ID: " ", Name: "new", Summary: "S"},
+			{Name: "new", Summary: "S"},
 			{ID: "01960A3E-B000-7D00-8000-000000000401", Name: "old", Headline: "H", Summary: "S"},
 		},
-		// A blank id is a new variant, so only the second is looked up.
+		// The first has no id, so only the second is looked up.
 		SentVariants: []SentVariant{{Index: 1, ID: "01960a3e-b000-7d00-8000-000000000401"}},
 		Custom:       map[string]any{"n": json.Number("1")},
 	}
@@ -628,11 +628,14 @@ func TestParseBatchWriteBasicsShapeFailures(t *testing.T) {
 		"link type":          {replace(`{"label":"L","url":"https://example.com"}`, `1`), "basics.links[0]"},
 		"link without url":   {replace(`,"url":"https://example.com"`, ``), "basics.links[0].url"},
 		"no variants":        {`{"expected_version":0,"name":"","title":"","email":"","phone":"","location":{},"links":[],"custom":{}}`, "basics.summary_variants"},
-		"variant type":       {replace(`{"name":"new","summary":"S","id":" "}`, `1`), "basics.summary_variants[0]"},
+		"variant type":       {replace(`{"name":"new","summary":"S"}`, `1`), "basics.summary_variants[0]"},
 		"variant key":        {replace(`"headline":"H"`, `"tag":"H"`), "basics.summary_variants[1].tag"},
-		"variant no summary": {replace(`"summary":"S","id":" "`, `"id":" "`), "basics.summary_variants[0].summary"},
-		"variant id type":    {replace(`"id":" "`, `"id":1`), "basics.summary_variants[0].id"},
-		"variant id form":    {replace(`"id":" "`, `"id":"urn:x"`), "basics.summary_variants[0].id"},
+		"variant no summary": {replace(`{"name":"new","summary":"S"}`, `{"name":"new"}`), "basics.summary_variants[0].summary"},
+		"variant id type":    {replace(`"name":"new",`, `"name":"new","id":1,`), "basics.summary_variants[0].id"},
+		"variant id form":    {replace(`"name":"new",`, `"name":"new","id":"urn:x",`), "basics.summary_variants[0].id"},
+		"variant id blank":   {replace(`"name":"new",`, `"name":"new","id":"",`), "basics.summary_variants[0].id"},
+		"variant id spaces":  {replace(`"name":"new",`, `"name":"new","id":"   ",`), "basics.summary_variants[0].id"},
+		"variant id padded":  {replace(`"id":"01960A3E-B000-7D00-8000-000000000401"`, `"id":" 01960A3E-B000-7D00-8000-000000000401 "`), "basics.summary_variants[1].id"},
 		"no custom":          {replace(`,"custom":{"n":1}`, ``), "basics.custom"},
 		"custom type":        {replace(`{"n":1}`, `[]`), "basics.custom"},
 	} {
