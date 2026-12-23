@@ -86,4 +86,12 @@ func TestMCPMountedBehindHostCrossOriginAndBearerAuth(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"view":"summary"`) {
 		t.Fatalf("approved origin get_profile: status=%d body=%s", w.Code, w.Body.String())
 	}
+
+	// 7. A body over 1 MB, such as an oversized batch, is refused before MCP runs.
+	batch := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"batch_upsert_profile_entries","arguments":{"schema_version":1,"entries":[{"data":{"name":"` +
+		strings.Repeat("x", maxBodyBytes) + `"}}]}}}`
+	w = callMCP(http.MethodPost, testBase+"/mcp", batch, map[string]string{"Authorization": "Bearer " + token}, nil)
+	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), `"invalid_input"`) {
+		t.Fatalf("oversized batch: status=%d body=%s", w.Code, w.Body.String())
+	}
 }

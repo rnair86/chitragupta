@@ -272,3 +272,173 @@ func TestCheckSchemaVersionUsesTheCallersVersion(t *testing.T) {
 		t.Errorf("version 1 for a tool at 2 = %v", err)
 	}
 }
+
+func batchOf(items ...string) []byte {
+	return []byte(`{"schema_version":1,"entries":[` + strings.Join(items, ",") + `]}`)
+}
+
+const (
+	batchCreate = `{"section_id":"` + entrySectionID + `","data":{}}`
+	batchUpdate = `{"entry_id":"` + entryID + `","expected_version":1,"data":{}}`
+)
+
+func TestParseBatchWrite(t *testing.T) {
+	got, err := ParseBatchWrite(batchOf(
+		`{"section_id":"`+strings.ToUpper(entrySectionID)+`","data":{"name":"A"},"display_style":"compact"}`,
+		`{"entry_id":"`+strings.ToUpper(entryID)+`","expected_version":7,"data":{"highlights":[{"id":"`+bulletID+`","text":"x"}]},`+
+			`"remove_highlight_ids":["`+strings.ToUpper(otherID)+`"],"is_featured":false}`,
+		// Entries may share a section.
+		batchCreate,
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	featured := false
+	want := BatchWriteRequest{Entries: []EntryWrite{
+		{SectionID: entrySectionID, Data: map[string]any{"name": "A"}, DisplayStyle: "compact"},
+		{
+			EntryID: entryID, ExpectedVersion: 7, IsFeatured: &featured,
+			Data:               map[string]any{"highlights": []any{map[string]any{"id": bulletID, "text": "x"}}},
+			RemoveHighlightIDs: []string{otherID},
+			SentHighlights:     []SentHighlight{{Index: 0, ID: bulletID}},
+		},
+		{SectionID: entrySectionID, Data: map[string]any{}},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("request = %+v, want %+v", got, want)
+	}
+}
+
+func TestParseBatchWriteCapsEntriesAt200(t *testing.T) {
+	items := make([]string, 201)
+	for i := range items {
+		items[i] = batchCreate
+	}
+	got, err := ParseBatchWrite(batchOf(items[:200]...))
+	if err != nil || len(got.Entries) != 200 {
+		t.Errorf("200 entries = %d, %v", len(got.Entries), err)
+	}
+	_, err = ParseBatchWrite(batchOf(items...))
+	var coded *Error
+	want := []Detail{{Field: "entries", Message: "must have at most 200 items"}}
+	if !errors.As(err, &coded) || !reflect.DeepEqual(coded.Details, want) {
+		t.Errorf("201 entries = %v", err)
+	}
+}
+
+func TestParseBatchWriteFailures(t *testing.T) {
+	const empty = "Send basics, sections or entries"
+	index := func(i int) *int { return &i }
+	removing := func(ids string) string {
+		return `{"entry_id":"` + entryID + `","expected_version":1,"data":{},"remove_highlight_ids":[` + ids + `]}`
+	}
+	for name, tc := range map[string]struct {
+		input          []byte
+		code           string
+		field, message string
+		index          *int
+	}{
+		"not an object":       {[]byte(`[]`), "invalid_input", "", "", nil},
+		"later schema":        {[]byte(`{"schema_version":2}`), "unsupported_schema_version", "schema_version", "Supported versions: 1", nil},
+		"sections":            {[]byte(`{"schema_version":1,"sections":[]}`), "invalid_input", "sections", "Unknown field", nil},
+		"basics":              {[]byte(`{"schema_version":1,"basics":{}}`), "invalid_input", "basics", "Unknown field", nil},
+		"a single-entry key":  {[]byte(`{"schema_version":1,"section_id":"x"}`), "invalid_input", "section_id", "Unknown field", nil},
+		"bad key":             {[]byte(`{"schema_version":1,"idempotency_key":"a b"}`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -", nil},
+		"no entries":          {[]byte(`{"schema_version":1}`), "invalid_input", "entries", empty, nil},
+		"empty entries":       {batchOf(), "invalid_input", "entries", empty, nil},
+		"null entries":        {[]byte(`{"schema_version":1,"entries":null}`), "invalid_input", "entries", "must be a list", nil},
+		"entries object":      {[]byte(`{"schema_version":1,"entries":{}}`), "invalid_input", "entries", "must be a list", nil},
+		"item not an object":  {batchOf(batchCreate, `null`), "invalid_input", "entries", "must be an object", index(1)},
+		"section_ref":         {batchOf(batchCreate, `{"section_ref":"x","data":{}}`), "invalid_input", "entries.section_ref", "Unknown field", index(1)},
+		"envelope key inside": {batchOf(`{"schema_version":1,"data":{}}`), "invalid_input", "entries.schema_version", "Unknown field", index(0)},
+		"empty item key":      {batchOf(`{"":1}`), "invalid_input", `entries.""`, "Unknown field", index(0)},
+		"create with version": {
+			batchOf(`{"section_id":"` + entrySectionID + `","expected_version":1,"data":{}}`),
+			"invalid_input", "entries.expected_version", "is not allowed when creating an entry", index(0),
+		},
+		"update with section": {
+			batchOf(batchCreate, `{"entry_id":"`+entryID+`","expected_version":1,"section_id":"`+entrySectionID+`","data":{}}`),
+			"invalid_input", "entries.section_id", "is not allowed when updating an entry", index(1),
+		},
+		"no data": {batchOf(`{"section_id":"` + entrySectionID + `"}`), "invalid_input", "entries.data", "is required", index(0)},
+		"removal not a uuid": {
+			batchOf(batchCreate, removing(`"`+bulletID+`","x"`)),
+			"invalid_input", "entries.remove_highlight_ids[1]", "must be a UUID", index(1),
+		},
+		"highlight id not a uuid": {
+			batchOf(`{"entry_id":"` + entryID + `","expected_version":1,"data":{"highlights":[{"text":"a"},{"id":"x","text":"b"}]}}`),
+			"invalid_input", "entries.data.highlights[1].id", "must be a UUID", index(0),
+		},
+		"first bad item only": {
+			batchOf(`{"data":{}}`, `7`), "invalid_input", "entries.section_id", "is required", index(0),
+		},
+		"same entry twice": {
+			batchOf(batchUpdate, batchCreate, strings.Replace(batchUpdate, entryID, strings.ToUpper(entryID), 1)),
+			"invalid_input", "entries.entry_id", "repeats an earlier entry", index(2),
+		},
+		"highlight removed twice": {
+			batchOf(batchCreate, removing(`"`+bulletID+`","`+bulletID+`"`)),
+			"invalid_input", "entries.remove_highlight_ids[1]", "repeats an earlier highlight", index(1),
+		},
+		// Every item's shape is checked before any duplicate.
+		"shape before duplicates": {
+			batchOf(batchUpdate, batchUpdate, `{"data":{}}`), "invalid_input", "entries.section_id", "is required", index(2),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseBatchWrite(tc.input)
+			var coded *Error
+			if !errors.As(err, &coded) || coded.Code != tc.code {
+				t.Fatalf("error = %v, want %s", err, tc.code)
+			}
+			if tc.field == "" {
+				return
+			}
+			want := []Detail{{Field: tc.field, Message: tc.message, Index: tc.index}}
+			if !reflect.DeepEqual(coded.Details, want) {
+				t.Errorf("details = %+v, want %+v", coded.Details, want)
+			}
+		})
+	}
+}
+
+func TestParseBatchWriteIdempotencyKey(t *testing.T) {
+	got, err := ParseBatchWrite([]byte(`{"schema_version":1,"idempotency_key":"import-1","entries":[{"section_id":"` +
+		entrySectionID + `","data":{"name":"A"}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// SHA-256 of the tool name, a line feed and the canonical input without the key.
+	sum := sha256.Sum256([]byte("batch_upsert_profile_entries\n" +
+		`{"entries":[{"data":{"name":"A"},"section_id":"` + entrySectionID + `"}],"schema_version":1}`))
+	if got.IdempotencyKey != "import-1" || got.RequestHash != hex.EncodeToString(sum[:]) {
+		t.Errorf("key = %q, hash = %s, want %x", got.IdempotencyKey, got.RequestHash, sum)
+	}
+
+	unkeyed, err := ParseBatchWrite(batchOf(batchCreate))
+	if err != nil || unkeyed.RequestHash != "" {
+		t.Errorf("unkeyed = %+v, %v", unkeyed, err)
+	}
+
+	// As for one entry, a number that cannot be hashed is left to data validation.
+	huge, err := ParseBatchWrite([]byte(`{"schema_version":1,"idempotency_key":"k","entries":[{"section_id":"` +
+		entrySectionID + `","data":{"custom":{"n":1e400}}}]}`))
+	if err != nil || huge.RequestHash != "" {
+		t.Errorf("unhashable = %+v, %v", huge, err)
+	}
+}
+
+// profile-write.v1 sections 5 and 8.1: the result's keys, and an empty sections list rather than null.
+func TestBatchWriteResultJSON(t *testing.T) {
+	raw, err := json.Marshal(BatchWriteResult{
+		Sections: []struct{}{},
+		Entries: []BatchEntryResult{{Index: 0, EntryResult: EntryResult{
+			EntryID: entryID, SectionID: entrySectionID, Version: 1, Outcome: "created", HighlightIDs: []string{},
+		}}},
+	})
+	want := `{"revision":null,"sections":[],"entries":[{"index":0,"entry_id":"` + entryID + `","section_id":"` +
+		entrySectionID + `","version":1,"outcome":"created","highlight_ids":[]}]}`
+	if err != nil || string(raw) != want {
+		t.Errorf("result = %s, %v, want %s", raw, err, want)
+	}
+}

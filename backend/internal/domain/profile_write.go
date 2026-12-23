@@ -13,16 +13,19 @@ import (
 // AddOrUpdateProfileEntryTool is the MCP tool name of the single entry write (profile-write.v1 section 2).
 const AddOrUpdateProfileEntryTool = "add_or_update_profile_entry"
 
+// BatchUpsertProfileEntriesTool is the MCP tool name of the batch write (profile-write.v1 section 3).
+const BatchUpsertProfileEntriesTool = "batch_upsert_profile_entries"
+
+// maxBatchEntries is the entries cap of one batch call (profile-write.v1 section 3).
+const maxBatchEntries = 200
+
 // ProfileWriteSchemaVersion is the profile write input version this server accepts (profile-write.v1 section 1).
 const ProfileWriteSchemaVersion = 1
 
-// EntryWriteRequest is an add_or_update_profile_entry call that passed every check that needs no
-// stored data. IdempotencyKey and RequestHash are "" when the caller sent no key. SectionID is set on
-// a create; EntryID, ExpectedVersion, RemoveHighlightIDs and SentHighlights on an update.
-// DisplayStyle is "" and IsFeatured nil when the caller left them out.
-type EntryWriteRequest struct {
-	IdempotencyKey     string
-	RequestHash        string
+// EntryWrite is one entry to create or update that passed the shape checks. SectionID is set on a
+// create; EntryID, ExpectedVersion, RemoveHighlightIDs and SentHighlights on an update. DisplayStyle
+// is "" and IsFeatured nil when the caller left them out.
+type EntryWrite struct {
 	SectionID          string
 	EntryID            string
 	ExpectedVersion    int
@@ -33,36 +36,148 @@ type EntryWriteRequest struct {
 	IsFeatured         *bool
 }
 
-var profileEntryKeys = []string{
-	"schema_version", "idempotency_key", "section_id", "entry_id", "expected_version", "data",
-	"remove_highlight_ids", "display_style", "is_featured",
+// EntryWriteRequest is an add_or_update_profile_entry call that passed every check that needs no
+// stored data. IdempotencyKey and RequestHash are "" when the caller sent no key.
+type EntryWriteRequest struct {
+	IdempotencyKey string
+	RequestHash    string
+	EntryWrite
 }
+
+// BatchWriteRequest is a batch_upsert_profile_entries call that passed every check that needs no
+// stored data.
+type BatchWriteRequest struct {
+	IdempotencyKey string
+	RequestHash    string
+	Entries        []EntryWrite
+}
+
+var entryItemKeys = []string{
+	"section_id", "entry_id", "expected_version", "data", "remove_highlight_ids", "display_style", "is_featured",
+}
+
+var (
+	profileEntryKeys = append([]string{"schema_version", "idempotency_key"}, entryItemKeys...)
+	batchKeys        = []string{"schema_version", "idempotency_key", "entries"}
+)
 
 // ParseEntryWrite runs the shape and duplicate steps of profile-write.v1 section 4.1 and reports the
 // first failure.
 func ParseEntryWrite(raw []byte) (EntryWriteRequest, error) {
 	var req EntryWriteRequest
+	args, key, err := parseWriteArgs(raw, profileEntryKeys)
+	if err != nil {
+		return req, err
+	}
+	req.IdempotencyKey = key
+	if req.EntryWrite, err = parseEntryItem(args); err != nil {
+		return req, err
+	}
+	if err := req.checkDuplicateHighlights(); err != nil {
+		return req, err
+	}
+	req.RequestHash = keyedHash(AddOrUpdateProfileEntryTool, key, args)
+	return req, nil
+}
+
+// ParseBatchWrite runs the shape and duplicate steps of profile-write.v1 section 4.1 over a batch and
+// reports the first failure. Every item's shape is checked before any duplicate.
+func ParseBatchWrite(raw []byte) (BatchWriteRequest, error) {
+	var req BatchWriteRequest
+	args, key, err := parseWriteArgs(raw, batchKeys)
+	if err != nil {
+		return req, err
+	}
+	req.IdempotencyKey = key
+
+	const list = "entries"
+	v, present := args[list]
+	items, ok := v.([]any)
+	if present && !ok {
+		return req, InvalidField(list, nil, "must be a list")
+	}
+	if len(items) == 0 {
+		return req, InvalidField(list, nil, "Send basics, sections or entries")
+	}
+	if len(items) > maxBatchEntries {
+		return req, InvalidField(list, nil, "must have at most %d items", maxBatchEntries)
+	}
+	req.Entries = make([]EntryWrite, 0, len(items))
+	for i, item := range items {
+		obj, ok := item.(map[string]any)
+		if !ok {
+			return req, InvalidField(list, &i, "must be an object")
+		}
+		if err := checkKeys(obj, entryItemKeys); err != nil {
+			return req, AtBatchIndex(err, list, i)
+		}
+		entry, err := parseEntryItem(obj)
+		if err != nil {
+			return req, AtBatchIndex(err, list, i)
+		}
+		req.Entries = append(req.Entries, entry)
+	}
+
+	seen := map[string]bool{}
+	for i, entry := range req.Entries {
+		if entry.EntryID != "" {
+			if seen[entry.EntryID] {
+				return req, AtBatchIndex(InvalidField("entry_id", nil, "repeats an earlier entry"), list, i)
+			}
+			seen[entry.EntryID] = true
+		}
+		if err := entry.checkDuplicateHighlights(); err != nil {
+			return req, AtBatchIndex(err, list, i)
+		}
+	}
+	req.RequestHash = keyedHash(BatchUpsertProfileEntriesTool, key, args)
+	return req, nil
+}
+
+// parseWriteArgs decodes a profile write's arguments, checks its schema version and top-level keys
+// and returns its idempotency key.
+func parseWriteArgs(raw []byte, keys []string) (map[string]any, string, error) {
 	// IsValid also refuses duplicate names and invalid UTF-8, which decoding would paper over.
 	var args map[string]any
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	if !jsontext.Value(raw).IsValid() || dec.Decode(&args) != nil || args == nil {
-		return req, invalidArguments()
+		return nil, "", invalidArguments()
 	}
 	if err := checkSchemaVersion(args, ProfileWriteSchemaVersion); err != nil {
-		return req, err
+		return nil, "", err
 	}
-	for _, key := range slices.Sorted(maps.Keys(args)) {
-		if !slices.Contains(profileEntryKeys, key) {
+	if err := checkKeys(args, keys); err != nil {
+		return nil, "", err
+	}
+	key, err := idempotencyKey(args)
+	return args, key, err
+}
+
+func checkKeys(obj map[string]any, allowed []string) error {
+	for _, key := range slices.Sorted(maps.Keys(obj)) {
+		if !slices.Contains(allowed, key) {
 			// An empty name would leave the error's field empty, so it is shown quoted.
-			return req, InvalidField(cmp.Or(key, `""`), nil, "Unknown field")
+			return InvalidField(cmp.Or(key, `""`), nil, "Unknown field")
 		}
 	}
-	var err error
-	if req.IdempotencyKey, err = idempotencyKey(args); err != nil {
-		return req, err
-	}
+	return nil
+}
 
+// keyedHash is the request hash of a keyed call. Hashing fails only on a number beyond float64 in
+// data, which data validation refuses in its own later step. Until then the empty hash matches no
+// stored record.
+func keyedHash(tool, key string, args map[string]any) string {
+	if key == "" {
+		return ""
+	}
+	hash, _ := requestHash(tool, args)
+	return hash
+}
+
+// parseEntryItem checks the shape of one entry's fields.
+func parseEntryItem(args map[string]any) (EntryWrite, error) {
+	var req EntryWrite
 	if _, update := args["entry_id"]; update {
 		if err := req.parseUpdateTarget(args); err != nil {
 			return req, err
@@ -103,20 +218,11 @@ func ParseEntryWrite(raw []byte) (EntryWriteRequest, error) {
 		if err := req.parseSentHighlights(); err != nil {
 			return req, err
 		}
-		if err := req.checkDuplicateHighlights(); err != nil {
-			return req, err
-		}
 	}
-	if req.IdempotencyKey == "" {
-		return req, nil
-	}
-	// Hashing fails only on a number beyond float64 in data, which data validation refuses in its own
-	// later step. Until then the empty hash matches no stored record.
-	req.RequestHash, _ = requestHash(AddOrUpdateProfileEntryTool, args)
 	return req, nil
 }
 
-func (req *EntryWriteRequest) parseCreateTarget(args map[string]any) error {
+func (req *EntryWrite) parseCreateTarget(args map[string]any) error {
 	for _, key := range []string{"expected_version", "remove_highlight_ids"} {
 		if _, present := args[key]; present {
 			return InvalidField(key, nil, "is not allowed when creating an entry")
@@ -131,7 +237,7 @@ func (req *EntryWriteRequest) parseCreateTarget(args map[string]any) error {
 	return err
 }
 
-func (req *EntryWriteRequest) parseUpdateTarget(args map[string]any) error {
+func (req *EntryWrite) parseUpdateTarget(args map[string]any) error {
 	if _, present := args["section_id"]; present {
 		return InvalidField("section_id", nil, "is not allowed when updating an entry")
 	}
@@ -168,7 +274,7 @@ func parseRemovedHighlights(v any) ([]string, error) {
 	return ids, nil
 }
 
-func (req *EntryWriteRequest) checkDuplicateHighlights() error {
+func (req *EntryWrite) checkDuplicateHighlights() error {
 	removed := map[string]bool{}
 	for i, id := range req.RemoveHighlightIDs {
 		if removed[id] {
@@ -198,7 +304,7 @@ type SentHighlight struct {
 // parseSentHighlights caps data.highlights before anything looks its IDs up, and reads them in the
 // form ValidateEntryData stores. A null or blank id marks a new highlight, as it does there. A list
 // or item of the wrong shape is left for that validation to report.
-func (req *EntryWriteRequest) parseSentHighlights() error {
+func (req *EntryWrite) parseSentHighlights() error {
 	items, _ := req.Data["highlights"].([]any)
 	if err := CheckHighlightCount(items); err != nil {
 		return err
@@ -231,6 +337,20 @@ type EntryWriteResult struct {
 type WrittenRevision struct {
 	ID      string `json:"id"`
 	Version int    `json:"version"`
+}
+
+// BatchWriteResult is the structured content of batch_upsert_profile_entries (profile-write.v1
+// section 5). Sections is always empty until the tool accepts sections.
+type BatchWriteResult struct {
+	Revision *WrittenRevision   `json:"revision"`
+	Sections []struct{}         `json:"sections"`
+	Entries  []BatchEntryResult `json:"entries"`
+}
+
+// BatchEntryResult is an entry result at its position in the request's entries.
+type BatchEntryResult struct {
+	Index int `json:"index"`
+	EntryResult
 }
 
 // EntryResult names a written entry. It carries no profile text.

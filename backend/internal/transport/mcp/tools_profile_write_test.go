@@ -3,6 +3,7 @@ package mcptransport_test
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -754,5 +755,152 @@ func TestUpdateProfileEntryRejectsAndWritesNothing(t *testing.T) {
 	}
 	if now := env.sectionBySlug(t, env.alice.ID, "work").Entries; !reflect.DeepEqual(now, entries) {
 		t.Errorf("entries changed: %+v", now)
+	}
+}
+
+const batchTool = "batch_upsert_profile_entries"
+
+func batchArgs(extra map[string]any, items ...any) map[string]any {
+	args := map[string]any{"schema_version": 1, "entries": append([]any{}, items...)}
+	for k, v := range extra {
+		args[k] = v
+	}
+	return args
+}
+
+func newItem(sectionID string, data map[string]any) map[string]any {
+	return map[string]any{"section_id": sectionID, "data": data}
+}
+
+func (e *saveToolEnv) batched(t *testing.T, session *mcp.ClientSession, args any) (domain.BatchWriteResult, string) {
+	t.Helper()
+	text, isError := e.read(t, session, batchTool, args)
+	if isError {
+		t.Fatalf("%s failed: %s", batchTool, text)
+	}
+	var result domain.BatchWriteResult
+	if err := json.Unmarshal([]byte(text), &result); err != nil {
+		t.Fatal(err)
+	}
+	return result, text
+}
+
+func TestBatchUpsertCreatesAndUpdates(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+	revisions := len(env.revisions(t, env.alice.ID))
+	skills := env.sectionBySlug(t, env.alice.ID, "skills")
+	args := batchArgs(map[string]any{"idempotency_key": "import-1"},
+		newItem(skills.ID, map[string]any{"name": "Go"}),
+		map[string]any{"entry_id": env.entryID, "expected_version": 1, "data": map[string]any{
+			"name": "Example Robotics", "position": "Lead", "startDate": "2022-03",
+		}},
+		newItem(skills.ID, map[string]any{"name": "SQL"}),
+	)
+
+	got, first := env.batched(t, session, args)
+	if len(got.Entries) != 3 || got.Revision == nil || !strings.Contains(first, `"sections":[]`) {
+		t.Fatalf("result = %s", first)
+	}
+	if got.Entries[1].EntryID != env.entryID || got.Entries[1].Outcome != "updated" || got.Entries[1].Version != 2 || got.Entries[1].Index != 1 {
+		t.Errorf("update result = %+v", got.Entries[1])
+	}
+	stored := env.sectionBySlug(t, env.alice.ID, "skills").Entries
+	if len(stored) != 2 || stored[0].ID != got.Entries[0].EntryID || stored[1].ID != got.Entries[2].EntryID ||
+		stored[0].SortOrder != 0 || stored[1].SortOrder != 1 {
+		t.Errorf("skills = %+v", stored)
+	}
+	if n := len(env.revisions(t, env.alice.ID)); n != revisions+1 {
+		t.Errorf("revisions = %d, want %d", n, revisions+1)
+	}
+
+	if _, again := env.batched(t, session, args); again != first {
+		t.Errorf("replay = %s, want %s", again, first)
+	}
+	if n := len(env.revisions(t, env.alice.ID)); n != revisions+1 {
+		t.Errorf("the replay added a revision: %d", n)
+	}
+	// The hash covers the tool name, so the single tool cannot reuse a batch key.
+	text, isError := env.read(t, session, writeTool, createArgs(env.sectionID, workEntry(), map[string]any{"idempotency_key": "import-1"}))
+	if !isError || !strings.Contains(text, `"code":"idempotency_key_reused"`) {
+		t.Errorf("single tool with a batch key = %s", text)
+	}
+}
+
+// profile-write.v1 section 8.2.
+func TestBatchUpsertRejectsAndLeavesTheKeyFree(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+	revisions := len(env.revisions(t, env.alice.ID))
+	projects := env.sectionBySlug(t, env.alice.ID, "projects")
+	key := map[string]any{"idempotency_key": "k"}
+	good := newItem(env.sectionID, workEntry())
+
+	for name, tc := range map[string]struct {
+		args map[string]any
+		want string
+	}{
+		"bad date": {
+			batchArgs(key, good, newItem(projects.ID, map[string]any{"name": "Pipelines", "startDate": "May 2024"})),
+			`"details":[{"index":1,"field":"entries.data.startDate","message":"must be a date written YYYY, YYYY-MM or YYYY-MM-DD"}]`,
+		},
+		"empty":   {batchArgs(key), `"details":[{"field":"entries","message":"Send basics, sections or entries"}]`},
+		"basics":  {batchArgs(map[string]any{"basics": map[string]any{}}, good), `"field":"basics","message":"Unknown field"`},
+		"section": {batchArgs(map[string]any{"sections": []any{}}, good), `"field":"sections","message":"Unknown field"`},
+		"ref":     {batchArgs(key, map[string]any{"section_ref": "talks", "data": map[string]any{}}), `"field":"entries.section_ref"`},
+	} {
+		if text, isError := env.read(t, session, batchTool, tc.args); !isError || !strings.Contains(text, `"code":"invalid_input"`) || !strings.Contains(text, tc.want) {
+			t.Errorf("%s = %s, want %s", name, text, tc.want)
+		}
+	}
+	if n := len(env.sectionBySlug(t, env.alice.ID, "work").Entries); n != 1 || len(env.revisions(t, env.alice.ID)) != revisions {
+		t.Errorf("refused batches wrote: %d work entries, %d revisions", n, len(env.revisions(t, env.alice.ID)))
+	}
+	env.batched(t, session, batchArgs(key, good))
+}
+
+func TestBatchUpsertNeedsProfileWrite(t *testing.T) {
+	env := newSaveToolEnv(t)
+	if names := toolNames(t, env.session); slices.Contains(names, batchTool) {
+		t.Errorf("tailoring token sees %v", names)
+	}
+	res, err := env.session.CallTool(t.Context(), &mcp.CallToolParams{Name: batchTool, Arguments: batchArgs(nil, newItem(env.sectionID, workEntry()))})
+	if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, `"forbidden"`) {
+		t.Errorf("tailoring call = %+v, %v", res, err)
+	}
+	if n := len(env.sectionBySlug(t, env.alice.ID, "work").Entries); n != 1 {
+		t.Errorf("work entries = %d, want 1", n)
+	}
+}
+
+// The advertised input schema is profile-write.v1 section 7.1 without what later tickets add.
+func TestBatchUpsertInputSchema(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+	raw, err := json.Marshal(env.tool(t, session, batchTool).InputSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		AdditionalProperties bool     `json:"additionalProperties"`
+		Required             []string `json:"required"`
+		Properties           map[string]struct {
+			MaxItems int `json:"maxItems"`
+			Items    struct {
+				AdditionalProperties bool           `json:"additionalProperties"`
+				Properties           map[string]any `json:"properties"`
+			} `json:"items"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	keys := slices.Sorted(maps.Keys(got.Properties))
+	entries := got.Properties["entries"]
+	want := []string{"data", "display_style", "entry_id", "expected_version", "is_featured", "remove_highlight_ids", "section_id"}
+	if got.AdditionalProperties || !slices.Equal(got.Required, []string{"schema_version"}) ||
+		!slices.Equal(keys, []string{"entries", "idempotency_key", "schema_version"}) ||
+		entries.MaxItems != 200 || entries.Items.AdditionalProperties || !slices.Equal(slices.Sorted(maps.Keys(entries.Items.Properties)), want) {
+		t.Errorf("inputSchema = %s", raw)
 	}
 }

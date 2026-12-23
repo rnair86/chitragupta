@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -494,7 +495,7 @@ func TestBracketDetailIndexes(t *testing.T) {
 		"data.keywords":        "data.keywords[2]",
 	} {
 		err := &domain.Error{Details: []domain.Detail{{Field: field, Index: &index}, {Field: "data.name"}}}
-		bracketDetailIndexes(err)
+		err.BracketIndexes()
 		if err.Details[0].Field != want || err.Details[0].Index != nil || err.Details[1].Field != "data.name" {
 			t.Errorf("%s = %+v, want %s", field, err.Details, want)
 		}
@@ -639,4 +640,237 @@ func TestKeyedProfileEntryNumberOutOfRangeKeepsTheCheckOrder(t *testing.T) {
 	if _, err := env.addEntry(keyed("k1", entryInput(workSectionID, huge))); !errors.Is(err, domain.ErrForbidden) {
 		t.Errorf("write with a revoked token = %v, want ErrForbidden", err)
 	}
+}
+
+func batchInput(items ...string) string {
+	return `{"schema_version":1,"entries":[` + strings.Join(items, ",") + `]}`
+}
+
+func createItem(sectionID, data string) string {
+	return `{"section_id":"` + sectionID + `","data":` + data + `}`
+}
+
+func updateItem(entryID string, version int, data, extra string) string {
+	return `{"entry_id":"` + entryID + `","expected_version":` + strconv.Itoa(version) + `,"data":` + data + extra + `}`
+}
+
+func (e *saveEnv) batch(input string) (domain.BatchWriteResult, error) {
+	e.t.Helper()
+	raw, err := e.app.BatchUpsertProfileEntries(e.t.Context(), e.auth, []byte(input))
+	if err != nil {
+		return domain.BatchWriteResult{}, err
+	}
+	var result domain.BatchWriteResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		e.t.Fatalf("result %s: %v", raw, err)
+	}
+	return result, nil
+}
+
+// wantBatchError fails unless input is refused with code and exactly the "index field" details, and
+// writes nothing.
+func (e *saveEnv) wantBatchError(input, code string, details ...string) {
+	e.t.Helper()
+	entries, rows := maps.Clone(e.store.profileEntries), e.profileRows()
+	_, err := e.batch(input)
+	var coded *domain.Error
+	if !errors.As(err, &coded) || coded.Code != code {
+		e.t.Fatalf("batch %s = %v, want %s", input, err, code)
+	}
+	got := []string{}
+	for _, d := range coded.Details {
+		if d.Index == nil {
+			got = append(got, "- "+d.Field)
+		} else {
+			got = append(got, strconv.Itoa(*d.Index)+" "+d.Field)
+		}
+	}
+	if !slices.Equal(got, append([]string{}, details...)) {
+		e.t.Errorf("details = %q, want %q", got, details)
+	}
+	if !reflect.DeepEqual(e.store.profileEntries, entries) || e.profileRows() != rows {
+		e.t.Errorf("a refused batch stored rows: %s, was %s", e.profileRows(), rows)
+	}
+}
+
+func TestBatchUpsertAppliesCreatesAndUpdatesAsOneRevision(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	entry := newWrittenEntry(t, env)
+	revisions := len(env.store.profileRevisions)
+
+	result, err := env.batch(batchInput(
+		createItem(workSectionID, keptWorkData),
+		updateItem(entry.EntryID, 1, `{"name":"Renamed","position":"Lead","startDate":"2021"}`, ""),
+		createItem(strings.ToUpper(workSectionID), newWorkData),
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Entries) != 3 || result.Sections == nil || len(result.Sections) != 0 {
+		t.Fatalf("result = %+v", result)
+	}
+	for i, want := range []string{"created", "updated", "created"} {
+		if got := result.Entries[i]; got.Index != i || got.Outcome != want {
+			t.Errorf("entry %d = %+v, want %s", i, got, want)
+		}
+	}
+	first := env.store.profileEntries[result.Entries[0].EntryID]
+	second := env.store.profileEntries[result.Entries[2].EntryID]
+	if second.SortOrder != first.SortOrder+1 || result.Entries[1].EntryID != entry.EntryID || len(result.Entries[2].HighlightIDs) != 2 {
+		t.Errorf("sort orders %d, %d, result %+v", first.SortOrder, second.SortOrder, result)
+	}
+	if len(env.store.profileRevisions) != revisions+1 || result.Revision == nil {
+		t.Fatalf("revisions = %d, want %d", len(env.store.profileRevisions), revisions+1)
+	}
+	if rev := env.store.profileRevisions[result.Revision.ID]; rev.CreatedBy != domain.CreatedByAgent || rev.APITokenID == nil {
+		t.Errorf("revision = %+v", rev)
+	}
+}
+
+func TestBatchUpsertOfUnchangedEntriesAppendsNoRevision(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	entry := newWrittenEntry(t, env)
+	rows := env.profileRows()
+	result, err := env.batch(batchInput(updateItem(entry.EntryID, 1, keptWorkData, "")))
+	if err != nil || result.Revision != nil || result.Entries[0].Outcome != "unchanged" || env.profileRows() != rows {
+		t.Errorf("result = %+v, %v", result, err)
+	}
+}
+
+func TestBatchUpsertAccepts200Entries(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	items := strings.Split(strings.Repeat(createItem(workSectionID, keptWorkData)+"\n", 200), "\n")[:200]
+	result, err := env.batch(batchInput(items...))
+	if err != nil || len(result.Entries) != 200 {
+		t.Errorf("batch = %d entries, %v", len(result.Entries), err)
+	}
+}
+
+func TestBatchUpsertRefusals(t *testing.T) {
+	const unknown = "01960a3e-8000-7a00-8000-000000000999"
+	env := newWriteEnv(t, Options{})
+	a, b := newWrittenEntry(t, env), newWrittenEntry(t, env)
+	good := createItem(workSectionID, keptWorkData)
+	many := strings.Split(strings.Repeat(good+"\n", 201), "\n")[:201]
+
+	for name, tc := range map[string]struct {
+		input, code string
+		details     []string
+	}{
+		"no entries key":   {`{"schema_version":1}`, "invalid_input", []string{"- entries"}},
+		"empty entries":    {batchInput(), "invalid_input", []string{"- entries"}},
+		"201 entries":      {batchInput(many...), "invalid_input", []string{"- entries"}},
+		"entries not list": {`{"schema_version":1,"entries":{}}`, "invalid_input", []string{"- entries"}},
+		"sections":         {`{"schema_version":1,"sections":[],"entries":[` + good + `]}`, "invalid_input", []string{"- sections"}},
+		"basics":           {`{"schema_version":1,"basics":{}}`, "invalid_input", []string{"- basics"}},
+		"section_ref":      {batchInput(good, `{"section_ref":"x","data":{}}`), "invalid_input", []string{"1 entries.section_ref"}},
+		"item not object":  {batchInput(good, `7`), "invalid_input", []string{"1 entries"}},
+		"missing data":     {batchInput(`{"section_id":"` + workSectionID + `"}`), "invalid_input", []string{"0 entries.data"}},
+		"bad removed id": {
+			batchInput(updateItem(a.EntryID, 1, keptWorkData, `,"remove_highlight_ids":["x"]`)),
+			"invalid_input", []string{"0 entries.remove_highlight_ids[0]"},
+		},
+		// The shape of every item is checked before duplicates.
+		"shape before duplicates": {
+			batchInput(updateItem(a.EntryID, 1, keptWorkData, ""), updateItem(a.EntryID, 1, keptWorkData, ""), `{"data":{}}`),
+			"invalid_input", []string{"2 entries.section_id"},
+		},
+		"repeated entry": {
+			batchInput(updateItem(a.EntryID, 1, keptWorkData, ""), updateItem(strings.ToUpper(a.EntryID), 1, keptWorkData, "")),
+			"invalid_input", []string{"1 entries.entry_id"},
+		},
+		"repeated highlight": {
+			batchInput(good, updateItem(a.EntryID, 1, keptWorkData, `,"remove_highlight_ids":["`+unknown+`","`+unknown+`"]`)),
+			"invalid_input", []string{"1 entries.remove_highlight_ids[1]"},
+		},
+		"all unknown ids, ahead of stale versions": {
+			batchInput(
+				updateItem(unknown, 1, keptWorkData, ""),
+				updateItem(a.EntryID, 9, keptWorkData, `,"remove_highlight_ids":["`+unknown+`"]`),
+				createItem(unknown, keptWorkData),
+			),
+			"not_found", []string{"0 entries.entry_id", "1 entries.remove_highlight_ids[0]", "2 entries.section_id"},
+		},
+		"all stale versions, ahead of bad data": {
+			batchInput(createItem(workSectionID, `{}`), updateItem(a.EntryID, 2, keptWorkData, ""), updateItem(b.EntryID, 3, keptWorkData, "")),
+			"conflict", []string{"1 entries.expected_version", "2 entries.expected_version"},
+		},
+		"bad date": {
+			batchInput(good, createItem(workSectionID, `{"name":"A","position":"B","startDate":"May 2024"}`)),
+			"invalid_input", []string{"1 entries.data.startDate"},
+		},
+		"blank highlight": {
+			batchInput(good, createItem(workSectionID, `{"name":"A","position":"B","startDate":"2020","highlights":[{"text":"a"},{"text":" "}]}`)),
+			"invalid_input", []string{"1 entries.data.highlights[1].text"},
+		},
+		"unsupported field": {
+			batchInput(good, createItem(workSectionID, `{"nope":1}`)),
+			"unsupported_field", []string{"1 entries.data.nope"},
+		},
+		"wrong flag": {
+			batchInput(`{"section_id":"` + workSectionID + `","data":` + keptWorkData + `,"is_featured":true}`),
+			"invalid_input", []string{"0 entries.is_featured"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env.t = t
+			env.wantBatchError(tc.input, tc.code, tc.details...)
+		})
+	}
+}
+
+type failingSecondEntry struct {
+	*fakeStore
+	creates int
+}
+
+func (f *failingSecondEntry) InTx(ctx context.Context, fn func(domain.Tx) error) error {
+	return f.fakeStore.InTx(ctx, func(tx domain.Tx) error { return fn(&secondEntryFailsTx{Tx: tx, owner: f}) })
+}
+
+type secondEntryFailsTx struct {
+	domain.Tx
+	owner *failingSecondEntry
+}
+
+func (t *secondEntryFailsTx) CreateProfileEntry(ctx context.Context, e domain.ProfileEntry) error {
+	t.owner.creates++
+	if t.owner.creates == 2 {
+		return errors.New("disk full")
+	}
+	return t.Tx.CreateProfileEntry(ctx, e)
+}
+
+func TestBatchUpsertRollsBackWhenApplyingFailsPartway(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	failing := &failingSecondEntry{fakeStore: env.store}
+	env.app.store = failing
+	rows := env.profileRows()
+
+	item := createItem(workSectionID, keptWorkData)
+	if _, err := env.batch(keyed("k1", batchInput(item, item))); err == nil || failing.creates != 2 {
+		t.Fatalf("batch = %v after %d creates, want the second to fail", err, failing.creates)
+	}
+	if env.profileRows() != rows {
+		t.Errorf("rows = %s, want %s", env.profileRows(), rows)
+	}
+}
+
+func TestBatchUpsertKeyAndRate(t *testing.T) {
+	env := newWriteEnv(t, Options{WriteRate: 4})
+	item := createItem(workSectionID, keptWorkData)
+	env.wantBatchError(keyed("k1", batchInput(item, createItem(workSectionID, `{}`))), "invalid_input", "1 entries.data.name")
+
+	first, err := env.batch(keyed("k1", batchInput(item, item)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := env.profileRows()
+	again, err := env.batch(keyed("k1", batchInput(item, item)))
+	if err != nil || !reflect.DeepEqual(again, first) || env.profileRows() != rows {
+		t.Errorf("replay = %+v, %v, want %+v", again, err, first)
+	}
+	env.wantBatchError(keyed("k1", batchInput(item)), "idempotency_key_reused")
+	// Four calls used the allowance, so the fifth is refused before its input is read.
+	env.wantBatchError(`[]`, "rate_limited", "- ")
 }
