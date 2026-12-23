@@ -445,6 +445,32 @@ func (s *fakeStore) UpdateProfileSection(_ context.Context, sec domain.ProfileSe
 	return nil
 }
 
+func (s *fakeStore) SetProfileSectionPosition(_ context.Context, userID, sectionID string, sortOrder, version int) error {
+	if err := s.faults.hit("SetProfileSectionPosition"); err != nil {
+		return err
+	}
+	cur, ok := s.profileSections[sectionID]
+	if !ok || cur.UserID != userID || cur.DeletedAt != nil {
+		return domain.ErrNotFound
+	}
+	cur.SortOrder, cur.Version = sortOrder, version
+	s.profileSections[sectionID] = cur
+	return nil
+}
+
+func (s *fakeStore) SetProfileEntryPosition(_ context.Context, userID, entryID string, sortOrder, version int, updatedAt time.Time) error {
+	if err := s.faults.hit("SetProfileEntryPosition"); err != nil {
+		return err
+	}
+	cur, ok := s.profileEntries[entryID]
+	if !ok || cur.UserID != userID || cur.DeletedAt != nil {
+		return domain.ErrNotFound
+	}
+	cur.SortOrder, cur.Version, cur.UpdatedAt = sortOrder, version, updatedAt
+	s.profileEntries[entryID] = cur
+	return nil
+}
+
 func (s *fakeStore) ListProfileEntries(_ context.Context, userID string) ([]domain.ProfileEntry, error) {
 	if err := s.faults.hit("ListProfileEntries"); err != nil {
 		return *new([]domain.ProfileEntry), err

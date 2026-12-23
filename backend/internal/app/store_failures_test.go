@@ -139,6 +139,19 @@ func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
 				return discard(svc.UpdateProfileSection(t.Context(), session, work, SectionUpdate{ExpectedVersion: version, Title: "Jobs"}))
 			}
 		})},
+		{name: "ReorderProfileSections", prepare: memberOperation(func(t *testing.T, svc *App, store *fakeStore, userID string) func() error {
+			session, rows := memberSession(store, userID), sectionPositions(t, svc, userID)
+			return func() error {
+				return discard(svc.ReorderProfileSections(t.Context(), session, swapped(orderOf(rows), 0, 1), movedAt(rows, 1, 0)))
+			}
+		})},
+		{name: "ReorderProfileEntries", prepare: memberOperation(func(t *testing.T, svc *App, store *fakeStore, userID string) func() error {
+			session := memberSession(store, userID)
+			work, rows := entriesAt(t, svc, store, userID, 0, 1)
+			return func() error {
+				return discard(svc.ReorderProfileEntries(t.Context(), session, work, swapped(orderOf(rows), 0, 1), movedAt(rows, 1, 0)))
+			}
+		})},
 		{name: "ListProfileRevisions", prepare: func(t *testing.T) operation {
 			f := newRestoreFixture(t)
 			return operation{f.store, func() error { return discard(f.svc.ListProfileRevisions(t.Context(), f.userID, nil)) }}

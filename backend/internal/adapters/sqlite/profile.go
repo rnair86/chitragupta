@@ -355,6 +355,30 @@ func (w writer) SoftDeleteProfileEntry(ctx context.Context, userID, entryID stri
 	return requireOneRow(res, "deleting profile entry "+entryID)
 }
 
+func (w writer) SetProfileSectionPosition(ctx context.Context, userID, sectionID string, sortOrder, version int) error {
+	res, err := w.q.ExecContext(ctx, `
+		UPDATE profile_sections
+		SET sort_order = ?, version = ?
+		WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+		sortOrder, version, sectionID, userID)
+	if err != nil {
+		return fmt.Errorf("moving profile section %s: %w", sectionID, err)
+	}
+	return requireOneRow(res, "moving profile section "+sectionID)
+}
+
+func (w writer) SetProfileEntryPosition(ctx context.Context, userID, entryID string, sortOrder, version int, updatedAt time.Time) error {
+	res, err := w.q.ExecContext(ctx, `
+		UPDATE profile_entries
+		SET sort_order = ?, version = ?, updated_at = ?
+		WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+		sortOrder, version, updatedAt.UTC().UnixMilli(), entryID, userID)
+	if err != nil {
+		return fmt.Errorf("moving profile entry %s: %w", entryID, err)
+	}
+	return requireOneRow(res, "moving profile entry "+entryID)
+}
+
 func requireOneRow(res sql.Result, doing string) error {
 	n, err := res.RowsAffected()
 	if err != nil {

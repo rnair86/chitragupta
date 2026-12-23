@@ -363,6 +363,101 @@ func registerProfileSectionRoutes(api huma.API, deps apiDeps) {
 	})
 }
 
+type movedRowRequest struct {
+	ID              string `json:"id"`
+	ExpectedVersion int    `json:"expected_version" minimum:"1"`
+}
+
+type reorderRequest struct {
+	Order []string          `json:"order" nullable:"false"`
+	Moved []movedRowRequest `json:"moved" nullable:"false"`
+}
+
+func (r reorderRequest) movedRows() []domain.MovedRow {
+	moved := make([]domain.MovedRow, len(r.Moved))
+	for i, m := range r.Moved {
+		moved[i] = domain.MovedRow{ID: m.ID, ExpectedVersion: m.ExpectedVersion}
+	}
+	return moved
+}
+
+type reorderSectionsInput struct {
+	MemberCheckHeader
+	Body reorderRequest
+}
+
+type reorderEntriesInput struct {
+	MemberCheckHeader
+	SectionID string `path:"section_id"`
+	Body      reorderRequest
+}
+
+type positionResponse struct {
+	ID        string `json:"id"`
+	SortOrder int    `json:"sort_order"`
+	Version   int    `json:"version"`
+}
+
+type reorderOutput struct {
+	Body struct {
+		Items []positionResponse `json:"items" nullable:"false"`
+	}
+}
+
+func toReorderOutput(items []domain.Position) *reorderOutput {
+	out := &reorderOutput{}
+	out.Body.Items = make([]positionResponse, len(items))
+	for i, p := range items {
+		out.Body.Items[i] = positionResponse{ID: p.ID, SortOrder: p.SortOrder, Version: p.Version}
+	}
+	return out
+}
+
+func registerProfileReorderRoutes(api huma.API, deps apiDeps) {
+	memberOnly := huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleUser)}
+	errorStatuses := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "reorder-profile-sections",
+		Method:      http.MethodPut,
+		Path:        apiBasePath + "/profile/section-order",
+		Summary:     "Reorder the signed-in member's sections and record a revision when the order changed",
+		Tags:        []string{"profile"},
+		Errors:      errorStatuses,
+		Middlewares: memberOnly,
+	}, func(ctx context.Context, in *reorderSectionsInput) (*reorderOutput, error) {
+		auth, err := requireAuthSession(ctx, deps.cfg.Logger)
+		if err != nil {
+			return nil, err
+		}
+		items, err := deps.cfg.App.ReorderProfileSections(ctx, auth.Session, in.Body.Order, in.Body.movedRows())
+		if err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		return toReorderOutput(items), nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "reorder-profile-entries",
+		Method:      http.MethodPut,
+		Path:        apiBasePath + "/profile/sections/{section_id}/entry-order",
+		Summary:     "Reorder the entries of one of the signed-in member's sections and record a revision when the order changed",
+		Tags:        []string{"profile"},
+		Errors:      errorStatuses,
+		Middlewares: memberOnly,
+	}, func(ctx context.Context, in *reorderEntriesInput) (*reorderOutput, error) {
+		auth, err := requireAuthSession(ctx, deps.cfg.Logger)
+		if err != nil {
+			return nil, err
+		}
+		items, err := deps.cfg.App.ReorderProfileEntries(ctx, auth.Session, in.SectionID, in.Body.Order, in.Body.movedRows())
+		if err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		return toReorderOutput(items), nil
+	})
+}
+
 type createEntryInput struct {
 	MemberCheckHeader
 	SectionID string `path:"section_id"`

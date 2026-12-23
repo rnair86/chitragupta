@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -760,5 +761,94 @@ func TestUpdateProfileSectionWritesOnlyTitleHiddenAndVersionOfALiveRow(t *testin
 	want.Title, want.IsHidden, want.Version, want.Entries = "Conference Talks", true, 2, []domain.ProfileEntry{}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("section = %+v, want %+v", got, want)
+	}
+}
+
+func TestProfilePositionWritesTouchOnlyALiveRowOfTheMember(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "test.db"))
+	owner, other := domain.NewID(), domain.NewID()
+	for i, id := range []string{owner, other} {
+		if _, err := store.writer.ExecContext(ctx, `INSERT INTO users (id, username, password_hash, role, created_at) VALUES (?, ?, 'h', 'user', 1)`, id, fmt.Sprintf("u%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deletedAt, updatedAt := time.UnixMilli(1000).UTC(), time.UnixMilli(2000).UTC()
+	section := domain.ProfileSection{ID: domain.NewID(), UserID: owner, Slug: "talks", Title: "Talks", EntryType: domain.EntryTypeGeneric, SortOrder: 3, IsCustom: true, Version: 1}
+	goneSection := domain.ProfileSection{ID: domain.NewID(), UserID: owner, Slug: "gone", Title: "Gone", EntryType: domain.EntryTypeGeneric, IsCustom: true, Version: 1, DeletedAt: &deletedAt}
+	entry := domain.ProfileEntry{ID: domain.NewID(), UserID: owner, SectionID: section.ID, EntryType: domain.EntryTypeGeneric, Data: map[string]any{"name": "A"}, DisplayStyle: "full", SortOrder: 3, Version: 1, UpdatedAt: deletedAt}
+	goneEntry := entry
+	goneEntry.ID, goneEntry.DeletedAt = domain.NewID(), &deletedAt
+
+	err := store.InTx(ctx, func(tx domain.Tx) error {
+		for _, s := range []domain.ProfileSection{section, goneSection} {
+			if err := tx.CreateProfileSection(ctx, s); err != nil {
+				return err
+			}
+		}
+		for _, e := range []domain.ProfileEntry{entry, goneEntry} {
+			if err := tx.CreateProfileEntry(ctx, e); err != nil {
+				return err
+			}
+		}
+		if err := tx.SetProfileSectionPosition(ctx, owner, section.ID, 0, 2); err != nil {
+			return err
+		}
+		if err := tx.SetProfileEntryPosition(ctx, owner, entry.ID, 0, 2, updatedAt); err != nil {
+			return err
+		}
+		for name, c := range map[string]struct{ userID, sectionID, entryID string }{
+			"deleted":          {owner, goneSection.ID, goneEntry.ID},
+			"another member's": {other, section.ID, entry.ID},
+		} {
+			if err := tx.SetProfileSectionPosition(ctx, c.userID, c.sectionID, 7, 7); !errors.Is(err, domain.ErrNotFound) {
+				t.Errorf("%s section = %v, want ErrNotFound", name, err)
+			}
+			if err := tx.SetProfileEntryPosition(ctx, c.userID, c.entryID, 7, 7, updatedAt); !errors.Is(err, domain.ErrNotFound) {
+				t.Errorf("%s entry = %v, want ErrNotFound", name, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	gotSection, err := store.ProfileSectionByID(ctx, owner, section.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSection := section
+	wantSection.SortOrder, wantSection.Version, wantSection.Entries = 0, 2, []domain.ProfileEntry{}
+	if !reflect.DeepEqual(gotSection, wantSection) {
+		t.Errorf("section = %+v, want %+v", gotSection, wantSection)
+	}
+	gotEntry, err := store.ProfileEntryByID(ctx, owner, entry.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantEntry := entry
+	wantEntry.SortOrder, wantEntry.Version, wantEntry.UpdatedAt = 0, 2, updatedAt
+	if !reflect.DeepEqual(gotEntry, wantEntry) {
+		t.Errorf("entry = %+v, want %+v", gotEntry, wantEntry)
+	}
+}
+
+func TestProfilePositionWritesReportAStoreFailure(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "test.db"))
+	cancelled, cancel := context.WithCancel(ctx)
+	err := store.InTx(ctx, func(tx domain.Tx) error {
+		cancel()
+		if err := tx.SetProfileSectionPosition(cancelled, "u", "s", 0, 1); !errors.Is(err, context.Canceled) {
+			t.Errorf("section = %v, want context.Canceled", err)
+		}
+		if err := tx.SetProfileEntryPosition(cancelled, "u", "e", 0, 1, time.UnixMilli(1)); !errors.Is(err, context.Canceled) {
+			t.Errorf("entry = %v, want context.Canceled", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
