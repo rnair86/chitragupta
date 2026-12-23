@@ -160,6 +160,9 @@ type Tx interface {
 
 	UpsertProfileBasics(ctx context.Context, basics ProfileBasics) error
 	CreateProfileSection(ctx context.Context, section ProfileSection) error
+	// UpdateProfileSection writes title, is_hidden and version of a live section owned by
+	// section.UserID; ErrNotFound otherwise.
+	UpdateProfileSection(ctx context.Context, section ProfileSection) error
 	CreateProfileEntry(ctx context.Context, entry ProfileEntry) error
 	// UpdateProfileEntry writes data, display_style, is_featured, version and updated_at of a live
 	// entry owned by entry.UserID, and SoftDeleteProfileEntry sets deleted_at and version; both

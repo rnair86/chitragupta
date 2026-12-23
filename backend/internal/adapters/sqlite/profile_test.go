@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -709,5 +711,54 @@ func TestProfileEntriesByIDsReadsEveryBatchAndStaysInsideTheMember(t *testing.T)
 				t.Errorf("%s: entry %s deleted_at = %v", tc.name, e.ID, e.DeletedAt)
 			}
 		}
+	}
+}
+
+func TestUpdateProfileSectionWritesOnlyTitleHiddenAndVersionOfALiveRow(t *testing.T) {
+	ctx := t.Context()
+	store := openTest(t, filepath.Join(t.TempDir(), "test.db"))
+	owner, other := domain.NewID(), domain.NewID()
+	for i, id := range []string{owner, other} {
+		if _, err := store.writer.ExecContext(ctx, `INSERT INTO users (id, username, password_hash, role, created_at) VALUES (?, ?, 'h', 'user', 1)`, id, fmt.Sprintf("u%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deletedAt := time.UnixMilli(1000).UTC()
+	live := domain.ProfileSection{ID: domain.NewID(), UserID: owner, Slug: "talks", Title: "Talks", EntryType: domain.EntryTypeGeneric, SortOrder: 3, IsCustom: true, Version: 1}
+	gone := domain.ProfileSection{ID: domain.NewID(), UserID: owner, Slug: "gone", Title: "Gone", EntryType: domain.EntryTypeGeneric, IsCustom: true, Version: 1, DeletedAt: &deletedAt}
+	err := store.InTx(ctx, func(tx domain.Tx) error {
+		if err := tx.CreateProfileSection(ctx, live); err != nil {
+			return err
+		}
+		if err := tx.CreateProfileSection(ctx, gone); err != nil {
+			return err
+		}
+		// Fields other than title, is_hidden and version are ignored.
+		changed := live
+		changed.Title, changed.IsHidden, changed.Version = "Conference Talks", true, 2
+		changed.Slug, changed.SortOrder, changed.IsCustom, changed.DeletedAt = "other", 9, false, &deletedAt
+		if err := tx.UpdateProfileSection(ctx, changed); err != nil {
+			return err
+		}
+		foreign := live
+		foreign.UserID, foreign.Title, foreign.Version = other, "Hijack", 9
+		for name, section := range map[string]domain.ProfileSection{"deleted": gone, "another member's": foreign} {
+			if err := tx.UpdateProfileSection(ctx, section); !errors.Is(err, domain.ErrNotFound) {
+				t.Errorf("%s section update = %v, want ErrNotFound", name, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.ProfileSectionByID(ctx, owner, live.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := live
+	want.Title, want.IsHidden, want.Version, want.Entries = "Conference Talks", true, 2, []domain.ProfileEntry{}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("section = %+v, want %+v", got, want)
 	}
 }

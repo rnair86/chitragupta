@@ -334,6 +334,16 @@ func (s *fakeStore) CreateProfileSection(_ context.Context, sec domain.ProfileSe
 	return nil
 }
 
+func (s *fakeStore) UpdateProfileSection(_ context.Context, sec domain.ProfileSection) error {
+	cur, ok := s.profileSections[sec.ID]
+	if !ok || cur.UserID != sec.UserID || cur.DeletedAt != nil {
+		return domain.ErrNotFound
+	}
+	cur.Title, cur.IsHidden, cur.Version = sec.Title, sec.IsHidden, sec.Version
+	s.profileSections[sec.ID] = cur
+	return nil
+}
+
 func (s *fakeStore) ListProfileEntries(_ context.Context, userID string) ([]domain.ProfileEntry, error) {
 	out := []domain.ProfileEntry{}
 	for _, e := range s.profileEntries {
