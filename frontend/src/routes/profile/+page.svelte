@@ -509,7 +509,7 @@
                     <li data-testid="basics-introduction">
                       <p class="introduction-name">{variant.name}</p>
                       {#if variant.headline}
-                        <p>{variant.headline}</p>
+                        <p class="introduction-tagline">{variant.headline}</p>
                       {/if}
                       <p class="summary-text" data-testid="basics-summary">{variant.summary}</p>
                     </li>
@@ -1008,6 +1008,10 @@
 
   .basics-introductions p {
     margin: 0;
+  }
+
+  .introduction-tagline {
+    color: var(--ink-secondary);
   }
 
   .introduction-name {
