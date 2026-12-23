@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
+	"strconv"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
@@ -34,14 +36,14 @@ func (a *App) writeEntryForToken(ctx context.Context, auth AuthToken, args []byt
 	}
 	record := domain.IdempotencyRecord{Key: req.IdempotencyKey, Tool: domain.AddOrUpdateProfileEntryTool, RequestHash: req.RequestHash}
 	asIs := func(_ int, err error) error { return err }
-	return a.writeProfileForToken(ctx, auth, record, nil, []domain.EntryWrite{req.EntryWrite}, asIs,
-		func(revision *domain.WrittenRevision, _ []domain.SectionResult, entries []domain.EntryResult) any {
-			return domain.EntryWriteResult{Revision: revision, Entry: entries[0]}
+	return a.writeProfileForToken(ctx, auth, record, profileWrites{entries: []domain.EntryWrite{req.EntryWrite}}, asIs,
+		func(revision *domain.WrittenRevision, written writtenProfile) any {
+			return domain.EntryWriteResult{Revision: revision, Entry: written.entries[0]}
 		})
 }
 
-// BatchUpsertProfileEntries runs profile-write.v1 section 4.1 over every section and entry of a batch
-// and returns the compact JSON of the result. The whole call counts once against WRITE_RATE.
+// BatchUpsertProfileEntries runs profile-write.v1 section 4.1 over the basics, sections and entries of
+// a batch and returns the compact JSON of the result. The whole call counts once against WRITE_RATE.
 func (a *App) BatchUpsertProfileEntries(ctx context.Context, auth AuthToken, args []byte) ([]byte, error) {
 	if err := a.allowWrite(auth.User.ID); err != nil {
 		return nil, err
@@ -54,28 +56,74 @@ func (a *App) BatchUpsertProfileEntries(ctx context.Context, auth AuthToken, arg
 }
 
 func (a *App) writeBatchForToken(ctx context.Context, auth AuthToken, args []byte) ([]byte, error) {
-	req, err := domain.ParseBatchWrite(args)
+	var writes profileWrites
+	req, err := domain.ParseBatchWrite(args, func(sent domain.BasicsWrite) error {
+		basics, err := checkBasicsWrite(auth.User.ID, sent)
+		writes.basics = basics
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
+	writes.sections, writes.entries = req.Sections, req.Entries
 	record := domain.IdempotencyRecord{Key: req.IdempotencyKey, Tool: domain.BatchUpsertProfileEntriesTool, RequestHash: req.RequestHash}
 	atItem := func(i int, err error) error { return domain.AtBatchIndex(err, "entries", i) }
-	return a.writeProfileForToken(ctx, auth, record, req.Sections, req.Entries, atItem,
-		func(revision *domain.WrittenRevision, sections []domain.SectionResult, entries []domain.EntryResult) any {
-			result := domain.BatchWriteResult{Revision: revision, Sections: sections, Entries: make([]domain.BatchEntryResult, len(entries))}
-			for i, entry := range entries {
+	return a.writeProfileForToken(ctx, auth, record, writes, atItem,
+		func(revision *domain.WrittenRevision, written writtenProfile) any {
+			result := domain.BatchWriteResult{
+				Revision: revision, Basics: written.basics, Sections: written.sections,
+				Entries: make([]domain.BatchEntryResult, len(written.entries)),
+			}
+			for i, entry := range written.entries {
 				result.Entries[i] = domain.BatchEntryResult{Index: i, EntryResult: entry}
 			}
 			return result
 		})
 }
 
+// profileWrites is what one call asks to write. basics is nil when none were sent.
+type profileWrites struct {
+	basics   *basicsChange
+	sections []domain.SectionWrite
+	entries  []domain.EntryWrite
+}
+
+// writtenProfile reports each write of a call, in request order.
+type writtenProfile struct {
+	basics   *domain.BasicsResult
+	sections []domain.SectionResult
+	entries  []domain.EntryResult
+}
+
+// basicsChange is a batch's basics after the value rules, not yet merged with the stored variants.
+type basicsChange struct {
+	expectedVersion int
+	next            domain.ProfileBasics
+	sentVariants    []domain.SentVariant
+}
+
+// checkBasicsWrite applies the rules of PUT /profile/basics to a batch's basics.
+func checkBasicsWrite(userID string, sent domain.BasicsWrite) (*basicsChange, error) {
+	custom, err := json.Marshal(sent.Custom)
+	if err != nil {
+		return nil, fmt.Errorf("encoding basics custom: %w", err)
+	}
+	next, err := normalizeBasics(userID, BasicsInput{
+		Name: sent.Name, Title: sent.Title, Email: sent.Email, Phone: sent.Phone, Location: sent.Location,
+		Links: sent.Links, SummaryVariants: sent.SummaryVariants, Custom: custom,
+	})
+	if err != nil {
+		return nil, domain.AtBasics(err)
+	}
+	return &basicsChange{expectedVersion: sent.ExpectedVersion, next: next, sentVariants: sent.SentVariants}, nil
+}
+
 // writeProfileForToken is the write transaction of both profile write tools: it re-checks the token,
-// answers a replay, or applies the section and entry writes, appends at most one agent revision and
+// answers a replay, or applies the writes, appends at most one agent revision and
 // encodes what result builds. locate places an entry's error in the calling tool's input.
 func (a *App) writeProfileForToken(ctx context.Context, auth AuthToken, record domain.IdempotencyRecord,
-	sections []domain.SectionWrite, writes []domain.EntryWrite, locate func(int, error) error,
-	result func(*domain.WrittenRevision, []domain.SectionResult, []domain.EntryResult) any,
+	writes profileWrites, locate func(int, error) error,
+	result func(*domain.WrittenRevision, writtenProfile) any,
 ) ([]byte, error) {
 	var response []byte
 	err := a.store.InTx(ctx, func(tx domain.Tx) error {
@@ -91,7 +139,7 @@ func (a *App) writeProfileForToken(ctx context.Context, auth AuthToken, record d
 			if err != nil {
 				return nil, err
 			}
-			written, entries, err := a.applyWrites(ctx, tx, token.UserID, sections, writes, locate)
+			written, err := a.applyWrites(ctx, tx, token.UserID, writes, locate)
 			if err != nil {
 				return nil, err
 			}
@@ -104,7 +152,7 @@ func (a *App) writeProfileForToken(ctx context.Context, auth AuthToken, record d
 			if revision != nil {
 				appended = &domain.WrittenRevision{ID: revision.ID, Version: revision.Version}
 			}
-			encoded, err := json.Marshal(result(appended, written, entries))
+			encoded, err := json.Marshal(result(appended, written))
 			if err != nil {
 				return nil, fmt.Errorf("encoding the result: %w", err)
 			}
@@ -121,15 +169,25 @@ type entryTarget struct {
 	entry   domain.ProfileEntry
 }
 
-// applyWrites resolves every ID, then checks every version, then validates and applies the sections
-// and after them the entries, each in request order. All bad IDs and all stale versions are listed,
-// sections first; data stops at the first failure. The caller's transaction rolls back whatever was
+// applyWrites resolves every ID, then checks every version, then validates and applies the basics, the
+// sections and the entries, each list in request order. All bad IDs and all stale versions are listed,
+// in that order; data stops at the first failure. The caller's transaction rolls back whatever was
 // applied before a failure.
-func (a *App) applyWrites(ctx context.Context, tx domain.Tx, userID string, sections []domain.SectionWrite,
-	writes []domain.EntryWrite, locate func(int, error) error,
-) ([]domain.SectionResult, []domain.EntryResult, error) {
+func (a *App) applyWrites(ctx context.Context, tx domain.Tx, userID string, change profileWrites,
+	locate func(int, error) error,
+) (writtenProfile, error) {
+	var none writtenProfile
+	sections, writes := change.sections, change.entries
 	atSection := func(i int, err error) error { return domain.AtBatchIndex(err, "sections", i) }
 	var unknown []domain.Detail
+	var current domain.ProfileBasics
+	if change.basics != nil {
+		var err error
+		if current, err = currentBasics(ctx, tx, userID); err != nil {
+			return none, err
+		}
+		unknown = unknownVariants(current, change.basics.sentVariants)
+	}
 	renamed := make([]domain.ProfileSection, len(sections))
 	for i, write := range sections {
 		if write.SectionID == "" {
@@ -142,7 +200,7 @@ func (a *App) applyWrites(ctx context.Context, tx domain.Tx, userID string, sect
 			continue
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("reading section to rename: %w", err)
+			return none, fmt.Errorf("reading section to rename: %w", err)
 		}
 		renamed[i] = section
 	}
@@ -150,7 +208,7 @@ func (a *App) applyWrites(ctx context.Context, tx domain.Tx, userID string, sect
 	for i, write := range writes {
 		target, missing, err := resolveEntry(ctx, tx, userID, write)
 		if err != nil {
-			return nil, nil, err
+			return none, err
 		}
 		if len(missing) > 0 {
 			unknown = append(unknown, locatedDetails(locate, i, idsNotFound(missing...))...)
@@ -158,10 +216,13 @@ func (a *App) applyWrites(ctx context.Context, tx domain.Tx, userID string, sect
 		targets[i] = target
 	}
 	if len(unknown) > 0 {
-		return nil, nil, idsNotFound(unknown...)
+		return none, idsNotFound(unknown...)
 	}
 
 	var stale []domain.Detail
+	if change.basics != nil && change.basics.expectedVersion != current.Version {
+		stale = append(stale, domain.Detail{Field: "basics.expected_version", Message: "basics changed since you loaded them"})
+	}
 	for i, write := range sections {
 		if write.SectionID != "" && write.ExpectedVersion != renamed[i].Version {
 			detail := domain.Detail{Field: "expected_version", Message: "section changed since you loaded it"}
@@ -175,7 +236,15 @@ func (a *App) applyWrites(ctx context.Context, tx domain.Tx, userID string, sect
 		}
 	}
 	if len(stale) > 0 {
-		return nil, nil, staleWrite(stale...)
+		return none, staleWrite(stale...)
+	}
+
+	var written writtenProfile
+	if change.basics != nil {
+		var err error
+		if written.basics, err = applyBasics(ctx, tx, current, change.basics.next); err != nil {
+			return none, err
+		}
 	}
 
 	sectionResults := make([]domain.SectionResult, len(sections))
@@ -191,7 +260,7 @@ func (a *App) applyWrites(ctx context.Context, tx domain.Tx, userID string, sect
 			section, outcome, err = renameSection(ctx, tx, renamed[i], write.Title)
 		}
 		if err != nil {
-			return nil, nil, atSection(i, err)
+			return none, atSection(i, err)
 		}
 		sectionResults[i] = domain.SectionResult{
 			Index: i, Ref: write.Ref, SectionID: section.ID, Slug: section.Slug, Version: section.Version, Outcome: outcome,
@@ -209,14 +278,52 @@ func (a *App) applyWrites(ctx context.Context, tx domain.Tx, userID string, sect
 		}
 		entry, outcome, err := apply(ctx, tx, targets[i], write)
 		if err != nil {
-			return nil, nil, locate(i, err)
+			return none, locate(i, err)
 		}
 		results[i] = domain.EntryResult{
 			EntryID: entry.ID, SectionID: entry.SectionID, Version: entry.Version,
 			Outcome: outcome, HighlightIDs: orderedHighlightIDs(entry.Data),
 		}
 	}
-	return sectionResults, results, nil
+	written.sections, written.entries = sectionResults, results
+	return written, nil
+}
+
+// unknownVariants lists the sent variant IDs that are not the member's current variants.
+func unknownVariants(current domain.ProfileBasics, sent []domain.SentVariant) []domain.Detail {
+	var unknown []domain.Detail
+	for _, v := range sent {
+		if !slices.ContainsFunc(current.SummaryVariants, func(s domain.SummaryVariant) bool { return s.ID == v.ID }) {
+			field := "basics.summary_variants[" + strconv.Itoa(v.Index) + "].id"
+			unknown = append(unknown, domain.Detail{Field: field, Message: v.ID + " not found"})
+		}
+	}
+	return unknown
+}
+
+// applyBasics merges the sent variants into the stored ones and writes the basics when a stored value
+// changes. The browser save replaces the variant list instead.
+func applyBasics(ctx context.Context, tx domain.Tx, current, next domain.ProfileBasics) (*domain.BasicsResult, error) {
+	next.SummaryVariants = domain.MergeVariants(current.SummaryVariants, next.SummaryVariants)
+	if len(next.SummaryVariants) > maxVariants {
+		return nil, domain.AtBasics(domain.InvalidField("summary_variants", nil, "must have at most %d items", maxVariants))
+	}
+	saved, err := storeBasics(ctx, tx, current, next)
+	if err != nil {
+		return nil, err
+	}
+	outcome := "updated"
+	switch {
+	case current.Version == 0:
+		outcome = "created"
+	case saved.Version == current.Version:
+		outcome = "unchanged"
+	}
+	ids := []string{}
+	for _, v := range saved.SummaryVariants {
+		ids = append(ids, v.ID)
+	}
+	return &domain.BasicsResult{Outcome: outcome, Version: saved.Version, SummaryVariantIDs: ids}, nil
 }
 
 // renameSection writes a new title and version, or nothing when the title is already stored.

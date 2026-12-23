@@ -70,11 +70,9 @@ func (a *App) writeProfileBasics(ctx context.Context, tx domain.Tx, userID strin
 	if err != nil {
 		return domain.ProfileBasics{}, err
 	}
-	current, err := tx.ProfileBasicsByUser(ctx, userID)
-	if errors.Is(err, domain.ErrNotFound) {
-		current = domain.EmptyProfileBasics(userID)
-	} else if err != nil {
-		return domain.ProfileBasics{}, fmt.Errorf("reading profile basics: %w", err)
+	current, err := currentBasics(ctx, tx, userID)
+	if err != nil {
+		return domain.ProfileBasics{}, err
 	}
 	if expectedVersion != current.Version {
 		return domain.ProfileBasics{}, fmt.Errorf("saving profile basics at version %d, stored %d: %w %w",
@@ -85,21 +83,42 @@ func (a *App) writeProfileBasics(ctx context.Context, tx domain.Tx, userID strin
 			})
 	}
 
-	next := valid
-	next.UserID = userID
-	next.Version = current.Version + 1
-	saved := next
-	// Equal content keeps the stored row and version, but the revision check still runs:
-	// after a snapshot schema bump the same content hashes differently (profile-snapshot.v1 section 3).
-	if current.Version > 0 && current.SameContent(next) {
-		saved = current
-	} else if err := tx.UpsertProfileBasics(ctx, next); err != nil {
-		return domain.ProfileBasics{}, fmt.Errorf("writing profile basics: %w", err)
+	// An unchanged save still runs the revision check: after a snapshot schema bump the same content
+	// hashes differently (profile-snapshot.v1 section 3).
+	saved, err := storeBasics(ctx, tx, current, valid)
+	if err != nil {
+		return domain.ProfileBasics{}, err
 	}
 	if _, err := a.appendRevisionIfChanged(ctx, tx, userID, browserWriter, starting, ""); err != nil {
 		return domain.ProfileBasics{}, err
 	}
 	return saved, nil
+}
+
+// currentBasics reads the member's basics, or the version 0 state before their first save.
+func currentBasics(ctx context.Context, tx domain.Tx, userID string) (domain.ProfileBasics, error) {
+	current, err := tx.ProfileBasicsByUser(ctx, userID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.EmptyProfileBasics(userID), nil
+	}
+	if err != nil {
+		return domain.ProfileBasics{}, fmt.Errorf("reading profile basics: %w", err)
+	}
+	return current, nil
+}
+
+// storeBasics writes next over current at the following version and returns the stored row. Equal
+// content keeps the row and its version.
+func storeBasics(ctx context.Context, tx domain.Tx, current, next domain.ProfileBasics) (domain.ProfileBasics, error) {
+	next.UserID = current.UserID
+	next.Version = current.Version + 1
+	if current.Version > 0 && current.SameContent(next) {
+		return current, nil
+	}
+	if err := tx.UpsertProfileBasics(ctx, next); err != nil {
+		return domain.ProfileBasics{}, fmt.Errorf("writing profile basics: %w", err)
+	}
+	return next, nil
 }
 
 // startingSnapshot returns the member's untouched profile when they have no revision yet, and nil

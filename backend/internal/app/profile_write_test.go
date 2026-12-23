@@ -761,7 +761,7 @@ func TestBatchUpsertRefusals(t *testing.T) {
 		"empty entries":    {batchInput(), "invalid_input", []string{"- entries"}},
 		"201 entries":      {batchInput(many...), "invalid_input", []string{"- entries"}},
 		"entries not list": {`{"schema_version":1,"entries":{}}`, "invalid_input", []string{"- entries"}},
-		"basics":           {`{"schema_version":1,"basics":{}}`, "invalid_input", []string{"- basics"}},
+		"basics":           {`{"schema_version":1,"basics":{}}`, "invalid_input", []string{"- basics.expected_version"}},
 		"undeclared ref":   {batchInput(good, `{"section_ref":"x","data":{}}`), "invalid_input", []string{"1 entries.section_ref"}},
 		"item not object":  {batchInput(good, `7`), "invalid_input", []string{"1 entries"}},
 		"missing data":     {batchInput(`{"section_id":"` + workSectionID + `"}`), "invalid_input", []string{"0 entries.data"}},
@@ -1071,5 +1071,25 @@ func TestBatchUpsertSectionCap(t *testing.T) {
 	result, err := env.batch(sectionInput([]string{renameItem(workSectionID, 1, "Experience")}))
 	if err != nil || result.Sections[0].Outcome != "updated" {
 		t.Errorf("rename at the cap = %+v, %v", result, err)
+	}
+}
+
+func batchBasicsInput(version int, custom string, variants ...string) string {
+	return `{"schema_version":1,"basics":{"expected_version":` + strconv.Itoa(version) +
+		`,"name":"Jordan Example","title":"","email":"","phone":"","location":{},"links":[],"summary_variants":[` +
+		strings.Join(variants, ",") + `],"custom":` + custom + `}}`
+}
+
+func TestBatchUpsertBasicsCustomNumbers(t *testing.T) {
+	env := newWriteEnv(t, Options{})
+	env.wantBatchError(batchBasicsInput(1, `{"stats":{"count":1e999}}`), "invalid_input", "- basics.custom.stats.count")
+
+	if _, err := env.batch(batchBasicsInput(1, `{"ratio":1.50}`)); err != nil {
+		t.Fatal(err)
+	}
+	// Number tokens are stored as written, as PUT /profile/basics stores them.
+	stored := env.store.profileBasics[env.auth.User.ID]
+	if got := stored.Custom["ratio"]; got != json.Number("1.50") {
+		t.Errorf("ratio = %#v", got)
 	}
 }

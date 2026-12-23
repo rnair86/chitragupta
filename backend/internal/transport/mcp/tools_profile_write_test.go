@@ -846,7 +846,7 @@ func TestBatchUpsertRejectsAndLeavesTheKeyFree(t *testing.T) {
 			`"details":[{"index":1,"field":"entries.data.startDate","message":"must be a date written YYYY, YYYY-MM or YYYY-MM-DD"}]`,
 		},
 		"empty":  {batchArgs(key), `"details":[{"field":"entries","message":"Send basics, sections or entries"}]`},
-		"basics": {batchArgs(map[string]any{"basics": map[string]any{}}, good), `"field":"basics","message":"Unknown field"`},
+		"basics": {batchArgs(map[string]any{"basics": map[string]any{}}, good), `"field":"basics.expected_version","message":"is required"`},
 		"ref":    {batchArgs(key, map[string]any{"section_ref": "talks", "data": map[string]any{}}), `"field":"entries.section_ref"`},
 	} {
 		if text, isError := env.read(t, session, batchTool, tc.args); !isError || !strings.Contains(text, `"code":"invalid_input"`) || !strings.Contains(text, tc.want) {
@@ -904,8 +904,7 @@ func withoutDescriptions(v any) any {
 	return v
 }
 
-// The advertised input schema is profile-write.v1 section 7.1, apart from descriptions and basics,
-// which the tool does not take yet.
+// The advertised input schema is profile-write.v1 section 7.1, apart from descriptions.
 func TestBatchUpsertInputSchemaMatchesTheContract(t *testing.T) {
 	env := newSaveToolEnv(t)
 	session, _ := env.importSession(t, env.alice.ID)
@@ -920,7 +919,6 @@ func TestBatchUpsertInputSchemaMatchesTheContract(t *testing.T) {
 	if err := json.Unmarshal(contractJSON(t, "### 7.1 Input schemas"), &want); err != nil {
 		t.Fatal(err)
 	}
-	delete(want["properties"].(map[string]any), "basics")
 	if !reflect.DeepEqual(withoutDescriptions(got), want) {
 		t.Errorf("inputSchema = %s", raw)
 	}
@@ -1072,5 +1070,210 @@ func TestBatchUpsertAtTheSectionCap(t *testing.T) {
 	}})
 	if got.Sections[0].Outcome != "updated" || len(env.sections(t, env.alice.ID)) != domain.MaxLiveSections {
 		t.Errorf("rename at the cap = %+v", got.Sections)
+	}
+}
+
+func basicsArgs(version int, variants ...any) map[string]any {
+	return map[string]any{
+		"expected_version": version, "name": "Jordan Example", "title": "Data Engineer", "email": "jordan@example.com", "phone": "",
+		"location": map[string]any{"city": "Springfield"}, "links": []any{map[string]any{"label": "Portfolio", "url": "https://example.com/j"}},
+		"summary_variants": append([]any{}, variants...), "custom": map[string]any{"monogram": "JE"},
+	}
+}
+
+func variant(id, name string) map[string]any {
+	v := map[string]any{"name": name, "summary": "Summary for " + name}
+	if id != "" {
+		v["id"] = id
+	}
+	return v
+}
+
+func basicsOnly(basics map[string]any) map[string]any {
+	return map[string]any{"schema_version": 1, "basics": basics}
+}
+
+func (e *saveToolEnv) basics(t *testing.T, userID string) domain.ProfileBasics {
+	t.Helper()
+	profile, err := e.app.GetProfile(t.Context(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return profile.Basics
+}
+
+func variantNames(b domain.ProfileBasics) []string {
+	names := []string{}
+	for _, v := range b.SummaryVariants {
+		names = append(names, v.Name)
+	}
+	return names
+}
+
+func variantIDs(b domain.ProfileBasics) []string {
+	ids := []string{}
+	for _, v := range b.SummaryVariants {
+		ids = append(ids, v.ID)
+	}
+	return ids
+}
+
+func TestBatchUpsertBasicsCreatesAndReportsUnchanged(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.bob.ID)
+	work := env.sectionBySlug(t, env.bob.ID, "work")
+	args := batchArgs(map[string]any{"basics": basicsArgs(0, variant("", "Default")), "idempotency_key": "import"}, newItem(work.ID, workEntry()))
+
+	got, first := env.batched(t, session, args)
+	env.wantSchemaValid(t, session, first)
+	stored := env.basics(t, env.bob.ID)
+	want := &domain.BasicsResult{Outcome: "created", Version: 1, SummaryVariantIDs: variantIDs(stored)}
+	if !reflect.DeepEqual(got.Basics, want) || stored.Name != "Jordan Example" || stored.Version != 1 || len(stored.SummaryVariants) != 1 {
+		t.Errorf("basics = %+v, stored %+v", got.Basics, stored)
+	}
+	// Basics and entries are one change: the starting profile, then this call.
+	if revs := env.revisions(t, env.bob.ID); len(revs) != 2 || revs[0].CreatedBy != "agent" {
+		t.Errorf("revisions = %+v", revs)
+	}
+	// A replay answers the first call's basics, although their version has moved on.
+	if _, replay := env.batched(t, session, args); replay != first {
+		t.Errorf("replay = %s, want %s", replay, first)
+	}
+
+	same := basicsOnly(basicsArgs(1, variant(stored.SummaryVariants[0].ID, "Default")))
+	again, text := env.batched(t, session, same)
+	env.wantSchemaValid(t, session, text)
+	want = &domain.BasicsResult{Outcome: "unchanged", Version: 1, SummaryVariantIDs: variantIDs(stored)}
+	if !reflect.DeepEqual(again.Basics, want) || again.Revision != nil || len(env.revisions(t, env.bob.ID)) != 2 {
+		t.Errorf("unchanged = %s", text)
+	}
+
+	_, without := env.batched(t, session, batchArgs(nil, newItem(work.ID, workEntry())))
+	if strings.Contains(without, `"basics"`) {
+		t.Errorf("basics not sent, yet answered: %s", without)
+	}
+	if logs := env.logs.String(); strings.Contains(logs, "Jordan Example") || strings.Contains(logs, "Summary for") {
+		t.Errorf("basics text was logged: %s", logs)
+	}
+}
+
+func TestBatchUpsertBasicsMergesVariants(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.bob.ID)
+	env.batched(t, session, basicsOnly(basicsArgs(0, variant("", "A"), variant("", "B"), variant("", "C"))))
+	ids := variantIDs(env.basics(t, env.bob.ID))
+
+	// A partial list keeps places and appends; links, location and custom are replaced.
+	partial := basicsArgs(1, variant("", "D"), variant(strings.ToUpper(ids[1]), "B2"))
+	partial["links"], partial["location"], partial["custom"] = []any{}, map[string]any{}, map[string]any{}
+	got, _ := env.batched(t, session, basicsOnly(partial))
+	stored := env.basics(t, env.bob.ID)
+	if names := variantNames(stored); !slices.Equal(names, []string{"A", "B2", "C", "D"}) {
+		t.Errorf("partial = %v", names)
+	}
+	if got.Basics.Outcome != "updated" || got.Basics.Version != 2 || !slices.Equal(got.Basics.SummaryVariantIDs, variantIDs(stored)) ||
+		len(stored.Links) != 0 || stored.Location != (domain.Location{}) || len(stored.Custom) != 0 {
+		t.Errorf("result = %+v, stored %+v", got.Basics, stored)
+	}
+
+	// Listing every current variant sets the order.
+	ids = variantIDs(stored)
+	env.batched(t, session, basicsOnly(basicsArgs(2,
+		variant(ids[3], "D"), variant("", "E"), variant(ids[2], "C"), variant(ids[1], "B2"), variant(ids[0], "A"))))
+	if names := variantNames(env.basics(t, env.bob.ID)); !slices.Equal(names, []string{"D", "E", "C", "B2", "A"}) {
+		t.Errorf("complete = %v", names)
+	}
+}
+
+func TestBatchUpsertBasicsRefusalsWriteNothing(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.bob.ID)
+	work := env.sectionBySlug(t, env.bob.ID, "work")
+	var twenty []any
+	for range 20 {
+		twenty = append(twenty, variant("", "V"))
+	}
+	env.batched(t, session, basicsOnly(basicsArgs(0, twenty...)))
+	before, revisions := env.basics(t, env.bob.ID), len(env.revisions(t, env.bob.ID))
+	id := before.SummaryVariants[0].ID
+	unknown := domain.NewID()
+
+	with := func(key string, value any) map[string]any {
+		b := basicsArgs(1)
+		b[key] = value
+		return b
+	}
+	without := func(key string) map[string]any {
+		b := basicsArgs(1)
+		delete(b, key)
+		return b
+	}
+	staleEntry := map[string]any{"section_id": unknown, "data": map[string]any{}}
+	for name, tc := range map[string]struct {
+		args map[string]any
+		code string
+		want string
+	}{
+		"21 merged": {basicsOnly(basicsArgs(1, variant("", "one more"))), "invalid_input",
+			`"field":"basics.summary_variants","message":"must have at most 20 items"`},
+		"unknown variant": {basicsOnly(basicsArgs(1, variant(id, "a"), variant(unknown, "b"))), "not_found",
+			`"details":[{"field":"basics.summary_variants[1].id","message":"` + unknown + ` not found"}]`},
+		"unknown variant and section, stale basics": {batchArgs(map[string]any{"basics": basicsArgs(9, variant(unknown, "b"))}, staleEntry), "not_found",
+			`"field":"basics.summary_variants[0].id"`},
+		"stale": {basicsOnly(basicsArgs(9)), "conflict",
+			`"details":[{"field":"basics.expected_version","message":"basics changed since you loaded them"}]`},
+		"stale basics and section": {map[string]any{"schema_version": 1, "basics": basicsArgs(0),
+			"sections": []any{map[string]any{"section_id": work.ID, "expected_version": 9, "title": "T"}}}, "conflict",
+			`"details":[{"field":"basics.expected_version","message":"basics changed since you loaded them"},{"index":0,"field":"sections.expected_version"`},
+		"duplicate variant": {basicsOnly(basicsArgs(1, variant(id, "a"), variant(strings.ToUpper(id), "b"))), "invalid_input",
+			`"field":"basics.summary_variants[1].id"`},
+		"missing field":    {basicsOnly(without("phone")), "invalid_input", `"field":"basics.phone","message":"is required"`},
+		"missing version":  {basicsOnly(without("expected_version")), "invalid_input", `"field":"basics.expected_version"`},
+		"negative version": {basicsOnly(with("expected_version", -1)), "invalid_input", `"field":"basics.expected_version"`},
+		"unknown key":      {basicsOnly(with("nickname", "x")), "invalid_input", `"field":"basics.nickname","message":"Unknown field"`},
+		"not an object":    {map[string]any{"schema_version": 1, "basics": nil}, "invalid_input", `"field":"basics"`},
+		"name type":        {basicsOnly(with("name", 1)), "invalid_input", `"field":"basics.name"`},
+		"location type":    {basicsOnly(with("location", "here")), "invalid_input", `"field":"basics.location"`},
+		"location key":     {basicsOnly(with("location", map[string]any{"planet": "x"})), "invalid_input", `"field":"basics.location.planet"`},
+		"location value":   {basicsOnly(with("location", map[string]any{"city": 1})), "invalid_input", `"field":"basics.location.city"`},
+		"links type":       {basicsOnly(with("links", "x")), "invalid_input", `"field":"basics.links"`},
+		"link type":        {basicsOnly(with("links", []any{"x"})), "invalid_input", `"field":"basics.links[0]"`},
+		"link key":         {basicsOnly(with("links", []any{map[string]any{"label": "a", "url": "https://example.com", "x": 1}})), "invalid_input", `"field":"basics.links[0].x"`},
+		"link missing url": {basicsOnly(with("links", []any{map[string]any{"label": "a"}})), "invalid_input", `"field":"basics.links[0].url","message":"is required"`},
+		"bad url": {basicsOnly(with("links", []any{map[string]any{"label": "a", "url": "https://example.com"}, map[string]any{"label": "b", "url": "ftp://x"}})),
+			"invalid_input", `"field":"basics.links[1].url"`},
+		"variant type":      {basicsOnly(with("summary_variants", []any{1})), "invalid_input", `"field":"basics.summary_variants[0]"`},
+		"variant id":        {basicsOnly(basicsArgs(1, variant("nope", "a"))), "invalid_input", `"field":"basics.summary_variants[0].id"`},
+		"variant id blank":  {basicsOnly(with("summary_variants", []any{map[string]any{"id": "", "name": "a", "summary": "s"}})), "invalid_input", `"field":"basics.summary_variants[0].id"`},
+		"variant id spaces": {basicsOnly(with("summary_variants", []any{map[string]any{"id": " \t ", "name": "a", "summary": "s"}})), "invalid_input", `"field":"basics.summary_variants[0].id"`},
+		"variant id padded": {basicsOnly(basicsArgs(1, variant(" "+id+" ", "a"))), "invalid_input", `"field":"basics.summary_variants[0].id"`},
+		"variant summary":   {basicsOnly(with("summary_variants", []any{map[string]any{"name": "a"}})), "invalid_input", `"field":"basics.summary_variants[0].summary"`},
+		"custom type":       {basicsOnly(with("custom", []any{})), "invalid_input", `"field":"basics.custom"`},
+		"values before duplicates": {map[string]any{"schema_version": 1, "basics": with("email", "nope"),
+			"sections": []any{map[string]any{"ref": "a", "title": "A"}, map[string]any{"ref": "a", "title": "B"}}}, "invalid_input",
+			`"field":"basics.email"`},
+	} {
+		text, isError := env.read(t, session, batchTool, tc.args)
+		env.wantSchemaValid(t, session, text)
+		if !isError || !strings.Contains(text, `"code":"`+tc.code+`"`) || !strings.Contains(text, tc.want) {
+			t.Errorf("%s = %s, want %s %s", name, text, tc.code, tc.want)
+		}
+	}
+	if after := env.basics(t, env.bob.ID); !reflect.DeepEqual(after, before) || len(env.revisions(t, env.bob.ID)) != revisions {
+		t.Errorf("refused batches wrote: %+v", after)
+	}
+}
+
+// A failure after basics were applied rolls them back.
+func TestBatchUpsertBasicsRollsBackWithAnEntry(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.bob.ID)
+	work := env.sectionBySlug(t, env.bob.ID, "work")
+	args := batchArgs(map[string]any{"basics": basicsArgs(0)}, newItem(work.ID, map[string]any{}))
+	if text, isError := env.read(t, session, batchTool, args); !isError || !strings.Contains(text, `"field":"entries.data.`) {
+		t.Fatalf("result = %s", text)
+	}
+	if b := env.basics(t, env.bob.ID); b.Version != 0 || len(env.revisions(t, env.bob.ID)) != 0 {
+		t.Errorf("basics = %+v", b)
 	}
 }
