@@ -39,8 +39,8 @@ type SectionWrite struct {
 }
 
 // EntryWrite is one entry to create or update that passed the shape checks. A create has SectionID,
-// or in a batch SectionRef; EntryID, ExpectedVersion, RemoveHighlightIDs and SentHighlights on an update. DisplayStyle
-// is "" and IsFeatured nil when the caller left them out.
+// or in a batch SectionRef. EntryID, ExpectedVersion, RemoveHighlightIDs and SentHighlights are set
+// on an update. DisplayStyle is "" and IsFeatured nil when the caller left them out.
 type EntryWrite struct {
 	SectionID          string
 	SectionRef         string

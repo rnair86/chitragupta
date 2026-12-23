@@ -12,7 +12,7 @@ import (
 const entryItemProperties = `
     "entry_id": {"description": "Required to update an entry.", "$ref": "#/$defs/uuid"},
     "expected_version": {"description": "Required to update an entry: the version get_profile reported.", "type": "integer", "minimum": 1},
-    "section_id": {"description": "Required to create an entry. Not allowed on an update.", "$ref": "#/$defs/uuid"},
+    "section_id": {"description": "Creates only: the section the new entry joins. Not allowed on an update.", "$ref": "#/$defs/uuid"},
     "data": {"type": "object"},
     "remove_highlight_ids": {
       "description": "Updates only: the only way to delete highlights.",

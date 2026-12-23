@@ -375,7 +375,7 @@ func checkEntryFlags(entryType domain.EntryType, req domain.EntryWrite) error {
 
 // staleWrite is the conflict of one or more stale expected_version values.
 func staleWrite(details ...domain.Detail) error {
-	return fmt.Errorf("checking entry versions: %w %w", domain.ErrConflict, &domain.Error{
+	return fmt.Errorf("checking versions: %w %w", domain.ErrConflict, &domain.Error{
 		Code:    "conflict",
 		Message: "Your profile changed since you loaded it",
 		Details: details,

@@ -60,6 +60,7 @@ func TestParseEntryWriteFailures(t *testing.T) {
 		{"key not text", with(`"idempotency_key":1`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"},
 		{"null key", with(`"idempotency_key":null`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"},
 		{"expected version", with(`"expected_version":1`), "invalid_input", "expected_version", "is not allowed when creating an entry"},
+		{"section ref is for batches", with(`"section_ref":"a"`), "invalid_input", "section_ref", "Unknown field"},
 		{"removed highlights", with(`"remove_highlight_ids":[]`), "invalid_input", "remove_highlight_ids", "is not allowed when creating an entry"},
 		{"no section", `{"schema_version":1,"data":{}}`, "invalid_input", "section_id", "is required"},
 		{"section not a uuid", `{"schema_version":1,"section_id":"work","data":{}}`, "invalid_input", "section_id", "must be a UUID"},
