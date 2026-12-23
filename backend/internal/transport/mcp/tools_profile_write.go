@@ -12,7 +12,7 @@ import (
 const entryItemProperties = `
     "entry_id": {"description": "Required to update an entry.", "$ref": "#/$defs/uuid"},
     "expected_version": {"description": "Required to update an entry: the version get_profile reported.", "type": "integer", "minimum": 1},
-    "section_id": {"description": "Required to create an entry. Not allowed on an update.", "$ref": "#/$defs/uuid"},
+    "section_id": {"description": "Creates only: the section the new entry joins. Not allowed on an update.", "$ref": "#/$defs/uuid"},
     "data": {"type": "object"},
     "remove_highlight_ids": {
       "description": "Updates only: the only way to delete highlights.",
@@ -45,7 +45,7 @@ var profileEntryInputSchema = json.RawMessage(`{
   }
 }`)
 
-// profile-write.v1 section 7.1 without basics, sections and section_ref, which the tool does not take yet.
+// profile-write.v1 section 7.1 without basics, which the tool does not take yet.
 var batchUpsertInputSchema = json.RawMessage(`{
   "type": "object",
   "additionalProperties": false,
@@ -57,6 +57,35 @@ var batchUpsertInputSchema = json.RawMessage(`{
       "type": "string",
       "pattern": "^[A-Za-z0-9._:-]{1,128}$"
     },
+    "sections": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Renames a section.",
+            "additionalProperties": false,
+            "required": ["section_id", "expected_version", "title"],
+            "properties": {
+              "section_id": {"$ref": "#/$defs/uuid"},
+              "expected_version": {"description": "The version get_profile reported for the section.", "type": "integer", "minimum": 1},
+              "title": {"type": "string"}
+            }
+          },
+          {
+            "type": "object",
+            "description": "Creates a custom section.",
+            "additionalProperties": false,
+            "required": ["ref", "title"],
+            "properties": {
+              "ref": {"description": "A name for entries of this call to use as section_ref. Not stored.", "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,64}$"},
+              "title": {"type": "string"}
+            }
+          }
+        ]
+      }
+    },
     "entries": {
       "type": "array",
       "maxItems": 200,
@@ -65,6 +94,7 @@ var batchUpsertInputSchema = json.RawMessage(`{
         "additionalProperties": false,
         "required": ["data"],
         "properties": {
+          "section_ref": {"description": "Creates only, instead of section_id: the ref of a section this call creates.", "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,64}$"},
           ` + entryItemProperties + `
         }
       }
@@ -161,7 +191,22 @@ var profileEntryOutputSchema = writeOutputSchema(`"entry"`, `
         }`)
 
 var batchUpsertOutputSchema = writeOutputSchema(`"sections", "entries"`, `
-        "sections": {"type": "array", "maxItems": 0},
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["index", "section_id", "slug", "version", "outcome"],
+            "properties": {
+              "index": {"type": "integer", "minimum": 0},
+              "ref": {"type": "string"},
+              "section_id": {"$ref": "#/$defs/uuid"},
+              "slug": {"type": "string"},
+              "version": {"type": "integer", "minimum": 1},
+              "outcome": {"type": "string", "enum": ["created", "updated", "unchanged"]}
+            }
+          }
+        },
         "entries": {
           "type": "array",
           "items": {
@@ -174,10 +219,13 @@ var batchUpsertOutputSchema = writeOutputSchema(`"sections", "entries"`, `
           }
         }`)
 
-const batchUpsertDescription = "Create and update many entries of the Master Profile in one all-or-nothing call, at most 200, " +
-	"recorded as one undoable change. Each item of entries works like add_or_update_profile_entry: section_id and " +
-	"data to create; entry_id, expected_version and data to update. Results are in request order, and an error " +
-	"names the item by index. Send an idempotency_key to retry safely when an answer is lost."
+const batchUpsertDescription = "Create and update many entries of the Master Profile, and create or rename sections, " +
+	"in one all-or-nothing call recorded as one change. At most 200 entries and 50 sections. Each item of entries " +
+	"works like add_or_update_profile_entry: section_id and data to create; entry_id, expected_version and data " +
+	"to update. Each item of sections either renames (section_id, expected_version, title) or creates a custom " +
+	"section (ref, title); a new entry names a section created in the same call with section_ref. Sections are " +
+	"applied first. Undoing the change does not remove a created section. Results are in request order, and an " +
+	"error names the item by index. Send an idempotency_key to retry safely when an answer is lost."
 
 const profileEntryDescription = "Create or update one entry of the Master Profile; data follows the section's " +
 	"entry type. To create, send section_id from get_profile; new highlights carry text only, and every " +

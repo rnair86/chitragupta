@@ -279,6 +279,12 @@ func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
 			input := batchInput(createItem(workSectionID, newWorkData), createItem(workSectionID, keptWorkData))
 			return operation{env.store, func() error { return discard(env.batch(input)) }}
 		}},
+		{name: "BatchUpsertProfileEntries with sections", prepare: func(t *testing.T) operation {
+			env := newSectionEnv(t)
+			input := sectionInput([]string{createSectionItem("talks", "Talks"), renameItem(workSectionID, 1, "Experience")},
+				refItem("talks", talkData))
+			return operation{env.store, func() error { return discard(env.batch(input)) }}
+		}},
 		{name: "AuthenticateAPIToken used a moment ago", prepare: memberOperation(func(t *testing.T, svc *App, _ *fakeStore, userID string) func() error {
 			_, raw, err := svc.CreateAPIToken(t.Context(), userID, tokenInput)
 			if err != nil {

@@ -34,14 +34,14 @@ func (a *App) writeEntryForToken(ctx context.Context, auth AuthToken, args []byt
 	}
 	record := domain.IdempotencyRecord{Key: req.IdempotencyKey, Tool: domain.AddOrUpdateProfileEntryTool, RequestHash: req.RequestHash}
 	asIs := func(_ int, err error) error { return err }
-	return a.writeProfileForToken(ctx, auth, record, []domain.EntryWrite{req.EntryWrite}, asIs,
-		func(revision *domain.WrittenRevision, entries []domain.EntryResult) any {
+	return a.writeProfileForToken(ctx, auth, record, nil, []domain.EntryWrite{req.EntryWrite}, asIs,
+		func(revision *domain.WrittenRevision, _ []domain.SectionResult, entries []domain.EntryResult) any {
 			return domain.EntryWriteResult{Revision: revision, Entry: entries[0]}
 		})
 }
 
-// BatchUpsertProfileEntries runs profile-write.v1 section 4.1 over every entry of a batch and returns
-// the compact JSON of the result. The whole call counts once against WRITE_RATE.
+// BatchUpsertProfileEntries runs profile-write.v1 section 4.1 over every section and entry of a batch
+// and returns the compact JSON of the result. The whole call counts once against WRITE_RATE.
 func (a *App) BatchUpsertProfileEntries(ctx context.Context, auth AuthToken, args []byte) ([]byte, error) {
 	if err := a.allowWrite(auth.User.ID); err != nil {
 		return nil, err
@@ -60,9 +60,9 @@ func (a *App) writeBatchForToken(ctx context.Context, auth AuthToken, args []byt
 	}
 	record := domain.IdempotencyRecord{Key: req.IdempotencyKey, Tool: domain.BatchUpsertProfileEntriesTool, RequestHash: req.RequestHash}
 	atItem := func(i int, err error) error { return domain.AtBatchIndex(err, "entries", i) }
-	return a.writeProfileForToken(ctx, auth, record, req.Entries, atItem,
-		func(revision *domain.WrittenRevision, entries []domain.EntryResult) any {
-			result := domain.BatchWriteResult{Revision: revision, Sections: []struct{}{}, Entries: make([]domain.BatchEntryResult, len(entries))}
+	return a.writeProfileForToken(ctx, auth, record, req.Sections, req.Entries, atItem,
+		func(revision *domain.WrittenRevision, sections []domain.SectionResult, entries []domain.EntryResult) any {
+			result := domain.BatchWriteResult{Revision: revision, Sections: sections, Entries: make([]domain.BatchEntryResult, len(entries))}
 			for i, entry := range entries {
 				result.Entries[i] = domain.BatchEntryResult{Index: i, EntryResult: entry}
 			}
@@ -71,10 +71,11 @@ func (a *App) writeBatchForToken(ctx context.Context, auth AuthToken, args []byt
 }
 
 // writeProfileForToken is the write transaction of both profile write tools: it re-checks the token,
-// answers a replay, or applies writes, appends at most one agent revision and encodes what result
-// builds. locate places an item's error in the calling tool's input.
-func (a *App) writeProfileForToken(ctx context.Context, auth AuthToken, record domain.IdempotencyRecord, writes []domain.EntryWrite,
-	locate func(int, error) error, result func(*domain.WrittenRevision, []domain.EntryResult) any,
+// answers a replay, or applies the section and entry writes, appends at most one agent revision and
+// encodes what result builds. locate places an entry's error in the calling tool's input.
+func (a *App) writeProfileForToken(ctx context.Context, auth AuthToken, record domain.IdempotencyRecord,
+	sections []domain.SectionWrite, writes []domain.EntryWrite, locate func(int, error) error,
+	result func(*domain.WrittenRevision, []domain.SectionResult, []domain.EntryResult) any,
 ) ([]byte, error) {
 	var response []byte
 	err := a.store.InTx(ctx, func(tx domain.Tx) error {
@@ -90,7 +91,7 @@ func (a *App) writeProfileForToken(ctx context.Context, auth AuthToken, record d
 			if err != nil {
 				return nil, err
 			}
-			entries, err := a.writeEntries(ctx, tx, token.UserID, writes, locate)
+			written, entries, err := a.applyWrites(ctx, tx, token.UserID, sections, writes, locate)
 			if err != nil {
 				return nil, err
 			}
@@ -99,11 +100,11 @@ func (a *App) writeProfileForToken(ctx context.Context, auth AuthToken, record d
 			if err != nil {
 				return nil, err
 			}
-			var written *domain.WrittenRevision
+			var appended *domain.WrittenRevision
 			if revision != nil {
-				written = &domain.WrittenRevision{ID: revision.ID, Version: revision.Version}
+				appended = &domain.WrittenRevision{ID: revision.ID, Version: revision.Version}
 			}
-			encoded, err := json.Marshal(result(written, entries))
+			encoded, err := json.Marshal(result(appended, written, entries))
 			if err != nil {
 				return nil, fmt.Errorf("encoding the result: %w", err)
 			}
@@ -120,16 +121,36 @@ type entryTarget struct {
 	entry   domain.ProfileEntry
 }
 
-// writeEntries resolves every ID, then checks every version, then validates and applies the writes in
-// order. All bad IDs and all stale versions are listed; data stops at the first failure. The caller's
-// transaction rolls back whatever was applied before a failure.
-func (a *App) writeEntries(ctx context.Context, tx domain.Tx, userID string, writes []domain.EntryWrite, locate func(int, error) error) ([]domain.EntryResult, error) {
-	targets := make([]entryTarget, len(writes))
+// applyWrites resolves every ID, then checks every version, then validates and applies the sections
+// and after them the entries, each in request order. All bad IDs and all stale versions are listed,
+// sections first; data stops at the first failure. The caller's transaction rolls back whatever was
+// applied before a failure.
+func (a *App) applyWrites(ctx context.Context, tx domain.Tx, userID string, sections []domain.SectionWrite,
+	writes []domain.EntryWrite, locate func(int, error) error,
+) ([]domain.SectionResult, []domain.EntryResult, error) {
+	atSection := func(i int, err error) error { return domain.AtBatchIndex(err, "sections", i) }
 	var unknown []domain.Detail
+	renamed := make([]domain.ProfileSection, len(sections))
+	for i, write := range sections {
+		if write.SectionID == "" {
+			continue
+		}
+		section, err := tx.ProfileSectionByID(ctx, userID, write.SectionID)
+		if errors.Is(err, domain.ErrNotFound) {
+			missing := domain.Detail{Field: "section_id", Message: write.SectionID + " not found"}
+			unknown = append(unknown, locatedDetails(atSection, i, idsNotFound(missing))...)
+			continue
+		}
+		if err != nil {
+			return nil, nil, fmt.Errorf("reading section to rename: %w", err)
+		}
+		renamed[i] = section
+	}
+	targets := make([]entryTarget, len(writes))
 	for i, write := range writes {
 		target, missing, err := resolveEntry(ctx, tx, userID, write)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if len(missing) > 0 {
 			unknown = append(unknown, locatedDetails(locate, i, idsNotFound(missing...))...)
@@ -137,18 +158,44 @@ func (a *App) writeEntries(ctx context.Context, tx domain.Tx, userID string, wri
 		targets[i] = target
 	}
 	if len(unknown) > 0 {
-		return nil, idsNotFound(unknown...)
+		return nil, nil, idsNotFound(unknown...)
 	}
 
 	var stale []domain.Detail
+	for i, write := range sections {
+		if write.SectionID != "" && write.ExpectedVersion != renamed[i].Version {
+			detail := domain.Detail{Field: "expected_version", Message: "section changed since you loaded it"}
+			stale = append(stale, locatedDetails(atSection, i, staleWrite(detail))...)
+		}
+	}
 	for i, write := range writes {
 		if write.EntryID != "" && write.ExpectedVersion != targets[i].entry.Version {
 			detail := domain.Detail{Field: "expected_version", Message: "entry changed since you loaded it"}
-			stale = append(stale, locatedDetails(locate, i, staleEntry(detail))...)
+			stale = append(stale, locatedDetails(locate, i, staleWrite(detail))...)
 		}
 	}
 	if len(stale) > 0 {
-		return nil, staleEntry(stale...)
+		return nil, nil, staleWrite(stale...)
+	}
+
+	sectionResults := make([]domain.SectionResult, len(sections))
+	created := map[string]domain.ProfileSection{}
+	for i, write := range sections {
+		var section domain.ProfileSection
+		var outcome string
+		var err error
+		if write.SectionID == "" {
+			section, err = insertCustomSection(ctx, tx, userID, write.Title)
+			created[write.Ref], outcome = section, "created"
+		} else {
+			section, outcome, err = renameSection(ctx, tx, renamed[i], write.Title)
+		}
+		if err != nil {
+			return nil, nil, atSection(i, err)
+		}
+		sectionResults[i] = domain.SectionResult{
+			Index: i, Ref: write.Ref, SectionID: section.ID, Slug: section.Slug, Version: section.Version, Outcome: outcome,
+		}
 	}
 
 	results := make([]domain.EntryResult, len(writes))
@@ -157,16 +204,32 @@ func (a *App) writeEntries(ctx context.Context, tx domain.Tx, userID string, wri
 		if write.EntryID != "" {
 			apply = a.updateEntry
 		}
+		if write.SectionRef != "" {
+			targets[i].section = created[write.SectionRef]
+		}
 		entry, outcome, err := apply(ctx, tx, targets[i], write)
 		if err != nil {
-			return nil, locate(i, err)
+			return nil, nil, locate(i, err)
 		}
 		results[i] = domain.EntryResult{
 			EntryID: entry.ID, SectionID: entry.SectionID, Version: entry.Version,
 			Outcome: outcome, HighlightIDs: orderedHighlightIDs(entry.Data),
 		}
 	}
-	return results, nil
+	return sectionResults, results, nil
+}
+
+// renameSection writes a new title and version, or nothing when the title is already stored.
+func renameSection(ctx context.Context, tx domain.Tx, section domain.ProfileSection, title string) (domain.ProfileSection, string, error) {
+	if section.Title == title {
+		return section, "unchanged", nil
+	}
+	section.Title = title
+	section.Version++
+	if err := tx.UpdateProfileSection(ctx, section); err != nil {
+		return domain.ProfileSection{}, "", fmt.Errorf("writing profile section: %w", err)
+	}
+	return section, "updated", nil
 }
 
 // locatedDetails returns the details of a coded error as locate places them.
@@ -180,6 +243,10 @@ func locatedDetails(locate func(int, error) error, i int, err error) []domain.De
 // the member. The highlights of an unresolved entry are not looked at.
 func resolveEntry(ctx context.Context, tx domain.Tx, userID string, write domain.EntryWrite) (entryTarget, []domain.Detail, error) {
 	var target entryTarget
+	// A section_ref names a section this call has yet to create.
+	if write.SectionRef != "" {
+		return target, nil, nil
+	}
 	if write.EntryID == "" {
 		section, err := tx.ProfileSectionByID(ctx, userID, write.SectionID)
 		if errors.Is(err, domain.ErrNotFound) {
@@ -306,9 +373,9 @@ func checkEntryFlags(entryType domain.EntryType, req domain.EntryWrite) error {
 	return nil
 }
 
-// staleEntry is the conflict of one or more stale expected_version values.
-func staleEntry(details ...domain.Detail) error {
-	return fmt.Errorf("checking entry versions: %w %w", domain.ErrConflict, &domain.Error{
+// staleWrite is the conflict of one or more stale expected_version values.
+func staleWrite(details ...domain.Detail) error {
+	return fmt.Errorf("checking versions: %w %w", domain.ErrConflict, &domain.Error{
 		Code:    "conflict",
 		Message: "Your profile changed since you loaded it",
 		Details: details,

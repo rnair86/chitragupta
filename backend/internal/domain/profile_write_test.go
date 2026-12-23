@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -59,6 +60,7 @@ func TestParseEntryWriteFailures(t *testing.T) {
 		{"key not text", with(`"idempotency_key":1`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"},
 		{"null key", with(`"idempotency_key":null`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -"},
 		{"expected version", with(`"expected_version":1`), "invalid_input", "expected_version", "is not allowed when creating an entry"},
+		{"section ref is for batches", with(`"section_ref":"a"`), "invalid_input", "section_ref", "Unknown field"},
 		{"removed highlights", with(`"remove_highlight_ids":[]`), "invalid_input", "remove_highlight_ids", "is not allowed when creating an entry"},
 		{"no section", `{"schema_version":1,"data":{}}`, "invalid_input", "section_id", "is required"},
 		{"section not a uuid", `{"schema_version":1,"section_id":"work","data":{}}`, "invalid_input", "section_id", "must be a UUID"},
@@ -340,7 +342,6 @@ func TestParseBatchWriteFailures(t *testing.T) {
 	}{
 		"not an object":       {[]byte(`[]`), "invalid_input", "", "", nil},
 		"later schema":        {[]byte(`{"schema_version":2}`), "unsupported_schema_version", "schema_version", "Supported versions: 1", nil},
-		"sections":            {[]byte(`{"schema_version":1,"sections":[]}`), "invalid_input", "sections", "Unknown field", nil},
 		"basics":              {[]byte(`{"schema_version":1,"basics":{}}`), "invalid_input", "basics", "Unknown field", nil},
 		"a single-entry key":  {[]byte(`{"schema_version":1,"section_id":"x"}`), "invalid_input", "section_id", "Unknown field", nil},
 		"bad key":             {[]byte(`{"schema_version":1,"idempotency_key":"a b"}`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -", nil},
@@ -349,7 +350,6 @@ func TestParseBatchWriteFailures(t *testing.T) {
 		"null entries":        {[]byte(`{"schema_version":1,"entries":null}`), "invalid_input", "entries", "must be a list", nil},
 		"entries object":      {[]byte(`{"schema_version":1,"entries":{}}`), "invalid_input", "entries", "must be a list", nil},
 		"item not an object":  {batchOf(batchCreate, `null`), "invalid_input", "entries", "must be an object", index(1)},
-		"section_ref":         {batchOf(batchCreate, `{"section_ref":"x","data":{}}`), "invalid_input", "entries.section_ref", "Unknown field", index(1)},
 		"envelope key inside": {batchOf(`{"schema_version":1,"data":{}}`), "invalid_input", "entries.schema_version", "Unknown field", index(0)},
 		"empty item key":      {batchOf(`{"":1}`), "invalid_input", `entries.""`, "Unknown field", index(0)},
 		"create with version": {
@@ -428,10 +428,127 @@ func TestParseBatchWriteIdempotencyKey(t *testing.T) {
 	}
 }
 
+func TestParseBatchWriteSections(t *testing.T) {
+	got, err := ParseBatchWrite([]byte(`{"schema_version":1,"sections":[` +
+		`{"section_id":"` + strings.ToUpper(entrySectionID) + `","expected_version":2,"title":"  Experience "},` +
+		`{"ref":"talks.v1:a_B-2","title":"Talks"}],` +
+		`"entries":[{"section_ref":"talks.v1:a_B-2","data":{}},{"section_ref":"talks.v1:a_B-2","data":{}},` + batchCreate + `]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := BatchWriteRequest{
+		Sections: []SectionWrite{
+			{SectionID: entrySectionID, ExpectedVersion: 2, Title: "Experience"},
+			{Ref: "talks.v1:a_B-2", Title: "Talks"},
+		},
+		Entries: []EntryWrite{
+			{SectionRef: "talks.v1:a_B-2", Data: map[string]any{}},
+			{SectionRef: "talks.v1:a_B-2", Data: map[string]any{}},
+			{SectionID: entrySectionID, Data: map[string]any{}},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("request = %+v, want %+v", got, want)
+	}
+
+	// Either list alone is enough, and an empty one is allowed beside a filled one.
+	for _, input := range []string{
+		`{"schema_version":1,"sections":[{"ref":"a","title":"A"}]}`,
+		`{"schema_version":1,"sections":[{"ref":"a","title":"A"}],"entries":[]}`,
+		`{"schema_version":1,"sections":[],"entries":[` + batchCreate + `]}`,
+	} {
+		if _, err := ParseBatchWrite([]byte(input)); err != nil {
+			t.Errorf("%s = %v", input, err)
+		}
+	}
+}
+
+func TestParseBatchWriteSectionFailures(t *testing.T) {
+	const (
+		refPattern = "must be 1 to 64 characters from A-Z a-z 0-9 . _ : -"
+		rename     = `{"section_id":"` + entrySectionID + `","expected_version":1,"title":"A"}`
+		create     = `{"ref":"a","title":"A"}`
+		byRef      = `{"section_ref":"a","data":{}}`
+	)
+	sections := func(items ...string) string {
+		return `{"schema_version":1,"sections":[` + strings.Join(items, ",") + `]}`
+	}
+	both := func(sectionItems, entryItems string) string {
+		return `{"schema_version":1,"sections":[` + sectionItems + `],"entries":[` + entryItems + `]}`
+	}
+	many := make([]string, 51)
+	for i := range many {
+		many[i] = `{"ref":"r` + strconv.Itoa(i) + `","title":"A"}`
+	}
+	if got, err := ParseBatchWrite([]byte(sections(many[:50]...))); err != nil || len(got.Sections) != 50 {
+		t.Errorf("50 sections = %d, %v", len(got.Sections), err)
+	}
+	index := func(i int) *int { return &i }
+	for name, tc := range map[string]struct {
+		input, field, message string
+		index                 *int
+	}{
+		"both lists empty":   {`{"schema_version":1,"sections":[],"entries":[]}`, "entries", "Send basics, sections or entries", nil},
+		"null sections":      {`{"schema_version":1,"sections":null}`, "sections", "must be a list", nil},
+		"sections object":    {`{"schema_version":1,"sections":{}}`, "sections", "must be a list", nil},
+		"51 sections":        {sections(many...), "sections", "must have at most 50 items", nil},
+		"item not an object": {sections(create, `7`), "sections", "must be an object", index(1)},
+		"unknown key":        {sections(`{"ref":"a","title":"A","is_hidden":true}`), "sections.is_hidden", "Unknown field", index(0)},
+		"both ids": {
+			sections(`{"section_id":"` + entrySectionID + `","ref":"a","expected_version":1,"title":"A"}`),
+			"sections.ref", "is not allowed together with section_id", index(0),
+		},
+		"neither id":          {sections(`{"title":"A"}`), "sections.section_id", "Send section_id to rename or ref to create", index(0)},
+		"create with version": {sections(`{"ref":"a","title":"A","expected_version":1}`), "sections.expected_version", "is not allowed when creating a section", index(0)},
+		"section id not uuid": {sections(`{"section_id":"x","expected_version":1,"title":"A"}`), "sections.section_id", "must be a UUID", index(0)},
+		"rename no version":   {sections(`{"section_id":"` + entrySectionID + `","title":"A"}`), "sections.expected_version", "is required", index(0)},
+		"version zero":        {sections(`{"section_id":"` + entrySectionID + `","expected_version":0,"title":"A"}`), "sections.expected_version", "must be a whole number of 1 or more", index(0)},
+		"no title":            {sections(`{"ref":"a"}`), "sections.title", "is required", index(0)},
+		"blank title":         {sections(`{"ref":"a","title":"  "}`), "sections.title", "is required", index(0)},
+		"title not text":      {sections(`{"ref":"a","title":1}`), "sections.title", "must be text", index(0)},
+		"two line title":      {sections(`{"ref":"a","title":"a\nb"}`), "sections.title", "must be a single line", index(0)},
+		"long title":          {sections(`{"ref":"a","title":"` + strings.Repeat("a", 201) + `"}`), "sections.title", "must be at most 200 characters", index(0)},
+		"empty ref":           {sections(`{"ref":"","title":"A"}`), "sections.ref", refPattern, index(0)},
+		"long ref":            {sections(`{"ref":"` + strings.Repeat("a", 65) + `","title":"A"}`), "sections.ref", refPattern, index(0)},
+		"spaced ref":          {sections(`{"ref":"a b","title":"A"}`), "sections.ref", refPattern, index(0)},
+		"ref not text":        {sections(`{"ref":1,"title":"A"}`), "sections.ref", refPattern, index(0)},
+		"both targets": {
+			both(create, `{"section_id":"`+entrySectionID+`","section_ref":"a","data":{}}`),
+			"entries.section_ref", "is not allowed together with section_id", index(0),
+		},
+		"update with ref": {
+			both(create, `{"entry_id":"`+entryID+`","expected_version":1,"section_ref":"a","data":{}}`),
+			"entries.section_ref", "is not allowed when updating an entry", index(0),
+		},
+		"bad section_ref": {both(create, `{"section_ref":"a b","data":{}}`), "entries.section_ref", refPattern, index(0)},
+		"same ref twice":  {sections(create, rename, create), "sections.ref", "repeats an earlier section", index(2)},
+		"same section twice": {
+			sections(rename, strings.Replace(rename, entrySectionID, strings.ToUpper(entrySectionID), 1)),
+			"sections.section_id", "repeats an earlier section", index(1),
+		},
+		"undeclared ref":     {both(create, byRef+`,{"section_ref":"A","data":{}}`), "entries.section_ref", "names no section created in this request", index(1)},
+		"ref with no create": {`{"schema_version":1,"entries":[` + byRef + `]}`, "entries.section_ref", "names no section created in this request", index(0)},
+		// Every item's shape is checked before any duplicate, entries included.
+		"shape before duplicates": {both(create+","+create, `{"data":{}}`), "entries.section_id", "is required", index(0)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseBatchWrite([]byte(tc.input))
+			var coded *Error
+			if !errors.As(err, &coded) || coded.Code != "invalid_input" {
+				t.Fatalf("error = %v, want invalid_input", err)
+			}
+			want := []Detail{{Field: tc.field, Message: tc.message, Index: tc.index}}
+			if !reflect.DeepEqual(coded.Details, want) {
+				t.Errorf("details = %+v, want %+v", coded.Details, want)
+			}
+		})
+	}
+}
+
 // profile-write.v1 sections 5 and 8.1: the result's keys, and an empty sections list rather than null.
 func TestBatchWriteResultJSON(t *testing.T) {
 	raw, err := json.Marshal(BatchWriteResult{
-		Sections: []struct{}{},
+		Sections: []SectionResult{},
 		Entries: []BatchEntryResult{{Index: 0, EntryResult: EntryResult{
 			EntryID: entryID, SectionID: entrySectionID, Version: 1, Outcome: "created", HighlightIDs: []string{},
 		}}},
@@ -440,5 +557,17 @@ func TestBatchWriteResultJSON(t *testing.T) {
 		entrySectionID + `","version":1,"outcome":"created","highlight_ids":[]}]}`
 	if err != nil || string(raw) != want {
 		t.Errorf("result = %s, %v, want %s", raw, err, want)
+	}
+}
+
+func TestSectionResultJSON(t *testing.T) {
+	raw, err := json.Marshal([]SectionResult{
+		{Index: 0, Ref: "talks", SectionID: entrySectionID, Slug: "talks", Version: 1, Outcome: "created"},
+		{Index: 1, SectionID: entrySectionID, Slug: "work", Version: 2, Outcome: "updated"},
+	})
+	want := `[{"index":0,"ref":"talks","section_id":"` + entrySectionID + `","slug":"talks","version":1,"outcome":"created"},` +
+		`{"index":1,"section_id":"` + entrySectionID + `","slug":"work","version":2,"outcome":"updated"}]`
+	if err != nil || string(raw) != want {
+		t.Errorf("sections = %s, %v, want %s", raw, err, want)
 	}
 }
