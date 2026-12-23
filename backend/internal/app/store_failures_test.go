@@ -33,7 +33,6 @@ func discard[T any](_ T, err error) error { return err }
 // TestEveryStoreFailureReachesTheCallerAndWritesNothing covers each use case in turn. It also shows
 // that a use case's writes share one transaction: a failure after the first write leaves none behind.
 func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
-	t.Skip("coverage gate demonstration")
 	credentials := func() (string, string) { return "admin", "initial-secret-pass" }
 	tokenInput := CreateTokenInput{Name: "Laptop", Scopes: []string{"read", "profile:write"}}
 
