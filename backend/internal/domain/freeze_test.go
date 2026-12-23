@@ -3,10 +3,13 @@ package domain_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
@@ -251,5 +254,52 @@ func TestFreezeResumeSelectsAHiddenSection(t *testing.T) {
 	}}, domain.ContentDocument{Title: "T"})
 	if err != nil || len(content.Sections) != 1 {
 		t.Errorf("hidden section = %+v, %v", content.Sections, err)
+	}
+}
+
+func TestFreezeResumeLeavesOutADeletedSection(t *testing.T) {
+	profile := fixtureProfile(t)
+	deleted := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	section := profile.Sections[0]
+	profile.Sections[0].DeletedAt = &deleted
+
+	got, err := domain.FreezeResume(profile, domain.ResumeSelection{Sections: []domain.SectionSelection{{SectionID: section.ID}}}, domain.ContentDocument{Title: "T"})
+	var de *domain.Error
+	if !errors.Is(err, domain.ErrNotFound) || !errors.As(err, &de) || len(got.Sections) != 0 {
+		t.Fatalf("FreezeResume = %+v, %v; want not found", got, err)
+	}
+	if len(de.Details) != 1 || de.Details[0].Field != "content.sections[0].section_id" {
+		t.Errorf("details = %+v", de.Details)
+	}
+}
+
+func TestFreezeResumeTreatsBadStoredDataAsAServerFault(t *testing.T) {
+	for label, data := range map[string]map[string]any{
+		"no data":          nil,
+		"only empty data":  {"name": ""},
+		"missing position": {"name": "A", "startDate": "2020"},
+	} {
+		profile := domain.Profile{Sections: []domain.ProfileSection{{
+			ID: sectionA, Slug: "work", Title: "Work", EntryType: domain.EntryTypeWork,
+			Entries: []domain.ProfileEntry{{ID: entryA, SectionID: sectionA, EntryType: domain.EntryTypeWork, Data: data}},
+		}}}
+		selection := domain.ResumeSelection{Sections: []domain.SectionSelection{{
+			SectionID: sectionA, Entries: []domain.EntrySelection{{EntryID: entryA}},
+		}}}
+
+		got, err := domain.FreezeResume(profile, selection, domain.ContentDocument{Title: "T"})
+		if err == nil || len(got.Sections) != 0 {
+			t.Fatalf("%s: FreezeResume = %+v, %v; want a failure", label, got, err)
+		}
+		if errors.Is(err, domain.ErrInvalidInput) {
+			t.Errorf("%s: a stored-data fault reads as the caller's invalid input: %v", label, err)
+		}
+	}
+}
+
+func TestCanonicalJSONRefusesContentThatJSONCannotHold(t *testing.T) {
+	content := domain.ResumeContent{Basics: domain.ContentBasics{Custom: map[string]any{"n": math.NaN()}}}
+	if got, err := content.CanonicalJSON(); err == nil || got != nil {
+		t.Errorf("CanonicalJSON = %q, %v; want a failure", got, err)
 	}
 }

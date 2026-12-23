@@ -345,3 +345,130 @@ func TestCompareUTF16(t *testing.T) {
 		t.Errorf("compareUTF16 allocates %v times per call", n)
 	}
 }
+
+func TestCanonicalEntryContentJSONWritesTheSnapshotForm(t *testing.T) {
+	got, err := CanonicalEntryContentJSON(map[string]any{
+		"text":   "a\bb\fc",
+		"list":   []any{"", "x"},
+		"flag":   true,
+		"blank":  "",
+		"empty":  []any{},
+		"nested": map[string]any{"gone": nil},
+		"custom": map[string]any{
+			"negative": -1.5,
+			"large":    json.Number("1.5e21"),
+			"small":    json.Number("2.5e-7"),
+			"zero":     json.Number("-0"),
+			"kept":     "",
+		},
+	}, "full", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Absent values are dropped, array elements and custom values are kept as sent (profile-snapshot.v1
+	// section 2.3), and numbers are written as ECMAScript writes them (RFC 8785).
+	const want = `{"data":{"custom":{"kept":"","large":1.5e+21,"negative":-1.5,"small":2.5e-7,"zero":0},"flag":true,"list":["","x"],"text":"a\bb\fc"},"display_style":"full","is_featured":true}`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestCanonicalContentOfNothingIsAnEmptyObject(t *testing.T) {
+	entry, err := CanonicalEntryContentJSON(nil, "compact", false)
+	if err != nil || entry != `{"data":{},"display_style":"compact","is_featured":false}` {
+		t.Errorf("entry = %q, %v", entry, err)
+	}
+	basics, err := CanonicalBasicsJSON(ProfileBasics{UserID: "user-1", Version: 3})
+	if err != nil || basics != `{}` {
+		t.Errorf("basics = %q, %v", basics, err)
+	}
+}
+
+func TestSnapshotRefusesValuesThatJSONCannotHold(t *testing.T) {
+	for label, value := range map[string]any{
+		"not a number":          math.NaN(),
+		"infinity":              math.Inf(1),
+		"infinity in a list":    []any{math.Inf(-1)},
+		"not a number token":    json.Number("NaN"),
+		"unreadable number":     json.Number("abc"),
+		"unsupported Go value":  int64(1),
+		"unsupported in object": map[string]any{"deep": int64(1)},
+	} {
+		custom := map[string]any{"value": value}
+		if got, err := NewProfileSnapshot(Profile{Basics: ProfileBasics{Custom: custom}}); err == nil || got.JSON != nil || got.ContentHash != "" {
+			t.Errorf("%s: snapshot = %q, %v; want a refusal", label, got.JSON, err)
+		}
+		if got, err := CanonicalBasicsJSON(ProfileBasics{Custom: custom}); err == nil || got != "" {
+			t.Errorf("%s: basics = %q, %v; want a refusal", label, got, err)
+		}
+		if got, err := CanonicalEntryContentJSON(map[string]any{"custom": custom}, "full", false); err == nil || got != "" {
+			t.Errorf("%s: entry = %q, %v; want a refusal", label, got, err)
+		}
+	}
+}
+
+func TestSnapshotOrdersTiesByIDAndKeepsAnEntryWithoutData(t *testing.T) {
+	section := func(id string, entries ...ProfileEntry) ProfileSection {
+		return ProfileSection{ID: id, Slug: id, Title: id, EntryType: EntryTypeWork, Entries: entries}
+	}
+	got, err := NewProfileSnapshot(Profile{Sections: []ProfileSection{
+		section("b"),
+		section("a", ProfileEntry{ID: "e", Data: map[string]any{"name": ""}, DisplayStyle: "full"}),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := DecodeProfileSnapshot(got.JSON, SnapshotSchemaVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Sections) != 2 || decoded.Sections[0].ID != "a" || decoded.Sections[1].ID != "b" {
+		t.Fatalf("sections = %+v", decoded.Sections)
+	}
+	if entries := decoded.Sections[0].Entries; len(entries) != 1 || entries[0].Data == nil || len(entries[0].Data) != 0 {
+		t.Errorf("entries = %+v", entries)
+	}
+}
+
+func TestDecodeProfileSnapshotGivesASectionWithoutEntriesAnEmptyList(t *testing.T) {
+	got, err := DecodeProfileSnapshot([]byte(`{"snapshot_schema_version":1,"basics":{},"sections":[{"id":"a"}]}`), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Sections[0].Entries == nil || len(got.Sections[0].Entries) != 0 {
+		t.Errorf("entries = %#v, want empty and not nil", got.Sections[0].Entries)
+	}
+}
+
+func TestSameContentIgnoresOwnerAndVersionOnly(t *testing.T) {
+	base := ProfileBasics{UserID: "u1", Version: 1, Name: "Jordan", Custom: map[string]any{"n": json.Number("1")}}
+	same := base
+	same.UserID, same.Version = "u2", 9
+	if !base.SameContent(same) {
+		t.Error("basics differing in owner and version only are not the same content")
+	}
+	renamed := base
+	renamed.Name = "Alex"
+	rewritten := base
+	rewritten.Custom = map[string]any{"n": json.Number("1.0")}
+	if base.SameContent(renamed) || base.SameContent(rewritten) {
+		t.Error("changed basics compare as the same content")
+	}
+}
+
+func TestSnapshotOrdersEntriesWithOneSortOrderByID(t *testing.T) {
+	got, err := NewProfileSnapshot(Profile{Sections: []ProfileSection{{
+		ID: "s", Slug: "work", Title: "Work", EntryType: EntryTypeWork,
+		Entries: []ProfileEntry{{ID: "b", DisplayStyle: "full"}, {ID: "a", DisplayStyle: "full"}},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := DecodeProfileSnapshot(got.JSON, SnapshotSchemaVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entries := decoded.Sections[0].Entries; len(entries) != 2 || entries[0].ID != "a" || entries[1].ID != "b" {
+		t.Errorf("entries = %+v", entries)
+	}
+}

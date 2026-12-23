@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"encoding/json"
+	"math"
 	"reflect"
 	"testing"
 
@@ -109,5 +110,44 @@ func TestTemplateDataRefusesAnUnknownEntryType(t *testing.T) {
 	c.Sections[0].EntryType = "mystery"
 	if _, err := domain.TemplateData(c); err == nil {
 		t.Error("TemplateData accepted an unknown entry type")
+	}
+}
+
+func contentWith(entryType domain.EntryType, data map[string]any) domain.ResumeContent {
+	return domain.ResumeContent{Sections: []domain.ContentSection{{
+		Slug: "s", Title: "S", EntryType: entryType,
+		Entries: []domain.ContentEntry{{EntryID: entryA, DisplayStyle: "full", Data: data}},
+	}}}
+}
+
+func TestTemplateDataGivesAbsentCollectionsTheirEmptyForm(t *testing.T) {
+	raw, err := domain.TemplateData(contentWith(domain.EntryTypeSkill, map[string]any{"name": "Data", "keywords": []any{"SQL", "Go"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	basics := got["basics"].(map[string]any)
+	if !reflect.DeepEqual(basics["links"], []any{}) || !reflect.DeepEqual(basics["custom"], map[string]any{}) {
+		t.Errorf("basics = %v", basics)
+	}
+	entry := got["sections"].([]any)[0].(map[string]any)["entries"].([]any)[0].(map[string]any)
+	if fields := entry["fields"].(map[string]any); !reflect.DeepEqual(fields["keywords"], []any{"SQL", "Go"}) {
+		t.Errorf("fields = %v", fields)
+	}
+}
+
+func TestTemplateDataRefusesContentItWouldHaveToGuess(t *testing.T) {
+	for label, content := range map[string]domain.ResumeContent{
+		"highlight without text": contentWith(domain.EntryTypeWork, map[string]any{"highlights": []any{map[string]any{"id": "h"}}}),
+		"list item not text":     contentWith(domain.EntryTypeSkill, map[string]any{"keywords": []any{1.0}}),
+		"field not text":         contentWith(domain.EntryTypeWork, map[string]any{"position": 1.0}),
+		"custom not encodable":   contentWith(domain.EntryTypeWork, map[string]any{"custom": map[string]any{"n": math.NaN()}}),
+	} {
+		if got, err := domain.TemplateData(content); err == nil || got != nil {
+			t.Errorf("%s: TemplateData = %q, %v; want a failure", label, got, err)
+		}
 	}
 }

@@ -209,3 +209,37 @@ func TestParseSaveResumeReadsALongNumberCheaply(t *testing.T) {
 		t.Errorf("code = %s", de.Code)
 	}
 }
+
+func TestParseSaveResumeRejectsValuesOfTheWrongShape(t *testing.T) {
+	content := func(value string) string { return `{"schema_version":1,"title":"T","content":` + value + `}` }
+	sections := func(value string) string { return content(`{"sections":` + value + `}`) }
+	tests := []struct{ name, input, field, message string }{
+		{"base document not a UUID", `{"schema_version":1,"title":"T","base_document_id":"x","content":{"sections":[]}}`, "base_document_id", "must be a UUID"},
+		{"job description not text", `{"schema_version":1,"title":"T","jd_text":1,"content":{"sections":[]}}`, "jd_text", "must be text"},
+		{"content not an object", content(`[]`), "content", "must be an object"},
+		{"section not an object", sections(`["work"]`), "content.sections[0]", "must be an object"},
+		{"null section ID", sections(`[{"section_id":null,"entries":[]}]`), "content.sections[0].section_id", "is required"},
+		{"section ID not a UUID", sections(`[{"section_id":"x","entries":[]}]`), "content.sections[0].section_id", "must be a UUID"},
+		{"entry not an object", sections(`[{"section_id":"` + sectionA + `","entries":["x"]}]`), "content.sections[0].entries[0]", "must be an object"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := domain.ParseSaveResume([]byte(tt.input))
+			de := domainError(t, err)
+			if de.Code != "invalid_input" || len(de.Details) != 1 || de.Details[0].Field != tt.field || de.Details[0].Message != tt.message {
+				t.Errorf("error = %s %+v", de.Code, de.Details)
+			}
+			if got.RequestHash != "" {
+				t.Errorf("a refused request was hashed: %q", got.RequestHash)
+			}
+		})
+	}
+}
+
+func TestIsUUID(t *testing.T) {
+	for value, want := range map[string]bool{sectionA: true, strings.ToUpper(sectionA): true, "{" + sectionA + "}": false, "": false} {
+		if got := domain.IsUUID(value); got != want {
+			t.Errorf("IsUUID(%q) = %v", value, got)
+		}
+	}
+}

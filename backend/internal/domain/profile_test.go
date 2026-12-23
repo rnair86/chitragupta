@@ -126,3 +126,24 @@ func TestHandWrittenEntryStructsMatchFieldDefinitions(t *testing.T) {
 		}
 	}
 }
+
+func TestNewDefaultSectionsForUserOwnsTenFreshSections(t *testing.T) {
+	first, second := NewDefaultSectionsForUser("user-1"), NewDefaultSectionsForUser("user-1")
+	if len(first) != 10 || first[0].Slug != "work" || first[9].Slug != "interests" {
+		t.Fatalf("sections = %+v", first)
+	}
+	ids := map[string]bool{}
+	for i, s := range append(first, second...) {
+		if s.UserID != "user-1" || s.ID == "" || ids[s.ID] || s.SortOrder != i%10 || s.IsCustom || s.IsHidden {
+			t.Errorf("section %d = %+v", i, s)
+		}
+		ids[s.ID] = true
+	}
+}
+
+func TestDefaultSectionsReturnsACopy(t *testing.T) {
+	DefaultSections()[0].Slug = "changed"
+	if got := DefaultSections()[0].Slug; got != "work" {
+		t.Errorf("first default slug = %q after a caller changed its copy", got)
+	}
+}
