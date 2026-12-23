@@ -572,7 +572,8 @@ Every key marked "env" is read from the environment on every start. "Constant" r
 One gate, run on every push and pull request to `main`, on GitHub-hosted runners only:
 
 * Backend: `go test -race ./...` once on `ubuntu-24.04` with Typst and the bundled fonts present (`CHITRAGUPTA_REQUIRE_TYPST=1`), so render and sandbox tests run under `-race`; `go vet ./...`.
-* Frontend: `pnpm check`, `pnpm lint`, `pnpm test`.
+* Frontend: `pnpm check`, `pnpm lint`, `pnpm test --coverage`.
+* Coverage minimums: `scripts/check-coverage.sh` checks the profile of the backend test run, each package measured by its own tests (statements): total 90; `internal/domain` and `internal/app` 95; `internal/adapters/argon2` 90; `internal/adapters/typst`, `internal/transport/http`, `internal/transport/mcp` and `cmd/chitragupta` 85; `internal/adapters/sqlite` 76; `internal/sandbox` 20 (the sandboxed child is not measured); any other package 75. A package of the checkout that has statements and is absent from the profile fails the check. `cmd/gen-openapi`, `internal/sandbox/testhelper`, `internal/transport/http/web`, `seeddata` and `templates` are not measured. Vitest thresholds in `frontend/vite.config.ts` cover `src/**/*.ts`: lines 92, statements 92, branches 83, functions 95. `.svelte` components are not measured; Playwright covers screens.
 * Generated files: regenerate the OpenAPI spec and TypeScript types; fail on any diff in those paths.
 * CSP: a Go test asserts that the CSP header lists exactly the hashes of the inline scripts in the embedded `index.html`, and that the page has no other inline script or event-handler attribute. CI runs it after `pnpm build` with `CHITRAGUPTA_REQUIRE_WEB_DIST=1`, which fails if the embedded page is still the committed placeholder.
 * Migrations: upgrade every fixture database (`backend/testdata/fixtures/vX.Y.Z.db`, from v1.0.0 on) with the current binary and check row counts, snapshot upgrades and a completed rebuild.
@@ -615,7 +616,7 @@ The release workflow scopes Docker login to each digest push and pull step and t
 * **Third-party notices** (`THIRD_PARTY_NOTICES`, hand-maintained; a CI step builds the binary and fails when `go version -m` lists a linked module the file does not mention): Typst (Apache-2.0, license and NOTICE), sqlite-vec (MIT), modernc SQLite (BSD-3 / public domain), Go modules linked into the binary, the bundled frontend runtime, bundled fonts (OFL), and Pandoc in 1.x (GPL-2.0+, with a source link).
 * **Pre-approved dependencies:**
   * Go: `github.com/modelcontextprotocol/go-sdk`, `golang.org/x/crypto`, `modernc.org/sqlite` (with `/vec`), `github.com/danielgtaylor/huma/v2`, `github.com/google/jsonschema-go`.
-  * Frontend: `svelte`, `@sveltejs/kit`, `@sveltejs/adapter-static`, `@sveltejs/vite-plugin-svelte`, `vite`, `vitest`, `typescript`, `svelte-check`, `eslint` (with Svelte/TypeScript plugins), `prettier`, `prettier-plugin-svelte`, `openapi-typescript`, `openapi-fetch`, `diff`.
+  * Frontend: `svelte`, `@sveltejs/kit`, `@sveltejs/adapter-static`, `@sveltejs/vite-plugin-svelte`, `vite`, `vitest`, `@vitest/coverage-v8`, `typescript`, `svelte-check`, `eslint` (with Svelte/TypeScript plugins), `prettier`, `prettier-plugin-svelte`, `openapi-typescript`, `openapi-fetch`, `diff`.
   * Dev and CI only: `@playwright/test`.
   * Anything else needs maintainer approval.
 * **pnpm:** pinned with `packageManager`; `pnpm/action-setup` in CI; `npm i -g pnpm@<version>` in the Docker build stage.

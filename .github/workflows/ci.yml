@@ -25,7 +25,7 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache: false
-      - name: Checksum and notices checks reject bad input
+      - name: Checksum, notices and coverage checks reject bad input
         run: sh scripts/test-checks.sh
       - name: Fetch Typst and bundled fonts
         run: |
@@ -37,10 +37,12 @@ jobs:
         run: go vet ./...
         working-directory: backend
       - name: Test
-        run: go test -race -count=1 ./...
+        run: go test -race -count=1 -covermode=atomic -coverprofile="$RUNNER_TEMP/cover.out" ./...
         working-directory: backend
         env:
           CHITRAGUPTA_REQUIRE_TYPST: '1'
+      - name: Coverage minimums
+        run: sh scripts/check-coverage.sh "$RUNNER_TEMP/cover.out"
 
   frontend:
     runs-on: ubuntu-24.04
@@ -72,7 +74,8 @@ jobs:
         working-directory: frontend
       - run: pnpm lint
         working-directory: frontend
-      - run: pnpm test
+      - name: Test with coverage minimums
+        run: pnpm test --coverage
         working-directory: frontend
       - run: pnpm build
         working-directory: frontend

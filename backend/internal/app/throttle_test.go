@@ -84,3 +84,15 @@ func TestThrottleCapSweepsIdleAndPreservesActive(t *testing.T) {
 		t.Error("idle bucket k1 was not swept")
 	}
 }
+
+func TestNewThrottleFallsBackToDefaults(t *testing.T) {
+	limiter := NewThrottle(0, 0, nil)
+	for i := range DefaultLoginRate {
+		if allowed, _ := limiter.Allow("k"); !allowed {
+			t.Fatalf("request %d refused within the default rate", i+1)
+		}
+	}
+	if allowed, retry := limiter.Allow("k"); allowed || retry < 1 {
+		t.Errorf("Allow past the default rate = %v, %d", allowed, retry)
+	}
+}

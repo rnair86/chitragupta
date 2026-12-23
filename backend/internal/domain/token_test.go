@@ -233,3 +233,14 @@ func TestGenerateAndHashAPIToken(t *testing.T) {
 		t.Fatalf("HashAPIToken(cgt_test) = %q, want %q", got, wantKnown)
 	}
 }
+
+func TestValidateTokenNameRejectsInvalidUTF8(t *testing.T) {
+	got, err := domain.ValidateTokenName("laptop\xff")
+	var de *domain.Error
+	if !errors.As(err, &de) || got != "" {
+		t.Fatalf("ValidateTokenName = %q, %v; want a refusal", got, err)
+	}
+	if de.Code != "invalid_input" || de.Details[0].Field != "name" || de.Details[0].Message != "Must be valid UTF-8" {
+		t.Errorf("error = %+v", de)
+	}
+}

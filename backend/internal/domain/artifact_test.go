@@ -1,0 +1,35 @@
+package domain_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/rnair86/chitragupta/backend/internal/domain"
+)
+
+func TestNewArtifactRecordsTheDigestSizeAndToolchain(t *testing.T) {
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	got := domain.NewArtifact("rev-1", []byte("abc"), domain.Toolchain{TypstVersion: "0.15.1", FontFingerprint: "fp"}, at)
+	// SHA-256 of "abc" from FIPS 180-2, appendix B.1.
+	const digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+	if got.SHA256 != digest || got.Size != 3 || got.Format != domain.FormatPDF || string(got.Bytes) != "abc" ||
+		got.RevisionID != "rev-1" || got.TypstVersion != "0.15.1" || got.FontFingerprint != "fp" || !got.CreatedAt.Equal(at) {
+		t.Errorf("artifact = %+v", got)
+	}
+}
+
+func TestRenderFailedCarriesOnlyTheCategory(t *testing.T) {
+	got := domain.RenderFailed(domain.RenderTimeout)
+	if got.Code != domain.CodeRenderFailed || len(got.Details) != 1 || got.Details[0].Category != "timeout" ||
+		got.Details[0].Field != "" || got.Details[0].Message != "" {
+		t.Errorf("error = %+v", got)
+	}
+}
+
+func TestDownloadBusyAsksForARetryOfAtLeastASecond(t *testing.T) {
+	got := domain.DownloadBusy(0)
+	if got.Code != domain.CodeBusy || got.Message != "Too many downloads in progress. Try again shortly" ||
+		got.Details[0].RetryAfterS == nil || *got.Details[0].RetryAfterS != 1 {
+		t.Errorf("error = %+v", got)
+	}
+}

@@ -226,3 +226,50 @@ func TestValidateEntryDataRejectsUnknownType(t *testing.T) {
 		t.Fatalf("error = %v, want ErrInvalidInput", err)
 	}
 }
+
+func TestValidateEntryDataRejectsValuesOfTheWrongShape(t *testing.T) {
+	const work = `"name":"A","position":"B","startDate":"2020"`
+	tests := []struct {
+		name  string
+		data  string
+		field string
+		index *int
+	}{
+		{"long text as a number", `{` + work + `,"summary":1}`, "data.summary", nil},
+		{"date as a number", `{"name":"A","position":"B","startDate":2020}`, "data.startDate", nil},
+		{"date of an impossible length", `{"name":"A","position":"B","startDate":"20200"}`, "data.startDate", nil},
+		{"URL as a number", `{` + work + `,"url":1}`, "data.url", nil},
+		{"enum as a number", `{` + work + `,"employment_type":1}`, "data.employment_type", nil},
+		{"highlight as text", `{` + work + `,"highlights":["First."]}`, "data.highlights", idx(0)},
+		{"highlight ID as a number", `{` + work + `,"highlights":[{"id":1,"text":"First."}]}`, "data.highlights.id", idx(0)},
+		{"highlight text as a number", `{` + work + `,"highlights":[{"text":1}]}`, "data.highlights.text", idx(0)},
+		{"custom number out of range", `{` + work + `,"custom":{"n":1e999}}`, "data.custom.n", nil},
+		{"custom number out of range in a list", `{` + work + `,"custom":{"n":[1,[1e999]]}}`, "data.custom.n", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ValidateEntryData(EntryTypeWork, decodeData(t, tt.data))
+			if got != nil {
+				t.Errorf("returned data %v with a refusal", got)
+			}
+			wantFieldError(t, err, "invalid_input", tt.field, tt.index)
+		})
+	}
+}
+
+func TestValidateEntryDataKeepsAnAbsoluteURL(t *testing.T) {
+	got, err := ValidateEntryData(EntryTypeWork, decodeData(t, `{"name":"A","position":"B","startDate":"2020","url":" https://example.com/a "}`))
+	if err != nil || got["url"] != "https://example.com/a" {
+		t.Errorf("data = %v, %v", got, err)
+	}
+}
+
+func TestCheckCustomNumbersRejectsATokenThatIsNotANumber(t *testing.T) {
+	err := CheckCustomNumbers("data.custom.n", json.Number("abc"))
+	wantFieldError(t, err, "invalid_input", "data.custom.n", nil)
+}
+
+func TestValidateEntryDataRejectsALetterInADate(t *testing.T) {
+	_, err := ValidateEntryData(EntryTypeWork, decodeData(t, `{"name":"A","position":"B","startDate":"20a0"}`))
+	wantFieldError(t, err, "invalid_input", "data.startDate", nil)
+}

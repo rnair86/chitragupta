@@ -59,15 +59,16 @@ Chitragupta is a self-hosted, multi-user career profile store and tailored docum
 ## 6. CI Gate
 * **Backend (`/backend`):**
   ```bash
-  go test -race ./...
+  go test -race -covermode=atomic -coverprofile=cover.out ./...
   go vet ./...
+  sh ../scripts/check-coverage.sh cover.out
   ```
   *(If `-race` is unavailable locally, run without it; CI always runs `-race` with `CHITRAGUPTA_REQUIRE_TYPST=1` and verifies `THIRD_PARTY_NOTICES` against `go version -m`.)*
 * **Frontend (`/frontend`):**
   ```bash
   pnpm check
   pnpm lint
-  pnpm test
+  pnpm test --coverage
   pnpm test:e2e
   ```
   *(CI also builds the SPA and runs `CHITRAGUPTA_REQUIRE_WEB_DIST=1 go test ./internal/transport/http -run TestCSP` against the real `index.html`.)*

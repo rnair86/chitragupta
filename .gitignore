@@ -27,3 +27,6 @@ frontend/.svelte-kit/
 frontend/playwright-report/
 frontend/test-results/
 .impeccable/
+
+# Go coverage profile (scripts/check-coverage.sh)
+/backend/cover.out

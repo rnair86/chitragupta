@@ -112,3 +112,23 @@ func TestBundledFontFamiliesMatchTheFontLock(t *testing.T) {
 		t.Errorf("fonts.lock folders = %v, families cover %v", locked, want)
 	}
 }
+
+func TestMergeThemeRefusesUnreadableJSON(t *testing.T) {
+	for label, pair := range map[string][2]string{
+		"default theme": {`{`, `{}`},
+		"overrides":     {validTheme, `[]`},
+	} {
+		if got, err := MergeTheme(pair[0], pair[1]); err == nil || got != "" {
+			t.Errorf("%s: MergeTheme = %q, %v; want a failure", label, got, err)
+		}
+	}
+}
+
+func TestMergeThemeRefusesAResultWithoutItsSections(t *testing.T) {
+	for _, overrides := range []string{`{"page":null}`, `{"fonts":null}`, `{"page":{"paper":null}}`} {
+		got, err := MergeTheme(validTheme, overrides)
+		if !errors.Is(err, ErrInvalidInput) || got != "" {
+			t.Errorf("MergeTheme(%s) = %q, %v; want invalid input", overrides, got, err)
+		}
+	}
+}
