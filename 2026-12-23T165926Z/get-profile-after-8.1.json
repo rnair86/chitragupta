@@ -1,0 +1,733 @@
+{
+  "view": "full",
+  "basics": {
+    "name": "Alex Morgan",
+    "title": "Software Engineer",
+    "email": "",
+    "phone": "",
+    "location": {},
+    "links": [],
+    "summary_variants": [],
+    "custom": {},
+    "version": 1
+  },
+  "sections": [
+    {
+      "id": "01a2a3d8-15da-7b6a-87c5-79d699811a97",
+      "slug": "work",
+      "title": "Work",
+      "entry_type": "work",
+      "sort_order": 0,
+      "is_hidden": false,
+      "is_custom": false,
+      "version": 1,
+      "entries": [
+        {
+          "id": "01a2a3d8-15e4-73ac-ae52-7e9ba791a7fe",
+          "data": {
+            "highlights": [
+              {
+                "id": "01a2a3d8-15e4-73ab-902d-2b1103eae77e",
+                "text": "Built reliable data tools."
+              }
+            ],
+            "name": "Northstar Labs",
+            "position": "Software Engineer",
+            "startDate": "2020"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-23T16:59:37Z"
+        }
+      ]
+    },
+    {
+      "id": "01a2a3d8-15da-7b6b-9144-d3329dd8bdde",
+      "slug": "education",
+      "title": "Education",
+      "entry_type": "education",
+      "sort_order": 1,
+      "is_hidden": false,
+      "is_custom": false,
+      "version": 1,
+      "entries": [
+        {
+          "id": "01a2a3d8-15e7-7be4-b754-e0945fcef999",
+          "data": {
+            "area": "Computer Science",
+            "institution": "Fictional State University"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-23T16:59:37Z"
+        }
+      ]
+    },
+    {
+      "id": "01a2a3d8-15da-7b6c-82e8-e30f77443b7e",
+      "slug": "projects",
+      "title": "Projects",
+      "entry_type": "project",
+      "sort_order": 2,
+      "is_hidden": false,
+      "is_custom": false,
+      "version": 1,
+      "entries": [
+        {
+          "id": "01a2a3d8-15ea-7be2-b55b-24c065605c03",
+          "data": {
+            "description": "A fictional data catalog.",
+            "name": "Atlas"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-23T16:59:37Z"
+        }
+      ]
+    },
+    {
+      "id": "01a2a3d8-15da-7b6d-8288-f56b3bcc1fc0",
+      "slug": "skills",
+      "title": "Skills",
+      "entry_type": "skill",
+      "sort_order": 3,
+      "is_hidden": false,
+      "is_custom": false,
+      "version": 1,
+      "entries": [
+        {
+          "id": "01a2a3d8-15ee-7452-93c9-036fd850e0e8",
+          "data": {
+            "keywords": [
+              "Go",
+              "SQL"
+            ],
+            "name": "Engineering"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-23T16:59:37Z"
+        }
+      ]
+    },
+    {
+      "id": "01a2a3d8-15da-7b6e-bc3e-74f0d8cdf01f",
+      "slug": "certificates",
+      "title": "Certificates",
+      "entry_type": "certificate",
+      "sort_order": 4,
+      "is_hidden": false,
+      "is_custom": false,
+      "version": 1,
+      "entries": [
+        {
+          "id": "01a2a3d8-15f2-7686-bfb7-040db493ecde",
+          "data": {
+            "issuer": "Example Institute",
+            "name": "Cloud Foundations"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-23T16:59:37Z"
+        }
+      ]
+    },
+    {
+      "id": "01a2a3d8-15da-7b6f-92d8-571e2b63047c",
+      "slug": "awards",
+      "title": "Awards",
+      "entry_type": "award",
+      "sort_order": 5,
+      "is_hidden": false,
+      "is_custom": false,
+      "version": 1,
+      "entries": [
+        {
+          "id": "01a2a3d8-15f6-7425-93b6-f310a50ff463",
+          "data": {
+            "awarder": "Example Institute",
+            "title": "Community Award"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-23T16:59:37Z"
+        }
+      ]
+    },
+    {
+      "id": "01a2a3d8-15da-7b70-8bed-38bfbe72d1a6",
+      "slug": "publications",
+      "title": "Publications",
+      "entry_type": "publication",
+      "sort_order": 6,
+      "is_hidden": false,
+      "is_custom": false,
+      "version": 1,
+      "entries": [
+        {
+          "id": "01a2a3d8-15f9-79f1-bb1e-72c5ebdb8a9f",
+          "data": {
+            "name": "Practical Data Systems",
+            "publisher": "Example Press"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-23T16:59:37Z"
+        }
+      ]
+    },
+    {
+      "id": "01a2a3d8-15da-7b71-b1e6-95e999908c49",
+      "slug": "volunteer",
+      "title": "Volunteer",
+      "entry_type": "volunteer",
+      "sort_order": 7,
+      "is_hidden": false,
+      "is_custom": false,
+      "version": 1,
+      "entries": [
+        {
+          "id": "01a2a3d8-15fe-703f-a1d5-798c407d2fc6",
+          "data": {
+            "organization": "Community Workshop",
+            "position": "Mentor"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-23T16:59:37Z"
+        }
+      ]
+    },
+    {
+      "id": "01a2a3d8-15da-7b72-8d83-d925f172f3f7",
+      "slug": "languages",
+      "title": "Languages",
+      "entry_type": "language",
+      "sort_order": 8,
+      "is_hidden": false,
+      "is_custom": false,
+      "version": 1,
+      "entries": [
+        {
+          "id": "01a2a3d8-1601-7ccb-bed0-24afedc26694",
+          "data": {
+            "fluency": "Fluent",
+            "language": "English"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-23T16:59:37Z"
+        }
+      ]
+    },
+    {
+      "id": "01a2a3d8-15da-7b73-9354-2083f7beee7d",
+      "slug": "interests",
+      "title": "Interests",
+      "entry_type": "interest",
+      "sort_order": 9,
+      "is_hidden": false,
+      "is_custom": false,
+      "version": 1,
+      "entries": [
+        {
+          "id": "01a2a3d8-1605-70b1-b7c4-7a1dfe727477",
+          "data": {
+            "name": "Hiking"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-23T16:59:37Z"
+        }
+      ]
+    },
+    {
+      "id": "01a2a3d8-1849-7e7f-b38a-ee003f47eae6",
+      "slug": "conference-talks",
+      "title": "Conference Talks",
+      "entry_type": "generic",
+      "sort_order": 10,
+      "is_hidden": false,
+      "is_custom": true,
+      "version": 1,
+      "entries": [
+        {
+          "id": "01a2a3d8-1849-7e81-b1b5-f17d093afdc1",
+          "data": {
+            "highlights": [
+              {
+                "id": "01a2a3d8-1849-7e80-b94e-83a6063d56b9",
+                "text": "Presented to 80 engineers."
+              }
+            ],
+            "organization": "Example Data Meetup",
+            "startDate": "2024-05",
+            "title": "Pipelines on a Budget"
+          },
+          "display_style": "full",
+          "is_featured": false,
+          "sort_order": 0,
+          "version": 1,
+          "updated_at": "2026-12-23T16:59:37Z"
+        }
+      ]
+    }
+  ],
+  "field_definitions": [
+    {
+      "entry_type": "work",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Company",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "position",
+          "label": "Position",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "employment_type",
+          "label": "Employment Type",
+          "kind": "enum",
+          "required": false,
+          "enum_values": [
+            "full_time",
+            "part_time",
+            "contract",
+            "internship",
+            "freelance",
+            "career_break",
+            "other"
+          ]
+        },
+        {
+          "key": "location",
+          "label": "Location",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "key": "url",
+          "label": "URL",
+          "kind": "url",
+          "required": false
+        },
+        {
+          "key": "startDate",
+          "label": "Start Date",
+          "kind": "date",
+          "required": true
+        },
+        {
+          "key": "endDate",
+          "label": "End Date",
+          "kind": "date",
+          "required": false
+        },
+        {
+          "key": "summary",
+          "label": "Summary",
+          "kind": "longtext",
+          "required": false
+        },
+        {
+          "key": "highlights",
+          "label": "Highlights",
+          "kind": "highlights",
+          "required": false
+        }
+      ]
+    },
+    {
+      "entry_type": "education",
+      "fields": [
+        {
+          "key": "institution",
+          "label": "Institution",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "area",
+          "label": "Area",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "key": "studyType",
+          "label": "Study Type",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "key": "startDate",
+          "label": "Start Date",
+          "kind": "date",
+          "required": false
+        },
+        {
+          "key": "endDate",
+          "label": "End Date",
+          "kind": "date",
+          "required": false
+        },
+        {
+          "key": "score",
+          "label": "Score",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "key": "courses",
+          "label": "Courses",
+          "kind": "list",
+          "required": false
+        },
+        {
+          "key": "highlights",
+          "label": "Highlights",
+          "kind": "highlights",
+          "required": false
+        }
+      ]
+    },
+    {
+      "entry_type": "project",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Name",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "description",
+          "label": "Description",
+          "kind": "longtext",
+          "required": false
+        },
+        {
+          "key": "url",
+          "label": "URL",
+          "kind": "url",
+          "required": false
+        },
+        {
+          "key": "startDate",
+          "label": "Start Date",
+          "kind": "date",
+          "required": false
+        },
+        {
+          "key": "endDate",
+          "label": "End Date",
+          "kind": "date",
+          "required": false
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "kind": "enum",
+          "required": false,
+          "enum_values": [
+            "active",
+            "coming_soon",
+            "archived"
+          ]
+        },
+        {
+          "key": "category",
+          "label": "Category",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "key": "keywords",
+          "label": "Keywords",
+          "kind": "list",
+          "required": false
+        },
+        {
+          "key": "highlights",
+          "label": "Highlights",
+          "kind": "highlights",
+          "required": false
+        }
+      ]
+    },
+    {
+      "entry_type": "skill",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Group Name",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "level",
+          "label": "Level",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "key": "keywords",
+          "label": "Keywords",
+          "kind": "list",
+          "required": false
+        }
+      ]
+    },
+    {
+      "entry_type": "certificate",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Name",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "issuer",
+          "label": "Issuer",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "key": "date",
+          "label": "Date",
+          "kind": "date",
+          "required": false
+        },
+        {
+          "key": "url",
+          "label": "URL",
+          "kind": "url",
+          "required": false
+        }
+      ]
+    },
+    {
+      "entry_type": "award",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "awarder",
+          "label": "Awarder",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "key": "date",
+          "label": "Date",
+          "kind": "date",
+          "required": false
+        },
+        {
+          "key": "summary",
+          "label": "Summary",
+          "kind": "longtext",
+          "required": false
+        }
+      ]
+    },
+    {
+      "entry_type": "publication",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Name",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "publisher",
+          "label": "Publisher",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "key": "releaseDate",
+          "label": "Release Date",
+          "kind": "date",
+          "required": false
+        },
+        {
+          "key": "url",
+          "label": "URL",
+          "kind": "url",
+          "required": false
+        },
+        {
+          "key": "summary",
+          "label": "Summary",
+          "kind": "longtext",
+          "required": false
+        }
+      ]
+    },
+    {
+      "entry_type": "volunteer",
+      "fields": [
+        {
+          "key": "organization",
+          "label": "Organization",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "position",
+          "label": "Position",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "key": "url",
+          "label": "URL",
+          "kind": "url",
+          "required": false
+        },
+        {
+          "key": "startDate",
+          "label": "Start Date",
+          "kind": "date",
+          "required": false
+        },
+        {
+          "key": "endDate",
+          "label": "End Date",
+          "kind": "date",
+          "required": false
+        },
+        {
+          "key": "summary",
+          "label": "Summary",
+          "kind": "longtext",
+          "required": false
+        },
+        {
+          "key": "highlights",
+          "label": "Highlights",
+          "kind": "highlights",
+          "required": false
+        }
+      ]
+    },
+    {
+      "entry_type": "language",
+      "fields": [
+        {
+          "key": "language",
+          "label": "Language",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "fluency",
+          "label": "Fluency",
+          "kind": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "entry_type": "interest",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Name",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "keywords",
+          "label": "Keywords",
+          "kind": "list",
+          "required": false
+        }
+      ]
+    },
+    {
+      "entry_type": "generic",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtitle",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "key": "organization",
+          "label": "Organization",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "key": "startDate",
+          "label": "Start Date",
+          "kind": "date",
+          "required": false
+        },
+        {
+          "key": "endDate",
+          "label": "End Date",
+          "kind": "date",
+          "required": false
+        },
+        {
+          "key": "url",
+          "label": "URL",
+          "kind": "url",
+          "required": false
+        },
+        {
+          "key": "summary",
+          "label": "Summary",
+          "kind": "longtext",
+          "required": false
+        },
+        {
+          "key": "highlights",
+          "label": "Highlights",
+          "kind": "highlights",
+          "required": false
+        }
+      ]
+    }
+  ]
+}

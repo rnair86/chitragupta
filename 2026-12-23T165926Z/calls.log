@@ -1,0 +1,79 @@
+## AC1 PW 8.1
+request:  {"schema_version": 1, "idempotency_key": "import-2026-12-22-01", "sections": [{"ref": "talks", "title": "Conference Talks"}], "entries": [{"section_ref": "talks", "data": {"title": "Pipelines on a Budget", "organization": "Example Data Meetup", "startDate": "2024-05", "highlights": [{"text": "Presented to 80 engineers."}]}}]}
+isError:  False
+response: {"revision":{"id":"01a2a3d8-184b-78cc-ae01-9256c468f56e","version":13},"sections":[{"index":0,"ref":"talks","section_id":"01a2a3d8-1849-7e7f-b38a-ee003f47eae6","slug":"conference-talks","version":1,"outcome":"created"}],"entries":[{"index":0,"entry_id":"01a2a3d8-1849-7e81-b1b5-f17d093afdc1","section_id":"01a2a3d8-1849-7e7f-b38a-ee003f47eae6","version":1,"outcome":"created","highlight_ids":["01a2a3d8-1849-7e80-b94e-83a6063d56b9"]}]}
+
+## AC1 replay with the same key
+request:  {"schema_version": 1, "idempotency_key": "import-2026-12-22-01", "sections": [{"ref": "talks", "title": "Conference Talks"}], "entries": [{"section_ref": "talks", "data": {"title": "Pipelines on a Budget", "organization": "Example Data Meetup", "startDate": "2024-05", "highlights": [{"text": "Presented to 80 engineers."}]}}]}
+isError:  False
+response: {"revision":{"id":"01a2a3d8-184b-78cc-ae01-9256c468f56e","version":13},"sections":[{"index":0,"ref":"talks","section_id":"01a2a3d8-1849-7e7f-b38a-ee003f47eae6","slug":"conference-talks","version":1,"outcome":"created"}],"entries":[{"index":0,"entry_id":"01a2a3d8-1849-7e81-b1b5-f17d093afdc1","section_id":"01a2a3d8-1849-7e7f-b38a-ee003f47eae6","version":1,"outcome":"created","highlight_ids":["01a2a3d8-1849-7e80-b94e-83a6063d56b9"]}]}
+
+## slug suffix on a repeat import
+request:  {"schema_version": 1, "idempotency_key": "import-2", "sections": [{"ref": "talks", "title": "Conference Talks"}], "entries": [{"section_ref": "talks", "data": {"title": "Pipelines on a Budget", "organization": "Example Data Meetup", "startDate": "2024-05", "highlights": [{"text": "Presented to 80 engineers."}]}}]}
+isError:  False
+response: {"revision":{"id":"01a2a3d8-186d-7ea9-8264-05540e5c04b0","version":14},"sections":[{"index":0,"ref":"talks","section_id":"01a2a3d8-186c-7d3f-8305-53e11d29fdc3","slug":"conference-talks-2","version":1,"outcome":"created"}],"entries":[{"index":0,"entry_id":"01a2a3d8-186c-7d41-9233-360316ad5ab9","section_id":"01a2a3d8-186c-7d3f-8305-53e11d29fdc3","version":1,"outcome":"created","highlight_ids":["01a2a3d8-186c-7d40-bf8b-ed1121274079"]}]}
+
+## rename
+request:  {"schema_version": 1, "sections": [{"section_id": "01a2a3d8-1849-7e7f-b38a-ee003f47eae6", "expected_version": 1, "title": "Talks"}]}
+isError:  False
+response: {"revision":{"id":"01a2a3d8-1874-7d50-8dd6-6970eac4cc64","version":15},"sections":[{"index":0,"section_id":"01a2a3d8-1849-7e7f-b38a-ee003f47eae6","slug":"conference-talks","version":2,"outcome":"updated"}],"entries":[]}
+
+## equal title
+request:  {"schema_version": 1, "sections": [{"section_id": "01a2a3d8-1849-7e7f-b38a-ee003f47eae6", "expected_version": 2, "title": "Talks"}]}
+isError:  False
+response: {"revision":null,"sections":[{"index":0,"section_id":"01a2a3d8-1849-7e7f-b38a-ee003f47eae6","slug":"conference-talks","version":2,"outcome":"unchanged"}],"entries":[]}
+
+## Stale rename (PW 8.4) plus a new section and entry
+request:  {"schema_version": 1, "sections": [{"section_id": "01a2a3d8-1849-7e7f-b38a-ee003f47eae6", "expected_version": 1, "title": "Old"}, {"ref": "x", "title": "Never"}], "entries": [{"section_ref": "x", "data": {"title": "Never"}}]}
+isError:  True
+response: {"error":{"code":"conflict","message":"Your profile changed since you loaded it","details":[{"index":0,"field":"sections.expected_version","message":"section changed since you loaded it"}]}}
+
+## Undeclared section_ref
+request:  {"schema_version": 1, "sections": [{"ref": "a", "title": "A"}], "entries": [{"section_ref": "b", "data": {"title": "T"}}]}
+isError:  True
+response: {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"index":0,"field":"entries.section_ref","message":"names no section created in this request"}]}}
+
+## Duplicate ref
+request:  {"schema_version": 1, "sections": [{"ref": "a", "title": "A"}, {"ref": "a", "title": "A"}], "entries": []}
+isError:  True
+response: {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"index":1,"field":"sections.ref","message":"repeats an earlier section"}]}}
+
+## Duplicate section_id
+request:  {"schema_version": 1, "sections": [{"section_id": "01a2a3d8-1849-7e7f-b38a-ee003f47eae6", "expected_version": 2, "title": "B"}, {"section_id": "01a2a3d8-1849-7e7f-b38a-ee003f47eae6", "expected_version": 2, "title": "B"}], "entries": []}
+isError:  True
+response: {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"index":1,"field":"sections.section_id","message":"repeats an earlier section"}]}}
+
+## Item with both section_id and ref
+request:  {"schema_version": 1, "sections": [{"section_id": "01a2a3d8-1849-7e7f-b38a-ee003f47eae6", "expected_version": 2, "title": "B", "ref": "a"}], "entries": []}
+isError:  True
+response: {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"index":0,"field":"sections.ref","message":"is not allowed together with section_id"}]}}
+
+## Item with neither section_id nor ref
+request:  {"schema_version": 1, "sections": [{"title": "A"}], "entries": []}
+isError:  True
+response: {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"index":0,"field":"sections.section_id","message":"Send section_id to rename or ref to create"}]}}
+
+## Entry with both section_id and section_ref
+request:  {"schema_version": 1, "sections": [{"ref": "a", "title": "A"}], "entries": [{"section_id": "01a2a3d8-1849-7e7f-b38a-ee003f47eae6", "section_ref": "a", "data": {"title": "T"}}]}
+isError:  True
+response: {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"index":0,"field":"entries.section_ref","message":"is not allowed together with section_id"}]}}
+
+## Bad date in the second entry after a valid new section and rename
+request:  {"schema_version": 1, "sections": [{"ref": "a", "title": "A"}, {"section_id": "01a2a3d8-1849-7e7f-b38a-ee003f47eae6", "expected_version": 2, "title": "Gone"}], "entries": [{"section_ref": "a", "data": {"title": "Good"}}, {"section_ref": "a", "data": {"title": "Bad", "startDate": "May 2024"}}]}
+isError:  True
+response: {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"index":1,"field":"entries.data.startDate","message":"must be a date written YYYY, YYYY-MM or YYYY-MM-DD"}]}}
+
+## fill from 12 to 50 live sections
+request:  {"schema_version": 1, "sections": [{"ref": "f0", "title": "Filler"}, {"ref": "f1", "title": "Filler"}, {"ref": "f2", "title": "Filler"}, {"ref": "f3", "title": "Filler"}, {"ref": "f4", "title": "Filler"}, {"ref": "f5", "title": "Filler"}, {"ref": "f6", "title": "Filler"}, {"ref": "f7", "title": "Filler"}, {"ref": "f8", "title": "Filler"}, {"ref": "f9", "title": "Filler"}, {"ref": "f10", "title": "Filler"}, {"ref": "f11", "title": "Filler"}, {"ref": "f12", "title": "Filler"}, {"ref": "f13", "title": "Filler"}, {"ref": "f14", "title": "Filler"}, {"ref": "f15", "title": "Filler"}, {"ref": "f16", "title": "Filler"}, {"ref": "f17", "title": "Filler"}, {"ref": "f18", "title": "Filler"}, {"ref": "f19", "title": "Filler"}, {"ref": "f20", "title": "Filler"}, {"ref": "f21", "title": "Filler"}, {"ref": "f22", "title": "Filler"}, {"ref": "f23", "title": "Filler"}, {"ref": "f24", "title": "Filler"}, {"ref": "f25", "title": "Filler"}, {"ref": "f26", "title": "Filler"}, {"ref": "f27", "title": "Filler"}, {"ref": "f28", "title": "Filler"}, {"ref": "f29", "title": "Filler"}, {"ref": "f30", "title": "Filler"}, {"ref": "f31", "title": "Filler"}, {"ref": "f32", "title": "Filler"}, {"ref": "f33", "title": "Filler"}, {"ref": "f34", "title": "Filler"}, {"ref": "f35", "title": "Filler"}, {"ref": "f36", "title": "Filler"}, {"ref": "f37", "title": "Filler"}], "entries": []}
+isError:  False
+response: {"revision":{"id":"01a2a3d8-18f1-7c55-962f-9a9ba6b72949","version":16},"sections":[{"index":0,"ref":"f0","section_id":"01a2a3d8-18e2-7cd2-a71d-7fac780281be","slug":"filler","version":1,"outcome":"created"},{"index":1,"ref":"f1","section_id":"01a2a3d8-18e3-753a-a3d9-bee4c474b7de","slug":"filler-2","version":1,"outcome":"created"},{"index":2,"ref":"f2","section_id":"01a2a3d8-18e3-7df7-86a5-e7a04a38c32f","slug":"filler-3","version":1,"outcome":"created"},{"index":3,"ref":"f3","section_id":"01a2a3d8-18e3-7df8-ae27-9b99222bed33","slug":"filler-4","version":1,"outcome":"created"},{"index":4,"ref":"f4","section_id":"01a2a3d8-18e4-7714-97fe-9b1f4776db87","slug":"filler-5","version":1,"outcome":"created"},{"index":5,"ref":"f5","section_id":"01a2a3d8-18e4-7715-9010-a26277e27023","slug":"filler-6","version":1,"outcome":"created"},{"index":6,"ref":"f6","section_id":"01a2a3d8-18e4-7f79-b3a1-67ebc942a156","slug":"filler-7","version":1,"outcome":"created"},{"index":7,"ref":"f7","section_id":"01a2a3d8-18e4-7f7a-8499-0deff7b3438e","slug":"filler-8","version":1,"outcome":"created"},{"index":8,"ref":"f8","section_id":"01a2a3d8-18e4-7f7b-a302-7c8d31456d22","slug":"filler-9","version":1,"outcome":"created"},{"index":9,"ref":"f9","section_id":"01a2a3d8-18e4-7f7c-80c3-ab18888cf16c","slug":"filler-10","version":1,"outcome":"created"},{"index":10,"ref":"f10","section_id":"01a2a3d8-18e6-7027-8783-919a64fedc6a","slug":"filler-11","version":1,"outcome":"created"},{"index":11,"ref":"f11","section_id":"01a2a3d8-18e6-7906-99bb-9184b71a5872","slug":"filler-12","version":1,"outcome":"created"},{"index":12,"ref":"f12","section_id":"01a2a3d8-18e6-7907-a4f2-57233ef7df53","slug":"filler-13","version":1,"outcome":"created"},{"index":13,"ref":"f13","section_id":"01a2a3d8-18e7-71c2-a024-489fbb5a6e46","slug":"filler-14","version":1,"outcome":"created"},{"index":14,"ref":"f14","section_id":"01a2a3d8-18e7-71c3-ad6c-56d631e4ff6e","slug":"filler-15","version":1,"outcome":"created"},{"index":15,"ref":"f15","section_id":"01a2a3d8-18e7-7a69-8344-66eb0fd022b3","slug":"filler-16","version":1,"outcome":"created"},{"index":16,"ref":"f16","section_id":"01a2a3d8-18e7-7a6a-ae5f-81420875e501","slug":"filler-17","version":1,"outcome":"created"},{"index":17,"ref":"f17","section_id":"01a2a3d8-18e8-7328-a006-f6561cf89c9e","slug":"filler-18","version":1,"outcome":"created"},{"index":18,"ref":"f18","section_id":"01a2a3d8-18e8-7bd0-896c-1eb8f47581b8","slug":"filler-19","version":1,"outcome":"created"},{"index":19,"ref":"f19","section_id":"01a2a3d8-18e8-7bd1-b159-8a8ed2110852","slug":"filler-20","version":1,"outcome":"created"},{"index":20,"ref":"f20","section_id":"01a2a3d8-18e9-747c-b1ff-4e335e23bbe2","slug":"filler-21","version":1,"outcome":"created"},{"index":21,"ref":"f21","section_id":"01a2a3d8-18e9-747d-8ce2-259c0b219149","slug":"filler-22","version":1,"outcome":"created"},{"index":22,"ref":"f22","section_id":"01a2a3d8-18e9-7dd2-ba16-5259bbf4fbad","slug":"filler-23","version":1,"outcome":"created"},{"index":23,"ref":"f23","section_id":"01a2a3d8-18ea-7717-841e-5f082d58d79f","slug":"filler-24","version":1,"outcome":"created"},{"index":24,"ref":"f24","section_id":"01a2a3d8-18ea-7718-9a89-1a71a17256a4","slug":"filler-25","version":1,"outcome":"created"},{"index":25,"ref":"f25","section_id":"01a2a3d8-18eb-703d-9d5e-381dfc661845","slug":"filler-26","version":1,"outcome":"created"},{"index":26,"ref":"f26","section_id":"01a2a3d8-18eb-790c-9339-a92b3332c865","slug":"filler-27","version":1,"outcome":"created"},{"index":27,"ref":"f27","section_id":"01a2a3d8-18eb-790d-9200-e0dbbe70df07","slug":"filler-28","version":1,"outcome":"created"},{"index":28,"ref":"f28","section_id":"01a2a3d8-18ec-71de-84a9-cb57bd5f3c12","slug":"filler-29","version":1,"outcome":"created"},{"index":29,"ref":"f29","section_id":"01a2a3d8-18ec-7c2b-922f-05bf8f40c97f","slug":"filler-30","version":1,"outcome":"created"},{"index":30,"ref":"f30","section_id":"01a2a3d8-18ec-7c2c-9e2e-54eeb37cbf48","slug":"filler-31","version":1,"outcome":"created"},{"index":31,"ref":"f31","section_id":"01a2a3d8-18ed-74d2-8138-c8b1d26a28f4","slug":"filler-32","version":1,"outcome":"created"},{"index":32,"ref":"f32","section_id":"01a2a3d8-18ed-7d5b-b924-53dc739d3737","slug":"filler-33","version":1,"outcome":"created"},{"index":33,"ref":"f33","section_id":"01a2a3d8-18ee-75e6-81cb-d36f7cbfc69c","slug":"filler-34","version":1,"outcome":"created"},{"index":34,"ref":"f34","section_id":"01a2a3d8-18ee-7ea1-99e5-4daebbc699c3","slug":"filler-35","version":1,"outcome":"created"},{"index":35,"ref":"f35","section_id":"01a2a3d8-18ef-773f-8fc5-a09fd44f5860","slug":"filler-36","version":1,"outcome":"created"},{"index":36,"ref":"f36","section_id":"01a2a3d8-18ef-7740-95b7-62df037921a5","slug":"filler-37","version":1,"outcome":"created"},{"index":37,"ref":"f37","section_id":"01a2a3d8-18f0-703a-8036-02bdfc1b5be7","slug":"filler-38","version":1,"outcome":"created"}],"entries":[]}
+
+## Create at 50 live sections
+request:  {"schema_version": 1, "sections": [{"ref": "a", "title": "A"}], "entries": []}
+isError:  True
+response: {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"index":0,"field":"sections.title","message":"a profile holds at most 50 sections"}]}}
+
+## rename at the cap
+request:  {"schema_version": 1, "sections": [{"section_id": "01a2a3d8-1849-7e7f-b38a-ee003f47eae6", "expected_version": 2, "title": "Speaking"}]}
+isError:  False
+response: {"revision":{"id":"01a2a3d8-1918-71ef-bf9f-2274a040cbf5","version":17},"sections":[{"index":0,"section_id":"01a2a3d8-1849-7e7f-b38a-ee003f47eae6","slug":"conference-talks","version":3,"outcome":"updated"}],"entries":[]}

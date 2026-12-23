@@ -1,0 +1,126 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "idempotency_key": {
+      "description": "Repeating a successful call with the same key returns its first answer and writes nothing.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "sections": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Renames a section.",
+            "additionalProperties": false,
+            "required": [
+              "section_id",
+              "expected_version",
+              "title"
+            ],
+            "properties": {
+              "section_id": {
+                "$ref": "#/$defs/uuid"
+              },
+              "expected_version": {
+                "description": "The version get_profile reported for the section.",
+                "type": "integer",
+                "minimum": 1
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Creates a custom section.",
+            "additionalProperties": false,
+            "required": [
+              "ref",
+              "title"
+            ],
+            "properties": {
+              "ref": {
+                "description": "A name for entries of this call to use as section_ref. Not stored.",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "entries": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "section_ref": {
+            "description": "Creates only, instead of section_id: the ref of a section this call creates.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+          },
+          "entry_id": {
+            "description": "Required to update an entry.",
+            "$ref": "#/$defs/uuid"
+          },
+          "expected_version": {
+            "description": "Required to update an entry: the version get_profile reported.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "section_id": {
+            "description": "Creates only: the section the new entry joins. Not allowed on an update.",
+            "$ref": "#/$defs/uuid"
+          },
+          "data": {
+            "type": "object"
+          },
+          "remove_highlight_ids": {
+            "description": "Updates only: the only way to delete highlights.",
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/$defs/uuid"
+            }
+          },
+          "display_style": {
+            "type": "string",
+            "enum": [
+              "full",
+              "compact"
+            ]
+          },
+          "is_featured": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    }
+  }
+}
