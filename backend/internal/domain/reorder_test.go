@@ -121,6 +121,11 @@ func TestPlanReorderRefusals(t *testing.T) {
 			},
 		},
 		{
+			name: "a stale version wins over a row left out", current: rows(0, 1), order: []string{"b", "a"},
+			moved: movedRows("a", 9), kind: ErrConflict,
+			details: []Detail{{Index: at(0), Field: "moved.expected_version", Message: stale}},
+		},
+		{
 			name: "moved row left out", current: rows(0, 1), order: []string{"b", "a"}, moved: movedRows("a", 1), kind: ErrConflict,
 			details: []Detail{{Field: "order", Message: "rows changed since you loaded them"}},
 		},

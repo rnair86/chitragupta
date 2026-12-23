@@ -150,6 +150,28 @@ func TestReorderWithAnUnchangedOrderWritesNothing(t *testing.T) {
 	}
 }
 
+// A revision is appended when the profile differs from the latest one, so an unchanged order must
+// not reach that step: it would record a change the reorder did not make.
+func TestReorderWithAnUnchangedOrderSkipsTheRevisionStep(t *testing.T) {
+	svc, store, userID := newMember(t)
+	session := memberSession(store, userID)
+	work, entries := entriesAt(t, svc, store, userID, 0, 1)
+	row := store.profileEntries[entries[0].ID]
+	row.IsFeatured = true
+	store.profileEntries[row.ID] = row
+	revisions := len(store.revisionsFor(userID))
+
+	if _, err := svc.ReorderProfileEntries(t.Context(), session, work, orderOf(entries), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ReorderProfileSections(t.Context(), session, orderOf(sectionPositions(t, svc, userID)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(store.revisionsFor(userID)); n != revisions {
+		t.Errorf("revisions = %d, want %d", n, revisions)
+	}
+}
+
 func TestReorderRefusalsMoveNothing(t *testing.T) {
 	svc, store, userID := newMember(t)
 	session := memberSession(store, userID)
