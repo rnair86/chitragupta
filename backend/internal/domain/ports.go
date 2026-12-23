@@ -163,6 +163,9 @@ type Tx interface {
 	// UpdateProfileSection writes title, is_hidden and version of a live section owned by
 	// section.UserID; ErrNotFound otherwise.
 	UpdateProfileSection(ctx context.Context, section ProfileSection) error
+	// SoftDeleteProfileSection sets deleted_at and version of a live section owned by userID and
+	// keeps the row, so its slug stays reserved; ErrNotFound otherwise.
+	SoftDeleteProfileSection(ctx context.Context, userID, sectionID string, version int, deletedAt time.Time) error
 	// SetProfileSectionPosition and SetProfileEntryPosition write the sort_order and version of a
 	// live row owned by userID, and return ErrNotFound otherwise. The entry one also writes updated_at.
 	SetProfileSectionPosition(ctx context.Context, userID, sectionID string, sortOrder, version int) error

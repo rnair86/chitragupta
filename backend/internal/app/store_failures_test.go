@@ -139,6 +139,14 @@ func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
 				return discard(svc.UpdateProfileSection(t.Context(), session, work, SectionUpdate{ExpectedVersion: version, Title: "Jobs"}))
 			}
 		})},
+		{name: "DeleteProfileSection", prepare: memberOperation(func(t *testing.T, svc *App, store *fakeStore, userID string) func() error {
+			session := memberSession(store, userID)
+			created, err := svc.CreateProfileSection(t.Context(), session, "Talks")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return func() error { return svc.DeleteProfileSection(t.Context(), session, created.ID, 1) }
+		})},
 		{name: "ReorderProfileSections", prepare: memberOperation(func(t *testing.T, svc *App, store *fakeStore, userID string) func() error {
 			session, rows := memberSession(store, userID), sectionPositions(t, svc, userID)
 			return func() error {

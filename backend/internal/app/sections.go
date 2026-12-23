@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
@@ -129,6 +130,47 @@ func (a *App) UpdateProfileSection(ctx context.Context, session domain.Session, 
 		return domain.ProfileSection{}, err
 	}
 	return saved, nil
+}
+
+// DeleteProfileSection soft-deletes an empty custom section at expectedVersion (rest-routes 9.3).
+// The session is re-checked first inside the write transaction.
+func (a *App) DeleteProfileSection(ctx context.Context, session domain.Session, sectionID string, expectedVersion int) error {
+	return a.store.InTx(ctx, func(tx domain.Tx) error {
+		user, err := a.checkSessionInTx(ctx, tx, session)
+		if err != nil {
+			return err
+		}
+		starting, err := a.startingSnapshot(ctx, tx, user.ID)
+		if err != nil {
+			return err
+		}
+		section, err := tx.ProfileSectionByID(ctx, user.ID, sectionID)
+		if err != nil {
+			return fmt.Errorf("reading profile section to delete: %w", err)
+		}
+		if !section.IsCustom {
+			return domain.InvalidField("section_id", nil, "standard sections cannot be deleted")
+		}
+		if err := checkSectionVersion(expectedVersion, section.Version); err != nil {
+			return err
+		}
+		entries, err := tx.ListProfileEntries(ctx, user.ID)
+		if err != nil {
+			return fmt.Errorf("listing the section's entries: %w", err)
+		}
+		if slices.ContainsFunc(entries, func(e domain.ProfileEntry) bool { return e.SectionID == section.ID }) {
+			return fmt.Errorf("deleting profile section %s: %w %w", section.ID, domain.ErrConflict, &domain.Error{
+				Code:    "conflict",
+				Message: "This section still has entries",
+				Details: []domain.Detail{{Field: "section_id", Message: "section still has entries"}},
+			})
+		}
+		if err := tx.SoftDeleteProfileSection(ctx, user.ID, section.ID, section.Version+1, a.now()); err != nil {
+			return fmt.Errorf("deleting profile section: %w", err)
+		}
+		_, err = a.appendRevisionIfChanged(ctx, tx, user.ID, browserWriter, starting, "")
+		return err
+	})
 }
 
 func checkSectionVersion(expected, stored int) error {

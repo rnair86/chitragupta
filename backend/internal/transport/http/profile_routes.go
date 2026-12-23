@@ -361,6 +361,32 @@ func registerProfileSectionRoutes(api huma.API, deps apiDeps) {
 		}
 		return &sectionOutput{Body: toProfileSectionResponse(saved)}, nil
 	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "delete-profile-section",
+		Method:        http.MethodDelete,
+		Path:          apiBasePath + "/profile/sections/{section_id}",
+		Summary:       "Soft-delete one of the signed-in member's empty custom sections and record a revision",
+		Tags:          []string{"profile"},
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
+		Middlewares:   memberOnly,
+	}, func(ctx context.Context, in *deleteSectionInput) (*struct{}, error) {
+		auth, err := requireAuthSession(ctx, deps.cfg.Logger)
+		if err != nil {
+			return nil, err
+		}
+		if err := deps.cfg.App.DeleteProfileSection(ctx, auth.Session, in.SectionID, in.ExpectedVersion); err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		return nil, nil
+	})
+}
+
+type deleteSectionInput struct {
+	MemberCheckHeader
+	SectionID       string `path:"section_id"`
+	ExpectedVersion int    `query:"expected_version" minimum:"1" required:"true"`
 }
 
 type movedRowRequest struct {

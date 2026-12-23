@@ -221,6 +221,18 @@ func (w writer) UpdateProfileSection(ctx context.Context, s domain.ProfileSectio
 	return requireOneRow(res, "updating profile section "+s.ID)
 }
 
+func (w writer) SoftDeleteProfileSection(ctx context.Context, userID, sectionID string, version int, deletedAt time.Time) error {
+	res, err := w.q.ExecContext(ctx, `
+		UPDATE profile_sections
+		SET deleted_at = ?, version = ?
+		WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+		deletedAt.UTC().UnixMilli(), version, sectionID, userID)
+	if err != nil {
+		return fmt.Errorf("deleting profile section %s: %w", sectionID, err)
+	}
+	return requireOneRow(res, "deleting profile section "+sectionID)
+}
+
 const entryColumns = `id, user_id, section_id, entry_type, data_json, display_style, is_featured, sort_order, version, updated_at`
 
 func scanProfileEntry(row rowScanner, extra ...any) (domain.ProfileEntry, error) {

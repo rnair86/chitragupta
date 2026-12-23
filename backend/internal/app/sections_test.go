@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -205,6 +206,98 @@ func TestUpdateProfileSectionRejectsAndWritesNothing(t *testing.T) {
 	}
 }
 
+func TestDeleteProfileSectionKeepsTheRowAndReservesTheSlug(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+	session := memberSession(store, userID)
+	created, err := svc.CreateProfileSection(ctx, session, "Talks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := svc.CreateProfileEntry(ctx, session, created.ID, []byte(`{"title":"A"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteProfileEntry(ctx, session, entry.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	revisions := len(store.revisionsFor(userID))
+
+	if err := svc.DeleteProfileSection(ctx, session, created.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	row := store.profileSections[created.ID]
+	if row.DeletedAt == nil || row.Version != 2 {
+		t.Errorf("row after delete = %+v, want deleted_at set at version 2", row)
+	}
+	p, err := svc.GetProfile(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(p.Sections, func(s domain.ProfileSection) bool { return s.ID == created.ID }) {
+		t.Error("the deleted section is still in the profile")
+	}
+	revs := store.revisionsFor(userID)
+	if len(revs) != revisions+1 || revs[len(revs)-1].CreatedBy != "user" {
+		t.Errorf("revisions = %+v, want one more user revision", revs)
+	}
+	if err := svc.DeleteProfileSection(ctx, session, created.ID, 2); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("second delete = %v, want ErrNotFound", err)
+	}
+
+	again, err := svc.CreateProfileSection(ctx, session, "Talks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Slug != "talks-2" {
+		t.Errorf("slug = %q, want talks-2", again.Slug)
+	}
+}
+
+func TestDeleteProfileSectionChecksInOrderAndWritesNothing(t *testing.T) {
+	ctx := t.Context()
+	svc, store, userID := newMember(t)
+	session := memberSession(store, userID)
+	_, _, otherID := newMemberNamed(t, svc, store, "other")
+	foreign := sectionID(t, svc, otherID, "work")
+	work := sectionID(t, svc, userID, "work")
+	full, err := svc.CreateProfileSection(ctx, session, "Talks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateProfileEntry(ctx, session, full.ID, []byte(`{"title":"A"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateProfileEntry(ctx, session, work, []byte(workData)); err != nil {
+		t.Fatal(err)
+	}
+	before := maps.Clone(store.profileSections)
+	revisions := len(store.revisionsFor(userID))
+
+	for name, id := range map[string]string{"unknown": domain.NewID(), "malformed": "nope", "another member's": foreign} {
+		if err := svc.DeleteProfileSection(ctx, session, id, 1); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("%s section: %v, want ErrNotFound", name, err)
+		}
+	}
+	// A standard section is refused ahead of its stale version and its entries.
+	wantCode(t, svc.DeleteProfileSection(ctx, session, work, 9), "invalid_input", "section_id")
+	// A stale version is refused ahead of the entries.
+	err = svc.DeleteProfileSection(ctx, session, full.ID, 2)
+	if !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("stale: %v, want ErrConflict", err)
+	}
+	wantCode(t, err, "conflict", "expected_version")
+	err = svc.DeleteProfileSection(ctx, session, full.ID, 1)
+	if !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("with entries: %v, want ErrConflict", err)
+	}
+	wantCode(t, err, "conflict", "section_id")
+
+	if !reflect.DeepEqual(store.profileSections, before) || len(store.revisionsFor(userID)) != revisions {
+		t.Error("a refused delete changed sections or revisions")
+	}
+}
+
 func TestProfileSectionWritesRecheckTheSessionInsideTheTransaction(t *testing.T) {
 	operations := []struct {
 		name string
@@ -222,6 +315,9 @@ func TestProfileSectionWritesRecheckTheSessionInsideTheTransaction(t *testing.T)
 		{"update of an unknown section", func(svc *App, session domain.Session, _ string) error {
 			_, err := svc.UpdateProfileSection(t.Context(), session, domain.NewID(), SectionUpdate{ExpectedVersion: 1, Title: "Changed"})
 			return err
+		}},
+		{"delete of an unknown section", func(svc *App, session domain.Session, _ string) error {
+			return svc.DeleteProfileSection(t.Context(), session, domain.NewID(), 1)
 		}},
 	}
 	for _, op := range operations {
