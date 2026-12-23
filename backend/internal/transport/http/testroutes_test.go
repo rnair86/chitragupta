@@ -472,6 +472,7 @@ func TestMemberCheckRefusesMissingAndWrongMemberOnCheckedRoutes(t *testing.T) {
 		{"put basics", http.MethodPut, "/profile/basics", basicsBody(0, "Maya"), member},
 		{"create section", http.MethodPost, "/profile/sections", `{"title":"Talks"}`, member},
 		{"update section", http.MethodPut, "/profile/sections/" + domain.NewID(), `{"expected_version":1,"title":"Talks","is_hidden":false}`, member},
+		{"delete section", http.MethodDelete, "/profile/sections/" + domain.NewID() + "?expected_version=1", "", member},
 		{"create entry", http.MethodPost, "/profile/sections/" + domain.NewID() + "/entries", `{"data":{}}`, member},
 		{"update entry", http.MethodPut, "/profile/entries/" + domain.NewID(), `{"expected_version":1,"data":{}}`, member},
 		{"delete entry", http.MethodDelete, "/profile/entries/" + domain.NewID() + "?expected_version=1", "", member},

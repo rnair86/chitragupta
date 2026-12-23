@@ -445,6 +445,19 @@ func (s *fakeStore) UpdateProfileSection(_ context.Context, sec domain.ProfileSe
 	return nil
 }
 
+func (s *fakeStore) SoftDeleteProfileSection(_ context.Context, userID, sectionID string, version int, deletedAt time.Time) error {
+	if err := s.faults.hit("SoftDeleteProfileSection"); err != nil {
+		return err
+	}
+	cur, ok := s.profileSections[sectionID]
+	if !ok || cur.UserID != userID || cur.DeletedAt != nil {
+		return domain.ErrNotFound
+	}
+	cur.DeletedAt, cur.Version = &deletedAt, version
+	s.profileSections[sectionID] = cur
+	return nil
+}
+
 func (s *fakeStore) SetProfileSectionPosition(_ context.Context, userID, sectionID string, sortOrder, version int) error {
 	if err := s.faults.hit("SetProfileSectionPosition"); err != nil {
 		return err

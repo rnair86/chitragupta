@@ -762,6 +762,27 @@ func TestUpdateProfileSectionWritesOnlyTitleHiddenAndVersionOfALiveRow(t *testin
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("section = %+v, want %+v", got, want)
 	}
+
+	del := func(userID string) error {
+		return store.InTx(ctx, func(tx domain.Tx) error { return tx.SoftDeleteProfileSection(ctx, userID, live.ID, 3, deletedAt) })
+	}
+	if err := del(other); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("foreign delete = %v, want ErrNotFound", err)
+	}
+	if err := del(owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := del(owner); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("second delete = %v, want ErrNotFound", err)
+	}
+	all, err := store.ListAllProfileSectionsForUser(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want.Version, want.DeletedAt = 3, &deletedAt
+	if !slices.ContainsFunc(all, func(s domain.ProfileSection) bool { return reflect.DeepEqual(s, want) }) {
+		t.Errorf("sections = %+v, want the deleted row kept as %+v", all, want)
+	}
 }
 
 func TestProfilePositionWritesTouchOnlyALiveRowOfTheMember(t *testing.T) {

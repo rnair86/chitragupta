@@ -91,6 +91,81 @@ func TestSectionRoutesCreateRenameAndHide(t *testing.T) {
 	}
 }
 
+func TestSectionRoutesDelete(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	user, cookie := activeMember(t, env, "sectiondelete")
+	_, other := activeMember(t, env, "sectiondeleteother")
+	create := func() sectionDTO {
+		t.Helper()
+		w := doJSON(env.handler, http.MethodPost, sectionsPath, `{"title":"Talks"}`, sameOrigin, cookie)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("POST = %d %s", w.Code, w.Body)
+		}
+		return decodeSection(t, w.Body.Bytes())
+	}
+	del := func(id string, version int, c *http.Cookie) *httptest.ResponseRecorder {
+		return doJSON(env.handler, http.MethodDelete, fmt.Sprintf("%s?expected_version=%d", sectionPath(id), version), "", sameOrigin, c)
+	}
+	assertRefused := func(w *httptest.ResponseRecorder, status int, code, field, message string) {
+		t.Helper()
+		if w.Code != status {
+			t.Fatalf("status = %d %s, want %d", w.Code, w.Body, status)
+		}
+		e := decodeError(t, w.Body.Bytes())
+		if e.Code != code || len(e.Details) != 1 || e.Details[0].Field != field || e.Details[0].Message != message {
+			t.Errorf("error = %+v, want %s on %s: %s", e, code, field, message)
+		}
+	}
+	revisionCount := func() int {
+		t.Helper()
+		page, err := env.app.ListProfileRevisions(t.Context(), user.ID, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(page.Revisions)
+	}
+
+	created := create()
+	w := doJSON(env.handler, http.MethodPost, entriesPath(created.ID), `{"data":{"title":"A"}}`, sameOrigin, cookie)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("POST entry = %d %s", w.Code, w.Body)
+	}
+	var entry entryDTO
+	if err := json.Unmarshal(w.Body.Bytes(), &entry); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := getProfileDTO(t, env, cookie)
+	assertRefused(del(sectionBySlug(t, p, "work"), 1, cookie), http.StatusBadRequest, "invalid_input", "section_id", "standard sections cannot be deleted")
+	assertRefused(del(created.ID, 2, cookie), http.StatusConflict, "conflict", "expected_version", "section changed since you loaded it")
+	assertRefused(del(created.ID, 1, cookie), http.StatusConflict, "conflict", "section_id", "section still has entries")
+	if w := del(created.ID, 1, other); w.Code != http.StatusNotFound {
+		t.Errorf("foreign delete = %d %s", w.Code, w.Body)
+	}
+	if w := doJSON(env.handler, http.MethodDelete, profilePath+"/entries/"+entry.ID+"?expected_version=1", "", sameOrigin, cookie); w.Code != http.StatusNoContent {
+		t.Fatalf("DELETE entry = %d %s", w.Code, w.Body)
+	}
+
+	revisions := revisionCount()
+	if w := del(created.ID, 1, cookie); w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+		t.Fatalf("DELETE = %d %s, want an empty 204", w.Code, w.Body)
+	}
+	p, _ = getProfileDTO(t, env, cookie)
+	for _, s := range p.Sections {
+		if s.ID == created.ID {
+			t.Error("the deleted section is still in GET /profile")
+		}
+	}
+	if got := revisionCount(); got != revisions+1 {
+		t.Errorf("revisions = %d, want %d", got, revisions+1)
+	}
+	if w := del(created.ID, 2, cookie); w.Code != http.StatusNotFound {
+		t.Errorf("second delete = %d %s", w.Code, w.Body)
+	}
+	if again := create(); again.Slug != "talks-2" {
+		t.Errorf("slug = %q, want talks-2", again.Slug)
+	}
+}
+
 func TestSectionRoutesCap(t *testing.T) {
 	env := newAuthTestEnv(t, false, 50, nil)
 	_, cookie := activeMember(t, env, "sectioncap")
@@ -146,10 +221,13 @@ func TestSectionRoutesValidationIsolationAndGuards(t *testing.T) {
 		{"missing expected_version", http.MethodPut, sectionPath(work), `{"title":"Work","is_hidden":false}`, sameOrigin, owner, http.StatusBadRequest},
 		{"zero expected_version", http.MethodPut, sectionPath(work), updateSectionBody(0, "Work", false), sameOrigin, owner, http.StatusBadRequest},
 		{"change of entry_type", http.MethodPut, sectionPath(work), `{"expected_version":1,"title":"Work","is_hidden":false,"entry_type":"skill"}`, sameOrigin, owner, http.StatusBadRequest},
+		{"delete without expected_version", http.MethodDelete, sectionPath(work), "", sameOrigin, owner, http.StatusBadRequest},
+		{"delete with zero expected_version", http.MethodDelete, sectionPath(work) + "?expected_version=0", "", sameOrigin, owner, http.StatusBadRequest},
 	}
 	for _, route := range []struct{ name, method, path, body string }{
 		{"create", http.MethodPost, sectionsPath, create},
 		{"update", http.MethodPut, sectionPath(work), update},
+		{"delete", http.MethodDelete, sectionPath(work) + "?expected_version=1", ""},
 	} {
 		for _, guard := range []check{
 			{name: "anonymous", headers: sameOrigin, want: http.StatusUnauthorized},
@@ -190,6 +268,9 @@ func TestSectionRoutesRecheckSessionInsideTheWrite(t *testing.T) {
 		}},
 		{"update", func(cookie *http.Cookie, work string) *httptest.ResponseRecorder {
 			return doJSON(env.handler, http.MethodPut, sectionPath(work), updateSectionBody(1, "Blocked", true), sameOrigin, cookie)
+		}},
+		{"delete", func(cookie *http.Cookie, work string) *httptest.ResponseRecorder {
+			return doJSON(env.handler, http.MethodDelete, sectionPath(work)+"?expected_version=1", "", sameOrigin, cookie)
 		}},
 	}
 	for opIdx, op := range operations {
