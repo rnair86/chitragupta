@@ -20,7 +20,14 @@ export default defineConfig({
   ],
   test: {
     include: ['src/**/*.test.ts'],
-    environment: 'node'
+    environment: 'node',
+    coverage: {
+      // Every source module counts, imported by a test or not. Screens are covered by Playwright.
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/**/*.d.ts'],
+      reporter: ['text'],
+      thresholds: { lines: 92, statements: 92, branches: 83, functions: 95 }
+    }
   },
   server: {
     proxy: {
