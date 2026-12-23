@@ -782,6 +782,7 @@ func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 	s.txMu.Lock()
 	defer s.txMu.Unlock()
 	tx := &fakeStore{
+		faults:              s.faults,
 		documents:           maps.Clone(s.documents),
 		revisions:           maps.Clone(s.revisions),
 		idempotency:         maps.Clone(s.idempotency),

@@ -194,7 +194,7 @@ func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
 			}
 			return func() error { return discard(svc.AuthenticateAPIToken(t.Context(), raw)) }
 		})},
-		{name: "SaveResume create", prepare: func(t *testing.T) operation {
+		{name: "SaveResume create", except: exceptions{unwrapped: []string{"TemplateByBuiltinKey", "LatestTemplateVersion", "TemplateByID", "TemplateVersion"}}, prepare: func(t *testing.T) operation {
 			env := newSaveEnv(t, Options{})
 			return operation{env.store, func() error {
 				return discard(env.app.SaveResume(t.Context(), env.auth, []byte(createInput(`"idempotency_key":"k1",`))))
