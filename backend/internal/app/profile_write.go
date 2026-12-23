@@ -399,7 +399,7 @@ func (a *App) createEntry(ctx context.Context, tx domain.Tx, target entryTarget,
 	if err != nil {
 		return none, "", err
 	}
-	if err := checkEntryFlags(section.EntryType, write); err != nil {
+	if err := writeFlags(write).Check(section.EntryType); err != nil {
 		return none, "", err
 	}
 	// Read the raw request: validation turns a null or blank id into the same thing as no id.
@@ -431,7 +431,7 @@ func (a *App) updateEntry(ctx context.Context, tx domain.Tx, target entryTarget,
 	if err != nil {
 		return none, "", err
 	}
-	if err := checkEntryFlags(current.EntryType, write); err != nil {
+	if err := writeFlags(write).Check(current.EntryType); err != nil {
 		return none, "", err
 	}
 	stored, _ := current.Data["highlights"].([]any)
@@ -449,14 +449,8 @@ func (a *App) updateEntry(ctx context.Context, tx domain.Tx, target entryTarget,
 		return none, "", err
 	}
 
-	next := current
+	next := writeFlags(write).Apply(current)
 	next.Data = data
-	if write.DisplayStyle != "" {
-		next.DisplayStyle = write.DisplayStyle
-	}
-	if write.IsFeatured != nil {
-		next.IsFeatured = *write.IsFeatured
-	}
 	if reflect.DeepEqual(next, current) {
 		return current, "unchanged", nil
 	}
@@ -468,16 +462,13 @@ func (a *App) updateEntry(ctx context.Context, tx domain.Tx, target entryTarget,
 	return next, "updated", nil
 }
 
-// checkEntryFlags refuses a display flag on an entry type that has no use for it.
-func checkEntryFlags(entryType domain.EntryType, req domain.EntryWrite) error {
-	const notAllowed = "is not allowed for this entry type"
-	if req.DisplayStyle != "" && entryType != domain.EntryTypeWork && entryType != domain.EntryTypeVolunteer {
-		return domain.InvalidField("display_style", nil, notAllowed)
+// writeFlags is the display flags of an MCP write, where "" is a style the caller left out.
+func writeFlags(write domain.EntryWrite) domain.DisplayFlags {
+	flags := domain.DisplayFlags{IsFeatured: write.IsFeatured}
+	if write.DisplayStyle != "" {
+		flags.DisplayStyle = &write.DisplayStyle
 	}
-	if req.IsFeatured != nil && entryType != domain.EntryTypeSkill {
-		return domain.InvalidField("is_featured", nil, notAllowed)
-	}
-	return nil
+	return flags
 }
 
 // staleWrite is the conflict of one or more stale expected_version values.

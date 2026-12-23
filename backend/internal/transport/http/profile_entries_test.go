@@ -376,3 +376,96 @@ func TestEntryRoutesIsolationAndGuards(t *testing.T) {
 		t.Errorf("owner's entry changed: %+v", got)
 	}
 }
+
+func TestEntryRoutesDisplayFlags(t *testing.T) {
+	env := newAuthTestEnv(t, false, 50, nil)
+	user, cookie := activeMember(t, env, "entryflags")
+	p, _ := getProfileDTO(t, env, cookie)
+	work, skills := sectionBySlug(t, p, "work"), sectionBySlug(t, p, "skills")
+	const job = `"data":{"name":"A","position":"B","startDate":"2020"}`
+	const skill = `"data":{"name":"Go"}`
+
+	send := func(method, path, body string, want int) entryDTO {
+		t.Helper()
+		w := doJSON(env.handler, method, path, body, sameOrigin, cookie)
+		if w.Code != want {
+			t.Fatalf("%s %s = %d %s", method, body, w.Code, w.Body)
+		}
+		return decodeEntry(t, w.Body.Bytes())
+	}
+	latest := func() (int, string) {
+		t.Helper()
+		rev, err := env.store.LatestProfileRevision(t.Context(), user.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rev.Version, rev.SnapshotJSON
+	}
+
+	role := send(http.MethodPost, entriesPath(work), `{`+job+`,"display_style":"compact"}`, http.StatusCreated)
+	if _, snapshot := latest(); role.DisplayStyle != "compact" || !strings.Contains(snapshot, `"display_style":"compact"`) {
+		t.Fatalf("compact create = %+v, revision %s", role, snapshot)
+	}
+	featured := send(http.MethodPost, entriesPath(skills), `{`+skill+`,"is_featured":true}`, http.StatusCreated)
+	if !featured.IsFeatured {
+		t.Fatalf("featured create = %+v", featured)
+	}
+
+	rev, _ := latest()
+	kept := send(http.MethodPut, entryPath(role.ID), `{"expected_version":1,`+job+`}`, http.StatusOK)
+	if got, _ := latest(); kept.DisplayStyle != "compact" || kept.Version != 1 || got != rev {
+		t.Fatalf("update without flags = %+v, revision %d want %d", kept, got, rev)
+	}
+	full := send(http.MethodPut, entryPath(role.ID), `{"expected_version":1,`+job+`,"display_style":"full"}`, http.StatusOK)
+	if got, _ := latest(); full.DisplayStyle != "full" || full.Version != 2 || got != rev+1 {
+		t.Fatalf("flag-only update = %+v, revision %d want %d", full, got, rev+1)
+	}
+	plain := send(http.MethodPut, entryPath(featured.ID), `{"expected_version":1,`+skill+`,"is_featured":false}`, http.StatusOK)
+	if plain.IsFeatured || plain.Version != 2 {
+		t.Fatalf("unfeature = %+v", plain)
+	}
+
+	// A null on an optional field counts as left out, as on every other route.
+	compacted := send(http.MethodPut, entryPath(role.ID), `{"expected_version":2,`+job+`,"display_style":"compact"}`, http.StatusOK)
+	nulled := send(http.MethodPut, entryPath(role.ID), `{"expected_version":3,`+job+`,"display_style":null,"is_featured":null}`, http.StatusOK)
+	if nulled.DisplayStyle != "compact" || nulled.Version != compacted.Version {
+		t.Fatalf("null flags = %+v", nulled)
+	}
+
+	before, _ := getProfileDTO(t, env, cookie)
+	rev, _ = latest()
+	cases := []struct{ name, section, entry, data, flag, field string }{
+		{"style on a skill", skills, featured.ID, skill, `"display_style":"compact"`, "display_style"},
+		{"featured on work", work, role.ID, job, `"is_featured":false`, "is_featured"},
+		{"unknown style", work, role.ID, job, `"display_style":"short"`, "display_style"},
+		{"empty style", work, role.ID, job, `"display_style":""`, "display_style"},
+		{"featured as text", skills, featured.ID, skill, `"is_featured":"yes"`, "is_featured"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var entry entryDTO
+			if tc.entry == featured.ID {
+				entry = plain
+			} else {
+				entry = compacted
+			}
+			requests := []struct{ method, path, body string }{
+				{http.MethodPost, entriesPath(tc.section), `{` + tc.data + `,` + tc.flag + `}`},
+				{http.MethodPut, entryPath(tc.entry), fmt.Sprintf(`{"expected_version":%d,%s,%s}`, entry.Version, tc.data, tc.flag)},
+			}
+			for _, r := range requests {
+				w := doJSON(env.handler, r.method, r.path, r.body, sameOrigin, cookie)
+				if w.Code != http.StatusBadRequest {
+					t.Fatalf("%s = %d %s", r.method, w.Code, w.Body)
+				}
+				if e := decodeError(t, w.Body.Bytes()); e.Code != "invalid_input" || len(e.Details) == 0 || e.Details[0].Field != tc.field {
+					t.Errorf("%s body = %s, want invalid_input on %s", r.method, w.Body, tc.field)
+				}
+			}
+		})
+	}
+	after, _ := getProfileDTO(t, env, cookie)
+	if got, _ := latest(); got != rev || !reflect.DeepEqual(after.Sections, before.Sections) {
+		t.Errorf("a rejected flag wrote: revision %d want %d, sections %+v", got, rev, after.Sections)
+	}
+}

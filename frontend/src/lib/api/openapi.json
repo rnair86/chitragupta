@@ -206,6 +206,15 @@
           "data": {
             "additionalProperties": true,
             "type": "object"
+          },
+          "display_style": {
+            "description": "work and volunteer entries only",
+            "enum": ["full", "compact"],
+            "type": "string"
+          },
+          "is_featured": {
+            "description": "skill entries only",
+            "type": "boolean"
           }
         },
         "required": ["data"],
@@ -1326,10 +1335,19 @@
             "additionalProperties": true,
             "type": "object"
           },
+          "display_style": {
+            "description": "work and volunteer entries only",
+            "enum": ["full", "compact"],
+            "type": "string"
+          },
           "expected_version": {
             "format": "int64",
             "minimum": 1,
             "type": "integer"
+          },
+          "is_featured": {
+            "description": "skill entries only",
+            "type": "boolean"
           }
         },
         "required": ["expected_version", "data"],

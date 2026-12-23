@@ -55,8 +55,8 @@ func entriesAt(t *testing.T, svc *App, store *fakeStore, userID string, sortOrde
 	session := memberSession(store, userID)
 	rows := make([]domain.Position, len(sortOrders))
 	for i, sortOrder := range sortOrders {
-		entry, err := svc.CreateProfileEntry(t.Context(), session, work,
-			json.RawMessage(fmt.Sprintf(`{"name":"Employer %d","position":"Engineer","startDate":"2020"}`, i)))
+		entry, err := svc.CreateProfileEntry(t.Context(), session, work, json.RawMessage(fmt.Sprintf(`{"name":"Employer %d","position":"Engineer","startDate":"2020"}`, i)), domain.DisplayFlags{})
+
 		if err != nil {
 			t.Fatal(err)
 		}

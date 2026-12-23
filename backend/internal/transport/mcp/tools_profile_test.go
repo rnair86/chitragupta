@@ -64,14 +64,15 @@ func TestGetProfileToolFullSummaryIsolationAndValidation(t *testing.T) {
 			{"text": "Cut batch runtime by 80%."},
 			{"text": "Mentored four engineers."}
 		]
-	}`)); err != nil {
+	}`), domain.DisplayFlags{}); err != nil {
 		t.Fatal(err)
 	}
 	deletedEntry, err := env.app.CreateProfileEntry(ctx, env.aliceSession, workSecID, json.RawMessage(`{
 		"name": "Deleted Corp",
 		"position": "Intern",
 		"startDate": "2019-06"
-	}`))
+	}`), domain.DisplayFlags{})
+
 	if err != nil {
 		t.Fatal(err)
 	}

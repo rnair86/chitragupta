@@ -35,7 +35,7 @@ func newRestoreFixture(t *testing.T) restoreFixture {
 	if _, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(0, "Jordan Example")); err != nil {
 		t.Fatal(err)
 	}
-	entry, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), work, json.RawMessage(workData))
+	entry, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), work, json.RawMessage(workData), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,10 +70,10 @@ func (f restoreFixture) drift(t *testing.T) (newer domain.ProfileSection, added 
 	if _, err := f.svc.SaveProfileBasics(ctx, memberSession(f.store, f.userID), basicsInput(1, "Changed Name")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.UpdateProfileEntry(ctx, memberSession(f.store, f.userID), f.entry.ID, 1, json.RawMessage(`{"name":"Other Co","position":"Manager","startDate":"2023"}`)); err != nil {
+	if _, err := f.svc.UpdateProfileEntry(ctx, memberSession(f.store, f.userID), f.entry.ID, 1, json.RawMessage(`{"name":"Other Co","position":"Manager","startDate":"2023"}`), domain.DisplayFlags{}); err != nil {
 		t.Fatal(err)
 	}
-	added, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.work, json.RawMessage(`{"name":"B","position":"C","startDate":"2020"}`))
+	added, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.work, json.RawMessage(`{"name":"B","position":"C","startDate":"2020"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func (f restoreFixture) drift(t *testing.T) (newer domain.ProfileSection, added 
 	if err := f.store.CreateProfileSection(ctx, newer); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newer.ID, json.RawMessage(`{"name":"M","position":"N","startDate":"2021"}`)); err != nil {
+	if _, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newer.ID, json.RawMessage(`{"name":"M","position":"N","startDate":"2021"}`), domain.DisplayFlags{}); err != nil {
 		t.Fatal(err)
 	}
 	// Move the original entry into the newer section, as a future move feature would.
@@ -245,7 +245,7 @@ func TestRestoreOnlyEmptyTargetLeavesAMissingBasicsRowAlone(t *testing.T) {
 	ctx := t.Context()
 	svc, store, userID := newMember(t)
 	work := sectionID(t, svc, userID, "work")
-	if _, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), work, json.RawMessage(workData)); err != nil {
+	if _, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), work, json.RawMessage(workData), domain.DisplayFlags{}); err != nil {
 		t.Fatal(err)
 	}
 	first := store.revisionsFor(userID)[0]
@@ -370,7 +370,7 @@ func TestRestoreOnlyRefusesAFormLoadedBeforeIt(t *testing.T) {
 	if _, err := f.svc.SaveProfileBasics(t.Context(), memberSession(f.store, f.userID), basicsInput(basicsVersion, "Stale Edit")); !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("stale basics save = %v, want conflict", err)
 	}
-	_, err := f.svc.UpdateProfileEntry(t.Context(), memberSession(f.store, f.userID), f.entry.ID, entryVersion, json.RawMessage(`{"name":"X","position":"Y","startDate":"2020"}`))
+	_, err := f.svc.UpdateProfileEntry(t.Context(), memberSession(f.store, f.userID), f.entry.ID, entryVersion, json.RawMessage(`{"name":"X","position":"Y","startDate":"2020"}`), domain.DisplayFlags{})
 	if !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("stale entry save = %v, want conflict", err)
 	}
@@ -384,7 +384,7 @@ func TestRestoreOnlyNeverTouchesAnotherMember(t *testing.T) {
 	}
 	activateMember(f.store, other.ID)
 	otherWork := sectionID(t, f.svc, other.ID, "work")
-	if _, err := f.svc.CreateProfileEntry(t.Context(), memberSession(f.store, other.ID), otherWork, json.RawMessage(workData)); err != nil {
+	if _, err := f.svc.CreateProfileEntry(t.Context(), memberSession(f.store, other.ID), otherWork, json.RawMessage(workData), domain.DisplayFlags{}); err != nil {
 		t.Fatal(err)
 	}
 	f.drift(t)
@@ -517,7 +517,7 @@ func TestRestoreOnlyReversesASectionOnlyMove(t *testing.T) {
 func TestRestoreOnlyRestoresDataAndSortOrderChangesSeparately(t *testing.T) {
 	t.Run("data only", func(t *testing.T) {
 		f := newRestoreFixture(t)
-		changed, err := f.svc.UpdateProfileEntry(t.Context(), memberSession(f.store, f.userID), f.entry.ID, f.entry.Version, json.RawMessage(`{"name":"Other Co","position":"Manager","startDate":"2023"}`))
+		changed, err := f.svc.UpdateProfileEntry(t.Context(), memberSession(f.store, f.userID), f.entry.ID, f.entry.Version, json.RawMessage(`{"name":"Other Co","position":"Manager","startDate":"2023"}`), domain.DisplayFlags{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -661,15 +661,15 @@ func newMergeFixture(t *testing.T) mergeFixture {
 	if _, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(0, "Jordan Example")); err != nil {
 		t.Fatal(err)
 	}
-	e1, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), workID, json.RawMessage(workData))
+	e1, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), workID, json.RawMessage(workData), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e2, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), workID, json.RawMessage(`{"name":"Beta Labs","position":"Intern","startDate":"2019","highlights":[{"text":"Built tests"}]}`))
+	e2, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), workID, json.RawMessage(`{"name":"Beta Labs","position":"Intern","startDate":"2019","highlights":[{"text":"Built tests"}]}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	edu, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), eduID, json.RawMessage(`{"institution":"State U","area":"CS","studyType":"BS"}`))
+	edu, err := svc.CreateProfileEntry(ctx, memberSession(store, userID), eduID, json.RawMessage(`{"institution":"State U","area":"CS","studyType":"BS"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -726,7 +726,7 @@ func TestRestoreMergeAppliesPairsConflictsAndKeptOrdering(t *testing.T) {
 	}
 
 	// Modify e1 and move it into newerWork (same-ID moved conflict).
-	if _, err := f.svc.UpdateProfileEntry(ctx, memberSession(f.store, f.userID), f.entryKeepSameID.ID, f.entryKeepSameID.Version, json.RawMessage(`{"name":"Acme Corp","position":"Principal Engineer","startDate":"2022"}`)); err != nil {
+	if _, err := f.svc.UpdateProfileEntry(ctx, memberSession(f.store, f.userID), f.entryKeepSameID.ID, f.entryKeepSameID.Version, json.RawMessage(`{"name":"Acme Corp","position":"Principal Engineer","startDate":"2022"}`), domain.DisplayFlags{}); err != nil {
 		t.Fatal(err)
 	}
 	moved := f.store.profileEntries[f.entryKeepSameID.ID]
@@ -740,17 +740,17 @@ func TestRestoreMergeAppliesPairsConflictsAndKeptOrdering(t *testing.T) {
 	if err := f.svc.DeleteProfileEntry(ctx, memberSession(f.store, f.userID), f.entryToDelete.ID, f.entryToDelete.Version); err != nil {
 		t.Fatal(err)
 	}
-	replacement, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerWork.ID, json.RawMessage(`{"name":"Beta Labs","position":"Staff Intern","startDate":"2019"}`))
+	replacement, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerWork.ID, json.RawMessage(`{"name":"Beta Labs","position":"Staff Intern","startDate":"2019"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Create kept newer entries (one in newerWork, one in workID) and unkept entries to soft-delete.
-	keptFromNewer, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerWork.ID, json.RawMessage(`{"name":"Gamma","position":"Lead","startDate":"2024"}`))
+	keptFromNewer, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerWork.ID, json.RawMessage(`{"name":"Gamma","position":"Lead","startDate":"2024"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	keptFromWork, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Delta","position":"CTO","startDate":"2025"}`))
+	keptFromWork, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Delta","position":"CTO","startDate":"2025"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -762,11 +762,11 @@ func TestRestoreMergeAppliesPairsConflictsAndKeptOrdering(t *testing.T) {
 	kn.SortOrder = 5
 	f.store.profileEntries[keptFromNewer.ID] = kn
 
-	droppedInNewer, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerWork.ID, json.RawMessage(`{"name":"Dropped","position":"Temp","startDate":"2024"}`))
+	droppedInNewer, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerWork.ID, json.RawMessage(`{"name":"Dropped","position":"Temp","startDate":"2024"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	droppedInProjects, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerProjects.ID, json.RawMessage(`{"name":"Side App"}`))
+	droppedInProjects, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerProjects.ID, json.RawMessage(`{"name":"Side App"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -877,7 +877,7 @@ func TestRestoreMergeManualPairKeepCurrentAndTieBreakOrdering(t *testing.T) {
 	if err := f.svc.DeleteProfileEntry(ctx, memberSession(f.store, f.userID), f.entryToDelete.ID, f.entryToDelete.Version); err != nil {
 		t.Fatal(err)
 	}
-	replacement, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Beta Labs v2","position":"Staff Engineer","startDate":"2020"}`))
+	replacement, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Beta Labs v2","position":"Staff Engineer","startDate":"2020"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -887,11 +887,11 @@ func TestRestoreMergeManualPairKeepCurrentAndTieBreakOrdering(t *testing.T) {
 	f.store.profileEntries[replacement.ID] = rep
 
 	// Add two kept entries with equal sort_order to verify tie-break by id asc.
-	keptA, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Tie A","position":"Eng","startDate":"2023"}`))
+	keptA, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Tie A","position":"Eng","startDate":"2023"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	keptB, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Tie B","position":"Eng","startDate":"2023"}`))
+	keptB, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Tie B","position":"Eng","startDate":"2023"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -955,8 +955,7 @@ func TestRestoreMergeSameIDConflictsAndCanonicalEquality(t *testing.T) {
 		f := newMergeFixture(t)
 		ctx := t.Context()
 		// Save with custom n:1, then rewrite stored entry with n:1.0 and empty list.
-		if _, err := f.svc.UpdateProfileEntry(ctx, memberSession(f.store, f.userID), f.entryKeepSameID.ID, f.entryKeepSameID.Version,
-			json.RawMessage(`{"name":"Acme","position":"Data Engineer","startDate":"2022","custom":{"n":1}}`)); err != nil {
+		if _, err := f.svc.UpdateProfileEntry(ctx, memberSession(f.store, f.userID), f.entryKeepSameID.ID, f.entryKeepSameID.Version, json.RawMessage(`{"name":"Acme","position":"Data Engineer","startDate":"2022","custom":{"n":1}}`), domain.DisplayFlags{}); err != nil {
 			t.Fatal(err)
 		}
 		target := f.latestID(t)
@@ -1073,7 +1072,7 @@ func TestRestoreMergeValidationRejectsInvalidInputsWithoutWriting(t *testing.T) 
 	}
 	activateMember(f.store, other.ID)
 	foreignWork := sectionID(t, f.svc, other.ID, "work")
-	foreignEntry, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, other.ID), foreignWork, json.RawMessage(workData))
+	foreignEntry, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, other.ID), foreignWork, json.RawMessage(workData), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1095,19 +1094,19 @@ func TestRestoreMergeValidationRejectsInvalidInputsWithoutWriting(t *testing.T) 
 	if err := f.svc.DeleteProfileEntry(ctx, memberSession(f.store, f.userID), f.entryToDelete.ID, f.entryToDelete.Version); err != nil {
 		t.Fatal(err)
 	}
-	newerEntryWork, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerWork.ID, json.RawMessage(`{"name":"NewCo","position":"Eng","startDate":"2024"}`))
+	newerEntryWork, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerWork.ID, json.RawMessage(`{"name":"NewCo","position":"Eng","startDate":"2024"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	newerEntryWork2, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerWork2.ID, json.RawMessage(`{"name":"NewCo2","position":"Eng","startDate":"2024"}`))
+	newerEntryWork2, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerWork2.ID, json.RawMessage(`{"name":"NewCo2","position":"Eng","startDate":"2024"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	newerEntryEdu, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerEdu.ID, json.RawMessage(`{"institution":"MIT","area":"AI","studyType":"MS"}`))
+	newerEntryEdu, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), newerEdu.ID, json.RawMessage(`{"institution":"MIT","area":"AI","studyType":"MS"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	deletedNewerEntry, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Temp","position":"Eng","startDate":"2024"}`))
+	deletedNewerEntry, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Temp","position":"Eng","startDate":"2024"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1318,7 +1317,7 @@ func TestRestoreMergeDuplicateCurrentEntryIDInEntryPairs(t *testing.T) {
 	f := newMergeFixture(t)
 	ctx := t.Context()
 	// Create two target entries that are soft-deleted later so both restored_entry_ids are distinct.
-	e3, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Gamma","position":"Eng","startDate":"2020"}`))
+	e3, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Gamma","position":"Eng","startDate":"2020"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1329,7 +1328,7 @@ func TestRestoreMergeDuplicateCurrentEntryIDInEntryPairs(t *testing.T) {
 	if err := f.svc.DeleteProfileEntry(ctx, memberSession(f.store, f.userID), e3.ID, e3.Version); err != nil {
 		t.Fatal(err)
 	}
-	rep, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Rep","position":"Eng","startDate":"2021"}`))
+	rep, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"Rep","position":"Eng","startDate":"2021"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1379,11 +1378,10 @@ func TestRestoreMergeNoOpWhenMergedStateMatchesLatest(t *testing.T) {
 	ctx := t.Context()
 
 	// Edit e1 and add a new entry eNew in workID.
-	if _, err := f.svc.UpdateProfileEntry(ctx, memberSession(f.store, f.userID), f.entryKeepSameID.ID, f.entryKeepSameID.Version,
-		json.RawMessage(`{"name":"Acme","position":"Lead","startDate":"2022"}`)); err != nil {
+	if _, err := f.svc.UpdateProfileEntry(ctx, memberSession(f.store, f.userID), f.entryKeepSameID.ID, f.entryKeepSameID.Version, json.RawMessage(`{"name":"Acme","position":"Lead","startDate":"2022"}`), domain.DisplayFlags{}); err != nil {
 		t.Fatal(err)
 	}
-	eNew, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"NewCo","position":"Eng","startDate":"2025"}`))
+	eNew, err := f.svc.CreateProfileEntry(ctx, memberSession(f.store, f.userID), f.workID, json.RawMessage(`{"name":"NewCo","position":"Eng","startDate":"2025"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1416,8 +1414,7 @@ func TestRestoreMergeRollsBackEverythingWhenAWriteFails(t *testing.T) {
 	if _, err := f.svc.SaveProfileBasics(ctx, memberSession(f.store, f.userID), basicsInput(1, "Changed Name")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.UpdateProfileEntry(ctx, memberSession(f.store, f.userID), f.entryKeepSameID.ID, f.entryKeepSameID.Version,
-		json.RawMessage(`{"name":"Changed","position":"PM","startDate":"2023"}`)); err != nil {
+	if _, err := f.svc.UpdateProfileEntry(ctx, memberSession(f.store, f.userID), f.entryKeepSameID.ID, f.entryKeepSameID.Version, json.RawMessage(`{"name":"Changed","position":"PM","startDate":"2023"}`), domain.DisplayFlags{}); err != nil {
 		t.Fatal(err)
 	}
 	sectionsBefore, entriesBefore, basicsBefore, revsBefore := f.snapshotState(t)
