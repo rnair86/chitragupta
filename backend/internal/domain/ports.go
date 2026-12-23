@@ -164,7 +164,7 @@ type Tx interface {
 	// section.UserID; ErrNotFound otherwise.
 	UpdateProfileSection(ctx context.Context, section ProfileSection) error
 	// SetProfileSectionPosition and SetProfileEntryPosition write the sort_order and version of a
-	// live row owned by userID, and the entry one its updated_at; both return ErrNotFound otherwise.
+	// live row owned by userID, and return ErrNotFound otherwise. The entry one also writes updated_at.
 	SetProfileSectionPosition(ctx context.Context, userID, sectionID string, sortOrder, version int) error
 	SetProfileEntryPosition(ctx context.Context, userID, entryID string, sortOrder, version int, updatedAt time.Time) error
 	CreateProfileEntry(ctx context.Context, entry ProfileEntry) error

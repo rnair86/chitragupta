@@ -49,8 +49,9 @@ func (a *App) ReorderProfileEntries(ctx context.Context, session domain.Session,
 		}
 		return rows, nil
 	}
+	now := a.now()
 	write := func(tx domain.Tx, userID string, row domain.Position) error {
-		if err := tx.SetProfileEntryPosition(ctx, userID, row.ID, row.SortOrder, row.Version, a.now()); err != nil {
+		if err := tx.SetProfileEntryPosition(ctx, userID, row.ID, row.SortOrder, row.Version, now); err != nil {
 			return fmt.Errorf("writing entry position: %w", err)
 		}
 		return nil
