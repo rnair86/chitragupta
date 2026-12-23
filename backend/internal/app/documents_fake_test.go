@@ -17,6 +17,13 @@ type documentVersionKey struct {
 type idempotencyKey struct{ tokenID, key string }
 
 func (s *fakeStore) DocumentByID(_ context.Context, userID, documentID string) (domain.Document, error) {
+	if err := s.faults.hit("DocumentByID"); err != nil {
+		return *new(domain.Document), err
+	}
+	return s.ownDocument(userID, documentID)
+}
+
+func (s *fakeStore) ownDocument(userID, documentID string) (domain.Document, error) {
 	d, ok := s.documents[documentID]
 	if !ok || d.UserID != userID {
 		return domain.Document{}, domain.ErrNotFound
@@ -25,7 +32,10 @@ func (s *fakeStore) DocumentByID(_ context.Context, userID, documentID string) (
 }
 
 func (s *fakeStore) DocumentRevision(ctx context.Context, userID, documentID string, version int) (domain.DocumentRevision, error) {
-	if _, err := s.DocumentByID(ctx, userID, documentID); err != nil {
+	if err := s.faults.hit("DocumentRevision"); err != nil {
+		return *new(domain.DocumentRevision), err
+	}
+	if _, err := s.ownDocument(userID, documentID); err != nil {
 		return domain.DocumentRevision{}, err
 	}
 	rev, ok := s.revisions[documentVersionKey{documentID, version}]
@@ -37,12 +47,18 @@ func (s *fakeStore) DocumentRevision(ctx context.Context, userID, documentID str
 }
 
 func (s *fakeStore) CreateDocument(_ context.Context, d domain.Document) error {
+	if err := s.faults.hit("CreateDocument"); err != nil {
+		return err
+	}
 	s.documents[d.ID] = d
 	return nil
 }
 
 func (s *fakeStore) UpdateDocument(ctx context.Context, d domain.Document) error {
-	if _, err := s.DocumentByID(ctx, d.UserID, d.ID); err != nil {
+	if err := s.faults.hit("UpdateDocument"); err != nil {
+		return err
+	}
+	if _, err := s.ownDocument(d.UserID, d.ID); err != nil {
 		return err
 	}
 	s.documents[d.ID] = d
@@ -50,6 +66,9 @@ func (s *fakeStore) UpdateDocument(ctx context.Context, d domain.Document) error
 }
 
 func (s *fakeStore) CreateDocumentRevision(_ context.Context, rev domain.DocumentRevision) error {
+	if err := s.faults.hit("CreateDocumentRevision"); err != nil {
+		return err
+	}
 	key := documentVersionKey{rev.DocumentID, rev.Version}
 	if _, ok := s.revisions[key]; ok {
 		return domain.ErrConflict
@@ -58,9 +77,14 @@ func (s *fakeStore) CreateDocumentRevision(_ context.Context, rev domain.Documen
 	return nil
 }
 
-func (s *fakeStore) DeleteUserDocuments(context.Context, string) error { return nil }
+func (s *fakeStore) DeleteUserDocuments(context.Context, string) error {
+	return s.faults.hit("DeleteUserDocuments")
+}
 
 func (s *fakeStore) IdempotencyRecord(_ context.Context, tokenID, key string) (domain.IdempotencyRecord, error) {
+	if err := s.faults.hit("IdempotencyRecord"); err != nil {
+		return *new(domain.IdempotencyRecord), err
+	}
 	rec, ok := s.idempotency[idempotencyKey{tokenID, key}]
 	if !ok {
 		return domain.IdempotencyRecord{}, domain.ErrNotFound
@@ -69,6 +93,9 @@ func (s *fakeStore) IdempotencyRecord(_ context.Context, tokenID, key string) (d
 }
 
 func (s *fakeStore) SaveIdempotencyRecord(_ context.Context, rec domain.IdempotencyRecord) error {
+	if err := s.faults.hit("SaveIdempotencyRecord"); err != nil {
+		return err
+	}
 	if s.failIdempotencySave != nil {
 		return s.failIdempotencySave
 	}
@@ -78,6 +105,9 @@ func (s *fakeStore) SaveIdempotencyRecord(_ context.Context, rec domain.Idempote
 }
 
 func (s *fakeStore) DeleteExpiredIdempotencyKeys(_ context.Context, cutoff time.Time, limit int) (int64, error) {
+	if err := s.faults.hit("DeleteExpiredIdempotencyKeys"); err != nil {
+		return *new(int64), err
+	}
 	var expired []idempotencyKey
 	for key, rec := range s.idempotency {
 		if !rec.CreatedAt.After(cutoff) {
@@ -92,15 +122,23 @@ func (s *fakeStore) DeleteExpiredIdempotencyKeys(_ context.Context, cutoff time.
 	return n, nil
 }
 
-func (s *fakeStore) DeleteUserIdempotencyKeys(context.Context, string) error { return nil }
+func (s *fakeStore) DeleteUserIdempotencyKeys(context.Context, string) error {
+	return s.faults.hit("DeleteUserIdempotencyKeys")
+}
 
 func (s *fakeStore) View(_ context.Context, fn func(domain.Reader) error) error {
+	if err := s.faults.hit("View"); err != nil {
+		return err
+	}
 	s.txMu.Lock()
 	defer s.txMu.Unlock()
 	return fn(s)
 }
 
 func (s *fakeStore) ListDocuments(_ context.Context, userID string) ([]domain.Document, error) {
+	if err := s.faults.hit("ListDocuments"); err != nil {
+		return *new([]domain.Document), err
+	}
 	var out []domain.Document
 	for _, d := range s.documents {
 		if d.UserID == userID {
@@ -114,7 +152,10 @@ func (s *fakeStore) ListDocuments(_ context.Context, userID string) ([]domain.Do
 }
 
 func (s *fakeStore) ListDocumentRevisions(ctx context.Context, userID, documentID string) ([]domain.DocumentRevision, error) {
-	if _, err := s.DocumentByID(ctx, userID, documentID); err != nil {
+	if err := s.faults.hit("ListDocumentRevisions"); err != nil {
+		return *new([]domain.DocumentRevision), err
+	}
+	if _, err := s.ownDocument(userID, documentID); err != nil {
 		return nil, nil
 	}
 	var out []domain.DocumentRevision
@@ -132,6 +173,9 @@ func (s *fakeStore) ListDocumentRevisions(ctx context.Context, userID, documentI
 type artifactKey struct{ revisionID, format string }
 
 func (s *fakeStore) ArtifactByRevision(_ context.Context, revisionID, format string) (domain.Artifact, error) {
+	if err := s.faults.hit("ArtifactByRevision"); err != nil {
+		return *new(domain.Artifact), err
+	}
 	s.artifactMu.Lock()
 	defer s.artifactMu.Unlock()
 	a, ok := s.artifacts[artifactKey{revisionID, format}]
@@ -142,12 +186,18 @@ func (s *fakeStore) ArtifactByRevision(_ context.Context, revisionID, format str
 }
 
 func (s *fakeStore) ArtifactMetaByRevision(ctx context.Context, revisionID, format string) (domain.Artifact, error) {
+	if err := s.faults.hit("ArtifactMetaByRevision"); err != nil {
+		return *new(domain.Artifact), err
+	}
 	a, err := s.ArtifactByRevision(ctx, revisionID, format)
 	a.Bytes = nil
 	return a, err
 }
 
 func (s *fakeStore) SaveArtifact(_ context.Context, a domain.Artifact) error {
+	if err := s.faults.hit("SaveArtifact"); err != nil {
+		return err
+	}
 	s.artifactMu.Lock()
 	defer s.artifactMu.Unlock()
 	key := artifactKey{a.RevisionID, a.Format}
@@ -157,4 +207,6 @@ func (s *fakeStore) SaveArtifact(_ context.Context, a domain.Artifact) error {
 	return nil
 }
 
-func (s *fakeStore) DeleteUserArtifacts(context.Context, string) error { return nil }
+func (s *fakeStore) DeleteUserArtifacts(context.Context, string) error {
+	return s.faults.hit("DeleteUserArtifacts")
+}

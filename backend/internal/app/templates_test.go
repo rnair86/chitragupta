@@ -15,6 +15,9 @@ type templateVersionKey struct {
 }
 
 func (s *fakeStore) TemplateByBuiltinKey(_ context.Context, key string) (domain.Template, error) {
+	if err := s.faults.hit("TemplateByBuiltinKey"); err != nil {
+		return *new(domain.Template), err
+	}
 	for _, t := range s.templates {
 		if t.BuiltinKey == key {
 			return t, nil
@@ -24,6 +27,9 @@ func (s *fakeStore) TemplateByBuiltinKey(_ context.Context, key string) (domain.
 }
 
 func (s *fakeStore) LatestTemplateVersion(_ context.Context, templateID string) (domain.TemplateVersion, error) {
+	if err := s.faults.hit("LatestTemplateVersion"); err != nil {
+		return *new(domain.TemplateVersion), err
+	}
 	var latest domain.TemplateVersion
 	for key, v := range s.templateVersions {
 		if key.templateID == templateID && v.Version > latest.Version {
@@ -37,6 +43,9 @@ func (s *fakeStore) LatestTemplateVersion(_ context.Context, templateID string) 
 }
 
 func (s *fakeStore) TemplateVersion(_ context.Context, templateID string, version int) (domain.TemplateVersion, error) {
+	if err := s.faults.hit("TemplateVersion"); err != nil {
+		return *new(domain.TemplateVersion), err
+	}
 	v, ok := s.templateVersions[templateVersionKey{templateID, version}]
 	if !ok {
 		return domain.TemplateVersion{}, domain.ErrNotFound
@@ -45,6 +54,9 @@ func (s *fakeStore) TemplateVersion(_ context.Context, templateID string, versio
 }
 
 func (s *fakeStore) TemplateSource(_ context.Context, hash string) (string, error) {
+	if err := s.faults.hit("TemplateSource"); err != nil {
+		return *new(string), err
+	}
 	source, ok := s.templateSources[hash]
 	if !ok {
 		return "", domain.ErrNotFound
@@ -53,6 +65,9 @@ func (s *fakeStore) TemplateSource(_ context.Context, hash string) (string, erro
 }
 
 func (s *fakeStore) TemplateByID(_ context.Context, id string) (domain.Template, error) {
+	if err := s.faults.hit("TemplateByID"); err != nil {
+		return *new(domain.Template), err
+	}
 	t, ok := s.templates[id]
 	if !ok {
 		return domain.Template{}, domain.ErrNotFound
@@ -61,11 +76,17 @@ func (s *fakeStore) TemplateByID(_ context.Context, id string) (domain.Template,
 }
 
 func (s *fakeStore) CreateTemplate(_ context.Context, t domain.Template) error {
+	if err := s.faults.hit("CreateTemplate"); err != nil {
+		return err
+	}
 	s.templates[t.ID] = t
 	return nil
 }
 
 func (s *fakeStore) SaveTemplateSource(_ context.Context, hash, source string) error {
+	if err := s.faults.hit("SaveTemplateSource"); err != nil {
+		return err
+	}
 	if _, ok := s.templateSources[hash]; !ok {
 		s.templateSources[hash] = source
 	}
@@ -73,6 +94,9 @@ func (s *fakeStore) SaveTemplateSource(_ context.Context, hash, source string) e
 }
 
 func (s *fakeStore) CreateTemplateVersion(_ context.Context, v domain.TemplateVersion) error {
+	if err := s.faults.hit("CreateTemplateVersion"); err != nil {
+		return err
+	}
 	key := templateVersionKey{v.TemplateID, v.Version}
 	if _, ok := s.templateVersions[key]; ok {
 		return domain.ErrConflict
@@ -81,7 +105,9 @@ func (s *fakeStore) CreateTemplateVersion(_ context.Context, v domain.TemplateVe
 	return nil
 }
 
-func (s *fakeStore) DeleteUserTemplates(context.Context, string) error { return nil }
+func (s *fakeStore) DeleteUserTemplates(context.Context, string) error {
+	return s.faults.hit("DeleteUserTemplates")
+}
 
 const themeA = `{"theme_version":1,"page":{"paper":"us-letter","margins_mm":{"top":15,"right":16,"bottom":15,"left":16}},` +
 	`"fonts":{"body":"Lato","heading":"Lato","size_pt":10.5},"colors":{"text":"#1a1a1a","accent":"#1f4e79"},"layout":{"company_grouping":false}}`

@@ -57,6 +57,8 @@ type fakeStore struct {
 	failSectionRead    error
 	failRevisionCreate error
 	pruneBatches       []int64
+	// faults is shared with the transaction copy that InTx hands out.
+	faults *faults
 }
 
 func newFakeStore() *fakeStore {
@@ -81,6 +83,9 @@ func newFakeStore() *fakeStore {
 }
 
 func (s *fakeStore) Setting(_ context.Context, key string) (string, error) {
+	if err := s.faults.hit("Setting"); err != nil {
+		return *new(string), err
+	}
 	v, ok := s.settings[key]
 	if !ok {
 		return "", domain.ErrNotFound
@@ -89,16 +94,25 @@ func (s *fakeStore) Setting(_ context.Context, key string) (string, error) {
 }
 
 func (s *fakeStore) SetSetting(_ context.Context, key, value string) error {
+	if err := s.faults.hit("SetSetting"); err != nil {
+		return err
+	}
 	s.settings[key] = value
 	return nil
 }
 
 func (s *fakeStore) DeleteSetting(_ context.Context, key string) error {
+	if err := s.faults.hit("DeleteSetting"); err != nil {
+		return err
+	}
 	delete(s.settings, key)
 	return nil
 }
 
 func (s *fakeStore) UserByID(_ context.Context, id string) (domain.User, error) {
+	if err := s.faults.hit("UserByID"); err != nil {
+		return *new(domain.User), err
+	}
 	u, ok := s.users[id]
 	if !ok {
 		return domain.User{}, domain.ErrNotFound
@@ -107,6 +121,9 @@ func (s *fakeStore) UserByID(_ context.Context, id string) (domain.User, error) 
 }
 
 func (s *fakeStore) UserByUsername(_ context.Context, username string) (domain.User, error) {
+	if err := s.faults.hit("UserByUsername"); err != nil {
+		return *new(domain.User), err
+	}
 	for _, u := range s.users {
 		if u.Username == username {
 			return u, nil
@@ -116,6 +133,9 @@ func (s *fakeStore) UserByUsername(_ context.Context, username string) (domain.U
 }
 
 func (s *fakeStore) HasAdmin(_ context.Context) (bool, error) {
+	if err := s.faults.hit("HasAdmin"); err != nil {
+		return *new(bool), err
+	}
 	for _, u := range s.users {
 		if u.Role == domain.RoleAdmin {
 			return true, nil
@@ -125,6 +145,9 @@ func (s *fakeStore) HasAdmin(_ context.Context) (bool, error) {
 }
 
 func (s *fakeStore) ListUsers(_ context.Context) ([]domain.User, error) {
+	if err := s.faults.hit("ListUsers"); err != nil {
+		return *new([]domain.User), err
+	}
 	out := make([]domain.User, 0, len(s.users))
 	for _, u := range s.users {
 		out = append(out, u)
@@ -133,6 +156,9 @@ func (s *fakeStore) ListUsers(_ context.Context) ([]domain.User, error) {
 }
 
 func (s *fakeStore) CreateUser(_ context.Context, u domain.User) error {
+	if err := s.faults.hit("CreateUser"); err != nil {
+		return err
+	}
 	for _, existing := range s.users {
 		if existing.Username == u.Username {
 			return domain.ErrConflict
@@ -146,6 +172,9 @@ func (s *fakeStore) CreateUser(_ context.Context, u domain.User) error {
 }
 
 func (s *fakeStore) DeleteUser(_ context.Context, id string) error {
+	if err := s.faults.hit("DeleteUser"); err != nil {
+		return err
+	}
 	if _, ok := s.users[id]; !ok {
 		return domain.ErrNotFound
 	}
@@ -154,6 +183,9 @@ func (s *fakeStore) DeleteUser(_ context.Context, id string) error {
 }
 
 func (s *fakeStore) UpdateUserPassword(_ context.Context, userID, passwordHash string, mustChangePassword bool) error {
+	if err := s.faults.hit("UpdateUserPassword"); err != nil {
+		return err
+	}
 	u, ok := s.users[userID]
 	if !ok {
 		return domain.ErrNotFound
@@ -165,6 +197,9 @@ func (s *fakeStore) UpdateUserPassword(_ context.Context, userID, passwordHash s
 }
 
 func (s *fakeStore) SessionByTokenHash(_ context.Context, tokenHash string) (domain.Session, error) {
+	if err := s.faults.hit("SessionByTokenHash"); err != nil {
+		return *new(domain.Session), err
+	}
 	for _, sess := range s.sessions {
 		if sess.TokenHash == tokenHash {
 			return sess, nil
@@ -174,11 +209,17 @@ func (s *fakeStore) SessionByTokenHash(_ context.Context, tokenHash string) (dom
 }
 
 func (s *fakeStore) CreateSession(_ context.Context, sess domain.Session) error {
+	if err := s.faults.hit("CreateSession"); err != nil {
+		return err
+	}
 	s.sessions[sess.ID] = sess
 	return nil
 }
 
 func (s *fakeStore) UpdateSessionExpiry(_ context.Context, sessionID string, expiresAt time.Time) error {
+	if err := s.faults.hit("UpdateSessionExpiry"); err != nil {
+		return err
+	}
 	sess, ok := s.sessions[sessionID]
 	if !ok {
 		return domain.ErrNotFound
@@ -189,11 +230,17 @@ func (s *fakeStore) UpdateSessionExpiry(_ context.Context, sessionID string, exp
 }
 
 func (s *fakeStore) DeleteSession(_ context.Context, sessionID string) error {
+	if err := s.faults.hit("DeleteSession"); err != nil {
+		return err
+	}
 	delete(s.sessions, sessionID)
 	return nil
 }
 
 func (s *fakeStore) DeleteUserSessions(_ context.Context, userID string) error {
+	if err := s.faults.hit("DeleteUserSessions"); err != nil {
+		return err
+	}
 	for id, sess := range s.sessions {
 		if sess.UserID == userID {
 			delete(s.sessions, id)
@@ -203,6 +250,9 @@ func (s *fakeStore) DeleteUserSessions(_ context.Context, userID string) error {
 }
 
 func (s *fakeStore) DeleteOtherUserSessions(_ context.Context, userID, keepSessionID string) error {
+	if err := s.faults.hit("DeleteOtherUserSessions"); err != nil {
+		return err
+	}
 	for id, sess := range s.sessions {
 		if sess.UserID == userID && id != keepSessionID {
 			delete(s.sessions, id)
@@ -212,6 +262,9 @@ func (s *fakeStore) DeleteOtherUserSessions(_ context.Context, userID, keepSessi
 }
 
 func (s *fakeStore) DeleteExpiredSessions(_ context.Context, now time.Time, limit int) (int64, error) {
+	if err := s.faults.hit("DeleteExpiredSessions"); err != nil {
+		return *new(int64), err
+	}
 	var deleted int64
 	for id, sess := range s.sessions {
 		if int(deleted) >= limit {
@@ -226,6 +279,9 @@ func (s *fakeStore) DeleteExpiredSessions(_ context.Context, now time.Time, limi
 }
 
 func (s *fakeStore) APITokenByHash(_ context.Context, tokenHash string) (domain.APIToken, error) {
+	if err := s.faults.hit("APITokenByHash"); err != nil {
+		return *new(domain.APIToken), err
+	}
 	for _, tok := range s.apiTokens {
 		if tok.TokenHash == tokenHash {
 			return tok, nil
@@ -235,6 +291,9 @@ func (s *fakeStore) APITokenByHash(_ context.Context, tokenHash string) (domain.
 }
 
 func (s *fakeStore) ListAPITokens(_ context.Context, userID string) ([]domain.APIToken, error) {
+	if err := s.faults.hit("ListAPITokens"); err != nil {
+		return *new([]domain.APIToken), err
+	}
 	out := []domain.APIToken{}
 	for _, tok := range s.apiTokens {
 		if tok.UserID == userID && tok.RevokedAt == nil {
@@ -251,6 +310,9 @@ func (s *fakeStore) ListAPITokens(_ context.Context, userID string) ([]domain.AP
 }
 
 func (s *fakeStore) CreateAPIToken(_ context.Context, token domain.APIToken) error {
+	if err := s.faults.hit("CreateAPIToken"); err != nil {
+		return err
+	}
 	for _, existing := range s.apiTokens {
 		if existing.TokenHash == token.TokenHash {
 			return domain.ErrConflict
@@ -261,6 +323,9 @@ func (s *fakeStore) CreateAPIToken(_ context.Context, token domain.APIToken) err
 }
 
 func (s *fakeStore) RevokeAPIToken(_ context.Context, userID, tokenID string, revokedAt time.Time) error {
+	if err := s.faults.hit("RevokeAPIToken"); err != nil {
+		return err
+	}
 	tok, ok := s.apiTokens[tokenID]
 	if !ok || tok.UserID != userID || tok.RevokedAt != nil {
 		return domain.ErrNotFound
@@ -272,6 +337,9 @@ func (s *fakeStore) RevokeAPIToken(_ context.Context, userID, tokenID string, re
 }
 
 func (s *fakeStore) TouchAPITokenLastUsed(_ context.Context, tokenID string, usedAt time.Time) error {
+	if err := s.faults.hit("TouchAPITokenLastUsed"); err != nil {
+		return err
+	}
 	tok, ok := s.apiTokens[tokenID]
 	if !ok || tok.RevokedAt != nil {
 		return nil
@@ -285,6 +353,9 @@ func (s *fakeStore) TouchAPITokenLastUsed(_ context.Context, tokenID string, use
 }
 
 func (s *fakeStore) DeleteUserAPITokens(_ context.Context, userID string) error {
+	if err := s.faults.hit("DeleteUserAPITokens"); err != nil {
+		return err
+	}
 	for id, tok := range s.apiTokens {
 		if tok.UserID == userID {
 			delete(s.apiTokens, id)
@@ -294,6 +365,9 @@ func (s *fakeStore) DeleteUserAPITokens(_ context.Context, userID string) error 
 }
 
 func (s *fakeStore) ProfileBasicsByUser(_ context.Context, userID string) (domain.ProfileBasics, error) {
+	if err := s.faults.hit("ProfileBasicsByUser"); err != nil {
+		return *new(domain.ProfileBasics), err
+	}
 	b, ok := s.profileBasics[userID]
 	if !ok {
 		return domain.ProfileBasics{}, domain.ErrNotFound
@@ -302,11 +376,17 @@ func (s *fakeStore) ProfileBasicsByUser(_ context.Context, userID string) (domai
 }
 
 func (s *fakeStore) UpsertProfileBasics(_ context.Context, b domain.ProfileBasics) error {
+	if err := s.faults.hit("UpsertProfileBasics"); err != nil {
+		return err
+	}
 	s.profileBasics[b.UserID] = b
 	return nil
 }
 
 func (s *fakeStore) ListProfileSections(_ context.Context, userID string) ([]domain.ProfileSection, error) {
+	if err := s.faults.hit("ListProfileSections"); err != nil {
+		return *new([]domain.ProfileSection), err
+	}
 	out := []domain.ProfileSection{}
 	for _, sec := range s.profileSections {
 		if sec.UserID == userID && sec.DeletedAt == nil {
@@ -324,6 +404,9 @@ func (s *fakeStore) ListProfileSections(_ context.Context, userID string) ([]dom
 }
 
 func (s *fakeStore) CreateProfileSection(_ context.Context, sec domain.ProfileSection) error {
+	if err := s.faults.hit("CreateProfileSection"); err != nil {
+		return err
+	}
 	for _, existing := range s.profileSections {
 		if existing.UserID == sec.UserID && existing.Slug == sec.Slug && existing.DeletedAt == nil && sec.DeletedAt == nil {
 			return domain.ErrConflict
@@ -335,6 +418,9 @@ func (s *fakeStore) CreateProfileSection(_ context.Context, sec domain.ProfileSe
 }
 
 func (s *fakeStore) UpdateProfileSection(_ context.Context, sec domain.ProfileSection) error {
+	if err := s.faults.hit("UpdateProfileSection"); err != nil {
+		return err
+	}
 	cur, ok := s.profileSections[sec.ID]
 	if !ok || cur.UserID != sec.UserID || cur.DeletedAt != nil {
 		return domain.ErrNotFound
@@ -345,6 +431,9 @@ func (s *fakeStore) UpdateProfileSection(_ context.Context, sec domain.ProfileSe
 }
 
 func (s *fakeStore) ListProfileEntries(_ context.Context, userID string) ([]domain.ProfileEntry, error) {
+	if err := s.faults.hit("ListProfileEntries"); err != nil {
+		return *new([]domain.ProfileEntry), err
+	}
 	out := []domain.ProfileEntry{}
 	for _, e := range s.profileEntries {
 		if e.UserID == userID && e.DeletedAt == nil {
@@ -361,11 +450,17 @@ func (s *fakeStore) ListProfileEntries(_ context.Context, userID string) ([]doma
 }
 
 func (s *fakeStore) CreateProfileEntry(_ context.Context, e domain.ProfileEntry) error {
+	if err := s.faults.hit("CreateProfileEntry"); err != nil {
+		return err
+	}
 	s.profileEntries[e.ID] = e
 	return nil
 }
 
 func (s *fakeStore) ProfileSectionByID(_ context.Context, userID, sectionID string) (domain.ProfileSection, error) {
+	if err := s.faults.hit("ProfileSectionByID"); err != nil {
+		return *new(domain.ProfileSection), err
+	}
 	if s.failSectionRead != nil {
 		return domain.ProfileSection{}, s.failSectionRead
 	}
@@ -378,6 +473,9 @@ func (s *fakeStore) ProfileSectionByID(_ context.Context, userID, sectionID stri
 }
 
 func (s *fakeStore) ProfileEntryByID(_ context.Context, userID, entryID string) (domain.ProfileEntry, error) {
+	if err := s.faults.hit("ProfileEntryByID"); err != nil {
+		return *new(domain.ProfileEntry), err
+	}
 	e, ok := s.profileEntries[entryID]
 	if !ok || e.UserID != userID || e.DeletedAt != nil {
 		return domain.ProfileEntry{}, domain.ErrNotFound
@@ -386,6 +484,9 @@ func (s *fakeStore) ProfileEntryByID(_ context.Context, userID, entryID string) 
 }
 
 func (s *fakeStore) NextEntrySortOrder(_ context.Context, userID, sectionID string) (int, error) {
+	if err := s.faults.hit("NextEntrySortOrder"); err != nil {
+		return *new(int), err
+	}
 	next := 0
 	for _, e := range s.profileEntries {
 		if e.UserID == userID && e.SectionID == sectionID && e.DeletedAt == nil && e.SortOrder >= next {
@@ -396,6 +497,9 @@ func (s *fakeStore) NextEntrySortOrder(_ context.Context, userID, sectionID stri
 }
 
 func (s *fakeStore) UpdateProfileEntry(_ context.Context, e domain.ProfileEntry) error {
+	if err := s.faults.hit("UpdateProfileEntry"); err != nil {
+		return err
+	}
 	cur, ok := s.profileEntries[e.ID]
 	if !ok || cur.UserID != e.UserID || cur.DeletedAt != nil {
 		return domain.ErrNotFound
@@ -407,6 +511,9 @@ func (s *fakeStore) UpdateProfileEntry(_ context.Context, e domain.ProfileEntry)
 }
 
 func (s *fakeStore) SoftDeleteProfileEntry(_ context.Context, userID, entryID string, version int, deletedAt time.Time) error {
+	if err := s.faults.hit("SoftDeleteProfileEntry"); err != nil {
+		return err
+	}
 	cur, ok := s.profileEntries[entryID]
 	if !ok || cur.UserID != userID || cur.DeletedAt != nil {
 		return domain.ErrNotFound
@@ -417,6 +524,9 @@ func (s *fakeStore) SoftDeleteProfileEntry(_ context.Context, userID, entryID st
 }
 
 func (s *fakeStore) ListAllProfileSectionsForUser(_ context.Context, userID string) ([]domain.ProfileSection, error) {
+	if err := s.faults.hit("ListAllProfileSectionsForUser"); err != nil {
+		return *new([]domain.ProfileSection), err
+	}
 	out := []domain.ProfileSection{}
 	for _, sec := range s.profileSections {
 		if sec.UserID == userID {
@@ -431,6 +541,9 @@ func (s *fakeStore) ListAllProfileSectionsForUser(_ context.Context, userID stri
 }
 
 func (s *fakeStore) ProfileEntriesByIDs(_ context.Context, userID string, ids []string) ([]domain.ProfileEntry, error) {
+	if err := s.faults.hit("ProfileEntriesByIDs"); err != nil {
+		return *new([]domain.ProfileEntry), err
+	}
 	out := []domain.ProfileEntry{}
 	for _, id := range ids {
 		if e, ok := s.profileEntries[id]; ok && e.UserID == userID {
@@ -441,6 +554,9 @@ func (s *fakeStore) ProfileEntriesByIDs(_ context.Context, userID string, ids []
 }
 
 func (s *fakeStore) UpdateProfileSectionForRestore(_ context.Context, sec domain.ProfileSection) error {
+	if err := s.faults.hit("UpdateProfileSectionForRestore"); err != nil {
+		return err
+	}
 	cur, ok := s.profileSections[sec.ID]
 	if !ok || cur.UserID != sec.UserID {
 		return domain.ErrNotFound
@@ -451,6 +567,9 @@ func (s *fakeStore) UpdateProfileSectionForRestore(_ context.Context, sec domain
 }
 
 func (s *fakeStore) UpdateProfileEntryForRestore(_ context.Context, e domain.ProfileEntry) error {
+	if err := s.faults.hit("UpdateProfileEntryForRestore"); err != nil {
+		return err
+	}
 	cur, ok := s.profileEntries[e.ID]
 	if !ok || cur.UserID != e.UserID {
 		return domain.ErrNotFound
@@ -462,10 +581,16 @@ func (s *fakeStore) UpdateProfileEntryForRestore(_ context.Context, e domain.Pro
 }
 
 func (s *fakeStore) UpsertProfileBasicsForRestore(ctx context.Context, b domain.ProfileBasics) error {
+	if err := s.faults.hit("UpsertProfileBasicsForRestore"); err != nil {
+		return err
+	}
 	return s.UpsertProfileBasics(ctx, b)
 }
 
 func (s *fakeStore) LatestProfileRevision(_ context.Context, userID string) (domain.ProfileRevision, error) {
+	if err := s.faults.hit("LatestProfileRevision"); err != nil {
+		return *new(domain.ProfileRevision), err
+	}
 	if s.failRevisionRead != nil {
 		return domain.ProfileRevision{}, s.failRevisionRead
 	}
@@ -483,6 +608,9 @@ func (s *fakeStore) LatestProfileRevision(_ context.Context, userID string) (dom
 }
 
 func (s *fakeStore) ListProfileRevisions(_ context.Context, userID string, beforeVersion *int, limit int) ([]domain.ProfileRevisionSummary, error) {
+	if err := s.faults.hit("ListProfileRevisions"); err != nil {
+		return *new([]domain.ProfileRevisionSummary), err
+	}
 	var rows []domain.ProfileRevision
 	for _, r := range s.profileRevisions {
 		if r.UserID == userID && (beforeVersion == nil || r.Version < *beforeVersion) {
@@ -501,6 +629,9 @@ func (s *fakeStore) ListProfileRevisions(_ context.Context, userID string, befor
 }
 
 func (s *fakeStore) GetProfileRevision(_ context.Context, userID, revisionID string) (domain.ProfileRevisionDetail, error) {
+	if err := s.faults.hit("GetProfileRevision"); err != nil {
+		return *new(domain.ProfileRevisionDetail), err
+	}
 	r, ok := s.profileRevisions[revisionID]
 	if !ok || r.UserID != userID {
 		return domain.ProfileRevisionDetail{}, domain.ErrNotFound
@@ -524,6 +655,9 @@ func (s *fakeStore) revisionSummary(r domain.ProfileRevision) domain.ProfileRevi
 }
 
 func (s *fakeStore) CreateProfileRevision(_ context.Context, rev domain.ProfileRevision) error {
+	if err := s.faults.hit("CreateProfileRevision"); err != nil {
+		return err
+	}
 	if s.failRevisionCreate != nil {
 		return s.failRevisionCreate
 	}
@@ -532,6 +666,9 @@ func (s *fakeStore) CreateProfileRevision(_ context.Context, rev domain.ProfileR
 }
 
 func (s *fakeStore) ProfileCheckpointsByRevisions(_ context.Context, userID string, revisionIDs []string) (map[string][]domain.ProfileCheckpoint, error) {
+	if err := s.faults.hit("ProfileCheckpointsByRevisions"); err != nil {
+		return *new(map[string][]domain.ProfileCheckpoint), err
+	}
 	out := map[string][]domain.ProfileCheckpoint{}
 	for _, c := range s.checkpoints {
 		if rev, ok := s.profileRevisions[c.RevisionID]; ok && rev.UserID == userID && slices.Contains(revisionIDs, c.RevisionID) {
@@ -547,6 +684,9 @@ func (s *fakeStore) ProfileCheckpointsByRevisions(_ context.Context, userID stri
 }
 
 func (s *fakeStore) CheckpointCountForRevision(_ context.Context, userID, revisionID string) (int, error) {
+	if err := s.faults.hit("CheckpointCountForRevision"); err != nil {
+		return *new(int), err
+	}
 	if rev, ok := s.profileRevisions[revisionID]; !ok || rev.UserID != userID {
 		return 0, domain.ErrNotFound
 	}
@@ -560,6 +700,9 @@ func (s *fakeStore) CheckpointCountForRevision(_ context.Context, userID, revisi
 }
 
 func (s *fakeStore) CreateProfileCheckpoint(_ context.Context, c domain.ProfileCheckpoint) error {
+	if err := s.faults.hit("CreateProfileCheckpoint"); err != nil {
+		return err
+	}
 	for _, existing := range s.checkpoints {
 		if existing.RevisionID == c.RevisionID && existing.Name == c.Name {
 			return fmt.Errorf("duplicate checkpoint: %w %w", domain.ErrConflict, &domain.Error{
@@ -573,6 +716,9 @@ func (s *fakeStore) CreateProfileCheckpoint(_ context.Context, c domain.ProfileC
 }
 
 func (s *fakeStore) DeleteUserProfileCheckpoints(_ context.Context, userID string) error {
+	if err := s.faults.hit("DeleteUserProfileCheckpoints"); err != nil {
+		return err
+	}
 	s.checkpoints = slices.DeleteFunc(s.checkpoints, func(c domain.ProfileCheckpoint) bool {
 		return s.profileRevisions[c.RevisionID].UserID == userID
 	})
@@ -580,6 +726,9 @@ func (s *fakeStore) DeleteUserProfileCheckpoints(_ context.Context, userID strin
 }
 
 func (s *fakeStore) DeleteUserProfileRevisions(_ context.Context, userID string) error {
+	if err := s.faults.hit("DeleteUserProfileRevisions"); err != nil {
+		return err
+	}
 	// Mirrors the foreign key: a revision with a checkpoint cannot be deleted.
 	for _, c := range s.checkpoints {
 		if s.profileRevisions[c.RevisionID].UserID == userID {
@@ -595,6 +744,9 @@ func (s *fakeStore) DeleteUserProfileRevisions(_ context.Context, userID string)
 }
 
 func (s *fakeStore) DeleteUserProfileEntries(_ context.Context, userID string) error {
+	if err := s.faults.hit("DeleteUserProfileEntries"); err != nil {
+		return err
+	}
 	for id, e := range s.profileEntries {
 		if e.UserID == userID {
 			delete(s.profileEntries, id)
@@ -604,6 +756,9 @@ func (s *fakeStore) DeleteUserProfileEntries(_ context.Context, userID string) e
 }
 
 func (s *fakeStore) DeleteUserProfileSections(_ context.Context, userID string) error {
+	if err := s.faults.hit("DeleteUserProfileSections"); err != nil {
+		return err
+	}
 	for id, sec := range s.profileSections {
 		if sec.UserID == userID {
 			delete(s.profileSections, id)
@@ -613,11 +768,17 @@ func (s *fakeStore) DeleteUserProfileSections(_ context.Context, userID string) 
 }
 
 func (s *fakeStore) DeleteUserProfileBasics(_ context.Context, userID string) error {
+	if err := s.faults.hit("DeleteUserProfileBasics"); err != nil {
+		return err
+	}
 	delete(s.profileBasics, userID)
 	return nil
 }
 
 func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
+	if err := s.faults.hit("InTx"); err != nil {
+		return err
+	}
 	s.txMu.Lock()
 	defer s.txMu.Unlock()
 	tx := &fakeStore{
@@ -645,6 +806,9 @@ func (s *fakeStore) InTx(_ context.Context, fn func(domain.Tx) error) error {
 		templateVersions: maps.Clone(s.templateVersions),
 	}
 	if err := fn(tx); err != nil {
+		return err
+	}
+	if err := s.faults.hit("Commit"); err != nil {
 		return err
 	}
 	s.settings = tx.settings
