@@ -1,0 +1,17 @@
+[pass] create custom section: 201 slug=conference-talks version=1
+[pass] add entry: 201
+[pass] standard section: DELETE /profile/sections/01a2a534-b95d-7d4e-bb17-eced22e4d2bc?expected_version=1 -> 400 {"code": "invalid_input", "message": "Some fields are not valid", "details": [{"field": "section_id", "message": "standard sections cannot be deleted"}]}
+[pass] stale version: DELETE /profile/sections/01a2a534-b9e2-706e-8862-8997122ced73?expected_version=9 -> 409 {"code": "conflict", "message": "This section changed since you loaded it", "details": [{"field": "expected_version", "message": "section changed since you loaded it"}]}
+[pass] live entries: DELETE /profile/sections/01a2a534-b9e2-706e-8862-8997122ced73?expected_version=1 -> 409 {"code": "conflict", "message": "This section still has entries", "details": [{"field": "section_id", "message": "section still has entries"}]}
+[pass] unknown ID: DELETE /profile/sections/01960a3e-8000-7a00-8000-000000000999?expected_version=1 -> 404 {"code": "not_found", "message": "Not found"}
+[pass] refusals wrote nothing: sections and revision count unchanged
+[pass] remove the entry: 204
+[pass] delete empty custom section: DELETE /profile/sections/01a2a534-b9e2-706e-8862-8997122ced73?expected_version=1 -> 204 (empty body)
+[pass] gone from GET /profile: sections 11 -> 10
+[pass] revision added: revisions 15 -> 16, newest created_by=user
+[pass] already deleted ID: DELETE /profile/sections/01a2a534-b9e2-706e-8862-8997122ced73?expected_version=2 -> 404 {"code": "not_found", "message": "Not found"}
+[pass] slug stays reserved: 201 slug=conference-talks-2
+[pass] create second member: 201
+[pass] second member sets a password: ok
+[pass] another member's ID: DELETE /profile/sections/01a2a534-ba25-7215-8a1f-6fc8db1d6d3f?expected_version=1 -> 404 {"code": "not_found", "message": "Not found"}
+failures: 0
