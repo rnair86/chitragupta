@@ -17,6 +17,8 @@ var errInjected = errors.New("injected failure")
 type faults struct {
 	calls  []string
 	failAt int // 1-based; 0 fails nothing
+	// before runs once, ahead of the named call, to stand in for a concurrent request.
+	before map[string]func()
 }
 
 func (f *faults) hit(name string) error {
@@ -24,6 +26,10 @@ func (f *faults) hit(name string) error {
 		return nil
 	}
 	f.calls = append(f.calls, name)
+	if change := f.before[name]; change != nil {
+		delete(f.before, name)
+		change()
+	}
 	if len(f.calls) == f.failAt {
 		return errInjected
 	}

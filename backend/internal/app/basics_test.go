@@ -49,7 +49,7 @@ func activateMember(store *fakeStore, userID string) domain.Session {
 func newMember(t *testing.T) (*App, *fakeStore, string) {
 	t.Helper()
 	store := newFakeStore()
-	svc := New(store, &fakeHasher{})
+	svc := New(store, &fakeHasher{store: store})
 	user, err := svc.CreateMember(t.Context(), "basicsmember", "temporary-password-12")
 	if err != nil {
 		t.Fatal(err)
@@ -345,7 +345,7 @@ func (failingRevisionTx) CreateProfileRevision(context.Context, domain.ProfileRe
 func TestSaveBasicsFailedRevisionAppendCommitsNothing(t *testing.T) {
 	ctx := t.Context()
 	_, store, userID := newMember(t)
-	svc := New(failingRevisions{store}, &fakeHasher{})
+	svc := New(failingRevisions{store}, &fakeHasher{store: store})
 
 	if _, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(0, "Jordan Example")); err == nil {
 		t.Fatal("save succeeded although the revision append failed")
@@ -646,7 +646,7 @@ func TestSaveBasicsFailureAfterTheStartingRevisionStoresNeitherRevision(t *testi
 	ctx := t.Context()
 	_, store, userID := newMember(t)
 	failing := &failingSecondRevision{fakeStore: store}
-	svc := New(failing, &fakeHasher{})
+	svc := New(failing, &fakeHasher{store: store})
 
 	if _, err := svc.SaveProfileBasics(ctx, memberSession(store, userID), basicsInput(0, "Jordan Example")); err == nil {
 		t.Fatal("save succeeded although the second revision append failed")

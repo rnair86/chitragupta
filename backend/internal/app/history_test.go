@@ -14,7 +14,7 @@ import (
 func newFakeApp(t *testing.T) (*App, *fakeStore) {
 	t.Helper()
 	store := newFakeStore()
-	return New(store, &fakeHasher{}), store
+	return New(store, &fakeHasher{store: store}), store
 }
 
 const emptySnapshotJSON = `{"basics":{},"sections":[],"snapshot_schema_version":1}`

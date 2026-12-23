@@ -14,7 +14,7 @@ import (
 func newMemberApp(t *testing.T) (*App, *fakeStore) {
 	t.Helper()
 	store := newFakeStore()
-	application := New(store, &fakeHasher{})
+	application := New(store, &fakeHasher{store: store})
 	if _, _, err := application.BootstrapAdmin(t.Context(), func() (string, string) {
 		return "admin", "initial-secret-pass"
 	}); err != nil {
@@ -263,7 +263,7 @@ func TestChangePasswordRejectsDisabledAndRemovedUsers(t *testing.T) {
 
 func TestDuplicateUsernameSkipsPasswordHashing(t *testing.T) {
 	store := newFakeStore()
-	hasher := &fakeHasher{}
+	hasher := &fakeHasher{store: store}
 	application := New(store, hasher)
 	ctx := t.Context()
 	if _, _, err := application.CreateMemberWithTemporaryPassword(ctx, "demo", false); err != nil {

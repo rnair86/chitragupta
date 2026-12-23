@@ -17,15 +17,30 @@ import (
 
 type fakeHasher struct {
 	hashCalls int
+	// store, when set, puts the hasher's calls in the store's fault list.
+	store *fakeStore
 }
 
 func (f *fakeHasher) Hash(_ context.Context, password string) (string, error) {
+	if err := f.fault("Hash"); err != nil {
+		return "", err
+	}
 	f.hashCalls++
 	return "phc:" + password, nil
 }
 
 func (f *fakeHasher) Verify(_ context.Context, password, encodedHash string) (bool, error) {
+	if err := f.fault("Verify"); err != nil {
+		return false, err
+	}
 	return encodedHash == "phc:"+password, nil
+}
+
+func (f *fakeHasher) fault(name string) error {
+	if f.store == nil {
+		return nil
+	}
+	return f.store.faults.hit(name)
 }
 
 type fakeStore struct {

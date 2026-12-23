@@ -43,7 +43,7 @@ func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
 	}{
 		{name: "BootstrapAdmin", prepare: func(t *testing.T) operation {
 			store := newFakeStore()
-			svc := New(store, &fakeHasher{})
+			svc := New(store, &fakeHasher{store: store})
 			return operation{store, func() error {
 				_, _, err := svc.BootstrapAdmin(t.Context(), credentials)
 				return err
@@ -62,7 +62,7 @@ func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
 		})},
 		{name: "CreateSeedMember over an existing demo", prepare: func(t *testing.T) operation {
 			store := newFakeStore()
-			svc := New(store, &fakeHasher{})
+			svc := New(store, &fakeHasher{store: store})
 			if _, err := svc.CreateSeedMember(t.Context(), memberPassword, false); err != nil {
 				t.Fatal(err)
 			}
@@ -161,7 +161,7 @@ func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
 		}},
 		{name: "SyncBuiltinTemplates", prepare: func(t *testing.T) operation {
 			store := newFakeStore()
-			svc := New(store, &fakeHasher{})
+			svc := New(store, &fakeHasher{store: store})
 			bundle := []domain.BuiltinTemplate{builtin("#let a = 1", themeA)}
 			return operation{store, func() error { return discard(svc.SyncBuiltinTemplates(t.Context(), bundle)) }}
 		}},
@@ -249,12 +249,49 @@ func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
 		}},
 		{name: "LoadSigningKey", prepare: func(t *testing.T) operation {
 			store := newFakeStore()
-			svc := New(store, &fakeHasher{})
+			svc := New(store, &fakeHasher{store: store})
 			return operation{store, func() error { return svc.LoadSigningKey(t.Context()) }}
 		}},
 		{name: "RotateSigningKey", prepare: func(t *testing.T) operation {
 			env := newExportEnv(t, Options{})
 			return operation{env.store, func() error { return env.app.RotateSigningKey(t.Context()) }}
+		}},
+		{name: "SaveResume append", except: exceptions{unwrapped: []string{"TemplateByBuiltinKey", "LatestTemplateVersion", "TemplateByID", "TemplateVersion"}}, prepare: func(t *testing.T) operation {
+			env := newExportEnv(t, Options{})
+			id := env.newDocument("Acme")
+			input := `{"schema_version":1,"document_id":"` + id + `","expected_version":1,` + selectWork("") + `}`
+			return operation{env.store, func() error { return discard(env.app.SaveResume(t.Context(), env.auth, []byte(input))) }}
+		}},
+		{name: "SaveResume from a base document", except: exceptions{unwrapped: []string{"TemplateByBuiltinKey", "LatestTemplateVersion", "TemplateByID", "TemplateVersion"}}, prepare: func(t *testing.T) operation {
+			env := newExportEnv(t, Options{})
+			id := env.newDocument("Acme")
+			input := `{"schema_version":1,"title":"Globex","base_document_id":"` + id + `",` + selectWork("") + `}`
+			return operation{env.store, func() error { return discard(env.app.SaveResume(t.Context(), env.auth, []byte(input))) }}
+		}},
+		{name: "AddOrUpdateProfileEntry update", prepare: func(t *testing.T) operation {
+			env := newWriteEnv(t, Options{})
+			entry := newWrittenEntry(t, env)
+			input := updateInput(entry.EntryID, entry.Version, keptWorkData, "")
+			return operation{env.store, func() error { return discard(env.addEntry(input)) }}
+		}},
+		{name: "BatchUpsertProfileEntries", prepare: func(t *testing.T) operation {
+			env := newWriteEnv(t, Options{})
+			input := batchInput(createItem(workSectionID, newWorkData), createItem(workSectionID, keptWorkData))
+			return operation{env.store, func() error { return discard(env.batch(input)) }}
+		}},
+		{name: "AuthenticateAPIToken used a moment ago", prepare: memberOperation(func(t *testing.T, svc *App, _ *fakeStore, userID string) func() error {
+			_, raw, err := svc.CreateAPIToken(t.Context(), userID, tokenInput)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.AuthenticateAPIToken(t.Context(), raw); err != nil {
+				t.Fatal(err)
+			}
+			return func() error { return discard(svc.AuthenticateAPIToken(t.Context(), raw)) }
+		})},
+		{name: "LoadSigningKey with a stored key", prepare: func(t *testing.T) operation {
+			env := newExportEnv(t, Options{})
+			return operation{env.store, func() error { return env.app.LoadSigningKey(t.Context()) }}
 		}},
 	}
 	for _, c := range cases {

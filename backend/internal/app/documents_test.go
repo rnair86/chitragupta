@@ -32,7 +32,7 @@ func newSaveEnv(t *testing.T, opts Options) *saveEnv {
 	t.Helper()
 	store := newFakeStore()
 	env := &saveEnv{t: t, store: store, now: time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC)}
-	env.app = NewWithOptions(store, &fakeHasher{}, opts)
+	env.app = NewWithOptions(store, &fakeHasher{store: store}, opts)
 	env.app.now = func() time.Time { return env.now }
 
 	user := domain.User{ID: domain.NewID(), Username: "demo", Role: domain.RoleUser}
