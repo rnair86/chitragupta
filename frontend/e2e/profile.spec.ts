@@ -443,12 +443,12 @@ async function addIntroduction(page: Page, name: string, summary: string, taglin
   await card.getByLabel('Summary').fill(summary);
 }
 
-test('member adds, edits and removes introductions, keeping the IDs of the others', async ({
+test('introductions show errors on their card, then add, edit and remove keeping IDs', async ({
   page
 }, testInfo) => {
   const baseURL = getBaseURL();
   const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
-    allowedConsoleErrors: [/status of 401/]
+    allowedConsoleErrors: [/status of 401/, /status of 400/]
   });
   await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'intro-member-1');
 
@@ -456,6 +456,58 @@ test('member adds, edits and removes introductions, keeping the IDs of the other
   const edit = card.getByRole('button', { name: 'Edit Basics' });
   const save = page.getByRole('button', { name: 'Save Basics' });
   const intro = (n: number) => page.getByRole('group', { name: `Introduction ${n}`, exact: true });
+
+  await edit.click();
+  await addIntroduction(page, 'Backend', 'Builds services.');
+  await addIntroduction(page, '', '', 'Typed tagline');
+  await save.click();
+  const name = intro(2).getByLabel('Introduction Name');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription('Add a name for this introduction.');
+  await expect(intro(2).getByLabel('Summary')).toHaveAccessibleDescription(
+    /Add a summary to keep this tagline\./
+  );
+  await expect(intro(2).getByLabel('Tagline')).toHaveValue('Typed tagline');
+  await expect(intro(1).getByLabel('Introduction Name')).toHaveAttribute('aria-invalid', 'false');
+  await expect(page.getByTestId('basics-version')).toHaveText('v0');
+
+  // The server counts only the rows it was sent, so its index 1 is the third card here.
+  await name.fill('Data');
+  await intro(2).getByLabel('Summary').fill('Builds pipelines.');
+  await addIntroduction(page, 'Lead', 'Leads teams.');
+  await page.getByRole('button', { name: 'Remove introduction 1, Backend' }).click();
+  await page.route(
+    '**/api/v1/profile/basics',
+    (route) =>
+      route.fulfill({
+        status: 400,
+        json: {
+          code: 'invalid_input',
+          message: 'Some fields are not valid',
+          details: [{ field: 'summary_variants.name', index: 1, message: 'is not allowed' }]
+        }
+      }),
+    { times: 1 }
+  );
+  await save.click();
+  const refused = intro(3).getByLabel('Introduction Name');
+  await expect(refused).toBeFocused();
+  await expect(refused).toHaveAccessibleDescription('Introduction Name is not allowed.');
+  await expect(refused).toHaveValue('Lead');
+
+  // Another card can go without losing this mark; removing the marked card clears the alert.
+  const alert = page.getByTestId('basics-form-error');
+  await page.getByRole('button', { name: 'Remove introduction 2, Data' }).click();
+  await expect(refused).toHaveAccessibleDescription('Introduction Name is not allowed.');
+  await expect(alert).toBeVisible();
+  await refused.fill('  Lead  ');
+  await refused.fill('Lead');
+  await addIntroduction(page, '  Padded  ', '');
+  await save.click();
+  await expect(alert).toBeVisible();
+  await page.getByRole('button', { name: 'Remove introduction 4, Padded', exact: true }).click();
+  await expect(alert).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel' }).click();
 
   await edit.click();
   await addIntroduction(page, 'Backend', 'Builds services.', 'Services that stay up');
@@ -511,73 +563,7 @@ test('member adds, edits and removes introductions, keeping the IDs of the other
   guards.assertClean();
 });
 
-test('introduction errors show on the matching card and keep the typed text', async ({
-  page
-}, testInfo) => {
-  const baseURL = getBaseURL();
-  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
-    allowedConsoleErrors: [/status of 401/, /status of 400/]
-  });
-  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'intro-member-2');
-
-  const save = page.getByRole('button', { name: 'Save Basics' });
-  const intro = (n: number) => page.getByRole('group', { name: `Introduction ${n}`, exact: true });
-
-  await page.getByRole('button', { name: 'Edit Basics' }).click();
-  await addIntroduction(page, 'Backend', 'Builds services.');
-  await addIntroduction(page, '', '', 'Typed tagline');
-  await save.click();
-  const name = intro(2).getByLabel('Introduction Name');
-  await expect(name).toBeFocused();
-  await expect(name).toHaveAccessibleDescription('Add a name for this introduction.');
-  await expect(intro(2).getByLabel('Summary')).toHaveAccessibleDescription(
-    /Add a summary to keep this tagline\./
-  );
-  await expect(intro(2).getByLabel('Tagline')).toHaveValue('Typed tagline');
-  await expect(intro(1).getByLabel('Introduction Name')).toHaveAttribute('aria-invalid', 'false');
-  await expect(page.getByTestId('basics-version')).toHaveText('v0');
-
-  // The server counts only the rows it was sent, so its index 1 is the third card here.
-  await name.fill('Data');
-  await intro(2).getByLabel('Summary').fill('Builds pipelines.');
-  await addIntroduction(page, 'Lead', 'Leads teams.');
-  await page.getByRole('button', { name: 'Remove introduction 1, Backend' }).click();
-  await page.route(
-    '**/api/v1/profile/basics',
-    (route) =>
-      route.fulfill({
-        status: 400,
-        json: {
-          code: 'invalid_input',
-          message: 'Some fields are not valid',
-          details: [{ field: 'summary_variants.name', index: 1, message: 'is not allowed' }]
-        }
-      }),
-    { times: 1 }
-  );
-  await save.click();
-  const refused = intro(3).getByLabel('Introduction Name');
-  await expect(refused).toBeFocused();
-  await expect(refused).toHaveAccessibleDescription('Introduction Name is not allowed.');
-  await expect(refused).toHaveValue('Lead');
-
-  // Another card can go without losing this mark; removing the marked card clears the alert.
-  const alert = page.getByTestId('basics-form-error');
-  await page.getByRole('button', { name: 'Remove introduction 2, Data' }).click();
-  await expect(refused).toHaveAccessibleDescription('Introduction Name is not allowed.');
-  await expect(alert).toBeVisible();
-  await refused.fill('  Lead  ');
-  await refused.fill('Lead');
-  await addIntroduction(page, '  Padded  ', '');
-  await save.click();
-  await expect(alert).toBeVisible();
-  await page.getByRole('button', { name: 'Remove introduction 4, Padded', exact: true }).click();
-  await expect(alert).toHaveCount(0);
-
-  guards.assertClean();
-});
-
-test('the basics card lists long introductions within a phone width', async ({
+test('twenty introductions are listed within a phone width and no more are offered', async ({
   page
 }, testInfo) => {
   const baseURL = getBaseURL();
@@ -585,29 +571,6 @@ test('the basics card lists long introductions within a phone width', async ({
     allowedConsoleErrors: [/status of 401/]
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'intro-member-4');
-
-  await page.getByRole('button', { name: 'Edit Basics' }).click();
-  await addIntroduction(page, 'N'.repeat(100), 'S'.repeat(300), 'T'.repeat(200));
-  await addIntroduction(page, 'Second', 'First.\n\nSecond paragraph.');
-  await page.getByRole('button', { name: 'Save Basics' }).click();
-  await expect(page.getByTestId('basics-status')).toHaveText('Basics saved.');
-
-  const listed = page.getByTestId('basics-introduction');
-  await expect(listed).toHaveCount(2);
-  expect(await listed.nth(1).getByTestId('basics-summary').innerText()).toBe(
-    'First.\n\nSecond paragraph.'
-  );
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-
-  guards.assertClean();
-});
-
-test('no further introduction is offered at twenty', async ({ page }, testInfo) => {
-  const baseURL = getBaseURL();
-  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
-    allowedConsoleErrors: [/status of 401/]
-  });
   await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'intro-member-3');
 
   const headers = await memberHeaders(page);
@@ -621,15 +584,25 @@ test('no further introduction is offered at twenty', async ({ page }, testInfo) 
       phone: '',
       location: {},
       links: [],
-      summary_variants: Array.from({ length: 20 }, (_, i) => ({
-        name: `Role ${i + 1}`,
-        summary: 'Summary.'
-      })),
+      summary_variants: [
+        {
+          name: 'N'.repeat(100),
+          headline: 'T'.repeat(200),
+          summary: 'First.\n\nSecond paragraph.'
+        },
+        ...Array.from({ length: 19 }, (_, i) => ({ name: `Role ${i + 2}`, summary: 'Summary.' }))
+      ],
       custom: {}
     }
   });
   expect(response.status()).toBe(200);
   await page.reload();
+  const listed = page.getByTestId('basics-introduction');
+  await expect(listed).toHaveCount(20);
+  expect(await listed.first().getByTestId('basics-summary').innerText()).toBe(
+    'First.\n\nSecond paragraph.'
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole('button', { name: 'Edit Basics' }).click();
 
   const add = page.getByRole('button', { name: 'Add Introduction' });

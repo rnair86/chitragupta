@@ -505,7 +505,7 @@
               <dt>Introductions</dt>
               <dd>
                 <ul class="basics-introductions">
-                  {#each basics.summary_variants as variant, i (i)}
+                  {#each basics.summary_variants as variant (variant.id)}
                     <li data-testid="basics-introduction">
                       <p class="introduction-name">{variant.name}</p>
                       {#if variant.headline}
