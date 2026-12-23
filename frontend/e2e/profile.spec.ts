@@ -206,8 +206,8 @@ test('member saves basics, sees them after reload, and an unchanged save stays a
 
   const card = page.getByTestId('profile-basics');
   await card.getByRole('button', { name: 'Edit Basics' }).click();
-  await expect(page.getByLabel('Name')).toBeFocused();
-  await page.getByLabel('Name').fill('Jordan Example');
+  await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
+  await page.getByLabel('Name', { exact: true }).fill('Jordan Example');
   await page.getByLabel('Headline').fill('Data Engineer');
   await page.getByLabel('Email').fill('jordan@example.com');
   await page.getByLabel('City').fill('Springfield');
@@ -215,6 +215,9 @@ test('member saves basics, sees them after reload, and an unchanged save stays a
   await page.getByRole('button', { name: 'Add Link' }).click();
   await page.getByLabel('Label').fill('Portfolio');
   await page.getByLabel('URL').fill('https://example.com/jordan');
+  await page.getByRole('button', { name: 'Add Introduction' }).click();
+  await expect(page.getByLabel('Introduction Name')).toBeFocused();
+  await page.getByLabel('Introduction Name').fill('Default');
   await page.getByLabel('Tagline').fill('Builds reliable pipelines');
   await page.getByLabel('Summary', { exact: true }).fill('First paragraph.\n\nSecond paragraph.');
   await page.getByLabel('Seeking').fill('Senior data roles');
@@ -253,7 +256,7 @@ test('member saves basics, sees them after reload, and an unchanged save stays a
     { times: 1 }
   );
   await page.getByRole('button', { name: 'Save Basics' }).click();
-  await expect(page.getByLabel('Name')).toBeDisabled();
+  await expect(page.getByLabel('Name', { exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Saving' })).toBeDisabled();
   release();
   await expect(page.getByTestId('basics-status')).toHaveText('Basics saved.');
@@ -297,21 +300,21 @@ test('a stale save keeps the typed text, warns, and Reload Latest loads the save
   );
   expect(status).toBe(200);
 
-  await page.getByLabel('Name').fill('My Unsaved Name');
+  await page.getByLabel('Name', { exact: true }).fill('My Unsaved Name');
   await page.getByRole('button', { name: 'Save Basics' }).click();
   const conflict = page.getByTestId('basics-conflict');
   await expect(conflict).toBeVisible();
   await expect(conflict).toHaveAttribute('role', 'alert');
   await expect(conflict).toBeFocused();
-  await expect(page.getByLabel('Name')).toHaveValue('My Unsaved Name');
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('My Unsaved Name');
 
   await conflict.getByRole('button', { name: 'Reload Latest' }).click();
   await expect(conflict).toHaveCount(0);
-  await expect(page.getByLabel('Name')).toHaveValue('Saved Elsewhere');
-  await expect(page.getByLabel('Name')).toBeFocused();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Saved Elsewhere');
+  await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
   await expect(page.getByTestId('basics-version')).toHaveText('v1');
 
-  await page.getByLabel('Name').fill('Saved Here');
+  await page.getByLabel('Name', { exact: true }).fill('Saved Here');
   await page.getByRole('button', { name: 'Save Basics' }).click();
   await expect(page.getByTestId('basics-version')).toHaveText('v2');
   await expect(page.getByTestId('profile-basics')).toContainText('Saved Here');
@@ -329,6 +332,8 @@ test('basics form explains client and server validation next to the field', asyn
   await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'basics-member-3');
 
   await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await page.getByRole('button', { name: 'Add Introduction' }).click();
+  await page.getByLabel('Introduction Name').fill('Default');
   await page.getByLabel('Tagline').fill('Pitch without a summary');
   await page.getByRole('button', { name: 'Save Basics' }).click();
   const summary = page.getByLabel('Summary', { exact: true });
@@ -391,9 +396,17 @@ test('meets 44x44 CSS px touch targets in the mobile basics editor', async ({ pa
   expect(editBox.height).toBeGreaterThanOrEqual(44);
   await edit.click();
   await page.getByRole('button', { name: 'Add Link' }).click();
+  await page.getByRole('button', { name: 'Add Introduction' }).click();
+  await page.getByRole('button', { name: 'Add Introduction' }).click();
+  await page.getByRole('button', { name: 'Remove introduction 2' }).click();
 
   for (const locator of [
-    page.getByLabel('Name'),
+    page.getByRole('button', { name: 'Remove introduction 1' }),
+    page.getByRole('button', { name: 'Undo removing Introduction 2' }),
+    page.getByRole('button', { name: 'Add Introduction' }),
+    page.getByLabel('Introduction Name'),
+    page.getByLabel('Tagline'),
+    page.getByLabel('Name', { exact: true }),
     page.getByLabel('Country Code'),
     page.getByLabel('URL'),
     page.getByRole('button', { name: /^Remove link 1/ }),
@@ -407,6 +420,180 @@ test('meets 44x44 CSS px touch targets in the mobile basics editor', async ({ pa
     expect(box.height).toBeGreaterThanOrEqual(44);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  guards.assertClean();
+});
+
+type Variant = { id: string; name: string; headline?: string; summary: string };
+
+async function savedVariants(page: Page): Promise<Variant[]> {
+  const response = await page.request.get(`${getBaseURL()}/api/v1/profile`, {
+    headers: await memberHeaders(page)
+  });
+  expect(response.status()).toBe(200);
+  const { basics } = (await response.json()) as { basics: { summary_variants: Variant[] } };
+  return basics.summary_variants;
+}
+
+async function addIntroduction(page: Page, name: string, summary: string, tagline = '') {
+  await page.getByRole('button', { name: 'Add Introduction' }).click();
+  const card = page.getByRole('group', { name: /^Introduction \d+$/ }).last();
+  await card.getByLabel('Introduction Name').fill(name);
+  await card.getByLabel('Tagline').fill(tagline);
+  await card.getByLabel('Summary').fill(summary);
+}
+
+test('member adds, edits and removes introductions, keeping the IDs of the others', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'intro-member-1');
+
+  const card = page.getByTestId('profile-basics');
+  const edit = card.getByRole('button', { name: 'Edit Basics' });
+  const save = page.getByRole('button', { name: 'Save Basics' });
+  const intro = (n: number) => page.getByRole('group', { name: `Introduction ${n}`, exact: true });
+
+  await edit.click();
+  await addIntroduction(page, 'Backend', 'Builds services.', 'Services that stay up');
+  await addIntroduction(page, 'Data', 'Builds pipelines.');
+  await save.click();
+  await expect(page.getByTestId('basics-status')).toHaveText('Basics saved.');
+  const first = await savedVariants(page);
+  expect(first.map((v) => v.name)).toEqual(['Backend', 'Data']);
+
+  await page.reload();
+  await edit.click();
+  await intro(2).getByLabel('Summary').fill('Builds reliable pipelines.');
+  await save.click();
+  await expect(page.getByTestId('basics-version')).toHaveText('v2');
+  expect(await savedVariants(page)).toEqual([
+    first[0],
+    { ...first[1], summary: 'Builds reliable pipelines.' }
+  ]);
+
+  // A removed introduction can be taken back before Save, and Cancel keeps it.
+  await edit.click();
+  await page.getByRole('button', { name: 'Remove introduction 1, Backend' }).click();
+  const undo = page.getByRole('button', { name: 'Undo removing Backend' });
+  await expect(undo).toBeFocused();
+  await undo.click();
+  await expect(intro(1).getByLabel('Introduction Name')).toBeFocused();
+  await expect(intro(1).getByLabel('Summary')).toHaveValue('Builds services.');
+  await page.getByRole('button', { name: 'Remove introduction 1, Backend' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.reload();
+  expect((await savedVariants(page)).map((v) => v.name)).toEqual(['Backend', 'Data']);
+
+  await edit.click();
+  await addIntroduction(page, 'Lead', 'Leads teams.');
+  await page.getByRole('button', { name: 'Remove introduction 1, Backend' }).click();
+  await save.click();
+  await expect(page.getByTestId('basics-version')).toHaveText('v3');
+  await page.reload();
+  const last = await savedVariants(page);
+  expect(last.map((v) => v.name)).toEqual(['Data', 'Lead']);
+  expect(last[0].id).toBe(first[1].id);
+  await edit.click();
+  await expect(intro(2).getByLabel('Introduction Name')).toHaveValue('Lead');
+  await expect(page.getByRole('group', { name: /^Introduction \d+$/ })).toHaveCount(2);
+
+  guards.assertClean();
+});
+
+test('introduction errors show on the matching card and keep the typed text', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/, /status of 400/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'intro-member-2');
+
+  const save = page.getByRole('button', { name: 'Save Basics' });
+  const intro = (n: number) => page.getByRole('group', { name: `Introduction ${n}`, exact: true });
+
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await addIntroduction(page, 'Backend', 'Builds services.');
+  await addIntroduction(page, '', '', 'Typed tagline');
+  await save.click();
+  const name = intro(2).getByLabel('Introduction Name');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription('Add a name for this introduction.');
+  await expect(intro(2).getByLabel('Summary')).toHaveAccessibleDescription(
+    /Add a summary to keep this tagline\./
+  );
+  await expect(intro(2).getByLabel('Tagline')).toHaveValue('Typed tagline');
+  await expect(intro(1).getByLabel('Introduction Name')).toHaveAttribute('aria-invalid', 'false');
+  await expect(page.getByTestId('basics-version')).toHaveText('v0');
+
+  // The server counts only the rows it was sent, so its index 1 is the third card here.
+  await name.fill('Data');
+  await intro(2).getByLabel('Summary').fill('Builds pipelines.');
+  await addIntroduction(page, 'Lead', 'Leads teams.');
+  await page.getByRole('button', { name: 'Remove introduction 1, Backend' }).click();
+  await page.route(
+    '**/api/v1/profile/basics',
+    (route) =>
+      route.fulfill({
+        status: 400,
+        json: {
+          code: 'invalid_input',
+          message: 'Some fields are not valid',
+          details: [{ field: 'summary_variants.name', index: 1, message: 'is not allowed' }]
+        }
+      }),
+    { times: 1 }
+  );
+  await save.click();
+  const refused = intro(3).getByLabel('Introduction Name');
+  await expect(refused).toBeFocused();
+  await expect(refused).toHaveAccessibleDescription('Introduction Name is not allowed.');
+  await expect(refused).toHaveValue('Lead');
+
+  guards.assertClean();
+});
+
+test('no further introduction is offered at twenty', async ({ page }, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'intro-member-3');
+
+  const headers = await memberHeaders(page);
+  const response = await page.request.put(`${baseURL}/api/v1/profile/basics`, {
+    headers: { ...headers, Origin: new URL(baseURL).origin },
+    data: {
+      expected_version: 0,
+      name: '',
+      title: '',
+      email: '',
+      phone: '',
+      location: {},
+      links: [],
+      summary_variants: Array.from({ length: 20 }, (_, i) => ({
+        name: `Role ${i + 1}`,
+        summary: 'Summary.'
+      })),
+      custom: {}
+    }
+  });
+  expect(response.status()).toBe(200);
+  await page.reload();
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+
+  const add = page.getByRole('button', { name: 'Add Introduction' });
+  await expect(page.getByRole('group', { name: /^Introduction \d+$/ })).toHaveCount(20);
+  await expect(add).toHaveCount(0);
+  await page.getByRole('button', { name: 'Remove introduction 20, Role 20' }).click();
+  await add.click();
+  await expect(add).toHaveCount(0);
+  // Taking the removed one back would make twenty-one.
+  await expect(page.getByRole('button', { name: 'Undo removing Role 20' })).toBeDisabled();
 
   guards.assertClean();
 });

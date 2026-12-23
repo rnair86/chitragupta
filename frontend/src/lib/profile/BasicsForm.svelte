@@ -11,20 +11,23 @@
   } from '#lib/api/client.ts';
   import {
     MAX_LINKS,
+    MAX_VARIANTS,
     constraintMessage,
     detailKey,
     draftFromBasics,
     emptyLink,
     fieldMessage,
-    pruneBlankLinks,
+    keptVariants,
+    newVariant,
+    pruneBlankRows,
     toPutBody,
     validateDraft,
     type BasicsDraft,
-    type FieldIssue
+    type FieldIssue,
+    type VariantDraft
   } from './basics-form.ts';
 
-  type TextKey = Exclude<keyof BasicsDraft, 'links'>;
-  const summaryKey = 'summary_variants.summary:0';
+  type TextKey = Exclude<keyof BasicsDraft, 'links' | 'variants'>;
 
   let {
     basics,
@@ -53,6 +56,8 @@
   let memberConflictBox = $state<HTMLDivElement | null>(null);
   let formErrorBox = $state<HTMLDivElement | null>(null);
   let formEl = $state<HTMLFormElement | null>(null);
+  let kept = $derived(keptVariants(draft));
+  let atVariantLimit = $derived(kept.length >= MAX_VARIANTS);
 
   const fieldIds: Record<string, string> = {
     name: 'basics-name',
@@ -62,8 +67,6 @@
     'location.city': 'basics-city',
     'location.region': 'basics-region',
     'location.countryCode': 'basics-country',
-    'summary_variants.headline:0': 'basics-tagline',
-    'summary_variants.summary:0': 'basics-summary',
     'custom.seeking': 'basics-seeking',
     'custom.monogram': 'basics-monogram'
   };
@@ -71,7 +74,16 @@
   function idFor(key: string): string | undefined {
     const link = /^links\.(label|url):(\d+)$/.exec(key);
     if (link) return `basics-link-${link[1]}-${link[2]}`;
+    const variant = /^summary_variants\.(name|headline|summary):(\d+)$/.exec(key);
+    if (variant) {
+      const row = kept[Number(variant[2])];
+      return row && variantId(variant[1], row);
+    }
     return fieldIds[key];
+  }
+
+  function variantId(part: string, variant: VariantDraft): string {
+    return `basics-variant-${part}-${variant.key}`;
   }
 
   function describedBy(key: string, hintId?: string): string | undefined {
@@ -114,7 +126,7 @@
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
     if (saving || reloading) return;
-    pruneBlankLinks(draft);
+    pruneBlankRows(draft);
     await tick();
     const issues: FieldIssue[] = [];
     for (const el of formEl?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
@@ -223,6 +235,23 @@
     const next = Math.min(index, draft.links.length - 1);
     document.getElementById(next >= 0 ? `basics-link-label-${next}` : 'basics-add-link')?.focus();
   }
+
+  async function addVariant() {
+    const variant = newVariant(draft.variants);
+    draft.variants.push(variant);
+    await tick();
+    document.getElementById(variantId('name', variant))?.focus();
+  }
+
+  // Removing or restoring a row shifts the positions the variant errors are keyed by.
+  async function setRemoved(variant: VariantDraft, removed: boolean) {
+    variant.removed = removed;
+    errors = Object.fromEntries(
+      Object.entries(errors).filter(([key]) => !key.startsWith('summary_variants.'))
+    );
+    await tick();
+    document.getElementById(variantId(removed ? 'restore' : 'name', variant))?.focus();
+  }
 </script>
 
 {#snippet textField(
@@ -251,6 +280,95 @@
     {#if errors[key]}
       <p class="field-error" id={`${id}-error`}>{errors[key]}</p>
     {/if}
+  </div>
+{/snippet}
+
+{#snippet fieldError(key: string)}
+  {#if errors[key]}
+    <p class="field-error" id={`${idFor(key)}-error`}>{errors[key]}</p>
+  {/if}
+{/snippet}
+
+{#snippet variantCard(variant: VariantDraft, number: number)}
+  {const position = $derived(kept.indexOf(variant))}
+  {const nameKey = $derived(`summary_variants.name:${position}`)}
+  {const headlineKey = $derived(`summary_variants.headline:${position}`)}
+  {const summaryKey = $derived(`summary_variants.summary:${position}`)}
+  <div class="intro" role="group" aria-labelledby={variantId('title', variant)}>
+    <div class="intro-head">
+      <p class="intro-title" id={variantId('title', variant)}>Introduction {number}</p>
+      <button
+        type="button"
+        class="icon-button"
+        onclick={() => setRemoved(variant, true)}
+        aria-label={`Remove introduction ${number}${variant.name ? `, ${variant.name}` : ''}`}
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />
+        </svg>
+      </button>
+    </div>
+    <div class="field">
+      <label class="field-label" for={variantId('name', variant)}>Introduction Name</label>
+      <input
+        class="input"
+        id={variantId('name', variant)}
+        name={`introduction-name-${variant.key}`}
+        data-key={nameKey}
+        bind:value={variant.name}
+        maxlength="100"
+        aria-required="true"
+        aria-invalid={errors[nameKey] ? 'true' : 'false'}
+        aria-describedby={describedBy(nameKey)}
+      />
+      {@render fieldError(nameKey)}
+    </div>
+    <div class="field">
+      <label class="field-label" for={variantId('headline', variant)}>Tagline</label>
+      <input
+        class="input"
+        id={variantId('headline', variant)}
+        name={`introduction-tagline-${variant.key}`}
+        data-key={headlineKey}
+        bind:value={variant.headline}
+        maxlength="200"
+        aria-invalid={errors[headlineKey] ? 'true' : 'false'}
+        aria-describedby={describedBy(headlineKey)}
+      />
+      {@render fieldError(headlineKey)}
+    </div>
+    <div class="field">
+      <label class="field-label" for={variantId('summary', variant)}>Summary</label>
+      <textarea
+        class="input summary-input"
+        id={variantId('summary', variant)}
+        name={`introduction-summary-${variant.key}`}
+        data-key={summaryKey}
+        bind:value={variant.summary}
+        maxlength="10000"
+        rows="6"
+        aria-required="true"
+        aria-invalid={errors[summaryKey] ? 'true' : 'false'}
+        aria-describedby={describedBy(summaryKey, 'basics-introductions-hint')}></textarea>
+      {@render fieldError(summaryKey)}
+    </div>
+  </div>
+{/snippet}
+
+{#snippet removedCard(variant: VariantDraft, number: number)}
+  {const title = $derived(variant.name.trim() || `Introduction ${number}`)}
+  <div class="intro intro--removed">
+    <p><strong>{title}</strong> will be removed when you save.</p>
+    <button
+      type="button"
+      class="button button--quiet"
+      id={variantId('restore', variant)}
+      onclick={() => setRemoved(variant, false)}
+      disabled={atVariantLimit}
+      aria-label={`Undo removing ${title}`}
+    >
+      Undo
+    </button>
   </div>
 {/snippet}
 
@@ -458,31 +576,36 @@
     </fieldset>
 
     <fieldset class="group">
-      <legend class="group-legend">Summary</legend>
-      {@render textField(
-        'summary_variants.headline:0',
-        'tagline',
-        'Tagline',
-        { maxlength: 200 },
-        'A one-line pitch. It is kept only with a summary.'
-      )}
-      <div class="field">
-        <label class="field-label" for="basics-summary">Summary</label>
-        <textarea
-          class="input summary-input"
-          id="basics-summary"
-          name="summary"
-          data-key={summaryKey}
-          bind:value={draft.summary}
-          maxlength="10000"
-          rows="6"
-          aria-invalid={errors[summaryKey] ? 'true' : 'false'}
-          aria-describedby={describedBy(summaryKey, 'basics-summary-hint')}></textarea>
-        <p class="field-hint" id="basics-summary-hint">Blank lines between paragraphs are kept.</p>
-        {#if errors[summaryKey]}
-          <p class="field-error" id="basics-summary-error">{errors[summaryKey]}</p>
-        {/if}
-      </div>
+      <legend class="group-legend">Introductions</legend>
+      <p class="field-hint" id="basics-introductions-hint">
+        Keep a one-line tagline and a summary for each kind of role. Blank lines between paragraphs
+        are kept.
+      </p>
+      {#if draft.variants.length === 0}
+        <p class="group-empty">No introductions yet.</p>
+      {:else}
+        <ol class="intro-rows">
+          {#each draft.variants as variant, i (variant.key)}
+            <li>
+              {#if variant.removed}
+                {@render removedCard(variant, i + 1)}
+              {:else}
+                {@render variantCard(variant, i + 1)}
+              {/if}
+            </li>
+          {/each}
+        </ol>
+      {/if}
+      {#if atVariantLimit}
+        <p class="field-hint">You have {MAX_VARIANTS} introductions, the most you can keep.</p>
+      {:else}
+        <button type="button" class="text-action" id="basics-add-introduction" onclick={addVariant}>
+          <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <path d="M10 4.5v11M4.5 10h11" />
+          </svg>
+          Add Introduction
+        </button>
+      {/if}
     </fieldset>
 
     <div class="field-grid">
@@ -616,6 +739,7 @@
     line-height: 1.55;
   }
 
+  .intro-rows,
   .link-rows {
     list-style: none;
     margin: 0;
@@ -623,6 +747,41 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+  }
+
+  .intro {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+  }
+
+  .intro-head,
+  .intro--removed {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .intro-title,
+  .intro--removed p {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    color: var(--ink-primary);
+  }
+
+  .intro-title {
+    font-weight: 600;
+  }
+
+  .intro--removed {
+    border-style: dashed;
   }
 
   .link-row {

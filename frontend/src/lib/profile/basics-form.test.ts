@@ -7,7 +7,9 @@ import {
   emptyLink,
   fieldMessage,
   isDirty,
-  pruneBlankLinks,
+  keptVariants,
+  newVariant,
+  pruneBlankRows,
   toPutBody,
   validateDraft
 } from './basics-form.ts';
@@ -36,8 +38,9 @@ const saved: ProfileBasics = {
 describe('basics form state', () => {
   it('round-trips saved basics without changes', () => {
     const draft = draftFromBasics(saved);
-    expect(draft.summary).toBe('First.\n\nSecond.');
-    expect(draft.tagline).toBe('Builds pipelines');
+    expect(draft.variants.map((v) => v.id)).toEqual(['v1', 'v2']);
+    expect(draft.variants[0].summary).toBe('First.\n\nSecond.');
+    expect(draft.variants[0].headline).toBe('Builds pipelines');
     expect(isDirty(draft, saved)).toBe(false);
     expect(toPutBody(draft, saved)).toEqual({
       expected_version: 3,
@@ -52,43 +55,87 @@ describe('basics form state', () => {
     });
   });
 
-  it('keeps fields the form does not show: address, later variants and other custom keys', () => {
+  it('keeps fields the form does not show: address and other custom keys', () => {
     const draft = draftFromBasics(saved);
     draft.city = 'Chicago';
     draft.seeking = '';
     const body = toPutBody(draft, saved);
     expect(body.location).toEqual({ ...saved.location, city: 'Chicago' });
-    expect(body.summary_variants[1]).toEqual(saved.summary_variants[1]);
+    expect(body.summary_variants).toEqual(saved.summary_variants);
     expect(body.custom).toEqual({ monogram: 'JE', theme: { accent: 'blue' } });
   });
 
-  it('starts a first variant when Summary is filled on an empty profile', () => {
-    const empty: ProfileBasics = {
+  it('reads a variant saved without a headline as an empty one', () => {
+    const draft = draftFromBasics({
       ...saved,
-      version: 0,
-      links: [],
-      summary_variants: [],
-      custom: {}
-    };
-    const draft = draftFromBasics(empty);
-    expect(draft.links).toEqual([]);
-    draft.summary = 'Hello';
-    const body = toPutBody(draft, empty);
-    expect(body.summary_variants).toEqual([{ name: 'Default', headline: '', summary: 'Hello' }]);
-    expect(body.expected_version).toBe(0);
+      summary_variants: [{ id: 'v3', name: 'Bare', summary: 'Text.' }]
+    });
+    expect(draft.variants[0].headline).toBe('');
   });
 
-  it('removes the first variant when Summary and tagline are both cleared', () => {
+  it('changes only the edited variant and keeps every ID', () => {
     const draft = draftFromBasics(saved);
-    draft.summary = '  ';
-    draft.tagline = '';
-    expect(validateDraft(draft)).toEqual([]);
+    draft.variants[1].summary = 'Edited.';
+    expect(isDirty(draft, saved)).toBe(true);
+    expect(toPutBody(draft, saved).summary_variants).toEqual([
+      saved.summary_variants[0],
+      { ...saved.summary_variants[1], summary: 'Edited.' }
+    ]);
+  });
+
+  it('sends a new variant without an ID, after the saved ones', () => {
+    const draft = draftFromBasics(saved);
+    const added = newVariant(draft.variants);
+    expect(added.key).toBe(2);
+    draft.variants.push({ ...added, name: 'Lead', summary: 'Leads teams.' });
+    expect(toPutBody(draft, saved).summary_variants[2]).toEqual({
+      name: 'Lead',
+      headline: '',
+      summary: 'Leads teams.'
+    });
+  });
+
+  it('leaves a removed variant out of the save and takes it back when restored', () => {
+    const draft = draftFromBasics(saved);
+    draft.variants[0].removed = true;
+    expect(keptVariants(draft).map((v) => v.id)).toEqual(['v2']);
     expect(toPutBody(draft, saved).summary_variants).toEqual([saved.summary_variants[1]]);
+    draft.variants[0].removed = false;
+    expect(toPutBody(draft, saved).summary_variants).toEqual(saved.summary_variants);
+  });
+
+  it('drops an untouched new variant, but not a saved one that was emptied', () => {
+    const draft = draftFromBasics(saved);
+    draft.variants.splice(1, 0, newVariant(draft.variants));
+    expect(validateDraft(draft)).toEqual([]);
+    expect(toPutBody(draft, saved).summary_variants).toEqual(saved.summary_variants);
+    Object.assign(draft.variants[2], { name: '', summary: '' });
+    pruneBlankRows(draft);
+    expect(draft.variants.map((v) => v.id)).toEqual(['v1', 'v2']);
+    expect(validateDraft(draft).map((i) => [i.field, i.index])).toEqual([
+      ['summary_variants.name', 1],
+      ['summary_variants.summary', 1]
+    ]);
+  });
+
+  it('reports a missing name or summary by position among the kept variants', () => {
+    const draft = draftFromBasics(saved);
+    draft.variants[0].removed = true;
+    draft.variants[1].name = ' ';
+    draft.variants.push({ ...newVariant(draft.variants), name: 'Lead' });
+    expect(validateDraft(draft)).toEqual([
+      { field: 'summary_variants.name', index: 0, message: 'Add a name for this introduction.' },
+      {
+        field: 'summary_variants.summary',
+        index: 1,
+        message: 'Add a summary, or remove this introduction.'
+      }
+    ]);
   });
 
   it('asks for a summary before keeping a tagline alone', () => {
     const draft = draftFromBasics(saved);
-    draft.summary = '';
+    draft.variants[0].summary = '';
     expect(validateDraft(draft)).toEqual([
       {
         field: 'summary_variants.summary',
@@ -124,12 +171,15 @@ describe('basics form state', () => {
     expect(
       fieldMessage({ field: 'custom.monogram', message: 'must be at most 4 characters' })
     ).toBe('Monogram must be at most 4 characters.');
+    expect(fieldMessage({ field: 'summary_variants.name', index: 1, message: 'is required' })).toBe(
+      'Introduction Name is required.'
+    );
   });
 
   it('prunes blank link rows so server error indexes match the rows on screen', () => {
     const draft = draftFromBasics(saved);
     draft.links = [emptyLink(), { label: 'Files', url: 'ftp://files.example.com' }, emptyLink()];
-    pruneBlankLinks(draft);
+    pruneBlankRows(draft);
     expect(draft.links).toEqual([{ label: 'Files', url: 'ftp://files.example.com' }]);
     expect(toPutBody(draft, saved).links).toEqual(draft.links);
   });
