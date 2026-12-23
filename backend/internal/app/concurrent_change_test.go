@@ -98,17 +98,11 @@ func TestSessionRenewalFollowsWhatHappenedToTheSessionMeanwhile(t *testing.T) {
 	}
 }
 
-func TestSessionAuthenticationRefusesAUserOrSessionThatIsGone(t *testing.T) {
-	for name, change := range map[string]struct {
-		call   string
-		change func(store *fakeStore, userID, sessionID string)
-	}{
-		"user removed":  {"UserByID", func(store *fakeStore, userID, _ string) { delete(store.users, userID) }},
-		"user disabled": {"UserByID", func(store *fakeStore, userID, _ string) { userChanges["disabled"](store, userID) }},
-	} {
+func TestSessionAuthenticationRefusesAUserThatIsGone(t *testing.T) {
+	for _, name := range []string{"removed", "disabled"} {
 		svc, store, userID := newMember(t)
 		login := signIn(t, svc)
-		store.during(change.call, func() { change.change(store, userID, login.SessionID) })
+		store.during("UserByID", func() { userChanges[name](store, userID) })
 
 		if got, err := svc.AuthenticateSession(t.Context(), login.Token); !errors.Is(err, domain.ErrUnauthorized) || got.User.ID != "" {
 			t.Errorf("%s: AuthenticateSession = %+v, %v; want unauthorized", name, got, err)
