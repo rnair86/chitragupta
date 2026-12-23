@@ -316,6 +316,7 @@
         name={`introduction-name-${variant.key}`}
         data-key={nameKey}
         bind:value={variant.name}
+        autocomplete="off"
         maxlength="100"
         aria-required="true"
         aria-invalid={errors[nameKey] ? 'true' : 'false'}
@@ -331,6 +332,7 @@
         name={`introduction-tagline-${variant.key}`}
         data-key={headlineKey}
         bind:value={variant.headline}
+        autocomplete="off"
         maxlength="200"
         aria-invalid={errors[headlineKey] ? 'true' : 'false'}
         aria-describedby={describedBy(headlineKey)}
