@@ -310,6 +310,12 @@ type updateSectionInput struct {
 	}
 }
 
+type deleteSectionInput struct {
+	MemberCheckHeader
+	SectionID       string `path:"section_id"`
+	ExpectedVersion int    `query:"expected_version" minimum:"1" required:"true"`
+}
+
 type sectionOutput struct {
 	Body profileSectionResponse
 }
@@ -381,12 +387,6 @@ func registerProfileSectionRoutes(api huma.API, deps apiDeps) {
 		}
 		return nil, nil
 	})
-}
-
-type deleteSectionInput struct {
-	MemberCheckHeader
-	SectionID       string `path:"section_id"`
-	ExpectedVersion int    `query:"expected_version" minimum:"1" required:"true"`
 }
 
 type movedRowRequest struct {
