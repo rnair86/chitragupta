@@ -1,0 +1,62 @@
+seeded variants []
+HTTP PUT /api/v1/profile/basics -> 200
+  sent [{"name":"Backend","headline":"Builds services","summary":"Builds APIs."},{"name":"Platform","headline":"Keeps services up","summary":"Runs the platform."}]
+before [{"id":"01a2a50f-6fc0-7a87-afd9-a7d802ae4b87","name":"Backend","headline":"Builds services","summary":"Builds APIs."},{"id":"01a2a50f-6fc0-7a88-a9c8-2a6b7bae79a6","name":"Platform","headline":"Keeps services up","summary":"Runs the platform."}]
+
+## AC1 edit one of two
+HTTP PUT /api/v1/profile/basics -> 200
+  sent [{"id":"01a2a50f-6fc0-7a87-afd9-a7d802ae4b87","name":"Backend","headline":"Builds services","summary":"Builds APIs."},{"id":"01a2a50f-6fc0-7a88-a9c8-2a6b7bae79a6","name":"Platform","headline":"Keeps services up","summary":"Runs the platform and its on-call."}]
+after  [{"id":"01a2a50f-6fc0-7a87-afd9-a7d802ae4b87","name":"Backend","headline":"Builds services","summary":"Builds APIs."},{"id":"01a2a50f-6fc0-7a88-a9c8-2a6b7bae79a6","name":"Platform","headline":"Keeps services up","summary":"Runs the platform and its on-call."}]
+PASS same IDs
+PASS first unchanged
+PASS only summary of second changed
+
+## AC2 add, remove+Cancel, remove+Save
+HTTP PUT /api/v1/profile/basics -> 200
+  sent [{"id":"01a2a50f-6fc0-7a87-afd9-a7d802ae4b87","name":"Backend","headline":"Builds services","summary":"Builds APIs."},{"id":"01a2a50f-6fc0-7a88-a9c8-2a6b7bae79a6","name":"Platform","headline":"Keeps services up","summary":"Runs the platform and its on-call."},{"name":"Lead","headline":"","summary":"Leads teams."}]
+PASS new variant present after reload
+PASS removed then Cancel: still present
+HTTP PUT /api/v1/profile/basics -> 200
+  sent [{"id":"01a2a50f-6fc0-7a87-afd9-a7d802ae4b87","name":"Backend","headline":"Builds services","summary":"Builds APIs."},{"id":"01a2a50f-71c5-7784-9c6a-eebb6338be61","name":"Lead","headline":"","summary":"Leads teams."}]
+names after reload ["Backend","Lead"]
+PASS removed then Save: gone
+
+## AC3 invalid name or summary
+PASS summary error on same card
+PASS typed tagline kept
+HTTP PUT /api/v1/profile/basics -> 400
+  sent [{"id":"01a2a50f-71c5-7784-9c6a-eebb6338be61","name":"Lead","headline":"","summary":"Leads teams."},{"name":"NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN","headline":"Typed tagline stays","summary":"A summary."}]
+  got {"code":"invalid_input","message":"Some fields are not valid","details":[{"index":1,"field":"summary_variants.name","message":"must be at most 100 characters"}]}
+
+PASS server error on the matching card (sent index differs from card number)
+PASS typed name kept
+
+## AC4 twenty variants
+PASS 20 cards, no add action
+HTTP PUT /api/v1/profile/basics -> 200
+  sent [{"id":"01a2a50f-6fc0-7a87-afd9-a7d802ae4b87","name":"Backend","headline":"Builds services","summary":"Builds APIs."},{"id":"01a2a50f-71c5-7784-9c6a-eebb6338be61","name":"Lead","headline":"","summary":"Leads teams."},{"name":"Role 3","headline":"","summary":"Summary."},{"name":"Role 4","headline":"","summary":"Summary."},{"name":"Role 5","headline":"","summary":"Summary."},{"name":"Role 6","headline":"","summary":"Summary."},{"name":"Role 7","headline":"","summary":"Summary."},{"name":"Role 8","headline":"","summary":"Summary."},{"name":"Role 9","headline":"","summary":"Summary."},{"name":"Rol
+PASS 20 saved
+
+## AC5 mobile 390x844
+PASS Remove 44x44
+PASS Undo 62x44
+PASS Add Introduction 158x44
+PASS Introduction Name 274x44
+PASS Tagline 274x44
+PASS Summary 274x140
+PASS no horizontal scroll with a 100-character unbroken name
+
+## Basics card lists every introduction
+HTTP PUT /api/v1/profile/basics -> 200
+  sent [{"name":"Backend","headline":"Builds services","summary":"Builds APIs.\n\nSecond paragraph."},{"name":"Platform","headline":"","summary":"Runs the platform."},{"name":"NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN","headline":"Long name check","summary":"Summary."}]
+PASS three listed
+PASS names in order
+PASS paragraph break kept
+PASS card fits 390px
+
+## Alert after removing cards, trimmed Remove name
+PASS Remove label uses the trimmed name
+PASS other card keeps its error and the alert stays
+PASS alert cleared once nothing is marked
+
+console errors: ["Failed to load resource: the server responded with a status of 401 (Unauthorized)","Failed to load resource: the server responded with a status of 400 (Bad Request)"]

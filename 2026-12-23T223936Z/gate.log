@@ -1,0 +1,18 @@
+Revision 7e7694a2e0f8739a66e379b50bae21f96c264674
+$ pnpm check
+1798065600629 COMPLETED 292 FILES 0 ERRORS 35 WARNINGS 10 FILES_WITH_PROBLEMS
+$ pnpm lint
+$ prettier --check . && eslint .
+Checking formatting...
+All matched files use Prettier code style!
+$ pnpm test --coverage
+ Test Files  17 passed (17)
+      Tests  186 passed (186)
+  basics-form.ts   |   98.55 |    83.33 |     100 |   98.24 | 135               
+Statements   : 94.26% ( 1117/1185 )
+Branches     : 85.97% ( 815/948 )
+Functions    : 98.93% ( 279/282 )
+Lines        : 94.88% ( 927/977 )
+$ E2E_BASE_URL=http://chitragupta.test:8096 pnpm test:e2e --workers=2 (summary lines)
+  1 skipped
+  223 passed (5.6m)
