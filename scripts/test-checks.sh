@@ -99,8 +99,23 @@ profile() {
 	done
 }
 listed='cmd/chitragupta internal/adapters/argon2 internal/adapters/sqlite internal/adapters/typst internal/app internal/domain internal/sandbox internal/transport/http internal/transport/mcp'
+# The script reads the packages to expect from the checkout it sits in, so it gets a small one.
+module="$tmp/checkout/backend"
+mkdir -p "$tmp/checkout/scripts" "$module"
+cp "$root/scripts/check-coverage.sh" "$tmp/checkout/scripts/"
+printf 'module github.com/rnair86/chitragupta/backend\n\ngo 1.27\n' >"$module/go.mod"
+# source_file <package> <declaration>
+source_file() {
+	mkdir -p "$module/$1"
+	printf 'package p\n\n%s\n' "$2" >"$module/$1/a.go"
+}
+for package in $listed cmd/gen-openapi; do
+	source_file "$package" 'func F() { println() }'
+done
+# No statements, so no profile can name it.
+source_file internal/types 'type T struct{}'
 coverage() {
-	sh "$root/scripts/check-coverage.sh" "$tmp/profile" >"$tmp/log" 2>&1
+	sh "$tmp/checkout/scripts/check-coverage.sh" "$tmp/profile" >"$tmp/log" 2>&1
 }
 
 # shellcheck disable=SC2086
@@ -141,5 +156,16 @@ done
 if coverage; then fail "an empty profile was accepted"; fi
 rm "$tmp/profile"
 if coverage; then fail "a missing profile was accepted"; fi
+
+# From here on the checkout holds a package the profiles above did not need.
+# shellcheck disable=SC2086
+profile 95 5 $listed >"$tmp/profile"
+mv "$module/go.mod" "$tmp/go.mod"
+if coverage; then fail "a checkout whose packages cannot be listed was accepted"; fi
+mv "$tmp/go.mod" "$module/go.mod"
+coverage || fail "a package without statements was expected in the profile"
+source_file internal/adapters/new 'func F() { println() }'
+if coverage; then fail "a profile without a new package was accepted"; fi
+grep -q 'internal/adapters/new has statements but is not in the profile' "$tmp/log" || fail "the absent package was not named"
 
 echo "checksum, notices and coverage checks reject bad input"
