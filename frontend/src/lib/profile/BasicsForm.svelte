@@ -20,6 +20,7 @@
     keptVariants,
     newVariant,
     pruneBlankRows,
+    rekeyVariantErrors,
     toPutBody,
     validateDraft,
     type BasicsDraft,
@@ -28,6 +29,7 @@
   } from './basics-form.ts';
 
   type TextKey = Exclude<keyof BasicsDraft, 'links' | 'variants'>;
+  const MARKED_FIELDS_MESSAGE = 'Some fields need attention. Fix the marked fields and save again.';
 
   let {
     basics,
@@ -100,10 +102,7 @@
       else if (!idFor(key)) unplaced.push(issue.message);
     }
     errors = next;
-    formError =
-      unplaced.length > 0
-        ? unplaced.join(' ')
-        : 'Some fields need attention. Fix the marked fields and save again.';
+    formError = unplaced.length > 0 ? unplaced.join(' ') : MARKED_FIELDS_MESSAGE;
     await tick();
     const target = formEl?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? formErrorBox;
     target?.focus();
@@ -243,12 +242,11 @@
     document.getElementById(variantId('name', variant))?.focus();
   }
 
-  // Removing or restoring a row shifts the positions the variant errors are keyed by.
   async function setRemoved(variant: VariantDraft, removed: boolean) {
+    const before = kept;
     variant.removed = removed;
-    errors = Object.fromEntries(
-      Object.entries(errors).filter(([key]) => !key.startsWith('summary_variants.'))
-    );
+    errors = rekeyVariantErrors(errors, before, keptVariants(draft));
+    if (formError === MARKED_FIELDS_MESSAGE && Object.keys(errors).length === 0) formError = null;
     await tick();
     document.getElementById(variantId(removed ? 'restore' : 'name', variant))?.focus();
   }
@@ -301,7 +299,7 @@
         type="button"
         class="icon-button"
         onclick={() => setRemoved(variant, true)}
-        aria-label={`Remove introduction ${number}${variant.name ? `, ${variant.name}` : ''}`}
+        aria-label={`Remove introduction ${number}${variant.name.trim() ? `, ${variant.name.trim()}` : ''}`}
       >
         <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
           <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />

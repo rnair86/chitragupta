@@ -10,6 +10,7 @@ import {
   keptVariants,
   newVariant,
   pruneBlankRows,
+  rekeyVariantErrors,
   toPutBody,
   validateDraft
 } from './basics-form.ts';
@@ -131,6 +132,22 @@ describe('basics form state', () => {
         message: 'Add a summary, or remove this introduction.'
       }
     ]);
+  });
+
+  it('moves each card error with its card when another one is removed', () => {
+    const [first, second] = draftFromBasics(saved).variants;
+    const errors = {
+      email: 'Bad email.',
+      'summary_variants.name:0': 'First.',
+      'summary_variants.summary:1': 'Second.'
+    };
+    expect(rekeyVariantErrors(errors, [first, second], [second])).toEqual({
+      email: 'Bad email.',
+      'summary_variants.summary:0': 'Second.'
+    });
+    expect(
+      rekeyVariantErrors({ 'summary_variants.name:0': 'Second.' }, [second], [first, second])
+    ).toEqual({ 'summary_variants.name:1': 'Second.' });
   });
 
   it('asks for a summary before keeping a tagline alone', () => {

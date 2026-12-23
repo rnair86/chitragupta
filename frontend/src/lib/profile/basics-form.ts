@@ -56,6 +56,23 @@ export function keptVariants(draft: BasicsDraft): VariantDraft[] {
   return draft.variants.filter((v) => !v.removed);
 }
 
+// Card errors are keyed by position among the kept rows, so they move when a row leaves or
+// returns. The error of a row that left is dropped.
+export function rekeyVariantErrors(
+  errors: Record<string, string>,
+  before: VariantDraft[],
+  after: VariantDraft[]
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(errors).flatMap(([key, message]) => {
+      const match = /^(summary_variants\.\w+):(\d+)$/.exec(key);
+      if (!match) return [[key, message]];
+      const position = after.indexOf(before[Number(match[2])]);
+      return position < 0 ? [] : [[detailKey(match[1], position), message]];
+    })
+  );
+}
+
 function customText(custom: ProfileBasics['custom'], key: string): string {
   const value = custom[key];
   return typeof value === 'string' ? value : '';

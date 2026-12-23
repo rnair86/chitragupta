@@ -464,6 +464,13 @@ test('member adds, edits and removes introductions, keeping the IDs of the other
   await expect(page.getByTestId('basics-status')).toHaveText('Basics saved.');
   const first = await savedVariants(page);
   expect(first.map((v) => v.name)).toEqual(['Backend', 'Data']);
+  const listed = card.getByTestId('basics-introduction');
+  await expect(listed).toHaveCount(2);
+  await expect(listed.nth(0)).toContainText('Backend');
+  await expect(listed.nth(0)).toContainText('Services that stay up');
+  await expect(listed.nth(0)).toContainText('Builds services.');
+  await expect(listed.nth(1)).toContainText('Data');
+  await expect(listed.nth(1)).toContainText('Builds pipelines.');
 
   await page.reload();
   await edit.click();
@@ -553,6 +560,45 @@ test('introduction errors show on the matching card and keep the typed text', as
   await expect(refused).toBeFocused();
   await expect(refused).toHaveAccessibleDescription('Introduction Name is not allowed.');
   await expect(refused).toHaveValue('Lead');
+
+  // Another card can go without losing this mark; removing the marked card clears the alert.
+  const alert = page.getByTestId('basics-form-error');
+  await page.getByRole('button', { name: 'Remove introduction 2, Data' }).click();
+  await expect(refused).toHaveAccessibleDescription('Introduction Name is not allowed.');
+  await expect(alert).toBeVisible();
+  await refused.fill('  Lead  ');
+  await refused.fill('Lead');
+  await addIntroduction(page, '  Padded  ', '');
+  await save.click();
+  await expect(alert).toBeVisible();
+  await page.getByRole('button', { name: 'Remove introduction 4, Padded', exact: true }).click();
+  await expect(alert).toHaveCount(0);
+
+  guards.assertClean();
+});
+
+test('the basics card lists long introductions within a phone width', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'intro-member-4');
+
+  await page.getByRole('button', { name: 'Edit Basics' }).click();
+  await addIntroduction(page, 'N'.repeat(100), 'S'.repeat(300), 'T'.repeat(200));
+  await addIntroduction(page, 'Second', 'First.\n\nSecond paragraph.');
+  await page.getByRole('button', { name: 'Save Basics' }).click();
+  await expect(page.getByTestId('basics-status')).toHaveText('Basics saved.');
+
+  const listed = page.getByTestId('basics-introduction');
+  await expect(listed).toHaveCount(2);
+  expect(await listed.nth(1).getByTestId('basics-summary').innerText()).toBe(
+    'First.\n\nSecond paragraph.'
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   guards.assertClean();
 });

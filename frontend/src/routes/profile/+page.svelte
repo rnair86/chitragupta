@@ -501,14 +501,20 @@
                 </ul>
               </dd>
             {/if}
-            {#if basics.summary_variants[0]?.headline}
-              <dt>Tagline</dt>
-              <dd>{basics.summary_variants[0].headline}</dd>
-            {/if}
-            {#if basics.summary_variants[0]}
-              <dt>Summary</dt>
-              <dd class="summary-text" data-testid="basics-summary">
-                {basics.summary_variants[0].summary}
+            {#if basics.summary_variants.length > 0}
+              <dt>Introductions</dt>
+              <dd>
+                <ul class="basics-introductions">
+                  {#each basics.summary_variants as variant, i (i)}
+                    <li data-testid="basics-introduction">
+                      <p class="introduction-name">{variant.name}</p>
+                      {#if variant.headline}
+                        <p>{variant.headline}</p>
+                      {/if}
+                      <p class="summary-text" data-testid="basics-summary">{variant.summary}</p>
+                    </li>
+                  {/each}
+                </ul>
               </dd>
             {/if}
             {#if customText(basics, 'seeking')}
@@ -983,6 +989,29 @@
     font-size: 0.875rem;
     line-height: 1.55;
     color: var(--ink-secondary);
+  }
+
+  .basics-introductions {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    overflow-wrap: anywhere;
+  }
+
+  .basics-introductions li + li {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--header-border);
+  }
+
+  .basics-introductions p {
+    margin: 0;
+  }
+
+  .introduction-name {
+    font-weight: 600;
   }
 
   .basics-links {
