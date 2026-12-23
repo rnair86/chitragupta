@@ -291,7 +291,7 @@ func TestParseBatchWrite(t *testing.T) {
 			`"remove_highlight_ids":["`+strings.ToUpper(otherID)+`"],"is_featured":false}`,
 		// Entries may share a section.
 		batchCreate,
-	))
+	), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,11 +316,11 @@ func TestParseBatchWriteCapsEntriesAt200(t *testing.T) {
 	for i := range items {
 		items[i] = batchCreate
 	}
-	got, err := ParseBatchWrite(batchOf(items[:200]...))
+	got, err := ParseBatchWrite(batchOf(items[:200]...), nil)
 	if err != nil || len(got.Entries) != 200 {
 		t.Errorf("200 entries = %d, %v", len(got.Entries), err)
 	}
-	_, err = ParseBatchWrite(batchOf(items...))
+	_, err = ParseBatchWrite(batchOf(items...), nil)
 	var coded *Error
 	want := []Detail{{Field: "entries", Message: "must have at most 200 items"}}
 	if !errors.As(err, &coded) || !reflect.DeepEqual(coded.Details, want) {
@@ -342,7 +342,7 @@ func TestParseBatchWriteFailures(t *testing.T) {
 	}{
 		"not an object":       {[]byte(`[]`), "invalid_input", "", "", nil},
 		"later schema":        {[]byte(`{"schema_version":2}`), "unsupported_schema_version", "schema_version", "Supported versions: 1", nil},
-		"basics":              {[]byte(`{"schema_version":1,"basics":{}}`), "invalid_input", "basics", "Unknown field", nil},
+		"basics":              {[]byte(`{"schema_version":1,"basics":{}}`), "invalid_input", "basics.expected_version", "is required", nil},
 		"a single-entry key":  {[]byte(`{"schema_version":1,"section_id":"x"}`), "invalid_input", "section_id", "Unknown field", nil},
 		"bad key":             {[]byte(`{"schema_version":1,"idempotency_key":"a b"}`), "invalid_input", "idempotency_key", "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -", nil},
 		"no entries":          {[]byte(`{"schema_version":1}`), "invalid_input", "entries", empty, nil},
@@ -386,7 +386,7 @@ func TestParseBatchWriteFailures(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := ParseBatchWrite(tc.input)
+			_, err := ParseBatchWrite(tc.input, nil)
 			var coded *Error
 			if !errors.As(err, &coded) || coded.Code != tc.code {
 				t.Fatalf("error = %v, want %s", err, tc.code)
@@ -403,8 +403,8 @@ func TestParseBatchWriteFailures(t *testing.T) {
 }
 
 func TestParseBatchWriteIdempotencyKey(t *testing.T) {
-	got, err := ParseBatchWrite([]byte(`{"schema_version":1,"idempotency_key":"import-1","entries":[{"section_id":"` +
-		entrySectionID + `","data":{"name":"A"}}]}`))
+	got, err := ParseBatchWrite([]byte(`{"schema_version":1,"idempotency_key":"import-1","entries":[{"section_id":"`+
+		entrySectionID+`","data":{"name":"A"}}]}`), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,24 +415,24 @@ func TestParseBatchWriteIdempotencyKey(t *testing.T) {
 		t.Errorf("key = %q, hash = %s, want %x", got.IdempotencyKey, got.RequestHash, sum)
 	}
 
-	unkeyed, err := ParseBatchWrite(batchOf(batchCreate))
+	unkeyed, err := ParseBatchWrite(batchOf(batchCreate), nil)
 	if err != nil || unkeyed.RequestHash != "" {
 		t.Errorf("unkeyed = %+v, %v", unkeyed, err)
 	}
 
 	// As for one entry, a number that cannot be hashed is left to data validation.
-	huge, err := ParseBatchWrite([]byte(`{"schema_version":1,"idempotency_key":"k","entries":[{"section_id":"` +
-		entrySectionID + `","data":{"custom":{"n":1e400}}}]}`))
+	huge, err := ParseBatchWrite([]byte(`{"schema_version":1,"idempotency_key":"k","entries":[{"section_id":"`+
+		entrySectionID+`","data":{"custom":{"n":1e400}}}]}`), nil)
 	if err != nil || huge.RequestHash != "" {
 		t.Errorf("unhashable = %+v, %v", huge, err)
 	}
 }
 
 func TestParseBatchWriteSections(t *testing.T) {
-	got, err := ParseBatchWrite([]byte(`{"schema_version":1,"sections":[` +
-		`{"section_id":"` + strings.ToUpper(entrySectionID) + `","expected_version":2,"title":"  Experience "},` +
-		`{"ref":"talks.v1:a_B-2","title":"Talks"}],` +
-		`"entries":[{"section_ref":"talks.v1:a_B-2","data":{}},{"section_ref":"talks.v1:a_B-2","data":{}},` + batchCreate + `]}`))
+	got, err := ParseBatchWrite([]byte(`{"schema_version":1,"sections":[`+
+		`{"section_id":"`+strings.ToUpper(entrySectionID)+`","expected_version":2,"title":"  Experience "},`+
+		`{"ref":"talks.v1:a_B-2","title":"Talks"}],`+
+		`"entries":[{"section_ref":"talks.v1:a_B-2","data":{}},{"section_ref":"talks.v1:a_B-2","data":{}},`+batchCreate+`]}`), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,7 +457,7 @@ func TestParseBatchWriteSections(t *testing.T) {
 		`{"schema_version":1,"sections":[{"ref":"a","title":"A"}],"entries":[]}`,
 		`{"schema_version":1,"sections":[],"entries":[` + batchCreate + `]}`,
 	} {
-		if _, err := ParseBatchWrite([]byte(input)); err != nil {
+		if _, err := ParseBatchWrite([]byte(input), nil); err != nil {
 			t.Errorf("%s = %v", input, err)
 		}
 	}
@@ -480,7 +480,7 @@ func TestParseBatchWriteSectionFailures(t *testing.T) {
 	for i := range many {
 		many[i] = `{"ref":"r` + strconv.Itoa(i) + `","title":"A"}`
 	}
-	if got, err := ParseBatchWrite([]byte(sections(many[:50]...))); err != nil || len(got.Sections) != 50 {
+	if got, err := ParseBatchWrite([]byte(sections(many[:50]...)), nil); err != nil || len(got.Sections) != 50 {
 		t.Errorf("50 sections = %d, %v", len(got.Sections), err)
 	}
 	index := func(i int) *int { return &i }
@@ -532,7 +532,7 @@ func TestParseBatchWriteSectionFailures(t *testing.T) {
 		"shape before duplicates": {both(create+","+create, `{"data":{}}`), "entries.section_id", "is required", index(0)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := ParseBatchWrite([]byte(tc.input))
+			_, err := ParseBatchWrite([]byte(tc.input), nil)
 			var coded *Error
 			if !errors.As(err, &coded) || coded.Code != "invalid_input" {
 				t.Fatalf("error = %v, want invalid_input", err)
@@ -569,5 +569,103 @@ func TestSectionResultJSON(t *testing.T) {
 		`{"index":1,"section_id":"` + entrySectionID + `","slug":"work","version":2,"outcome":"updated"}]`
 	if err != nil || string(raw) != want {
 		t.Errorf("sections = %s, %v, want %s", raw, err, want)
+	}
+}
+
+const basicsBody = `{"expected_version":2,"name":"N","title":"T","email":"e@example.com","phone":"1",` +
+	`"location":{"address":"A","postalCode":"P","city":"C","region":"R","countryCode":"us"},` +
+	`"links":[{"label":"L","url":"https://example.com"}],"summary_variants":[` +
+	`{"name":"new","summary":"S","id":" "},{"id":"01960A3E-B000-7D00-8000-000000000401","name":"old","headline":"H","summary":"S"}],` +
+	`"custom":{"n":1}}`
+
+func basicsOf(body string) []byte {
+	return []byte(`{"schema_version":1,"basics":` + body + `}`)
+}
+
+func TestParseBatchWriteBasics(t *testing.T) {
+	var checked BasicsWrite
+	got, err := ParseBatchWrite(basicsOf(basicsBody), func(b BasicsWrite) error { checked = b; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := BasicsWrite{
+		ExpectedVersion: 2, Name: "N", Title: "T", Email: "e@example.com", Phone: "1",
+		Location: Location{Address: "A", PostalCode: "P", City: "C", Region: "R", CountryCode: "us"},
+		Links:    []Link{{Label: "L", URL: "https://example.com"}},
+		SummaryVariants: []SummaryVariant{
+			{ID: " ", Name: "new", Summary: "S"},
+			{ID: "01960A3E-B000-7D00-8000-000000000401", Name: "old", Headline: "H", Summary: "S"},
+		},
+		// A blank id is a new variant, so only the second is looked up.
+		SentVariants: []SentVariant{{Index: 1, ID: "01960a3e-b000-7d00-8000-000000000401"}},
+		Custom:       map[string]any{"n": json.Number("1")},
+	}
+	if !reflect.DeepEqual(checked, want) || got.Basics == nil || !reflect.DeepEqual(*got.Basics, want) {
+		t.Errorf("basics = %+v", checked)
+	}
+
+	refused := InvalidField("basics.email", nil, "no")
+	if _, err := ParseBatchWrite(basicsOf(basicsBody), func(BasicsWrite) error { return refused }); !errors.Is(err, refused) {
+		t.Errorf("refused value = %v", err)
+	}
+}
+
+func TestParseBatchWriteBasicsShapeFailures(t *testing.T) {
+	replace := func(old, new string) string { return strings.Replace(basicsBody, old, new, 1) }
+	for name, tc := range map[string]struct{ body, field string }{
+		"not an object":      {`7`, "basics"},
+		"null":               {`null`, "basics"},
+		"unknown key":        {replace(`"name":"N"`, `"nope":1`), "basics.nope"},
+		"no version":         {replace(`"expected_version":2,`, ``), "basics.expected_version"},
+		"negative version":   {replace(`"expected_version":2`, `"expected_version":-1`), "basics.expected_version"},
+		"fraction version":   {replace(`"expected_version":2`, `"expected_version":1.5`), "basics.expected_version"},
+		"no name":            {replace(`"name":"N",`, ``), "basics.name"},
+		"name type":          {replace(`"name":"N"`, `"name":null`), "basics.name"},
+		"no location":        {replace(`"location":{"address":"A","postalCode":"P","city":"C","region":"R","countryCode":"us"},`, ``), "basics.location"},
+		"location key":       {replace(`"city":"C"`, `"town":"C"`), "basics.location.town"},
+		"location value":     {replace(`"city":"C"`, `"city":1`), "basics.location.city"},
+		"links type":         {replace(`[{"label":"L","url":"https://example.com"}]`, `{}`), "basics.links"},
+		"link type":          {replace(`{"label":"L","url":"https://example.com"}`, `1`), "basics.links[0]"},
+		"link without url":   {replace(`,"url":"https://example.com"`, ``), "basics.links[0].url"},
+		"no variants":        {`{"expected_version":0,"name":"","title":"","email":"","phone":"","location":{},"links":[],"custom":{}}`, "basics.summary_variants"},
+		"variant type":       {replace(`{"name":"new","summary":"S","id":" "}`, `1`), "basics.summary_variants[0]"},
+		"variant key":        {replace(`"headline":"H"`, `"tag":"H"`), "basics.summary_variants[1].tag"},
+		"variant no summary": {replace(`"summary":"S","id":" "`, `"id":" "`), "basics.summary_variants[0].summary"},
+		"variant id type":    {replace(`"id":" "`, `"id":1`), "basics.summary_variants[0].id"},
+		"variant id form":    {replace(`"id":" "`, `"id":"urn:x"`), "basics.summary_variants[0].id"},
+		"no custom":          {replace(`,"custom":{"n":1}`, ``), "basics.custom"},
+		"custom type":        {replace(`{"n":1}`, `[]`), "basics.custom"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseBatchWrite(basicsOf(tc.body), func(BasicsWrite) error {
+				t.Error("values checked before the shape passed")
+				return nil
+			})
+			var coded *Error
+			if !errors.As(err, &coded) || coded.Code != "invalid_input" || coded.Details[0].Field != tc.field || coded.Details[0].Index != nil {
+				t.Errorf("err = %v %+v, want invalid_input on %s", err, coded, tc.field)
+			}
+		})
+	}
+}
+
+func TestAtBasics(t *testing.T) {
+	index := 1
+	for field, tc := range map[string]struct {
+		index *int
+		want  string
+	}{
+		"name":             {nil, "basics.name"},
+		"links.url":        {&index, "basics.links[1].url"},
+		"summary_variants": {&index, "basics.summary_variants[1]"},
+	} {
+		var coded *Error
+		if err := AtBasics(InvalidField(field, tc.index, "x")); !errors.As(err, &coded) || coded.Details[0].Field != tc.want || coded.Details[0].Index != nil {
+			t.Errorf("%s = %v, want %s", field, err, tc.want)
+		}
+	}
+	plain := errors.New("disk")
+	if AtBasics(plain) != plain {
+		t.Error("an uncoded error changed")
 	}
 }

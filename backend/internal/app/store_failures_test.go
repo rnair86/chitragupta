@@ -285,6 +285,11 @@ func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
 				refItem("talks", talkData))
 			return operation{env.store, func() error { return discard(env.batch(input)) }}
 		}},
+		{name: "BatchUpsertProfileEntries with basics", prepare: func(t *testing.T) operation {
+			env := newWriteEnv(t, Options{})
+			input := batchBasicsInput(1, "{}", `{"name":"Default","summary":"S"}`)
+			return operation{env.store, func() error { return discard(env.batch(input)) }}
+		}},
 		{name: "AuthenticateAPIToken used a moment ago", prepare: memberOperation(func(t *testing.T, svc *App, _ *fakeStore, userID string) func() error {
 			_, raw, err := svc.CreateAPIToken(t.Context(), userID, tokenInput)
 			if err != nil {

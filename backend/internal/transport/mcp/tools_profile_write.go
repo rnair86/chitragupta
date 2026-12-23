@@ -45,7 +45,6 @@ var profileEntryInputSchema = json.RawMessage(`{
   }
 }`)
 
-// profile-write.v1 section 7.1 without basics, which the tool does not take yet.
 var batchUpsertInputSchema = json.RawMessage(`{
   "type": "object",
   "additionalProperties": false,
@@ -56,6 +55,56 @@ var batchUpsertInputSchema = json.RawMessage(`{
       "description": "Repeating a successful call with the same key returns its first answer and writes nothing.",
       "type": "string",
       "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "basics": {
+      "description": "Contact details and summaries. Every field is required; links, location and custom are replaced, summary_variants are merged by id.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expected_version", "name", "title", "email", "phone", "location", "links", "summary_variants", "custom"],
+      "properties": {
+        "expected_version": {"description": "The basics version get_profile reported, 0 before the first save.", "type": "integer", "minimum": 0},
+        "name": {"type": "string"},
+        "title": {"type": "string"},
+        "email": {"type": "string"},
+        "phone": {"type": "string"},
+        "location": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "address": {"type": "string"},
+            "postalCode": {"type": "string"},
+            "city": {"type": "string"},
+            "region": {"type": "string"},
+            "countryCode": {"type": "string"}
+          }
+        },
+        "links": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "url"],
+            "properties": {"label": {"type": "string"}, "url": {"type": "string"}}
+          }
+        },
+        "summary_variants": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "summary"],
+            "properties": {
+              "id": {"description": "A current variant to update; omit to create. Unlisted variants are kept.", "$ref": "#/$defs/uuid"},
+              "name": {"type": "string"},
+              "headline": {"type": "string"},
+              "summary": {"type": "string"}
+            }
+          }
+        },
+        "custom": {"type": "object"}
+      }
     },
     "sections": {
       "type": "array",
@@ -191,6 +240,16 @@ var profileEntryOutputSchema = writeOutputSchema(`"entry"`, `
         }`)
 
 var batchUpsertOutputSchema = writeOutputSchema(`"sections", "entries"`, `
+        "basics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["outcome", "version", "summary_variant_ids"],
+          "properties": {
+            "outcome": {"type": "string", "enum": ["created", "updated", "unchanged"]},
+            "version": {"type": "integer", "minimum": 1},
+            "summary_variant_ids": {"type": "array", "items": {"$ref": "#/$defs/uuid"}}
+          }
+        },
         "sections": {
           "type": "array",
           "items": {
@@ -219,12 +278,13 @@ var batchUpsertOutputSchema = writeOutputSchema(`"sections", "entries"`, `
           }
         }`)
 
-const batchUpsertDescription = "Create and update many entries of the Master Profile, and create or rename sections, " +
-	"in one all-or-nothing call recorded as one change. At most 200 entries and 50 sections. Each item of entries " +
+const batchUpsertDescription = "Create and update many entries of the Master Profile, create or rename sections, and " +
+	"set basics (contact details and summaries), in one all-or-nothing call recorded as one change. At most 200 entries and 50 sections. Each item of entries " +
 	"works like add_or_update_profile_entry: section_id and data to create; entry_id, expected_version and data " +
 	"to update. Each item of sections either renames (section_id, expected_version, title) or creates a custom " +
-	"section (ref, title); a new entry names a section created in the same call with section_ref. Sections are " +
-	"applied first. Undoing the change does not remove a created section. Results are in request order, and an " +
+	"section (ref, title); a new entry names a section created in the same call with section_ref. basics takes " +
+	"every field: links, location and custom are replaced, while summary_variants are merged by id and never " +
+	"deleted. Basics are applied first, then sections. Undoing the change does not remove a created section. Results are in request order, and an " +
 	"error names the item by index. Send an idempotency_key to retry safely when an answer is lost."
 
 const profileEntryDescription = "Create or update one entry of the Master Profile; data follows the section's " +

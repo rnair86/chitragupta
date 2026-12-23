@@ -50,6 +50,28 @@ func (e *Error) BracketIndexes() {
 	}
 }
 
+// AtBasics places err's details under the batch's basics object, which has no index: a list position
+// is bracketed after the list's name, as in basics.links[1].url (profile-write.v1 section 6).
+func AtBasics(err error) error {
+	var coded *Error
+	if !errors.As(err, &coded) {
+		return err
+	}
+	for i, detail := range coded.Details {
+		field := detail.Field
+		if detail.Index != nil {
+			list, rest, nested := strings.Cut(field, ".")
+			field = list + "[" + strconv.Itoa(*detail.Index) + "]"
+			if nested {
+				field += "." + rest
+			}
+		}
+		coded.Details[i].Field = "basics." + field
+		coded.Details[i].Index = nil
+	}
+	return err
+}
+
 // AtBatchIndex places err's details at item index of the batch list: the field gains the list name
 // and Index names the item. An error without a coded Error is returned as it is.
 func AtBatchIndex(err error, list string, index int) error {

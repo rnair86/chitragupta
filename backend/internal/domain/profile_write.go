@@ -8,6 +8,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -21,6 +22,8 @@ const BatchUpsertProfileEntriesTool = "batch_upsert_profile_entries"
 const (
 	maxBatchSections = 50
 	maxBatchEntries  = 200
+	// maxBasicsItems caps basics.links and basics.summary_variants (profile-write.v1 section 7.1).
+	maxBasicsItems = 20
 )
 
 // refPattern is the form of a request-local section name (profile-write.v1 section 3.2).
@@ -61,11 +64,34 @@ type EntryWriteRequest struct {
 	EntryWrite
 }
 
+// BasicsWrite is the basics of a batch that passed the shape checks (profile-write.v1 section 3.1).
+// Values are as sent; the app applies the rules PUT /profile/basics shares. SentVariants lists the
+// summary variants that carry an ID, lowercased.
+type BasicsWrite struct {
+	ExpectedVersion int
+	Name            string
+	Title           string
+	Email           string
+	Phone           string
+	Location        Location
+	Links           []Link
+	SummaryVariants []SummaryVariant
+	SentVariants    []SentVariant
+	Custom          map[string]any
+}
+
+// SentVariant is a summary variant ID a batch sent, at its position in basics.summary_variants.
+type SentVariant struct {
+	Index int
+	ID    string
+}
+
 // BatchWriteRequest is a batch_upsert_profile_entries call that passed every check that needs no
-// stored data.
+// stored data. Basics is nil when the caller sent none.
 type BatchWriteRequest struct {
 	IdempotencyKey string
 	RequestHash    string
+	Basics         *BasicsWrite
 	Sections       []SectionWrite
 	Entries        []EntryWrite
 }
@@ -76,7 +102,7 @@ var entryItemKeys = []string{
 
 var (
 	profileEntryKeys = append([]string{"schema_version", "idempotency_key"}, entryItemKeys...)
-	batchKeys        = []string{"schema_version", "idempotency_key", "sections", "entries"}
+	batchKeys        = []string{"schema_version", "idempotency_key", "basics", "sections", "entries"}
 	batchEntryKeys   = append([]string{"section_ref"}, entryItemKeys...)
 	sectionItemKeys  = []string{"section_id", "expected_version", "ref", "title"}
 )
@@ -101,8 +127,9 @@ func ParseEntryWrite(raw []byte) (EntryWriteRequest, error) {
 }
 
 // ParseBatchWrite runs the shape and duplicate steps of profile-write.v1 section 4.1 over a batch and
-// reports the first failure. Every item's shape is checked before any duplicate.
-func ParseBatchWrite(raw []byte) (BatchWriteRequest, error) {
+// reports the first failure. Every item's shape is checked before any duplicate. checkBasics applies
+// the value rules of basics, which belong to the same step; it is called only when basics is sent.
+func ParseBatchWrite(raw []byte, checkBasics func(BasicsWrite) error) (BatchWriteRequest, error) {
 	var req BatchWriteRequest
 	args, key, err := parseWriteArgs(raw, batchKeys)
 	if err != nil {
@@ -118,8 +145,16 @@ func ParseBatchWrite(raw []byte) (BatchWriteRequest, error) {
 	if err != nil {
 		return req, err
 	}
-	if len(sections) == 0 && len(entries) == 0 {
+	basics, hasBasics := args["basics"]
+	if !hasBasics && len(sections) == 0 && len(entries) == 0 {
 		return req, InvalidField("entries", nil, "Send basics, sections or entries")
+	}
+	if hasBasics {
+		parsed, err := parseBasics(basics)
+		if err != nil {
+			return req, err
+		}
+		req.Basics = &parsed
 	}
 	if req.Sections, err = parseBatchItems(sections, "sections", sectionItemKeys, parseSectionItem); err != nil {
 		return req, err
@@ -128,11 +163,146 @@ func ParseBatchWrite(raw []byte) (BatchWriteRequest, error) {
 		return req, err
 	}
 
+	if req.Basics != nil {
+		if err := checkBasics(*req.Basics); err != nil {
+			return req, err
+		}
+	}
+
 	if err := req.checkDuplicates(); err != nil {
 		return req, err
 	}
 	req.RequestHash = keyedHash(BatchUpsertProfileEntriesTool, key, args)
 	return req, nil
+}
+
+var (
+	basicsKeys   = []string{"expected_version", "name", "title", "email", "phone", "location", "links", "summary_variants", "custom"}
+	locationKeys = []string{"address", "postalCode", "city", "region", "countryCode"}
+	linkKeys     = []string{"label", "url"}
+	variantKeys  = []string{"id", "name", "headline", "summary"}
+)
+
+// parseBasics checks the shape of the basics object. Every field is required, so nothing is cleared by
+// leaving it out.
+func parseBasics(v any) (BasicsWrite, error) {
+	var out BasicsWrite
+	obj, err := basicsObject("basics", v, basicsKeys)
+	if err != nil {
+		return out, err
+	}
+	version, present := obj["expected_version"]
+	if !present {
+		return out, InvalidField("basics.expected_version", nil, "is required")
+	}
+	f, ok := WholeNumber(version)
+	if !ok || f < 0 || f > maxSafeInteger {
+		return out, InvalidField("basics.expected_version", nil, "must be a whole number of 0 or more")
+	}
+	out.ExpectedVersion = int(f)
+
+	if err := textFields(obj, "basics", map[string]*string{
+		"name": &out.Name, "title": &out.Title, "email": &out.Email, "phone": &out.Phone,
+	}, []string{"name", "title", "email", "phone"}, nil); err != nil {
+		return out, err
+	}
+
+	location, err := basicsObject("basics.location", obj["location"], locationKeys)
+	if err != nil {
+		return out, err
+	}
+	l := &out.Location
+	if err := textFields(location, "basics.location", map[string]*string{
+		"address": &l.Address, "postalCode": &l.PostalCode, "city": &l.City, "region": &l.Region, "countryCode": &l.CountryCode,
+	}, nil, locationKeys); err != nil {
+		return out, err
+	}
+
+	links, err := requiredList(obj, "links", "basics.links", maxBasicsItems)
+	if err != nil {
+		return out, err
+	}
+	out.Links = make([]Link, len(links))
+	for i, item := range links {
+		at := "basics.links[" + strconv.Itoa(i) + "]"
+		link, err := basicsObject(at, item, linkKeys)
+		if err != nil {
+			return out, err
+		}
+		if err := textFields(link, at, map[string]*string{
+			"label": &out.Links[i].Label, "url": &out.Links[i].URL,
+		}, linkKeys, nil); err != nil {
+			return out, err
+		}
+	}
+
+	variants, err := requiredList(obj, "summary_variants", "basics.summary_variants", maxBasicsItems)
+	if err != nil {
+		return out, err
+	}
+	out.SummaryVariants = make([]SummaryVariant, len(variants))
+	for i, item := range variants {
+		at := "basics.summary_variants[" + strconv.Itoa(i) + "]"
+		variant, err := basicsObject(at, item, variantKeys)
+		if err != nil {
+			return out, err
+		}
+		s := &out.SummaryVariants[i]
+		if err := textFields(variant, at, map[string]*string{
+			"id": &s.ID, "name": &s.Name, "headline": &s.Headline, "summary": &s.Summary,
+		}, []string{"name", "summary"}, []string{"id", "headline"}); err != nil {
+			return out, err
+		}
+		// As in PUT /profile/basics, a blank id marks a new variant.
+		if id := strings.TrimSpace(s.ID); id != "" {
+			if !uuidPattern.MatchString(id) {
+				return out, InvalidField(at+".id", nil, "must be a UUID")
+			}
+			out.SentVariants = append(out.SentVariants, SentVariant{Index: i, ID: strings.ToLower(id)})
+		}
+	}
+
+	custom, present := obj["custom"]
+	if !present {
+		return out, InvalidField("basics.custom", nil, "is required")
+	}
+	if out.Custom, ok = custom.(map[string]any); !ok {
+		return out, InvalidField("basics.custom", nil, "must be a JSON object")
+	}
+	return out, nil
+}
+
+// basicsObject reads the object at path, whose keys must all be in keys. A nil v was left out or null.
+func basicsObject(path string, v any, keys []string) (map[string]any, error) {
+	obj, ok := v.(map[string]any)
+	if !ok {
+		return nil, InvalidField(path, nil, "must be an object")
+	}
+	for _, key := range slices.Sorted(maps.Keys(obj)) {
+		if !slices.Contains(keys, key) {
+			return nil, InvalidField(path+"."+key, nil, "Unknown field")
+		}
+	}
+	return obj, nil
+}
+
+// textFields fills dest from the string fields of obj, the required ones first.
+func textFields(obj map[string]any, path string, dest map[string]*string, required, optional []string) error {
+	for i, key := range slices.Concat(required, optional) {
+		v, present := obj[key]
+		if !present {
+			if i < len(required) {
+				return InvalidField(path+"."+key, nil, "is required")
+			}
+			continue
+		}
+		s, ok := v.(string)
+		if !ok {
+			return InvalidField(path+"."+key, nil, "must be text")
+		}
+		*dest[key] = s
+	}
+	return nil
 }
 
 // batchList returns the array at args[list], empty when it is absent.
@@ -475,8 +645,16 @@ type WrittenRevision struct {
 // section 5).
 type BatchWriteResult struct {
 	Revision *WrittenRevision   `json:"revision"`
+	Basics   *BasicsResult      `json:"basics,omitempty"`
 	Sections []SectionResult    `json:"sections"`
 	Entries  []BatchEntryResult `json:"entries"`
+}
+
+// BasicsResult reports the basics of a batch. SummaryVariantIDs are in stored order.
+type BasicsResult struct {
+	Outcome           string   `json:"outcome"`
+	Version           int      `json:"version"`
+	SummaryVariantIDs []string `json:"summary_variant_ids"`
 }
 
 // SectionResult names a written section at its position in the request's sections. Ref is set on a

@@ -127,7 +127,6 @@ func normalizeBasics(userID string, in BasicsInput) (domain.ProfileBasics, error
 		return out, invalidBasics("summary_variants", nil, "must have at most %d items", maxVariants)
 	}
 	out.SummaryVariants = make([]domain.SummaryVariant, 0, len(in.SummaryVariants))
-	seen := make(map[string]bool, len(in.SummaryVariants))
 	for i, v := range in.SummaryVariants {
 		id := strings.TrimSpace(v.ID)
 		if id == "" {
@@ -137,10 +136,6 @@ func normalizeBasics(userID string, in BasicsInput) (domain.ProfileBasics, error
 		} else {
 			id = parsed.String()
 		}
-		if seen[id] {
-			return out, invalidBasics("summary_variants.id", &i, "repeats an earlier variant")
-		}
-		seen[id] = true
 		name, err := singleLine("summary_variants.name", &i, v.Name, maxVariantNameLen, true)
 		if err != nil {
 			return out, err
@@ -175,6 +170,14 @@ func normalizeBasics(userID string, in BasicsInput) (domain.ProfileBasics, error
 	}
 	if err := domain.CheckCustomNumbers("custom", out.Custom); err != nil {
 		return out, err
+	}
+	// Repeats come after every value rule, as profile-write.v1 section 4.1 orders them.
+	seen := make(map[string]bool, len(out.SummaryVariants))
+	for i, v := range out.SummaryVariants {
+		if seen[v.ID] {
+			return out, invalidBasics("summary_variants.id", &i, "repeats an earlier variant")
+		}
+		seen[v.ID] = true
 	}
 	return out, nil
 }
