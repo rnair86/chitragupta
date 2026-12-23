@@ -1,0 +1,94 @@
+== AC1: a valid swap moves both rows, raises versions, adds one revision
+> PUT /api/v1/profile/section-order
+> {"order": ["01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "01a2a4ea-08b3-790f-905e-bf416150635d", "01a2a4ea-08b3-7911-8667-1983ee90e07b", "01a2a4ea-08b3-7912-b274-6fa9bbf3f8d4", "01a2a4ea-08b3-7913-9f49-f6251ebc0572", "01a2a4ea-08b3-7914-b29d-947c017da4ef", "01a2a4ea-08b3-7915-a44f-608f870edfc3", "01a2a4ea-08b3-7916-84b9-5907fb741fc7", "01a2a4ea-08b3-7917-bfaa-cfc7963719af", "01a2a4ea-08b3-7918-8474-beafac2dec7e"], "moved": [{"id": "01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "expected_version": 1}, {"id": "01a2a4ea-08b3-790f-905e-bf416150635d", "expected_version": 1}]}
+< 200 {"items": [{"id": "01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "sort_order": 0, "version": 2}, {"id": "01a2a4ea-08b3-790f-905e-bf416150635d", "sort_order": 1, "version": 2}, {"id": "01a2a4ea-08b3-7911-8667-1983ee90e07b", "sort_order": 2, "version": 1}, {"id": "01a2a4ea-08b3-7912-b274-6fa9bbf3f8d4", "sort_order": 3, "version": 1}, {"id": "01a2a4ea-08b3-7913-9f49-f6251ebc0572", "sort_order": 4, "version": 1}, {"id": "01a2a4ea-08b3-7914-b29d-947c017da4ef", "sort_order": 5, "version": 1}, {"id": "01a2a4ea-08b3-7915-a44f-608f870edfc3", "sort_order": 6, "version": 1}, {"id": "01a2a4ea-08b3-7916-84b9-5907fb741fc7", "sort_order": 7, "version": 1}, {"id": "01a2a4ea-08b3-7917-bfaa-cfc7963719af", "sort_order": 8, "version": 1}, {"id": "01a2a4ea-08b3-7918-8474-beafac2dec7e", "sort_order": 9, "version": 1}]}
+PASS AC1 sections: 200 with the whole scope in the new order
+PASS AC1 sections: both rows moved and rose one version
+PASS AC1 sections: no other row changed
+revisions: 12 -> 13; newest: created_by=user
+PASS AC1 sections: exactly one user revision added
+
+== AC2: stored 0,1,3 and a swap of the first two
+stored sort_order: [0, 1, 3]
+PASS AC2 setup: stored sort_order is 0,1,3
+> PUT /api/v1/profile/sections/01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54/entry-order
+> {"order": ["01a2a4ea-0996-7543-b26b-f28ffcc85e9a", "01a2a4ea-098c-716c-936b-6efd2a0ea8e1", "01a2a4ea-09a7-7853-9103-62958fe7a8ad"], "moved": [{"id": "01a2a4ea-0996-7543-b26b-f28ffcc85e9a", "expected_version": 1}, {"id": "01a2a4ea-098c-716c-936b-6efd2a0ea8e1", "expected_version": 1}]}
+< 409 {"code": "conflict", "message": "Your profile changed since you loaded it", "details": [{"field": "order", "message": "rows changed since you loaded them"}]}
+PASS AC2 third row left out of moved: 409 on order
+PASS AC2 third row left out of moved: profile and history unchanged
+> PUT /api/v1/profile/sections/01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54/entry-order
+> {"order": ["01a2a4ea-0996-7543-b26b-f28ffcc85e9a", "01a2a4ea-098c-716c-936b-6efd2a0ea8e1", "01a2a4ea-09a7-7853-9103-62958fe7a8ad"], "moved": [{"id": "01a2a4ea-0996-7543-b26b-f28ffcc85e9a", "expected_version": 1}, {"id": "01a2a4ea-098c-716c-936b-6efd2a0ea8e1", "expected_version": 1}, {"id": "01a2a4ea-09a7-7853-9103-62958fe7a8ad", "expected_version": 1}]}
+< 200 {"items": [{"id": "01a2a4ea-0996-7543-b26b-f28ffcc85e9a", "sort_order": 0, "version": 2}, {"id": "01a2a4ea-098c-716c-936b-6efd2a0ea8e1", "sort_order": 1, "version": 2}, {"id": "01a2a4ea-09a7-7853-9103-62958fe7a8ad", "sort_order": 2, "version": 2}]}
+PASS AC2: with the third listed, 200 and it becomes 2
+PASS AC2: stored sort_order is now 0,1,2
+PASS AC2: exactly one revision added
+
+== AC3: stale version (RR 9.5), missing row, added row
+> PUT /api/v1/profile/section-order
+> {"order": ["01a2a4ea-08b3-790f-905e-bf416150635d", "01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "01a2a4ea-08b3-7911-8667-1983ee90e07b", "01a2a4ea-08b3-7912-b274-6fa9bbf3f8d4", "01a2a4ea-08b3-7913-9f49-f6251ebc0572", "01a2a4ea-08b3-7914-b29d-947c017da4ef", "01a2a4ea-08b3-7915-a44f-608f870edfc3", "01a2a4ea-08b3-7916-84b9-5907fb741fc7", "01a2a4ea-08b3-7917-bfaa-cfc7963719af", "01a2a4ea-08b3-7918-8474-beafac2dec7e", "01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54"], "moved": [{"id": "01a2a4ea-08b3-790f-905e-bf416150635d", "expected_version": 2}, {"id": "01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "expected_version": 2}]}
+< 409 {"code": "conflict", "message": "Your profile changed since you loaded it", "details": [{"index": 0, "field": "moved.expected_version", "message": "changed since you loaded it"}]}
+PASS AC3 stale version: 409 on moved.expected_version
+PASS AC3 stale version: profile and history unchanged
+PASS AC3 stale version: body matches the RR 9.5 example
+> PUT /api/v1/profile/section-order
+> {"order": ["01a2a4ea-08b3-790f-905e-bf416150635d", "01a2a4ea-08b3-7911-8667-1983ee90e07b", "01a2a4ea-08b3-7912-b274-6fa9bbf3f8d4", "01a2a4ea-08b3-7913-9f49-f6251ebc0572", "01a2a4ea-08b3-7914-b29d-947c017da4ef", "01a2a4ea-08b3-7915-a44f-608f870edfc3", "01a2a4ea-08b3-7916-84b9-5907fb741fc7", "01a2a4ea-08b3-7917-bfaa-cfc7963719af", "01a2a4ea-08b3-7918-8474-beafac2dec7e", "01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54"], "moved": []}
+< 409 {"code": "conflict", "message": "Your profile changed since you loaded it", "details": [{"field": "order", "message": "rows changed since you loaded them"}]}
+PASS AC3 missing row: 409 on order
+PASS AC3 missing row: profile and history unchanged
+> PUT /api/v1/profile/section-order
+> {"order": ["01a2a4ea-08b3-790f-905e-bf416150635d", "01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "01a2a4ea-08b3-7911-8667-1983ee90e07b", "01a2a4ea-08b3-7912-b274-6fa9bbf3f8d4", "01a2a4ea-08b3-7913-9f49-f6251ebc0572", "01a2a4ea-08b3-7914-b29d-947c017da4ef", "01a2a4ea-08b3-7915-a44f-608f870edfc3", "01a2a4ea-08b3-7916-84b9-5907fb741fc7", "01a2a4ea-08b3-7917-bfaa-cfc7963719af", "01a2a4ea-08b3-7918-8474-beafac2dec7e", "01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54"], "moved": [{"id": "01a2a4ea-08b3-790f-905e-bf416150635d", "expected_version": 3}, {"id": "01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "expected_version": 2}]}
+< 409 {"code": "conflict", "message": "Your profile changed since you loaded it", "details": [{"field": "order", "message": "rows changed since you loaded them"}]}
+PASS AC3 added row: 409 on order
+PASS AC3 added row: profile and history unchanged
+
+== AC4: duplicate 400, unknown or foreign 404
+> PUT /api/v1/profile/section-order
+> {"order": ["01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "01a2a4ea-08b3-790f-905e-bf416150635d", "01a2a4ea-08b3-7911-8667-1983ee90e07b", "01a2a4ea-08b3-7912-b274-6fa9bbf3f8d4", "01a2a4ea-08b3-7913-9f49-f6251ebc0572", "01a2a4ea-08b3-7914-b29d-947c017da4ef", "01a2a4ea-08b3-7915-a44f-608f870edfc3", "01a2a4ea-08b3-7916-84b9-5907fb741fc7", "01a2a4ea-08b3-7917-bfaa-cfc7963719af", "01a2a4ea-08b3-7918-8474-beafac2dec7e", "01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54", "01a2a4ea-0a3c-7fa1-9af9-1304e15794b5"], "moved": []}
+< 400 {"code": "invalid_input", "message": "Some fields are not valid", "details": [{"index": 1, "field": "order", "message": "lists an ID twice"}]}
+PASS AC4 duplicate ID: 400 on order
+PASS AC4 duplicate ID: profile and history unchanged
+> PUT /api/v1/profile/section-order
+> {"order": ["01a2a4ea-08b3-790f-905e-bf416150635d", "01a2a4ea-08b3-7911-8667-1983ee90e07b", "01a2a4ea-08b3-7912-b274-6fa9bbf3f8d4", "01a2a4ea-08b3-7913-9f49-f6251ebc0572", "01a2a4ea-08b3-7914-b29d-947c017da4ef", "01a2a4ea-08b3-7915-a44f-608f870edfc3", "01a2a4ea-08b3-7916-84b9-5907fb741fc7", "01a2a4ea-08b3-7917-bfaa-cfc7963719af", "01a2a4ea-08b3-7918-8474-beafac2dec7e", "01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54", "01a2a4ea-0a3c-7fa1-9af9-1304e15794b5", "01960a3e-8000-7a00-8000-000000000999"], "moved": []}
+< 404 {"code": "not_found", "message": "Not found"}
+PASS AC4 unknown section ID: 404
+PASS AC4 unknown section ID: profile and history unchanged
+> PUT /api/v1/profile/sections/01960a3e-8000-7a00-8000-000000000999/entry-order
+> {"order": [], "moved": []}
+< 404 {"code": "not_found", "message": "Not found"}
+PASS AC4 unknown path section: 404
+PASS AC4 unknown path section: profile and history unchanged
+> PUT /api/v1/profile/section-order
+> {"order": ["01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "01a2a4ea-08b3-790f-905e-bf416150635d", "01a2a4ea-08b3-7911-8667-1983ee90e07b", "01a2a4ea-08b3-7912-b274-6fa9bbf3f8d4", "01a2a4ea-08b3-7913-9f49-f6251ebc0572", "01a2a4ea-08b3-7914-b29d-947c017da4ef", "01a2a4ea-08b3-7915-a44f-608f870edfc3", "01a2a4ea-08b3-7916-84b9-5907fb741fc7", "01a2a4ea-08b3-7917-bfaa-cfc7963719af", "01a2a4ea-08b3-7918-8474-beafac2dec7e", "01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54", "01a2a4ea-0a3c-7fa1-9af9-1304e15794b5"], "moved": []}
+< 404 {"code": "not_found", "message": "Not found"}
+PASS AC4 another member's section IDs: 404
+PASS AC4 another member's section IDs: profile and history unchanged
+> PUT /api/v1/profile/sections/01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54/entry-order
+> {"order": [], "moved": []}
+< 404 {"code": "not_found", "message": "Not found"}
+PASS AC4 another member's path section: 404
+PASS AC4 another member's path section: profile and history unchanged
+
+== AC5: an unchanged order writes nothing
+> PUT /api/v1/profile/section-order
+> {"order": ["01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "01a2a4ea-08b3-790f-905e-bf416150635d", "01a2a4ea-08b3-7911-8667-1983ee90e07b", "01a2a4ea-08b3-7912-b274-6fa9bbf3f8d4", "01a2a4ea-08b3-7913-9f49-f6251ebc0572", "01a2a4ea-08b3-7914-b29d-947c017da4ef", "01a2a4ea-08b3-7915-a44f-608f870edfc3", "01a2a4ea-08b3-7916-84b9-5907fb741fc7", "01a2a4ea-08b3-7917-bfaa-cfc7963719af", "01a2a4ea-08b3-7918-8474-beafac2dec7e", "01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54", "01a2a4ea-0a3c-7fa1-9af9-1304e15794b5"], "moved": []}
+< 200 {"items": [{"id": "01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "sort_order": 0, "version": 2}, {"id": "01a2a4ea-08b3-790f-905e-bf416150635d", "sort_order": 1, "version": 3}, {"id": "01a2a4ea-08b3-7911-8667-1983ee90e07b", "sort_order": 2, "version": 1}, {"id": "01a2a4ea-08b3-7912-b274-6fa9bbf3f8d4", "sort_order": 3, "version": 1}, {"id": "01a2a4ea-08b3-7913-9f49-f6251ebc0572", "sort_order": 4, "version": 1}, {"id": "01a2a4ea-08b3-7914-b29d-947c017da4ef", "sort_order": 5, "version": 1}, {"id": "01a2a4ea-08b3-7915-a44f-608f870edfc3", "sort_order": 6, "version": 1}, {"id": "01a2a4ea-08b3-7916-84b9-5907fb741fc7", "sort_order": 7, "version": 1}, {"id": "01a2a4ea-08b3-7917-bfaa-cfc7963719af", "sort_order": 8, "version": 1}, {"id": "01a2a4ea-08b3-7918-8474-beafac2dec7e", "sort_order": 9, "version": 1}, {"id": "01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54", "sort_order": 10, "version": 1}, {"id": "01a2a4ea-0a3c-7fa1-9af9-1304e15794b5", "sort_order": 11, "version": 1}]}
+PASS AC5 sections: 200 with stored values
+> PUT /api/v1/profile/sections/01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54/entry-order
+> {"order": ["01a2a4ea-0996-7543-b26b-f28ffcc85e9a", "01a2a4ea-098c-716c-936b-6efd2a0ea8e1", "01a2a4ea-09a7-7853-9103-62958fe7a8ad"], "moved": []}
+< 200 {"items": [{"id": "01a2a4ea-0996-7543-b26b-f28ffcc85e9a", "sort_order": 0, "version": 2}, {"id": "01a2a4ea-098c-716c-936b-6efd2a0ea8e1", "sort_order": 1, "version": 2}, {"id": "01a2a4ea-09a7-7853-9103-62958fe7a8ad", "sort_order": 2, "version": 2}]}
+PASS AC5 entries: 200 with stored values
+PASS AC5: profile (updated_at included) and history unchanged
+
+== AC4: revoked session 401
+> PUT /api/v1/profile/section-order
+> {"order": ["01a2a4ea-08b3-790f-905e-bf416150635d", "01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "01a2a4ea-08b3-7911-8667-1983ee90e07b", "01a2a4ea-08b3-7912-b274-6fa9bbf3f8d4", "01a2a4ea-08b3-7913-9f49-f6251ebc0572", "01a2a4ea-08b3-7914-b29d-947c017da4ef", "01a2a4ea-08b3-7915-a44f-608f870edfc3", "01a2a4ea-08b3-7916-84b9-5907fb741fc7", "01a2a4ea-08b3-7917-bfaa-cfc7963719af", "01a2a4ea-08b3-7918-8474-beafac2dec7e", "01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54", "01a2a4ea-0a3c-7fa1-9af9-1304e15794b5"], "moved": [{"id": "01a2a4ea-08b3-790f-905e-bf416150635d", "expected_version": 3}, {"id": "01a2a4ea-08b3-7910-8e19-e0c87c0d7cbd", "expected_version": 2}]}
+< 401 {"code": "unauthorized", "message": "Sign in to continue"}
+PASS AC4 revoked session, sections: 401
+PASS AC4 revoked session, sections: profile and history unchanged
+> PUT /api/v1/profile/sections/01a2a4ea-0981-7eb5-9e8d-5ed7d8a0ef54/entry-order
+> {"order": [], "moved": []}
+< 401 {"code": "unauthorized", "message": "Sign in to continue"}
+PASS AC4 revoked session, entries: 401
+PASS AC4 revoked session, entries: profile and history unchanged
+
+34 passed, 0 failed

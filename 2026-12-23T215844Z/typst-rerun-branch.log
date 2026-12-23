@@ -1,0 +1,5 @@
+FAIL
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	26.975s
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	28.426s
+FAIL
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	27.081s

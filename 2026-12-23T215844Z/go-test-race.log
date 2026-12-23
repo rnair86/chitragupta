@@ -1,0 +1,19 @@
+ok  	github.com/rnair86/chitragupta/backend/cmd/chitragupta	25.504s	coverage: 87.9% of statements
+	github.com/rnair86/chitragupta/backend/cmd/gen-openapi		coverage: 0.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/argon2	2.365s	coverage: 92.7% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	35.914s	coverage: 85.3% of statements
+--- FAIL: TestTimeoutKillsTheWholeTree (6.24s)
+    renderer_windows_test.go:22: the helper's child outlived the timeout
+FAIL
+coverage: 88.1% of statements
+FAIL	github.com/rnair86/chitragupta/backend/internal/adapters/typst	31.086s
+ok  	github.com/rnair86/chitragupta/backend/internal/app	5.721s	coverage: 97.3% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	2.361s	coverage: 99.1% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	4.385s	coverage: 19.6% of statements
+	github.com/rnair86/chitragupta/backend/internal/sandbox/testhelper		coverage: 0.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	148.146s	coverage: 88.1% of statements
+?   	github.com/rnair86/chitragupta/backend/internal/transport/http/web	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	52.880s	coverage: 87.3% of statements
+?   	github.com/rnair86/chitragupta/backend/seeddata	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/templates	28.811s	coverage: 100.0% of statements
+FAIL

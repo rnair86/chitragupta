@@ -1,0 +1,10 @@
+FAIL internal/sandbox                19.57% (9/46), minimum 20%
+ok   cmd/chitragupta                 87.88% (406/462), minimum 85%
+ok   internal/adapters/argon2        92.73% (51/55), minimum 90%
+ok   internal/adapters/sqlite        85.33% (1134/1329), minimum 76%
+ok   internal/adapters/typst         88.06% (118/134), minimum 85%
+ok   internal/app                    97.35% (2017/2072), minimum 95%
+ok   internal/domain                 99.13% (1371/1383), minimum 95%
+ok   internal/transport/http         88.13% (809/918), minimum 85%
+ok   internal/transport/mcp          87.27% (425/487), minimum 85%
+ok   total                           92.07% (6340/6886), minimum 90%

@@ -1,0 +1,8 @@
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	21.851s
+    renderer_windows_test.go:22: the helper's child outlived the timeout
+FAIL
+    renderer_windows_test.go:22: the helper's child outlived the timeout
+FAIL
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	20.954s
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	20.257s
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	3.698s	coverage: 19.6% of statements
