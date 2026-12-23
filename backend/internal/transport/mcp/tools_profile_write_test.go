@@ -1122,7 +1122,7 @@ func TestBatchUpsertBasicsCreatesAndReportsUnchanged(t *testing.T) {
 	env := newSaveToolEnv(t)
 	session, _ := env.importSession(t, env.bob.ID)
 	work := env.sectionBySlug(t, env.bob.ID, "work")
-	args := batchArgs(map[string]any{"basics": basicsArgs(0, variant("", "Default"))}, newItem(work.ID, workEntry()))
+	args := batchArgs(map[string]any{"basics": basicsArgs(0, variant("", "Default")), "idempotency_key": "import"}, newItem(work.ID, workEntry()))
 
 	got, first := env.batched(t, session, args)
 	env.wantSchemaValid(t, session, first)
@@ -1134,6 +1134,10 @@ func TestBatchUpsertBasicsCreatesAndReportsUnchanged(t *testing.T) {
 	// Basics and entries are one change: the starting profile, then this call.
 	if revs := env.revisions(t, env.bob.ID); len(revs) != 2 || revs[0].CreatedBy != "agent" {
 		t.Errorf("revisions = %+v", revs)
+	}
+	// A replay answers the first call's basics, although their version has moved on.
+	if _, replay := env.batched(t, session, args); replay != first {
+		t.Errorf("replay = %s, want %s", replay, first)
 	}
 
 	same := basicsOnly(basicsArgs(1, variant(stored.SummaryVariants[0].ID, "Default")))

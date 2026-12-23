@@ -649,6 +649,15 @@ func TestParseBatchWriteBasicsShapeFailures(t *testing.T) {
 	}
 }
 
+func TestParseBatchWriteBasicsNamesALeftOutObject(t *testing.T) {
+	body := strings.Replace(basicsBody, `"location":{"address":"A","postalCode":"P","city":"C","region":"R","countryCode":"us"},`, ``, 1)
+	_, err := ParseBatchWrite(basicsOf(body), nil)
+	var coded *Error
+	if !errors.As(err, &coded) || coded.Details[0].Message != "is required" {
+		t.Errorf("err = %v %+v, want is required", err, coded)
+	}
+}
+
 func TestAtBasics(t *testing.T) {
 	index := 1
 	for field, tc := range map[string]struct {

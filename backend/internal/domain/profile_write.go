@@ -207,7 +207,11 @@ func parseBasics(v any) (BasicsWrite, error) {
 		return out, err
 	}
 
-	location, err := basicsObject("basics.location", obj["location"], locationKeys)
+	sentLocation, present := obj["location"]
+	if !present {
+		return out, InvalidField("basics.location", nil, "is required")
+	}
+	location, err := basicsObject("basics.location", sentLocation, locationKeys)
 	if err != nil {
 		return out, err
 	}
@@ -272,7 +276,7 @@ func parseBasics(v any) (BasicsWrite, error) {
 	return out, nil
 }
 
-// basicsObject reads the object at path, whose keys must all be in keys. A nil v was left out or null.
+// basicsObject reads the object at path, whose keys must all be in keys.
 func basicsObject(path string, v any, keys []string) (map[string]any, error) {
 	obj, ok := v.(map[string]any)
 	if !ok {
