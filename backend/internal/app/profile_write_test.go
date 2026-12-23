@@ -671,7 +671,7 @@ func (e *saveEnv) batch(input string) (domain.BatchWriteResult, error) {
 // writes nothing.
 func (e *saveEnv) wantBatchError(input, code string, details ...string) {
 	e.t.Helper()
-	entries, rows := maps.Clone(e.store.profileEntries), e.profileRows()
+	entries, sections, rows := maps.Clone(e.store.profileEntries), maps.Clone(e.store.profileSections), e.profileRows()
 	_, err := e.batch(input)
 	var coded *domain.Error
 	if !errors.As(err, &coded) || coded.Code != code {
@@ -688,7 +688,7 @@ func (e *saveEnv) wantBatchError(input, code string, details ...string) {
 	if !slices.Equal(got, append([]string{}, details...)) {
 		e.t.Errorf("details = %q, want %q", got, details)
 	}
-	if !reflect.DeepEqual(e.store.profileEntries, entries) || e.profileRows() != rows {
+	if !reflect.DeepEqual(e.store.profileEntries, entries) || !reflect.DeepEqual(e.store.profileSections, sections) || e.profileRows() != rows {
 		e.t.Errorf("a refused batch stored rows: %s, was %s", e.profileRows(), rows)
 	}
 }
@@ -761,9 +761,8 @@ func TestBatchUpsertRefusals(t *testing.T) {
 		"empty entries":    {batchInput(), "invalid_input", []string{"- entries"}},
 		"201 entries":      {batchInput(many...), "invalid_input", []string{"- entries"}},
 		"entries not list": {`{"schema_version":1,"entries":{}}`, "invalid_input", []string{"- entries"}},
-		"sections":         {`{"schema_version":1,"sections":[],"entries":[` + good + `]}`, "invalid_input", []string{"- sections"}},
 		"basics":           {`{"schema_version":1,"basics":{}}`, "invalid_input", []string{"- basics"}},
-		"section_ref":      {batchInput(good, `{"section_ref":"x","data":{}}`), "invalid_input", []string{"1 entries.section_ref"}},
+		"undeclared ref":   {batchInput(good, `{"section_ref":"x","data":{}}`), "invalid_input", []string{"1 entries.section_ref"}},
 		"item not object":  {batchInput(good, `7`), "invalid_input", []string{"1 entries"}},
 		"missing data":     {batchInput(`{"section_id":"` + workSectionID + `"}`), "invalid_input", []string{"0 entries.data"}},
 		"bad removed id": {
@@ -873,4 +872,204 @@ func TestBatchUpsertKeyAndRate(t *testing.T) {
 	env.wantBatchError(keyed("k1", batchInput(item)), "idempotency_key_reused")
 	// Four calls used the allowance, so the fifth is refused before its input is read.
 	env.wantBatchError(`[]`, "rate_limited", "- ")
+}
+
+const (
+	talkData  = `{"title":"Pipelines on a Budget","highlights":[{"text":"Presented to 80 engineers."}]}`
+	unknownID = "01960a3e-8000-7a00-8000-000000000999"
+)
+
+// newSectionEnv is newWriteEnv with the seeded Work section at version 1, as storage holds it.
+func newSectionEnv(t *testing.T) *saveEnv {
+	t.Helper()
+	env := newWriteEnv(t, Options{})
+	work := env.store.profileSections[workSectionID]
+	work.Version = 1
+	env.store.profileSections[workSectionID] = work
+	return env
+}
+
+func sectionInput(sections []string, entries ...string) string {
+	return `{"schema_version":1,"sections":[` + strings.Join(sections, ",") + `],"entries":[` + strings.Join(entries, ",") + `]}`
+}
+
+func createSectionItem(ref, title string) string {
+	return `{"ref":"` + ref + `","title":"` + title + `"}`
+}
+
+func renameItem(sectionID string, version int, title string) string {
+	return `{"section_id":"` + sectionID + `","expected_version":` + strconv.Itoa(version) + `,"title":"` + title + `"}`
+}
+
+func refItem(ref, data string) string {
+	return `{"section_ref":"` + ref + `","data":` + data + `}`
+}
+
+// fillSections adds live sections until the member has n.
+func (e *saveEnv) fillSections(n int) {
+	for i := len(e.store.profileSections); i < n; i++ {
+		id := domain.NewID()
+		e.store.profileSections[id] = domain.ProfileSection{
+			ID: id, UserID: e.userID(), Slug: "filler-" + strconv.Itoa(i), Title: "Filler",
+			EntryType: domain.EntryTypeGeneric, SortOrder: i, IsCustom: true, Version: 1,
+		}
+	}
+}
+
+func (e *saveEnv) userID() string { return e.store.profileSections[workSectionID].UserID }
+
+// profile-write.v1 section 8.1.
+func TestBatchUpsertCreatesASectionAndItsEntries(t *testing.T) {
+	env := newSectionEnv(t)
+	revisions := len(env.store.profileRevisions)
+	input := keyed("import-1", sectionInput(
+		[]string{createSectionItem("talks", "Conference Talks"), createSectionItem("more", "Conference Talks")},
+		refItem("talks", talkData), refItem("more", talkData), refItem("talks", talkData),
+	))
+
+	raw, err := env.app.BatchUpsertProfileEntries(t.Context(), env.auth, []byte(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result domain.BatchWriteResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Sections) != 2 || len(result.Entries) != 3 {
+		t.Fatalf("result = %s", raw)
+	}
+	for i, want := range []domain.SectionResult{
+		{Index: 0, Ref: "talks", Slug: "conference-talks", Version: 1, Outcome: "created"},
+		{Index: 1, Ref: "more", Slug: "conference-talks-2", Version: 1, Outcome: "created"},
+	} {
+		got := result.Sections[i]
+		stored := env.store.profileSections[got.SectionID]
+		want.SectionID = stored.ID
+		if got != want || stored.Title != "Conference Talks" || stored.EntryType != domain.EntryTypeGeneric ||
+			!stored.IsCustom || stored.IsHidden || stored.SortOrder != i+1 {
+			t.Errorf("section %d = %+v, stored %+v", i, got, stored)
+		}
+	}
+	talks, more := result.Sections[0].SectionID, result.Sections[1].SectionID
+	for i, want := range []struct {
+		section string
+		order   int
+	}{{talks, 0}, {more, 0}, {talks, 1}} {
+		got := env.store.profileEntries[result.Entries[i].EntryID]
+		if got.SectionID != want.section || result.Entries[i].SectionID != want.section ||
+			got.SortOrder != want.order || got.EntryType != domain.EntryTypeGeneric {
+			t.Errorf("entry %d = %+v", i, got)
+		}
+	}
+	if len(env.store.profileRevisions) != revisions+1 || result.Revision == nil {
+		t.Fatalf("revisions = %d, want %d", len(env.store.profileRevisions), revisions+1)
+	}
+	if snapshot := string(env.store.profileRevisions[result.Revision.ID].SnapshotJSON); !strings.Contains(snapshot, "conference-talks-2") {
+		t.Errorf("the revision misses the new section: %s", snapshot)
+	}
+
+	rows, sections := env.profileRows(), len(env.store.profileSections)
+	again, err := env.app.BatchUpsertProfileEntries(t.Context(), env.auth, []byte(input))
+	if err != nil || string(again) != string(raw) || env.profileRows() != rows || len(env.store.profileSections) != sections {
+		t.Errorf("replay = %s, %v, want %s", again, err, raw)
+	}
+}
+
+func TestBatchUpsertRenamesSections(t *testing.T) {
+	env := newSectionEnv(t)
+	before := env.store.profileSections[workSectionID]
+
+	result, err := env.batch(sectionInput(
+		[]string{renameItem(strings.ToUpper(workSectionID), 1, "  Experience ")},
+		createItem(workSectionID, keptWorkData),
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.SectionResult{SectionID: workSectionID, Slug: "work", Version: 2, Outcome: "updated"}
+	if len(result.Sections) != 1 || result.Sections[0] != want || result.Revision == nil {
+		t.Fatalf("result = %+v", result)
+	}
+	renamed := before
+	renamed.Title, renamed.Version = "Experience", 2
+	if got := env.store.profileSections[workSectionID]; !reflect.DeepEqual(got, renamed) {
+		t.Errorf("section = %+v, want %+v", got, renamed)
+	}
+
+	rows := env.profileRows()
+	same, err := env.batch(sectionInput([]string{renameItem(workSectionID, 2, "Experience")}))
+	if err != nil || same.Revision != nil || same.Sections[0].Outcome != "unchanged" || same.Sections[0].Version != 2 ||
+		len(same.Entries) != 0 || same.Entries == nil || env.profileRows() != rows {
+		t.Errorf("equal title = %+v, %v", same, err)
+	}
+}
+
+func TestBatchUpsertSectionRefusals(t *testing.T) {
+	env := newSectionEnv(t)
+	entry := newWrittenEntry(t, env)
+	deleted := env.now
+	env.store.profileSections["01960a3e-8000-7a00-8000-000000000777"] = domain.ProfileSection{
+		ID: "01960a3e-8000-7a00-8000-000000000777", UserID: env.userID(), Slug: "gone", DeletedAt: &deleted, Version: 1,
+	}
+	env.store.profileSections["01960a3e-8000-7a00-8000-000000000888"] = domain.ProfileSection{
+		ID: "01960a3e-8000-7a00-8000-000000000888", UserID: domain.NewID(), Slug: "theirs", Version: 1,
+	}
+	create := createSectionItem("talks", "Talks")
+
+	for name, tc := range map[string]struct {
+		input, code string
+		details     []string
+	}{
+		"stale rename": {sectionInput([]string{renameItem(workSectionID, 9, "Experience")}), "conflict", []string{"0 sections.expected_version"}},
+		"all unknown ids, sections first, ahead of stale versions": {
+			sectionInput(
+				[]string{
+					renameItem(workSectionID, 9, "A"),
+					renameItem(unknownID, 1, "A"),
+					renameItem("01960a3e-8000-7a00-8000-000000000777", 1, "A"),
+					renameItem("01960a3e-8000-7a00-8000-000000000888", 1, "A"),
+				},
+				createItem(unknownID, keptWorkData),
+			),
+			"not_found", []string{"1 sections.section_id", "2 sections.section_id", "3 sections.section_id", "0 entries.section_id"},
+		},
+		"stale sections before stale entries": {
+			sectionInput([]string{create, renameItem(workSectionID, 2, "A")}, updateItem(entry.EntryID, 5, keptWorkData, "")),
+			"conflict", []string{"1 sections.expected_version", "0 entries.expected_version"},
+		},
+		"later bad entry": {
+			sectionInput([]string{create, renameItem(workSectionID, 1, "A")}, refItem("talks", talkData), refItem("talks", `{}`)),
+			"invalid_input", []string{"1 entries.data.title"},
+		},
+		"wrong flag on a new section": {
+			sectionInput([]string{create}, `{"section_ref":"talks","display_style":"compact","data":`+talkData+`}`),
+			"invalid_input", []string{"0 entries.display_style"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env.t = t
+			env.wantBatchError(tc.input, tc.code, tc.details...)
+		})
+	}
+}
+
+// profile-write.v1 section 3.2: the cap applies to creating only.
+func TestBatchUpsertSectionCap(t *testing.T) {
+	env := newSectionEnv(t)
+	env.fillSections(49)
+	deleted := env.now
+	env.store.profileSections["gone"] = domain.ProfileSection{ID: "gone", UserID: env.userID(), Slug: "gone", DeletedAt: &deleted}
+
+	env.wantBatchError(sectionInput([]string{createSectionItem("a", "A"), createSectionItem("b", "B")}), "invalid_input", "1 sections.title")
+	if _, err := env.batch(sectionInput([]string{createSectionItem("a", "A")})); err != nil {
+		t.Fatalf("the 50th section = %v", err)
+	}
+
+	env.wantBatchError(sectionInput([]string{createSectionItem("b", "B")}), "invalid_input", "0 sections.title")
+	// The cap is a data check, so it comes after the version check.
+	env.wantBatchError(sectionInput([]string{createSectionItem("b", "B"), renameItem(workSectionID, 9, "A")}), "conflict", "1 sections.expected_version")
+	result, err := env.batch(sectionInput([]string{renameItem(workSectionID, 1, "Experience")}))
+	if err != nil || result.Sections[0].Outcome != "updated" {
+		t.Errorf("rename at the cap = %+v, %v", result, err)
+	}
 }

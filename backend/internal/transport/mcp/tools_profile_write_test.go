@@ -3,7 +3,7 @@ package mcptransport_test
 import (
 	"encoding/json"
 	"errors"
-	"maps"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/rnair86/chitragupta/backend/internal/app"
@@ -844,10 +845,9 @@ func TestBatchUpsertRejectsAndLeavesTheKeyFree(t *testing.T) {
 			batchArgs(key, good, newItem(projects.ID, map[string]any{"name": "Pipelines", "startDate": "May 2024"})),
 			`"details":[{"index":1,"field":"entries.data.startDate","message":"must be a date written YYYY, YYYY-MM or YYYY-MM-DD"}]`,
 		},
-		"empty":   {batchArgs(key), `"details":[{"field":"entries","message":"Send basics, sections or entries"}]`},
-		"basics":  {batchArgs(map[string]any{"basics": map[string]any{}}, good), `"field":"basics","message":"Unknown field"`},
-		"section": {batchArgs(map[string]any{"sections": []any{}}, good), `"field":"sections","message":"Unknown field"`},
-		"ref":     {batchArgs(key, map[string]any{"section_ref": "talks", "data": map[string]any{}}), `"field":"entries.section_ref"`},
+		"empty":  {batchArgs(key), `"details":[{"field":"entries","message":"Send basics, sections or entries"}]`},
+		"basics": {batchArgs(map[string]any{"basics": map[string]any{}}, good), `"field":"basics","message":"Unknown field"`},
+		"ref":    {batchArgs(key, map[string]any{"section_ref": "talks", "data": map[string]any{}}), `"field":"entries.section_ref"`},
 	} {
 		if text, isError := env.read(t, session, batchTool, tc.args); !isError || !strings.Contains(text, `"code":"invalid_input"`) || !strings.Contains(text, tc.want) {
 			t.Errorf("%s = %s, want %s", name, text, tc.want)
@@ -873,34 +873,204 @@ func TestBatchUpsertNeedsProfileWrite(t *testing.T) {
 	}
 }
 
-// The advertised input schema is profile-write.v1 section 7.1 without what later tickets add.
-func TestBatchUpsertInputSchema(t *testing.T) {
+// contractJSON returns the first json block of profile-write.v1 that follows heading.
+func contractJSON(t *testing.T, heading string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../docs/contracts/profile-write.v1.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, found := strings.Cut(strings.ReplaceAll(string(raw), "\r\n", "\n"), heading)
+	_, rest, opened := strings.Cut(rest, "```json\n")
+	block, _, closed := strings.Cut(rest, "```")
+	if !found || !opened || !closed {
+		t.Fatalf("no json block after %q", heading)
+	}
+	return []byte(block)
+}
+
+func withoutDescriptions(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		delete(v, "description")
+		for _, child := range v {
+			withoutDescriptions(child)
+		}
+	case []any:
+		for _, child := range v {
+			withoutDescriptions(child)
+		}
+	}
+	return v
+}
+
+// The advertised input schema is profile-write.v1 section 7.1, apart from descriptions and basics,
+// which the tool does not take yet.
+func TestBatchUpsertInputSchemaMatchesTheContract(t *testing.T) {
 	env := newSaveToolEnv(t)
 	session, _ := env.importSession(t, env.alice.ID)
 	raw, err := json.Marshal(env.tool(t, session, batchTool).InputSchema)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got struct {
-		AdditionalProperties bool     `json:"additionalProperties"`
-		Required             []string `json:"required"`
-		Properties           map[string]struct {
-			MaxItems int `json:"maxItems"`
-			Items    struct {
-				AdditionalProperties bool           `json:"additionalProperties"`
-				Properties           map[string]any `json:"properties"`
-			} `json:"items"`
-		} `json:"properties"`
-	}
+	var got, want map[string]any
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	keys := slices.Sorted(maps.Keys(got.Properties))
-	entries := got.Properties["entries"]
-	want := []string{"data", "display_style", "entry_id", "expected_version", "is_featured", "remove_highlight_ids", "section_id"}
-	if got.AdditionalProperties || !slices.Equal(got.Required, []string{"schema_version"}) ||
-		!slices.Equal(keys, []string{"entries", "idempotency_key", "schema_version"}) ||
-		entries.MaxItems != 200 || entries.Items.AdditionalProperties || !slices.Equal(slices.Sorted(maps.Keys(entries.Items.Properties)), want) {
+	if err := json.Unmarshal(contractJSON(t, "### 7.1 Input schemas"), &want); err != nil {
+		t.Fatal(err)
+	}
+	delete(want["properties"].(map[string]any), "basics")
+	if !reflect.DeepEqual(withoutDescriptions(got), want) {
 		t.Errorf("inputSchema = %s", raw)
+	}
+}
+
+// wantSchemaValid fails unless the answer matches the tool's advertised output schema.
+func (e *saveToolEnv) wantSchemaValid(t *testing.T, session *mcp.ClientSession, text string) {
+	t.Helper()
+	raw, err := json.Marshal(e.tool(t, session, batchTool).OutputSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema jsonschema.Schema
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := schema.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var value any
+	if err := json.Unmarshal([]byte(text), &value); err != nil {
+		t.Fatal(err)
+	}
+	if err := resolved.Validate(value); err != nil {
+		t.Errorf("answer %s does not match the output schema: %v", text, err)
+	}
+}
+
+func (e *saveToolEnv) sections(t *testing.T, userID string) []domain.ProfileSection {
+	t.Helper()
+	profile, err := e.app.GetProfile(t.Context(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return profile.Sections
+}
+
+// profile-write.v1 section 8.1, sent as the contract writes it.
+func TestBatchUpsertCreatesASectionWithItsEntry(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+	revisions, sections := len(env.revisions(t, env.alice.ID)), len(env.sections(t, env.alice.ID))
+	args := json.RawMessage(contractJSON(t, "### 8.1 "))
+
+	got, first := env.batched(t, session, args)
+	env.wantSchemaValid(t, session, first)
+	section := env.sectionBySlug(t, env.alice.ID, "conference-talks")
+	want := domain.SectionResult{Ref: "talks", SectionID: section.ID, Slug: "conference-talks", Version: 1, Outcome: "created"}
+	if len(got.Sections) != 1 || got.Sections[0] != want {
+		t.Errorf("sections = %+v, want %+v", got.Sections, want)
+	}
+	if len(env.sections(t, env.alice.ID)) != sections+1 || len(section.Entries) != 1 ||
+		section.Entries[0].ID != got.Entries[0].EntryID || got.Entries[0].SectionID != section.ID {
+		t.Errorf("section = %+v, result %s", section, first)
+	}
+	if n := len(env.revisions(t, env.alice.ID)); n != revisions+1 {
+		t.Errorf("revisions = %d, want %d", n, revisions+1)
+	}
+
+	if _, again := env.batched(t, session, args); again != first {
+		t.Errorf("replay = %s, want %s", again, first)
+	}
+	if len(env.sections(t, env.alice.ID)) != sections+1 || len(env.revisions(t, env.alice.ID)) != revisions+1 {
+		t.Error("the replay wrote again")
+	}
+	if logs := env.logs.String(); strings.Contains(logs, "Conference Talks") || strings.Contains(logs, "Pipelines on a Budget") {
+		t.Errorf("profile text was logged: %s", logs)
+	}
+}
+
+// profile-write.v1 section 8.4, and the other refusals that involve sections.
+func TestBatchUpsertSectionRefusalsWriteNothing(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+	rename := func(id string, version int, title string) map[string]any {
+		return map[string]any{"section_id": id, "expected_version": version, "title": title}
+	}
+	create := map[string]any{"ref": "talks", "title": "Talks"}
+	batch := func(sections []any, entries ...any) map[string]any {
+		return batchArgs(map[string]any{"sections": sections, "idempotency_key": "k"}, entries...)
+	}
+	byRef := func(ref string, data map[string]any) map[string]any {
+		return map[string]any{"section_ref": ref, "data": data}
+	}
+	moved, _ := env.batched(t, session, batch([]any{rename(env.sectionID, 1, "Work History")}))
+	if moved.Sections[0].Version != 2 || moved.Sections[0].Ref != "" || moved.Sections[0].Slug != "work" {
+		t.Fatalf("rename = %+v", moved.Sections)
+	}
+	before, revisions := env.sections(t, env.alice.ID), len(env.revisions(t, env.alice.ID))
+	failing := func(args map[string]any) map[string]any {
+		args["idempotency_key"] = "refused"
+		return args
+	}
+
+	stale := failing(batch([]any{rename(env.sectionID, 1, "Experience")}))
+	text, isError := env.read(t, session, batchTool, stale)
+	env.wantSchemaValid(t, session, text)
+	var got, want any
+	if err := json.Unmarshal([]byte(text), &got); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(contractJSON(t, "### 8.4 "), &want); err != nil {
+		t.Fatal(err)
+	}
+	if !isError || !reflect.DeepEqual(got, want.(map[string]any)["structuredContent"]) {
+		t.Errorf("stale rename = %s", text)
+	}
+
+	for name, tc := range map[string]struct {
+		args  map[string]any
+		field string
+	}{
+		"undeclared ref": {batch([]any{create}, byRef("other", map[string]any{"title": "A"})), "entries.section_ref"},
+		"duplicate ref":  {batch([]any{create, create}), "sections.ref"},
+		"duplicate section": {
+			batch([]any{rename(env.sectionID, 2, "A"), rename(env.sectionID, 2, "B")}), "sections.section_id",
+		},
+		"both ids":    {batch([]any{map[string]any{"section_id": env.sectionID, "ref": "a", "title": "A"}}), "sections.ref"},
+		"neither id":  {batch([]any{map[string]any{"title": "A"}}), "sections.section_id"},
+		"later entry": {batch([]any{create}, byRef("talks", map[string]any{"title": "A"}), byRef("talks", map[string]any{})), "entries.data.title"},
+	} {
+		text, isError := env.read(t, session, batchTool, failing(tc.args))
+		if !isError || !strings.Contains(text, `"code":"invalid_input"`) || !strings.Contains(text, `"field":"`+tc.field+`"`) {
+			t.Errorf("%s = %s, want invalid_input on %s", name, text, tc.field)
+		}
+	}
+	if after := env.sections(t, env.alice.ID); !reflect.DeepEqual(after, before) || len(env.revisions(t, env.alice.ID)) != revisions {
+		t.Errorf("refused batches wrote: %+v", after)
+	}
+}
+
+func TestBatchUpsertAtTheSectionCap(t *testing.T) {
+	env := newSaveToolEnv(t)
+	session, _ := env.importSession(t, env.alice.ID)
+	for i := len(env.sections(t, env.alice.ID)); i < domain.MaxLiveSections; i++ {
+		if _, err := env.app.CreateProfileSection(t.Context(), env.aliceSession, "Extra"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create := map[string]any{"schema_version": 1, "sections": []any{map[string]any{"ref": "a", "title": "One Too Many"}}}
+	text, isError := env.read(t, session, batchTool, create)
+	want := `"details":[{"index":0,"field":"sections.title","message":"a profile holds at most 50 sections"}]`
+	if !isError || !strings.Contains(text, want) {
+		t.Errorf("create = %s, want %s", text, want)
+	}
+	got, _ := env.batched(t, session, map[string]any{"schema_version": 1, "sections": []any{
+		map[string]any{"section_id": env.sectionID, "expected_version": 1, "title": "Experience"},
+	}})
+	if got.Sections[0].Outcome != "updated" || len(env.sections(t, env.alice.ID)) != domain.MaxLiveSections {
+		t.Errorf("rename at the cap = %+v", got.Sections)
 	}
 }

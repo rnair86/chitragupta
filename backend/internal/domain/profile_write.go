@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -16,17 +17,33 @@ const AddOrUpdateProfileEntryTool = "add_or_update_profile_entry"
 // BatchUpsertProfileEntriesTool is the MCP tool name of the batch write (profile-write.v1 section 3).
 const BatchUpsertProfileEntriesTool = "batch_upsert_profile_entries"
 
-// maxBatchEntries is the entries cap of one batch call (profile-write.v1 section 3).
-const maxBatchEntries = 200
+// The list caps of one batch call (profile-write.v1 section 3).
+const (
+	maxBatchSections = 50
+	maxBatchEntries  = 200
+)
+
+// refPattern is the form of a request-local section name (profile-write.v1 section 3.2).
+var refPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,64}$`)
 
 // ProfileWriteSchemaVersion is the profile write input version this server accepts (profile-write.v1 section 1).
 const ProfileWriteSchemaVersion = 1
 
-// EntryWrite is one entry to create or update that passed the shape checks. SectionID is set on a
-// create; EntryID, ExpectedVersion, RemoveHighlightIDs and SentHighlights on an update. DisplayStyle
+// SectionWrite is one section to rename or create that passed the shape checks. SectionID and
+// ExpectedVersion are set on a rename, Ref on a create. Title is trimmed.
+type SectionWrite struct {
+	SectionID       string
+	ExpectedVersion int
+	Ref             string
+	Title           string
+}
+
+// EntryWrite is one entry to create or update that passed the shape checks. A create has SectionID,
+// or in a batch SectionRef; EntryID, ExpectedVersion, RemoveHighlightIDs and SentHighlights on an update. DisplayStyle
 // is "" and IsFeatured nil when the caller left them out.
 type EntryWrite struct {
 	SectionID          string
+	SectionRef         string
 	EntryID            string
 	ExpectedVersion    int
 	Data               map[string]any
@@ -49,6 +66,7 @@ type EntryWriteRequest struct {
 type BatchWriteRequest struct {
 	IdempotencyKey string
 	RequestHash    string
+	Sections       []SectionWrite
 	Entries        []EntryWrite
 }
 
@@ -58,7 +76,9 @@ var entryItemKeys = []string{
 
 var (
 	profileEntryKeys = append([]string{"schema_version", "idempotency_key"}, entryItemKeys...)
-	batchKeys        = []string{"schema_version", "idempotency_key", "entries"}
+	batchKeys        = []string{"schema_version", "idempotency_key", "sections", "entries"}
+	batchEntryKeys   = append([]string{"section_ref"}, entryItemKeys...)
+	sectionItemKeys  = []string{"section_id", "expected_version", "ref", "title"}
 )
 
 // ParseEntryWrite runs the shape and duplicate steps of profile-write.v1 section 4.1 and reports the
@@ -90,48 +110,150 @@ func ParseBatchWrite(raw []byte) (BatchWriteRequest, error) {
 	}
 	req.IdempotencyKey = key
 
-	const list = "entries"
-	v, present := args[list]
-	items, ok := v.([]any)
-	if present && !ok {
-		return req, InvalidField(list, nil, "must be a list")
+	sections, err := batchList(args, "sections", maxBatchSections)
+	if err != nil {
+		return req, err
 	}
-	if len(items) == 0 {
-		return req, InvalidField(list, nil, "Send basics, sections or entries")
+	entries, err := batchList(args, "entries", maxBatchEntries)
+	if err != nil {
+		return req, err
 	}
-	if len(items) > maxBatchEntries {
-		return req, InvalidField(list, nil, "must have at most %d items", maxBatchEntries)
+	if len(sections) == 0 && len(entries) == 0 {
+		return req, InvalidField("entries", nil, "Send basics, sections or entries")
 	}
-	req.Entries = make([]EntryWrite, 0, len(items))
-	for i, item := range items {
-		obj, ok := item.(map[string]any)
-		if !ok {
-			return req, InvalidField(list, &i, "must be an object")
-		}
-		if err := checkKeys(obj, entryItemKeys); err != nil {
-			return req, AtBatchIndex(err, list, i)
-		}
-		entry, err := parseEntryItem(obj)
-		if err != nil {
-			return req, AtBatchIndex(err, list, i)
-		}
-		req.Entries = append(req.Entries, entry)
+	if req.Sections, err = parseBatchItems(sections, "sections", sectionItemKeys, parseSectionItem); err != nil {
+		return req, err
+	}
+	if req.Entries, err = parseBatchItems(entries, "entries", batchEntryKeys, parseEntryItem); err != nil {
+		return req, err
 	}
 
-	seen := map[string]bool{}
-	for i, entry := range req.Entries {
-		if entry.EntryID != "" {
-			if seen[entry.EntryID] {
-				return req, AtBatchIndex(InvalidField("entry_id", nil, "repeats an earlier entry"), list, i)
-			}
-			seen[entry.EntryID] = true
-		}
-		if err := entry.checkDuplicateHighlights(); err != nil {
-			return req, AtBatchIndex(err, list, i)
-		}
+	if err := req.checkDuplicates(); err != nil {
+		return req, err
 	}
 	req.RequestHash = keyedHash(BatchUpsertProfileEntriesTool, key, args)
 	return req, nil
+}
+
+// batchList returns the array at args[list], empty when it is absent.
+func batchList(args map[string]any, list string, limit int) ([]any, error) {
+	if _, present := args[list]; !present {
+		return nil, nil
+	}
+	return requiredList(args, list, list, limit)
+}
+
+// parseBatchItems checks the shape of every item of one batch list.
+func parseBatchItems[T any](items []any, list string, keys []string, parse func(map[string]any) (T, error)) ([]T, error) {
+	var parsed []T
+	for i, item := range items {
+		obj, ok := item.(map[string]any)
+		if !ok {
+			return nil, InvalidField(list, &i, "must be an object")
+		}
+		if err := checkKeys(obj, keys); err != nil {
+			return nil, AtBatchIndex(err, list, i)
+		}
+		value, err := parse(obj)
+		if err != nil {
+			return nil, AtBatchIndex(err, list, i)
+		}
+		parsed = append(parsed, value)
+	}
+	return parsed, nil
+}
+
+// checkDuplicates is step 4 of profile-write.v1 section 4.1: repeated refs, section IDs, entry IDs
+// and highlights, and a section_ref that no create item declares.
+func (req *BatchWriteRequest) checkDuplicates() error {
+	refs := map[string]bool{}
+	for i, section := range req.Sections {
+		if section.Ref != "" {
+			if refs[section.Ref] {
+				return AtBatchIndex(InvalidField("ref", nil, "repeats an earlier section"), "sections", i)
+			}
+			refs[section.Ref] = true
+		}
+	}
+	renamed := map[string]bool{}
+	for i, section := range req.Sections {
+		if section.SectionID != "" {
+			if renamed[section.SectionID] {
+				return AtBatchIndex(InvalidField("section_id", nil, "repeats an earlier section"), "sections", i)
+			}
+			renamed[section.SectionID] = true
+		}
+	}
+	updated := map[string]bool{}
+	for i, entry := range req.Entries {
+		if entry.EntryID != "" {
+			if updated[entry.EntryID] {
+				return AtBatchIndex(InvalidField("entry_id", nil, "repeats an earlier entry"), "entries", i)
+			}
+			updated[entry.EntryID] = true
+		}
+		if entry.SectionRef != "" && !refs[entry.SectionRef] {
+			return AtBatchIndex(InvalidField("section_ref", nil, "names no section created in this request"), "entries", i)
+		}
+		if err := entry.checkDuplicateHighlights(); err != nil {
+			return AtBatchIndex(err, "entries", i)
+		}
+	}
+	return nil
+}
+
+// parseSectionItem checks the shape of one sections item: a rename or a create.
+func parseSectionItem(args map[string]any) (SectionWrite, error) {
+	var req SectionWrite
+	id, rename := args["section_id"]
+	ref, create := args["ref"]
+	switch {
+	case rename && create:
+		return req, InvalidField("ref", nil, "is not allowed together with section_id")
+	case rename:
+		value, err := uuidValue("section_id", id)
+		if err != nil {
+			return req, err
+		}
+		req.SectionID = strings.ToLower(value)
+		v, present := args["expected_version"]
+		if !present {
+			return req, InvalidField("expected_version", nil, "is required")
+		}
+		if req.ExpectedVersion, err = positiveInt("expected_version", v); err != nil {
+			return req, err
+		}
+	case create:
+		if _, present := args["expected_version"]; present {
+			return req, InvalidField("expected_version", nil, "is not allowed when creating a section")
+		}
+		var err error
+		if req.Ref, err = refValue("ref", ref); err != nil {
+			return req, err
+		}
+	default:
+		return req, InvalidField("section_id", nil, "Send section_id to rename or ref to create")
+	}
+
+	v, present := args["title"]
+	if !present {
+		return req, InvalidField("title", nil, "is required")
+	}
+	title, ok := v.(string)
+	if !ok {
+		return req, InvalidField("title", nil, "must be text")
+	}
+	var err error
+	req.Title, err = SectionTitle("title", nil, title)
+	return req, err
+}
+
+func refValue(field string, v any) (string, error) {
+	s, ok := v.(string)
+	if !ok || !refPattern.MatchString(s) {
+		return "", InvalidField(field, nil, "must be 1 to 64 characters from A-Z a-z 0-9 . _ : -")
+	}
+	return s, nil
 }
 
 // parseWriteArgs decodes a profile write's arguments, checks its schema version and top-level keys
@@ -229,6 +351,14 @@ func (req *EntryWrite) parseCreateTarget(args map[string]any) error {
 		}
 	}
 	v, present := args["section_id"]
+	if ref, byRef := args["section_ref"]; byRef {
+		if present {
+			return InvalidField("section_ref", nil, "is not allowed together with section_id")
+		}
+		var err error
+		req.SectionRef, err = refValue("section_ref", ref)
+		return err
+	}
 	if !present {
 		return InvalidField("section_id", nil, "is required")
 	}
@@ -238,8 +368,10 @@ func (req *EntryWrite) parseCreateTarget(args map[string]any) error {
 }
 
 func (req *EntryWrite) parseUpdateTarget(args map[string]any) error {
-	if _, present := args["section_id"]; present {
-		return InvalidField("section_id", nil, "is not allowed when updating an entry")
+	for _, key := range []string{"section_id", "section_ref"} {
+		if _, present := args[key]; present {
+			return InvalidField(key, nil, "is not allowed when updating an entry")
+		}
 	}
 	id, err := uuidValue("entry_id", args["entry_id"])
 	if err != nil {
@@ -340,11 +472,22 @@ type WrittenRevision struct {
 }
 
 // BatchWriteResult is the structured content of batch_upsert_profile_entries (profile-write.v1
-// section 5). Sections is always empty until the tool accepts sections.
+// section 5).
 type BatchWriteResult struct {
 	Revision *WrittenRevision   `json:"revision"`
-	Sections []struct{}         `json:"sections"`
+	Sections []SectionResult    `json:"sections"`
 	Entries  []BatchEntryResult `json:"entries"`
+}
+
+// SectionResult names a written section at its position in the request's sections. Ref is set on a
+// create only.
+type SectionResult struct {
+	Index     int    `json:"index"`
+	Ref       string `json:"ref,omitempty"`
+	SectionID string `json:"section_id"`
+	Slug      string `json:"slug"`
+	Version   int    `json:"version"`
+	Outcome   string `json:"outcome"`
 }
 
 // BatchEntryResult is an entry result at its position in the request's entries.
