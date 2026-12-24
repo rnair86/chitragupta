@@ -318,3 +318,255 @@ test('deleting a section that changed in another tab says what happened', async 
   );
   guards.assertClean();
 });
+
+async function apiAddEntry(
+  page: Page,
+  sectionId: string,
+  data: Record<string, unknown>,
+  flags: Record<string, unknown> = {}
+) {
+  const response = await page.request.post(
+    `${getBaseURL()}/api/v1/profile/sections/${sectionId}/entries`,
+    { headers: await memberHeaders(page), data: { data, ...flags } }
+  );
+  expect(response.status()).toBe(201);
+  return (await response.json()) as { id: string; version: number };
+}
+
+async function slugs(page: Page) {
+  const cards = page.getByTestId('profile-section');
+  // evaluateAll does not wait, so wait for the profile to render first.
+  await expect(cards.first()).toBeVisible();
+  return cards.evaluateAll((all) => all.map((c) => c.getAttribute('data-section-slug')));
+}
+
+test('a member reorders sections and entries with the keyboard on a phone', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name);
+  const section = await apiAddSection(page, 'Talks');
+  const ids: string[] = [];
+  for (const title of ['One', 'Two', 'Three', 'Four']) {
+    ids.push((await apiAddEntry(page, section.id, { title })).id);
+  }
+  // Deleting the second entry leaves stored values 0, 2, 3, so a swap also renumbers rows.
+  const gone = await page.request.delete(
+    `${getBaseURL()}/api/v1/profile/entries/${ids[1]}?expected_version=1`,
+    { headers: await memberHeaders(page) }
+  );
+  expect(gone.status()).toBe(204);
+  await page.reload();
+
+  const talks = card(page, 'talks');
+  const names = talks.locator('.entry-name');
+  const status = page.getByTestId('reorder-status');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await expect(names).toHaveText(['One', 'Three', 'Four']);
+  await expect(button('Move One up')).toBeDisabled();
+  await expect(button('Move Four down')).toBeDisabled();
+  await expectTouchTarget(button('Move Three up'));
+  await expectTouchTarget(button('Move Three down'));
+  await expectTouchTarget(button('Move section Talks up'));
+  await expectTouchTarget(button('Move section Talks down'));
+
+  // Reaching the top disables the pressed button, so focus moves to the row's other one.
+  await button('Move Three up').focus();
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveText(['Three', 'One', 'Four']);
+  await expect(status).toHaveText('Three moved up, now 1 of 3.');
+  await expect(button('Move Three down')).toBeFocused();
+  await expect(button('Move Three up')).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveText(['One', 'Three', 'Four']);
+  await expect(button('Move Three down')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveText(['One', 'Four', 'Three']);
+  await expect(button('Move Three up')).toBeFocused();
+  await page.reload();
+  await expect(names).toHaveText(['One', 'Four', 'Three']);
+
+  const before = await slugs(page);
+  expect(before.at(-1)).toBe('talks');
+  await expect(button('Move section Talks down')).toBeDisabled();
+  await expect(button(`Move section Work up`)).toBeDisabled();
+  await button('Move section Talks up').focus();
+  await page.keyboard.press('Enter');
+  await expect(status).toHaveText('Talks section moved up, now 10 of 11.');
+  await expect(button('Move section Talks up')).toBeFocused();
+  const moved = [...before.slice(0, -2), 'talks', before.at(-2)];
+  expect(await slugs(page)).toEqual(moved);
+  await page.reload();
+  expect(await slugs(page)).toEqual(moved);
+
+  // An open editor holds a version that a move would make stale.
+  await talks.getByRole('button', { name: 'Edit Four' }).click();
+  await expect(button('Move One down')).toBeDisabled();
+  await talks.getByRole('button', { name: 'Cancel' }).click();
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  guards.assertClean();
+});
+
+test('skill groups move among the groups shown beside them', async ({ page }, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name);
+  const profile = await page.request.get(`${getBaseURL()}/api/v1/profile`, {
+    headers: await memberHeaders(page)
+  });
+  const { sections } = (await profile.json()) as { sections: { id: string; slug: string }[] };
+  const id = sections.find((s) => s.slug === 'skills')!.id;
+  await apiAddEntry(page, id, { name: 'Alpha' });
+  await apiAddEntry(page, id, { name: 'Star' }, { is_featured: true });
+  await apiAddEntry(page, id, { name: 'Beta' });
+  await page.reload();
+
+  const names = card(page, 'skills').locator('.entry-name');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await expect(names).toHaveText(['Star', 'Alpha', 'Beta']);
+  await expect(button('Move Star down')).toBeDisabled();
+  await expect(button('Move Alpha up')).toBeDisabled();
+  await button('Move Beta up').click();
+  await expect(names).toHaveText(['Star', 'Beta', 'Alpha']);
+  await page.reload();
+  await expect(names).toHaveText(['Star', 'Beta', 'Alpha']);
+  guards.assertClean();
+});
+
+test('a reorder over a change made elsewhere moves nothing and offers a reload', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name, [/status of 409/]);
+  const section = await apiAddSection(page, 'Talks');
+  await page.reload();
+  const before = await slugs(page);
+  const up = page.getByRole('button', { name: 'Move section Talks up', exact: true });
+
+  await apiRenameSection(page, section, 'Renamed elsewhere');
+  await up.click();
+  const problem = page.getByTestId('reorder-problem');
+  await expect(problem).toContainText('nothing moved. Reload to continue.');
+  await expect(problem).toBeFocused();
+  expect(await slugs(page)).toEqual(before);
+  await problem.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(problem).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Move section Renamed elsewhere up', exact: true })
+  ).toBeFocused();
+  expect(await slugs(page)).toEqual(before);
+
+  await page.route('**/api/v1/profile/section-order', (route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: 'conflict', message: 'x', details: [{ field: 'member', message: 'x' }] }
+    })
+  );
+  await page
+    .getByRole('button', { name: 'Move section Renamed elsewhere up', exact: true })
+    .click();
+  await expect(problem).toContainText('The active account could not be confirmed.');
+  await expect(problem.getByRole('button', { name: 'Reload', exact: true })).toBeVisible();
+  guards.assertClean();
+});
+
+test('a section can be renamed after moving it with the rename form open', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name);
+  await apiAddSection(page, 'Talks');
+  await page.reload();
+  const talks = card(page, 'talks');
+
+  await talks.getByRole('button', { name: 'Rename section Talks' }).click();
+  await talks.getByLabel('Section title').fill('Conference Talks');
+  await page.getByRole('button', { name: 'Move section Talks up', exact: true }).click();
+  await expect(page.getByTestId('reorder-status')).toContainText('moved up');
+  await talks.getByRole('button', { name: 'Save Title' }).click();
+  await expect(talks.getByTestId('section-status')).toHaveText('Section renamed.');
+  guards.assertClean();
+});
+
+test('reloading after the moved entry was deleted elsewhere keeps focus in its section', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name, [/status of (404|409)/]);
+  const section = await apiAddSection(page, 'Talks');
+  await apiAddEntry(page, section.id, { title: 'One' });
+  const two = await apiAddEntry(page, section.id, { title: 'Two' });
+  await page.reload();
+  const talks = card(page, 'talks');
+  await expect(talks.getByTestId('entry-row')).toHaveCount(2);
+  const gone = await page.request.delete(
+    `${getBaseURL()}/api/v1/profile/entries/${two.id}?expected_version=${two.version}`,
+    { headers: await memberHeaders(page) }
+  );
+  expect(gone.status()).toBe(204);
+
+  await page.getByRole('button', { name: 'Move Two up', exact: true }).click();
+  await page.getByTestId('reorder-problem').getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(talks.getByTestId('section-status')).toHaveText('That entry was deleted elsewhere.');
+  await expect(talks.getByRole('button', { name: 'Add Talks entry' })).toBeFocused();
+  guards.assertClean();
+});
+
+test('section actions sit in the heading row, apart from entry actions', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name);
+  const section = await apiAddSection(page, 'Talks');
+  await apiAddEntry(page, section.id, { title: 'One' });
+  await page.reload();
+  const talks = card(page, 'talks');
+  await expect(talks.getByTestId('entry-row')).toHaveCount(1);
+  const header = talks.locator('.card-header');
+
+  for (const name of ['Rename', 'Hide', 'Delete']) {
+    const button = header.getByRole('button', { name: `${name} section Talks` });
+    await expectTouchTarget(button);
+  }
+  await expect(talks.getByTestId('entry-row').getByRole('button', { name: /section/ })).toHaveCount(
+    0
+  );
+
+  // Keyboard order follows the reading order: section actions, then the entry's own.
+  const order = await talks
+    .getByRole('button')
+    .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+  expect(order).toEqual([
+    'Rename section Talks',
+    'Hide section Talks',
+    'Delete section Talks',
+    'Move section Talks up',
+    'Move section Talks down',
+    'Add Talks entry',
+    'Move One up',
+    'Move One down',
+    'Edit One',
+    'Delete One'
+  ]);
+
+  const centre = async (locator: Locator) => {
+    await waitForTransitions(locator);
+    const box = (await locator.boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  const heading = talks.getByRole('heading', { level: 2 });
+  const rename = talks.getByRole('button', { name: 'Rename section Talks' });
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(Math.abs((await centre(heading)) - (await centre(rename)))).toBeLessThan(4);
+  }
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  // The entry actions wrap on the narrowest phones instead of squeezing their icons away.
+  for (const name of ['Edit One', 'Delete One']) {
+    const icon = talks.getByRole('button', { name }).locator('svg');
+    expect((await icon.boundingBox())!.width).toBeGreaterThanOrEqual(16);
+  }
+  guards.assertClean();
+});

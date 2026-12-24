@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ProfileData, ProfileEntry } from '#lib/api/client.ts';
-import { withSavedEntry, withSavedSection, withoutEntry, withoutSection } from './profile-merge.ts';
+import {
+  withEntryOrder,
+  withSavedEntry,
+  withSavedSection,
+  withSectionOrder,
+  withoutEntry,
+  withoutSection
+} from './profile-merge.ts';
 
 const entry = (id: string, version = 1): ProfileEntry => ({
   id,
@@ -63,5 +70,32 @@ describe('section fallbacks', () => {
 
   it('drops a deleted section', () => {
     expect(withoutSection(profile, 'a').sections.map((s) => s.id)).toEqual(['b']);
+  });
+});
+
+describe('reorder fallbacks', () => {
+  it('applies the saved entry order, positions and versions to one section', () => {
+    const before = profile();
+    const after = withEntryOrder(before, 's1', [
+      { id: 'b', sort_order: 0, version: 2 },
+      { id: 'a', sort_order: 1, version: 3 }
+    ]);
+    expect(after.sections[0].entries.map((e) => [e.id, e.sort_order, e.version])).toEqual([
+      ['b', 0, 2],
+      ['a', 1, 3]
+    ]);
+    expect(after.sections[1]).toBe(before.sections[1]);
+  });
+
+  it('applies the saved section order', () => {
+    const after = withSectionOrder(profile(), [
+      { id: 's2', sort_order: 0, version: 2 },
+      { id: 's1', sort_order: 1, version: 2 }
+    ]);
+    expect(after.sections.map((s) => [s.id, s.sort_order, s.version])).toEqual([
+      ['s2', 0, 2],
+      ['s1', 1, 2]
+    ]);
+    expect(after.sections[1].entries).toHaveLength(2);
   });
 });

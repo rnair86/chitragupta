@@ -46,3 +46,32 @@ export function withSavedSection(profile: ProfileData, saved: ProfileSection): P
 export function withoutSection(profile: ProfileData, sectionId: string): ProfileData {
   return { ...profile, sections: profile.sections.filter((s) => s.id !== sectionId) };
 }
+
+type Position = { id: string; sort_order: number; version: number };
+
+// `positions` is the whole scope in its new order, as a reorder route answers.
+function inOrder<T extends Position>(rows: T[], positions: Position[]): T[] {
+  return positions.flatMap((position) => {
+    const row = rows.find((r) => r.id === position.id);
+    return row ? [{ ...row, ...position }] : [];
+  });
+}
+
+export function withSectionOrder(profile: ProfileData, positions: Position[]): ProfileData {
+  return { ...profile, sections: inOrder(profile.sections, positions) };
+}
+
+export function withEntryOrder(
+  profile: ProfileData,
+  sectionId: string,
+  positions: Position[]
+): ProfileData {
+  return {
+    ...profile,
+    sections: profile.sections.map((section) =>
+      section.id === sectionId
+        ? { ...section, entries: inOrder(section.entries, positions) }
+        : section
+    )
+  };
+}

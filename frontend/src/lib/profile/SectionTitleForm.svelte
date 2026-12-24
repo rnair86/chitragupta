@@ -58,9 +58,13 @@
   function send(value: string) {
     const client = createApiClient(undefined, memberId);
     if (!base) return client.POST('/api/v1/profile/sections', { body: { title: value } });
+    // Moving a section raises its version without touching anything this form edits, so the loaded
+    // version is used while the title and visibility still match the copy the rename started from.
+    const unchanged = section?.title === base.title && section.is_hidden === base.is_hidden;
+    const expected_version = unchanged ? section.version : base.version;
     return client.PUT('/api/v1/profile/sections/{section_id}', {
       params: { path: { section_id: base.id } },
-      body: { expected_version: base.version, title: value, is_hidden: base.is_hidden }
+      body: { expected_version, title: value, is_hidden: base.is_hidden }
     });
   }
 

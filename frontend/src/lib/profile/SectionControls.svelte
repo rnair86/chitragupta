@@ -300,24 +300,24 @@
 {/if}
 
 <style>
+  /* These sit in the card header beside the section title, so they read as acting on the section. */
   .section-controls {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1);
-    /* Ghost buttons: pull the first label back to the text edge. */
-    margin: calc(-1 * var(--space-2)) 0 var(--space-4) calc(-1 * var(--space-4));
+    /* Ghost buttons: keep the first label close to the title, or to the edge once wrapped. */
+    margin-inline-start: calc(-1 * var(--space-2));
   }
 
-  .section-rename {
-    margin-bottom: var(--space-4);
-  }
-
+  /* The rename form and the refusal notice take a full line of the header. */
+  .section-rename,
   .section-notice {
-    margin-bottom: var(--space-4);
+    flex: 1 0 100%;
   }
 
   .button--ghost {
     min-inline-size: 44px;
+    padding-inline: var(--space-3);
     border-color: transparent;
     background-color: transparent;
     color: var(--ink-secondary);
