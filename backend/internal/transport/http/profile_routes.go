@@ -485,7 +485,7 @@ func registerProfileReorderRoutes(api huma.API, deps apiDeps) {
 }
 
 // EntryFlagFields are the optional display flags of an entry write. Their fields are promoted into
-// the request body.
+// the request body. Exported because Huma skips an unexported embedded type.
 type EntryFlagFields struct {
 	DisplayStyle *string `json:"display_style,omitempty" enum:"full,compact" nullable:"false" doc:"work and volunteer entries only"`
 	IsFeatured   *bool   `json:"is_featured,omitempty" nullable:"false" doc:"skill entries only"`
