@@ -1,0 +1,11 @@
+Excerpt of the Playwright run with the new assertions and before the fix.
+Command: pnpm test:e2e --workers=2 -g "reorders and edits highlights, then deletes|skill group can be edited and deleted"
+
+- Languages will be removed from Skills. Earlier profile revisions keep their copy.
++ Delete this entry? Untitled entry will be removed from Skills. Earlier profile revisions keep their copy.  Delete Entry Keep Entry
+
+4 failed
+  [chromium] profile.spec.ts:654 member adds a work entry, reorders and edits highlights, then deletes it
+  [chromium] profile.spec.ts:1280 a skill group can be edited and deleted on a phone with 44px targets
+  [webkit] profile.spec.ts:654 member adds a work entry, reorders and edits highlights, then deletes it
+  [webkit] profile.spec.ts:1280 a skill group can be edited and deleted on a phone with 44px targets
