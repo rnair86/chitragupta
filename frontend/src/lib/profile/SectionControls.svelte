@@ -244,10 +244,6 @@
     </button>
   {/if}
 </div>
-{#if phone.current}
-  {@render add()}
-{/if}
-
 {#if renaming}
   <div class="section-rename">
     <SectionTitleForm
@@ -287,6 +283,10 @@
       </button>
     {/if}
   </div>
+{/if}
+
+{#if phone.current}
+  {@render add()}
 {/if}
 
 {#if confirming}

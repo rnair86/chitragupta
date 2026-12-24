@@ -581,6 +581,13 @@ test('section actions sit in a menu beside the title, apart from entry actions',
   );
   expect((await box(add)).width).toBeGreaterThan((await box(talks)).width / 2);
 
+  // The rename form sits under the title, above Add Entry.
+  await openMenu(talks);
+  await talks.getByRole('button', { name: 'Rename section Talks' }).click();
+  expect((await box(talks.getByLabel('Section title'))).y).toBeLessThan((await box(add)).y);
+  await talks.getByRole('button', { name: 'Cancel' }).click();
+  await expect(trigger).toBeFocused();
+
   // Desktop: Add Entry then the menu button, on one row.
   await page.setViewportSize({ width: 1280, height: 844 });
   await expect
