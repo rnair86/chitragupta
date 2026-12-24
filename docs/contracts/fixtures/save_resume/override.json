@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "idempotency_key": "acme-override-1",
+  "title": "Acme Corp - Principal Data Engineer",
+  "company": "Acme Corp",
+  "role": "Principal Data Engineer",
+  "content": {
+    "summary_variant_id": "01960a3e-b000-7d00-8000-000000000402",
+    "headline_override": "Principal Data Engineer",
+    "sections": [
+      {
+        "section_id": "01960a3e-8000-7a00-8000-000000000101",
+        "title_override": "Experience",
+        "entries": [
+          {
+            "entry_id": "01960a3e-9000-7b00-8000-000000000201",
+            "highlight_ids": [
+              "01960a3e-a000-7c00-8000-000000000303",
+              "01960a3e-a000-7c00-8000-000000000301"
+            ],
+            "field_overrides": {
+              "position": "Staff Data Engineer"
+            },
+            "highlight_overrides": [
+              {
+                "id": "01960a3e-a000-7c00-8000-000000000301",
+                "text": "Cut nightly batch runtime by 79% (4 hours to 50 minutes)."
+              }
+            ]
+          },
+          {
+            "entry_id": "01960a3e-9000-7b00-8000-000000000203",
+            "highlight_ids": [],
+            "display_style": "compact"
+          }
+        ]
+      }
+    ]
+  }
+}

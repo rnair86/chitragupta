@@ -112,11 +112,11 @@
           "$ref": "#/$defs/uuid"
         },
         "headline_override": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "Replaces the resolved headline; empty string clears it.",
           "type": "string"
         },
         "summary_override": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "Replaces the resolved summary; empty string clears it.",
           "type": "string"
         },
         "sections": {
@@ -140,7 +140,7 @@
           "$ref": "#/$defs/uuid"
         },
         "title_override": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "Replaces the section title on this resume.",
           "type": "string"
         },
         "entries": {
@@ -170,7 +170,7 @@
           }
         },
         "display_style": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "Overrides display_style for this resume (work and volunteer entries only).",
           "type": "string",
           "enum": [
             "full",
@@ -178,18 +178,18 @@
           ]
         },
         "is_featured": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "Overrides is_featured for this resume (skill entries only).",
           "type": "boolean"
         },
         "field_overrides": {
-          "description": "Phase 10. Rejected with unsupported_field before then. Keys are the entry type's text, longtext, date, url and enum fields.",
+          "description": "Keys are the entry type's text, longtext, date, url and enum fields.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
           }
         },
         "highlight_overrides": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "Overrides the text of selected highlights by ID (entries with highlights only).",
           "type": "array",
           "maxItems": 100,
           "items": {

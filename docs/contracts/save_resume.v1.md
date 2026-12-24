@@ -1,11 +1,11 @@
 # save_resume.v1
 
-* **Status:** Proposed, awaiting maintainer approval (see Approval).
+* **Status:** Approved (Phase 6 baseline); Phase 10 override activation proposed, awaiting maintainer approval (see Approval).
 * **Binding source:** `docs/system_design.md` §5.3 (document tables), §6.4 (versions), §7.1 (documents and saving), §7.2 (templates), §9.1 to §9.3 (scopes, contract rules, contract files) and §11.5 (limits). If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** MCP `tools/call` for `save_resume`, `list_documents` and `get_document`, and the Phase 6 REST routes `GET /api/v1/documents` and `GET /api/v1/documents/{document_id}` (`rest-routes.md` section 6), from Phase 6 on.
 * **Related contracts:** `resume-content.v1.md` (what a revision freezes), `template-data.v1.md` (what a template reads), `mcp-tools.md` (transport, scopes, envelopes), `errors.v1.md` (error body).
 * **Machine-readable parts:** `schemas/save_resume.v1.input.schema.json` (input shape) and `schemas/save_resume.v1.outputs.schema.json` (result shapes). The fixtures under `fixtures/` are the worked examples of this contract and must stay valid against these schemas.
-* **Out of scope:** storage and handlers (CHIT-25, CHIT-26), the built-in template (CHIT-24), rendering (`render_document.v1`, Phase 7), the editor and its overrides UI (Phase 10), theme controls (Phase 11) and cover letters (`save_cover_letter.v1`, Phase 12).
+* **Out of scope:** storage and handlers (CHIT-25, CHIT-26), the built-in template (CHIT-24), rendering (`render_document.v1`, Phase 7), browser save routes and local drafts (`rest-routes.md` section 10, Phase 10), theme controls (Phase 11) and cover letters (`save_cover_letter.v1`, Phase 12).
 
 `save_resume` stores a tailored resume as a new revision. The agent sends **references** (section, entry, highlight and summary-variant IDs from `get_profile`); the server resolves them against the member's live Master Profile and **freezes** the resolved text into the revision, so later profile edits never change a saved resume (design §7.1).
 
@@ -83,10 +83,10 @@ Each `entries` item:
 | --- | --- | --- | --- |
 | `entry_id` | UUID, required | 6 | A live entry of the enclosing section. |
 | `highlight_ids` | array of UUIDs, optional, at most 100 | 6 | The highlights to print, **in print order**. Each must be a current highlight of this entry, at most once. **Omitted:** every highlight, in profile order. **`[]`:** no highlights. Not allowed, even as `[]`, on an entry type without a `highlights` field (`skill`, `certificate`, `award`, `publication`, `language`, `interest`): `invalid_input`. The request does not carry the entry type, so this is checked during reference resolution (section 2.7, step 8). |
-| `display_style` | `"full"` or `"compact"`, optional | 10 | Overrides the entry's profile default for this resume. |
-| `is_featured` | boolean, optional | 10 | Overrides the entry's profile default for this resume. |
-| `field_overrides` | object, optional | 10 | Keys are the entry type's `text`, `longtext`, `date`, `url` and `enum` fields. A non-empty value (after trimming) follows that field's kind rule (`rest-routes.md` section 4.3). An empty value removes an optional field from this resume and skips the kind rule; on a required field it is `invalid_input`: "is required". |
-| `highlight_overrides` | array, optional, at most 100 | 10 | `[{ "id", "text" }]`. Each `id` must also be in this entry's `highlight_ids` (or, when `highlight_ids` is omitted, be a highlight of the entry). `text` follows the `highlights` kind rule: a trimmed single line of 1 to 2,000 characters. |
+| `display_style` | `"full"` or `"compact"`, optional | 10 | Overrides the entry's profile default for this resume. Allowed only on `work` and `volunteer` entries (matching Phase 9 profile rules); on any other entry type it is `invalid_input` ("is not allowed for this entry type"), checked in step 8. |
+| `is_featured` | boolean, optional | 10 | Overrides the entry's profile default for this resume. Allowed only on `skill` entries (matching Phase 9 profile rules); on any other entry type it is `invalid_input` ("is not allowed for this entry type"), checked in step 8. |
+| `field_overrides` | object, optional | 10 | Keys are the entry type's `text`, `longtext`, `date`, `url` and `enum` fields (`list`, `highlights` and `custom` are not overridable; unknown or non-overridable keys are `invalid_input` on `...field_overrides.<key>`, checked in step 8). A non-empty value (after trimming) follows that field's kind rule (`rest-routes.md` section 4.3). An empty value removes an optional field from this resume and skips the kind rule; on a required field it is `invalid_input`: "is required". An empty `{}` object is accepted as no field overrides. |
+| `highlight_overrides` | array, optional, at most 100 | 10 | `[{ "id", "text" }]`, no duplicate `id`. Not allowed (even as `[]`) on an entry type without a `highlights` field (`invalid_input`, step 8). Each `id` must be in this entry's `highlight_ids` (or, when `highlight_ids` is omitted, be a current highlight of the entry); otherwise `invalid_input` on `...highlight_overrides[k].id` ("must be a selected highlight of this entry", step 8). `text` follows the `highlights` kind rule: a trimmed single line of 1 to 2,000 characters. |
 
 ### 2.4 Fields for later phases
 
@@ -95,7 +95,7 @@ Every field marked Phase 10 or 11 above has a fixed shape now, so agents and the
 * Until its phase ships, a later-phase field that is **present** (any value, including `null`) is rejected with `unsupported_field`, `field` set to its path, message "This field is not supported yet".
 * A key that this contract does not define at all is `invalid_input` with `field` set to its path, message "Unknown field" (`rest-routes.md` section 2).
 * **One failure is reported.** Keys are checked in a fixed order: the top-level keys in the order of section 2.1, then `content`'s keys in the order of section 2.3, then each section and entry in array order, each in the order of its table. The first unknown key wins; if there is none, the first later-phase key. Unknown keys appear in no table, so within one object they are taken in UTF-8 byte order of their names (of `"zeta"` and `"alpha"`, `alpha` is reported). The check does not look inside the value of a later-phase key, so `"theme_overrides": { "bogus": 1 }` is `unsupported_field` on `theme_overrides`. The fixed order means the result never depends on how a decoder orders object keys.
-* When a phase ships, its fields start being accepted with no `schema_version` change, and this file's phase column is the record of when.
+* When a phase ships, its fields start being accepted with no `schema_version` change, and this file's phase column is the record of when. From Phase 10, `headline_override`, `summary_override`, `title_override`, `display_style`, `is_featured`, `field_overrides` and `highlight_overrides` are accepted; only `theme_overrides` (Phase 11) remains rejected with `unsupported_field`.
 
 ### 2.5 `schema_version`
 
@@ -138,7 +138,13 @@ The first failing step decides the response. Nothing is written unless every ste
 1. Resolve `summary_variant_id`, then every `section_id` and `entry_id`, in input order. An ID is unresolved when it is unknown, another member's or soft-deleted.
 2. For each **resolved** entry whose type has a `highlights` field, resolve its `highlight_ids` in order; a highlight ID is unresolved when it is not a current highlight of that entry. The `highlight_ids` of an unresolved entry, and of an entry whose type has no `highlights` field, are not resolved.
 3. If any ID is unresolved, the call fails with `not_found` and one `details` item per ID in the order found, `{ "field": "<path>", "message": "<id> not found" }`, worded the same for every reason so nothing about other members leaks.
-4. Otherwise, in input order, the first of these is `invalid_input`: an entry that is a live entry of another section ("is not in this section"), or `highlight_ids` present on an entry whose type has no `highlights` field, even as `[]` ("is not allowed for this entry type").
+4. Otherwise, in input order, the first of these is `invalid_input`:
+   * an entry that is a live entry of another section ("is not in this section"),
+   * `highlight_ids` or `highlight_overrides` present on an entry whose type has no `highlights` field, even as `[]` ("is not allowed for this entry type"),
+   * `display_style` on an entry whose type is not `work` or `volunteer` ("is not allowed for this entry type"),
+   * `is_featured` on an entry whose type is not `skill` ("is not allowed for this entry type"),
+   * a `field_overrides` key that is not a `text`, `longtext`, `date`, `url` or `enum` field of that entry's type, or whose value fails that field's kind rule, or an empty value on a required field,
+   * a `highlight_overrides` item whose `id` is not among that entry's selected highlights ("must be a selected highlight of this entry").
 
 **Error paths.** `save_resume` is a single-item input, so `index` is omitted and `field` carries the full path with zero-based bracketed positions, for example `content.sections[0].entries[1].highlight_ids[2]` (`errors.v1.md` section 1).
 
@@ -156,7 +162,7 @@ The files under `schemas/` are the reference for implementers, tests and fixture
 ## 3. What a save does
 
 1. **Resolve and freeze.** The selection is resolved against the member's live profile inside the save transaction and frozen into `content_json` (`resume-content.v1.md`), together with the document's `title`, `company` and `role` after this save. The revision records `source_profile_revision_id`: the member's latest profile revision at that moment, or `null` if they have none.
-2. **Template and theme.** The revision records the document's `template_id` and `template_version`, and `theme_snapshot_json`: the template version's default theme merged with the document's theme overrides (`template-data.v1.md` section 3.3). In Phase 6 the overrides are always `{}`.
+2. **Template and theme.** The revision records the document's `template_id`, `template_version`, `theme_overrides_json` (from Phase 10, `rest-routes.md` section 10.1; `{}` when none) and `theme_snapshot_json`: the template version's default theme merged with the document's theme overrides (`template-data.v1.md` section 3.3). In Phases 6 to 10 the overrides are `{}`.
 3. **Append.** One `document_revisions` row (`created_by: "agent"`, `api_token_id`, `content_schema_version: 1`) and the document head (`version`, `title`, `company`, `role`, `jd_text`, `updated_at`) are written in one transaction (design §3.4). The head's `version` always equals its latest revision's.
 4. **Every save appends.** Unlike profile saves, a save whose content equals the latest revision's still appends a revision. Retries are made safe by `idempotency_key`, not by content comparison.
 5. **No rendering.** `save_resume` never compiles the template. Compile errors surface in Phase 7 from `render_document`.
@@ -379,17 +385,21 @@ Input: the create input with `"schema_version": 2`.
 
 ### 9.7 A later-phase field
 
-Input: the create input with `"title_override": "Experience"` on the first section, before Phase 10.
+Input: the create input with `"theme_overrides": { "accent_color": "#112233" }` before Phase 11.
 
 ```json
 {
   "error": {
     "code": "unsupported_field",
     "message": "Some fields are not supported yet",
-    "details": [{ "field": "content.sections[0].title_override", "message": "This field is not supported yet" }]
+    "details": [{ "field": "theme_overrides", "message": "This field is not supported yet" }]
   }
 }
 ```
+
+### 9.7a Phase 10 content overrides
+
+Input (`fixtures/save_resume/override.json`): sets `headline_override`, `title_override`, `display_style: "compact"`, `field_overrides` (`position`), and `highlight_overrides` on `…0301`. The frozen output is `fixtures/resume-content.v1/override.json`, which keeps both `overrides` and the pre-override `source` values. Sending `display_style` on a `skill` entry or `is_featured` on a `work` entry returns `invalid_input` ("is not allowed for this entry type").
 
 ### 9.8 Stale version
 
@@ -441,4 +451,5 @@ Proposed together with `resume-content.v1.md`, `template-data.v1.md` and the Pha
 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
-| rnair86 (maintainer) | pending | |
+| rnair86 (maintainer) | approved (Phase 6 baseline) | 2026-12-13 |
+| rnair86 (maintainer) | pending (Phase 10 MCP content overrides activation) | |
