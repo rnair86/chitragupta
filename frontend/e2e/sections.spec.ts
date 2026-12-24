@@ -563,5 +563,10 @@ test('section actions sit in the heading row, apart from entry actions', async (
     () => document.documentElement.scrollWidth - window.innerWidth
   );
   expect(overflow).toBeLessThanOrEqual(0);
+  // The entry actions wrap on the narrowest phones instead of squeezing their icons away.
+  for (const name of ['Edit One', 'Delete One']) {
+    const icon = talks.getByRole('button', { name }).locator('svg');
+    expect((await icon.boundingBox())!.width).toBeGreaterThanOrEqual(16);
+  }
   guards.assertClean();
 });
