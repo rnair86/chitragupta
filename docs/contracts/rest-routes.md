@@ -1,9 +1,9 @@
 # rest-routes
 
-* **Status:** Approved (see Approval).
+* **Status:** Approved through Phase 9; Phase 10 proposed, awaiting maintainer approval (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (core rules), §9.2 and §9.3 (contract rules and files), §10 (security), §11.5 (limits) and §11.6 (user lifecycle). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** every failure uses the body in `errors.v1.md`. This file says which status and code a route returns; that file defines the shape.
-* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8 and Phase 9 routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
+* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8 and Phase 9 routes are binding detail. Phase 10 (section 10) is proposed and becomes binding once approved. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
 
 ## 1. Conventions
 
@@ -853,11 +853,255 @@ An agent renamed the second section, so it is at version 2. The page, loaded ear
 
 No section moves. The SPA reads `GET /profile` again.
 
-## 10. Test-only route
+## 10. Phase 10 routes (browser tailoring editor and saves)
+
+Browser resume create, copy, append and restore, plus the `localStorage` draft contract. All four routes are `session`, role `user`, require `X-Chitragupta-Member` (section 1), are not gate exempt, are wrapped by `CrossOriginProtection` and return `Cache-Control: no-store`. Browser document writes do not count against MCP `WRITE_RATE`.
+
+| Method and path | Success | Failures |
+| --- | --- | --- |
+| `POST /documents` | 201 | 400, 401, 403, 404, 409 |
+| `POST /documents/{document_id}/copy` | 201 | 400, 401, 403, 404, 409 |
+| `POST /documents/{document_id}/revisions` | 200 | 400, 401, 403, 404, 409 |
+| `POST /documents/{document_id}/revisions/{version}/restore` | 200 | 400, 401, 403, 404, 409 |
+
+Every route can also return 413, 421, 500 and a cross-origin 403. A signed-in `admin` gets 403 `forbidden`. An unknown, malformed or another member's `document_id`, or a missing `base_version` or restore `version`, is 404 `not_found`. A document whose `kind` is not `resume` is 400 `invalid_input` on `field: document_id` ("is not a resume").
+
+### 10.1 Storage additions (Phase 10)
+
+Migration `0010_document_revision_save_metadata.sql` adds three nullable columns to `document_revisions`:
+
+* `request_key TEXT` (browser per-attempt retry key; `NULL` for MCP and pre-Phase 10 revisions), with a partial index `document_revisions_request_key ON document_revisions(request_key) WHERE request_key IS NOT NULL`.
+* `request_hash TEXT` (lowercase hex SHA-256 of the canonical request; `NULL` when `request_key` is `NULL`).
+* `theme_overrides_json TEXT CHECK (theme_overrides_json IS NULL OR json_valid(theme_overrides_json))` (explicit theme overrides stored per revision; `NULL` on pre-Phase 10 revisions, which fall back to `documents.theme_overrides_json`).
+
+The token-scoped `idempotency_keys` table is not used for browser saves.
+
+### 10.2 Per-attempt retry key and check order
+
+Every browser document write requires `request_key`: a string of 1 to 128 characters from `A-Z a-z 0-9 . _ : -`, generated once per save attempt with `crypto.getRandomValues`.
+
+* **Request hash:** lowercase hex SHA-256 of `<operation>\n<target>\n<RFC 8785 canonical JSON of the decoded body without request_key>`, taken before trimming. `<operation>` is `create`, `copy`, `append` or `restore`; `<target>` is `""` for create, `<document_id>` for copy and append, and `<document_id>:<version>` for restore.
+* **Profile ownership rule:** carried units (`refresh*: false`) resolve IDs directly from `base_version` without a live profile lookup, so soft-deleted or removed profile items stay usable in append and copy. For newly added or refreshed units (`refresh*: true`, or `POST /documents` create), every profile lookup (`summary_variant_id`, `section_id`, `entry_id`, `highlight_ids`) is scoped to the signed-in member's `user_id`. An unknown or foreign profile ID always returns 404 `not_found` (indistinguishable from missing). Soft-deleted or removed source conflicts (section 10.4) apply only to rows owned by the signed-in member or IDs proven by `base_version`.
+* **Check order inside the single-writer transaction (`InTx`):**
+  1. Re-check the session and user credential (section 9): 401 if gone/expired/disabled, 403 if password-gated or wrong role.
+  2. Look up `request_key` across the signed-in member's `document_revisions` (joined through `documents.user_id`):
+     * Same `request_key` and `request_hash`: rebuild and return `{ outcome, document, revision }` from the originally created revision and the current document head with the operation's success status (201 or 200), and write nothing, even if another revision was appended since.
+     * Same `request_key` with a different `request_hash`: 409 `idempotency_key_reused` and write nothing.
+  3. Target document exists, belongs to the member and has `kind: "resume"` (copy, append, restore).
+  4. `expected_version` equals `documents.version` (append, restore); mismatch is 409 `conflict` on `field: expected_version`.
+  5. `base_version` (copy, append) or path `{version}` (restore) exists on the target document (404).
+  6. Resolve draft against `base_version` and the signed-in member's live profile, enforcing ownership (404 for unknown/foreign IDs) and source-change checks (section 10.4).
+  7. Insert `document_revisions` (`created_by: "user"`, `api_token_id: null`, `request_key`, `request_hash`, `theme_overrides_json`) and update `documents` head in the same transaction.
+
+### 10.3 Browser draft `content` shape
+
+Used by create, copy and append (and reused by Phase 11 preview). One server function resolves the draft into `resume-content.v1` (`resume-content.v1.md` section 2.3).
+
+```json
+{
+  "basics": {
+    "refresh_contact": false,
+    "summary_variant_id": "01960a3e-b000-7d00-8000-000000000402",
+    "refresh_introduction": false,
+    "headline_override": "Principal Data Engineer",
+    "summary_override": "Builds resilient streaming platforms."
+  },
+  "sections": [
+    {
+      "section_id": "01960a3e-8000-7a00-8000-000000000101",
+      "refresh_title": false,
+      "title_override": "Experience",
+      "entries": [
+        {
+          "entry_id": "01960a3e-9000-7b00-8000-000000000201",
+          "refresh": false,
+          "highlight_ids": [
+            "01960a3e-a000-7c00-8000-000000000303",
+            "01960a3e-a000-7c00-8000-000000000301"
+          ],
+          "display_style": "full",
+          "field_overrides": { "position": "Senior Data Engineer" },
+          "highlight_overrides": [
+            { "id": "01960a3e-a000-7c00-8000-000000000301", "text": "Cut nightly batch runtime by 79%." }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+* **`basics` (required):**
+  * `refresh_contact` (boolean, required; must be `true` on `POST /documents` create). When `true`, `expected_contact` (`{ name, email, phone, location, links, custom }`, the pre-override live profile contact values loaded by the editor) is required so the server can detect contact changes without false positives from unrelated `profile_basics` edits.
+  * `summary_variant_id` (UUID, optional; omitted means no summary variant).
+  * `refresh_introduction` (boolean, required; must be `true` on create, whenever `summary_variant_id` differs from `base_version`, or whenever `base_version`'s `basics.overrides.headline` is present while `headline_override` is absent from this request, or `basics.overrides.summary` is present while `summary_override` is absent from this request; sending `""` is an active override and does not require a refresh). When `true`, `expected_introduction` (`{ headline, summary? }`, the pre-override live profile Introduction values loaded by the editor) is required for source-change checks.
+  * `headline_override` and `summary_override` (optional strings): same length and clearing rules as `save_resume.v1.md` section 2.3.
+* **`sections` (required array, max 50, in print order):**
+  * `section_id` (UUID, required, unique across `sections`).
+  * `refresh_title` (boolean, required; must be `true` for a section not in `base_version` or when `base_version`'s section `overrides.title` is present while `title_override` is absent from this request). When `true`, `expected_section_title` (the pre-override live profile section `title` loaded by the editor) is required for source-change checks.
+  * `title_override` (optional string, 1 to 200 trimmed single line; `""` is 400 `invalid_input`).
+  * `entries` (required array, max 200, in print order):
+    * `entry_id` (UUID, required, unique across the whole resume). A newly added entry (`entry_id` not in `base_version`) must be a live entry of the enclosing `section_id`, and a carried entry (`entry_id` in `base_version`) must sit in a section with the same `entry_type` as its section in `base_version`; violating either is 400 `invalid_input` on `content.sections[i].entries[j].entry_id`.
+    * `refresh` (boolean, required; must be `true` for an entry not in `base_version`, when adding a highlight not carried in `base_version`, or when any overridden attribute (`display_style`, `is_featured`), field key (in `overrides.fields`) or highlight ID (in `overrides.highlights`) present in `base_version`'s entry `overrides` is absent from the corresponding field (`display_style`, `is_featured`, `field_overrides`, `highlight_overrides`) of this request). When `true`, `expected_entry` (`{ display_style, is_featured, data }`, the pre-override live profile entry values loaded by the editor) is required for source-change checks (comparing canonical content ensures a profile reorder that only bumps `profile_entries.version` never blocks a save).
+    * `highlight_ids` (optional array of UUIDs, max 100, in print order), `display_style` (`work`/`volunteer` only), `is_featured` (`skill` only), `field_overrides` and `highlight_overrides`: same validation rules as `save_resume.v1.md` section 2.3. On a carried entry (`refresh: false`), omitting `highlight_ids` keeps the base revision's carried highlights in carried order (never pulling live profile highlights), any supplied `highlight_ids` item must exist in the base revision's carried highlights for that entry, and `highlight_overrides` IDs are validated against that effective carried highlight selection.
+* Breaking any "must be `true`" refresh rule or omitting a required `expected_*` field returns 400 `invalid_input` on that flag or expectation path (for example `content.sections[0].entries[1].expected_entry`).
+* The server never stores `expected_contact`, `expected_introduction`, `expected_section_title` or `expected_entry`; it compares them canonically against the live profile and freezes directly from the live profile or the stored `base_version`.
+
+### 10.4 Source conflicts
+
+For every unit with `refresh_contact`, `refresh_introduction`, `refresh_title` or `refresh` set to `true` (and every unit on `POST /documents` create), the server first verifies profile ownership scoped to the signed-in member's `user_id` (unknown or foreign IDs return 404 `not_found`, never leaking cross-user rows), and then checks the loaded pre-override expectation against the member's live profile inside the write transaction:
+
+* `content.basics.contact`: canonical `expected_contact` differs from live `profile_basics` contact fields.
+* `content.basics.introduction`: `summary_variant_id` is absent from live `profile_basics.summary_variants` **and** was carried by `base_version` (proving prior ownership; otherwise an absent `summary_variant_id` returns 404 `not_found`), or canonical `expected_introduction` differs from what the live profile resolves for `summary_variant_id` (including `basics.title` when the variant has no headline).
+* `content.sections[i].title`: the member's own `profile_sections` row was soft-deleted, or `expected_section_title` differs from live section `title`.
+* `content.sections[i].entries[j]`: the member's own `profile_entries` row was soft-deleted, or canonical `expected_entry` differs from live `{ display_style, is_featured, data }`. When an entry is refreshed (`refresh: true`), any highlight carried by `base_version` that was deleted from the live entry is dropped along with its `highlight_overrides` item (`resume-content.v1.md` section 2.3), while an unknown highlight ID never carried by `base_version` returns 404 `not_found`.
+
+If one or more checks fail, the server writes nothing and returns 409 `conflict` listing every changed item:
+
+```http
+409 Conflict
+
+{
+  "code": "conflict",
+  "message": "Your profile changed since the editor loaded it",
+  "details": [
+    { "field": "content.basics.contact", "message": "profile contact details changed since you loaded them" },
+    { "field": "content.sections[0].entries[1]", "message": "profile entry changed since you loaded it" }
+  ]
+}
+```
+
+The document head does not move. The editor reloads `GET /profile`, keeps the draft, shows the updated profile text for review, and the user saves again as the same next version (with a new `request_key`) or removes the item. Unrelated profile edits never block a save.
+
+### 10.5 Routes
+
+All four routes return a browser document write result `{ "outcome", "document", "revision" }`:
+
+* `outcome`: `"created"`, `"copied"`, `"appended"` or `"restored"` (a browser-specific enum separate from `save_resume.v1.md` section 4).
+* `document`: the document head in the shape of `save_resume.v1.md` section 7.1.
+* `revision`: the revision metadata in the shape of `save_resume.v1.md` section 7.2 (`created_by: "user"`, `api_token_id: null`, `api_token_name: null`).
+
+Validation and untrusted-text rules for `title`, `company`, `role` and `jd_text` follow `save_resume.v1.md` section 2.1 (200-character trimmed single line for `title`, `company` and `role`; 65,536-byte UTF-8 cap with CRLF normalization for `jd_text`, never logged, never rendered as HTML and never passed to templates).
+
+* **`POST /documents` (create, 201):**
+  * Request: `{ request_key, title, company?, role?, jd_text?, content }`. `title` is required; omitted `company`, `role` or `jd_text` defaults to `""`.
+  * Creates a new resume on the built-in `resume-classic` latest version with `theme_overrides_json: "{}"` and `outcome: "created"`. All units resolve from the live profile; `source_profile_revision_id` is the member's latest profile revision (or `null` if none).
+* **`POST /documents/{document_id}/copy` (copy, 201):**
+  * Request: `{ request_key, base_version, title, company?, role?, jd_text?, content }`. `title` is required; omitted `company`, `role` or `jd_text` defaults to `""` (nothing is copied from the source head's `jd_text`).
+  * Creates a new resume (`outcome: "copied"`) copying `template_id`, `template_version`, `theme_overrides_json` (falling back to head `theme_overrides_json` if `NULL`) and `theme_snapshot_json` from `base_version` of `{document_id}`. Carries frozen text from `base_version`; source document is unchanged.
+* **`POST /documents/{document_id}/revisions` (append, 200):**
+  * Request: `{ request_key, base_version, expected_version, title, company?, role?, jd_text?, content }`. `title` is required; omitted `company` or `role` defaults to `""` (so clearing them in the draft always clears them on the saved head). On a normal append (`base_version == expected_version`), omitted `jd_text` keeps the head's `jd_text` and a supplied value replaces it.
+  * Appends revision `expected_version + 1` (`outcome: "appended"`). Carries frozen text from `base_version`.
+  * **Normal append template and theme (`base_version == expected_version`):** keeps the document head's current `template_id`, `template_version` and `theme_overrides_json`, and freezes `theme_snapshot_json` from that template version's default theme merged with `theme_overrides_json` (the head's template version never auto-upgrades on save).
+  * **Stale save (`base_version < expected_version`):** when the user chooses "Save mine as vN+1" after comparing against a newer version, the new revision takes `title`, `company` and `role` from the request, and takes `template_id`, `template_version`, `theme_overrides_json` (falling back to head if `NULL`) and `theme_snapshot_json` from `base_version`, updating the document head's `template_id`, `template_version` and `theme_overrides_json` to match. `documents.jd_text` stays as on the current head: `jd_text` must be omitted when `base_version < expected_version` (supplying `jd_text` on a stale append is 400 `invalid_input` on `field: jd_text`).
+  * A stale `expected_version` returns 409 `conflict`:
+
+```http
+409 Conflict
+
+{
+  "code": "conflict",
+  "message": "The document changed since you loaded it",
+  "details": [{ "field": "expected_version", "message": "document changed since you loaded it" }]
+}
+```
+
+* **`POST /documents/{document_id}/revisions/{version}/restore` (restore, 200):**
+  * Request: `{ request_key, expected_version }`.
+  * Appends revision `expected_version + 1` (`outcome: "restored"`), copying `content_json`, `content_schema_version`, `template_id`, `template_version`, `theme_overrides_json` (falling back to head if `NULL`), `theme_snapshot_json` and `source_profile_revision_id` from `{version}`. Updates head `title`, `company` and `role` from the restored revision's frozen `content.document`, updates head template and theme overrides, and leaves `documents.jd_text` unchanged.
+
+### 10.6 Example exchanges
+
+**Reorder-only append after a profile edit:** version 1 is `fixtures/resume-content.v1/create.json`, and entry `…0201` was edited in the profile afterwards. The browser swaps the order of `…0203` and `…0201` while keeping section `…0104` (entry `…0205`) intact and setting all `refresh*` flags to `false` (`fixtures/browser_documents/reorder-only.request.json`):
+
+```http
+POST /api/v1/documents/01960a40-2000-7000-8000-000000000801/revisions
+X-Chitragupta-Member: 01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e60
+
+{
+  "request_key": "req-reorder-01",
+  "base_version": 1,
+  "expected_version": 1,
+  "title": "Acme Corp - Senior Data Engineer",
+  "company": "Acme Corp",
+  "role": "Senior Data Engineer",
+  "content": {
+    "basics": {
+      "refresh_contact": false,
+      "summary_variant_id": "01960a3e-b000-7d00-8000-000000000402",
+      "refresh_introduction": false
+    },
+    "sections": [
+      {
+        "section_id": "01960a3e-8000-7a00-8000-000000000101",
+        "refresh_title": false,
+        "entries": [
+          { "entry_id": "01960a3e-9000-7b00-8000-000000000203", "refresh": false },
+          { "entry_id": "01960a3e-9000-7b00-8000-000000000201", "refresh": false }
+        ]
+      },
+      {
+        "section_id": "01960a3e-8000-7a00-8000-000000000104",
+        "refresh_title": false,
+        "entries": [
+          { "entry_id": "01960a3e-9000-7b00-8000-000000000205", "refresh": false }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Response: `200 OK` with `outcome: "appended"`, `document.version: 2`, `revision.version: 2`, `revision.source_profile_revision_id: null`, and frozen content matching `fixtures/browser_documents/reorder-only.content.json` (every carried field and highlight text byte-identical to `fixtures/resume-content.v1/create.json`).
+
+**Lost response retry:** the connection drops before the browser reads the `200 OK` above, and an agent meanwhile appends version 3. When the browser resends the exact stored request with `"request_key": "req-reorder-01"`, the server matches `request_key` and `request_hash` before checking `expected_version`, writes no revision, and returns `200 OK` with `outcome: "appended"`, `document.version: 3` (current head) and `revision.version: 2` (the revision originally created by `req-reorder-01`).
+
+**Reused retry key with a different payload:** sending `"request_key": "req-reorder-01"` with a changed `title`:
+
+```http
+409 Conflict
+
+{
+  "code": "idempotency_key_reused",
+  "message": "This request key was already used with a different request"
+}
+```
+
+### 10.7 Local draft storage contract (`localStorage`)
+
+Unsaved editor drafts live only in the browser's `localStorage` (plain HTTP has no `navigator.locks` or `crypto.randomUUID()`, so IDs use `crypto.getRandomValues`).
+
+* **Keys:**
+  * Draft: `chitragupta.draft.<user_id>.<draft_id>` (`<draft_id>` is a 32-hex-character random ID).
+  * Sign-out epoch: `chitragupta.signout.<user_id>` (monotonic token written on explicit sign out).
+* **Stored JSON record:** `{ schema_version: 1, draft_id, user_id, writer_tab_id, claimed_at, signout_epoch, operation, document_id, source_document_id, base_version, expected_version, draft_generation, updated_at, metadata, content, pending_request }`.
+  * `operation` is `"create"`, `"copy"` or `"append"`. For `"create"`, `document_id`, `source_document_id`, `base_version` and `expected_version` are `null`. For `"copy"`, `document_id` is `null` and `source_document_id` + `base_version` identify the source revision being copied (so a recovered copy draft never saves into the source document). For `"append"`, `source_document_id` is `null` and `document_id`, `base_version` and `expected_version` identify the target document and versions.
+  * `draft_generation` is a monotonic integer incremented on every local edit and persisted with every draft write so reopened tabs can compare it against `pending_request.draft_generation`.
+* **Tab ownership, claim and forking:** each tab generates a fresh `writer_tab_id` in memory on every page load (never stored in `sessionStorage`, which browsers clone when a tab is duplicated).
+  * **Distinct draft key per editing session:** a tab never writes into a draft key created by another tab. When a user opens a recovered draft from the picker, the tab immediately forks on Open (before any edit or pending-request replay), allocating a fresh `draft_id` with its own `writer_tab_id` and `claimed_at`, copying the complete source record including `pending_request`, and recording `recovered_from: { draft_id, writer_tab_id, draft_generation }`. Two live tabs opening or editing the same draft therefore never race on the same `localStorage` key and never overwrite an idle live tab's draft. The original `recovered_from.draft_id` record is removed only when the user explicitly discards it or after the forked draft saves cleanly and the original record's `writer_tab_id` and `draft_generation` both still match `recovered_from`.
+  * **Writing an active draft:** before every write to `chitragupta.draft.<user_id>.<draft_id>`, the tab reads `chitragupta.signout.<user_id>` and the current draft record. If the sign-out marker differs from the tab's `signout_epoch`, the tab aborts the write and clears in-memory draft state. If the stored record exists with a different `writer_tab_id`, the tab allocates a new `draft_id` and writes under the new key. Immediately after writing, the tab re-reads `chitragupta.signout.<user_id>`; if sign out raced with the write, the tab deletes the key it just wrote and clears in-memory state.
+* **Recovery picker:** opening a document scans `chitragupta.draft.<user_id>.*` for `"append"` drafts matching `document_id`; opening the Copy flow or New Resume screen scans `"copy"` drafts (matching `source_document_id` or all copies, clearly labelled as a copy) and `"create"` drafts. Any record whose `signout_epoch` differs from the current `chitragupta.signout.<user_id>` marker is deleted and excluded during recovery. When more than one draft exists, the editor offers a picker showing title, operation, `base_version` and `updated_at`, with Open and Discard actions. Another user signing in on the same browser only scans their own `<user_id>` prefix and is never offered another member's drafts.
+* **Pending request replay and cleanup:** before sending a save, the editor writes `pending_request` (`{ operation, target, body, draft_generation }`) into the draft record.
+  * Network error, lost response, 5xx, 401, password-gate 403 or member-mismatch 409 keeps `pending_request`. While `pending_request` is set, the editor replays that exact request before any new save; edits typed afterwards increment `draft_generation` and stay unsaved.
+  * Success (200/201) clears `pending_request`, sets `operation` to `"append"`, sets `document_id` to `document.id` and `source_document_id` to `null` (for `create` and `copy`), and advances both `base_version` and `expected_version` to `revision.version` (never `document.version`, so a replayed save after a concurrent append still triggers stale-save compare on the next save). If this was a stale save (`base_version < expected_version`) whose draft had an unsaved `jd_text` change (omitted from the stale append to keep the head's `jd_text`), the draft is kept in `localStorage` against the newly saved revision with only that unsaved `jd_text` edit remaining, even when `draft_generation` matches `pending_request.draft_generation`, so the user can explicitly save or discard it on the new head. Otherwise, if `draft_generation` still matches `pending_request.draft_generation`, the draft is removed from `localStorage`; if newer edits were typed while the save was in flight, they remain as a draft on `revision.version`.
+  * Any other 4xx (`invalid_input`, `not_found`, `idempotency_key_reused`, `conflict` on `expected_version` or source) clears `pending_request` and keeps the draft open for user action.
+  * **Late responses:** each request is tagged with a monotonic client `attempt_id` and `member_id`; a response arriving after discard, sign-out, member switch or a newer attempt is ignored.
+* **Sign out vs session expiry:** explicit sign out warns when any `chitragupta.draft.<user_id>.*` key exists, then runs in order: (1) broadcast a sign-out signal on a same-origin `BroadcastChannel` (`chitragupta.auth`) so active tabs immediately stop autosaving and clear in-memory drafts even if storage writes fail, (2) delete all `chitragupta.draft.<user_id>.*` keys, (3) write a new `chitragupta.signout.<user_id>` epoch (catching `QuotaExceededError` rather than aborting), and (4) unconditionally run a final deletion sweep of `chitragupta.draft.<user_id>.*`. Other tabs also listen to `window`'s `storage` event for `chitragupta.signout.<user_id>` as a fallback. Session expiry (401) leaves all drafts untouched so signing back in recovers them; drafts have no automatic expiry (on a shared device, members should sign out explicitly to clear local drafts).
+* **Storage blocked or full:** `QuotaExceededError` or `SecurityError` shows an "Autosave is off" notice (stating that edits and any pending retry survive only while the tab stays open, and to check saved versions after reopening). Saving continues normally using in-memory `pending_request` state; the editor never silently evicts another draft.
+
+### 10.8 Required checks
+
+* Each route: anonymous (401), password-gated (403), admin (403), unknown or foreign `document_id` (404), unknown or foreign profile IDs (404), non-resume document kind (400), wrong-section or wrong-`entry_type` entry (400), missing or mismatched member header (409 on `member`), cross-origin `POST` (403), and credential re-check inside the write transaction.
+* Cross-user retry isolation: another member sending the same `request_key` never replays or collides with the first member's revision.
+* Reorder-only append after a profile edit keeps carried text byte-identical (`fixtures/browser_documents/reorder-only.request.json`, `fixtures/browser_documents/reorder-only.content.json`).
+* Stale head (`expected_version` 409), source conflict (409 listing each changed unit, and reorder-only profile version bumps do not trigger 409), reused retry key (`idempotency_key_reused` 409), and lost-response exact replay (200 returning original `revision.version` without creating a second revision).
+* Local draft tests: two tabs editing or recovering the same document never overwrite each other's key, sign out racing a tab write leaves no draft behind, and sign out still deletes drafts when writing the epoch marker throws `QuotaExceededError`.
+
+## 11. Test-only route
 
 Phase 3's exit requires "admin gets 403 on a user-only test route". That route is registered only in test builds, is not part of this contract, and never appears in `openapi.json`.
 
-## 11. Later routes by phase (planned, not binding)
+## 12. Later routes by phase (planned, not binding)
 
 Paths are fixed by each phase's own contract. Every route here follows the conventions in section 1.
 
@@ -868,7 +1112,7 @@ Paths are fixed by each phase's own contract. Every route here follows the conve
 
 `/mcp` is not a REST route: `POST` only, `bearer` only, every other method is 405 with `Allow: POST` (design §10). Its tools are defined in `mcp-tools.md` (Phase 5).
 
-## 12. Rules for implementers
+## 13. Rules for implementers
 
 * Handlers are registered with Huma; the OpenAPI document and the TypeScript client are generated from these types and a CI diff check fails when they drift.
 * Role checks and the gate run in middleware before handlers; no handler repeats them.
@@ -885,3 +1129,4 @@ Approved together with `errors.v1.md`. Phase 3 implementation may begin. Any lat
 | rnair86 (maintainer) | pending (Phase 7 routes, together with `render_document.v1.md`) | |
 | rnair86 (maintainer) | pending (Phase 8 member check, starting profile revision and history routes) | |
 | rnair86 (maintainer) | approved (Phase 9 section, reorder and entry-flag routes, together with `profile-write.v1.md`) | 2026-12-22 |
+| rnair86 (maintainer) | pending (Phase 10 browser document save routes and local draft contract, together with `resume-content.v1.md` and `save_resume.v1.md`) | |

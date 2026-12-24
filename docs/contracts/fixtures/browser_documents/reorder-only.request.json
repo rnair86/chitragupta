@@ -1,0 +1,41 @@
+{
+  "request_key": "req-reorder-01",
+  "base_version": 1,
+  "expected_version": 1,
+  "title": "Acme Corp - Senior Data Engineer",
+  "company": "Acme Corp",
+  "role": "Senior Data Engineer",
+  "content": {
+    "basics": {
+      "refresh_contact": false,
+      "summary_variant_id": "01960a3e-b000-7d00-8000-000000000402",
+      "refresh_introduction": false
+    },
+    "sections": [
+      {
+        "section_id": "01960a3e-8000-7a00-8000-000000000101",
+        "refresh_title": false,
+        "entries": [
+          {
+            "entry_id": "01960a3e-9000-7b00-8000-000000000203",
+            "refresh": false
+          },
+          {
+            "entry_id": "01960a3e-9000-7b00-8000-000000000201",
+            "refresh": false
+          }
+        ]
+      },
+      {
+        "section_id": "01960a3e-8000-7a00-8000-000000000104",
+        "refresh_title": false,
+        "entries": [
+          {
+            "entry_id": "01960a3e-9000-7b00-8000-000000000205",
+            "refresh": false
+          }
+        ]
+      }
+    ]
+  }
+}

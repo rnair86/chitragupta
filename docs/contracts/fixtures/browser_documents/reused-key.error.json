@@ -1,0 +1,4 @@
+{
+  "code": "idempotency_key_reused",
+  "message": "This request key was already used with a different request"
+}

@@ -1,0 +1,10 @@
+{
+  "code": "conflict",
+  "message": "The document changed since you loaded it",
+  "details": [
+    {
+      "field": "expected_version",
+      "message": "document changed since you loaded it"
+    }
+  ]
+}
