@@ -23,6 +23,8 @@ const placeholderMarker = '<!-- chitragupta-placeholder -->';
 const defaultBaseURL = 'http://chitragupta.test:8090';
 const maxLogBytes = 16 * 1024;
 const shutdownGraceMs = 10_000;
+// The whole run signs in from one IP, so the limit must exceed the suite's total sign-ins.
+const defaultLoginRate = '600';
 
 interface TargetEndpoint {
   origin: string;
@@ -254,7 +256,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
           '-e',
           'COOKIE_SECURE=false',
           '-e',
-          `LOGIN_RATE=${process.env.LOGIN_RATE || '60'}`,
+          `LOGIN_RATE=${process.env.LOGIN_RATE || defaultLoginRate}`,
           '-e',
           `ADMIN_USERNAME=${process.env.ADMIN_USERNAME || 'e2eadmin'}`,
           '-e',
@@ -346,7 +348,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         LISTEN_ADDR: `127.0.0.1:${target.port}`,
         APP_BASE_URL: baseURL,
         COOKIE_SECURE: 'false',
-        LOGIN_RATE: process.env.LOGIN_RATE || '60',
+        LOGIN_RATE: process.env.LOGIN_RATE || defaultLoginRate,
         DATA_DIR: dataDir,
         BUNDLED_FONTS_DIR:
           process.env.BUNDLED_FONTS_DIR || path.join(repoRoot, 'build', '.cache', 'fonts'),
