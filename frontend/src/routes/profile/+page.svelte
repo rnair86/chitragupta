@@ -45,6 +45,7 @@
     type Direction,
     type ReorderProblem
   } from '#lib/profile/reorder.ts';
+  import { watchMenuDismissal } from '#lib/profile/menu-dismissal.ts';
   import '#lib/profile/confirm-dialog.css';
   import type { PageData } from './$types';
 
@@ -301,6 +302,8 @@
   function focusMoveButton(rowId: string, direction: Direction) {
     const opposite = direction === 'up' ? 'down' : 'up';
     const pressed = document.getElementById(`move-${direction}-${rowId}`) as HTMLButtonElement;
+    // Moving a section's card in the DOM closes its menu; reopen it so the button can take focus.
+    pressed?.closest<HTMLElement>('[popover]:not(:popover-open)')?.showPopover();
     const target = pressed?.disabled
       ? (document.getElementById(`move-${opposite}-${rowId}`) as HTMLButtonElement)
       : pressed;
@@ -315,6 +318,8 @@
     direction: Direction
   ) {
     reorderNotice = { ...problem, sectionId, rowId, direction };
+    // An open section menu would cover the notice.
+    document.querySelector<HTMLElement>('[popover]:popover-open')?.hidePopover();
     await tick();
     reorderNoticeBox?.focus();
   }
@@ -330,6 +335,7 @@
     reordering = true;
     reorderNotice = null;
     reorderAnnouncement = '';
+    const menu = watchMenuDismissal(`move-${direction}-${rowId}`);
     try {
       const { data: saved, error, response } = await send();
       const problem = reorderProblem(response.status, error as ApiError | undefined);
@@ -341,12 +347,13 @@
         const announcement = await refresh(saved!);
         reorderAnnouncement = announcement;
         await tick();
-        focusMoveButton(rowId, direction);
+        menu.restoreFocus(() => focusMoveButton(rowId, direction));
       }
     } catch {
       const problem = { kind: 'failed', message: REORDER_UNREACHABLE_NOTICE } as const;
       await showReorderNotice(problem, sectionId, rowId, direction);
     } finally {
+      menu.stop();
       reordering = false;
     }
   }
@@ -790,8 +797,17 @@
           data-testid="profile-section"
           data-section-slug={section.slug}
         >
-          <div class="card-header">
-            <h2 id={`heading-${section.slug}`}>{section.title}</h2>
+          <div class="card-header card-header--section">
+            <div class="card-title">
+              <h2 id={`heading-${section.slug}`}>{section.title}</h2>
+              <p class="section-meta">
+                {section.entries.length}
+                {section.entries.length === 1 ? 'entry' : 'entries'}
+                {#if section.is_hidden}
+                  · <span data-testid="section-hidden">Hidden</span>
+                {/if}
+              </p>
+            </div>
             {#key restoreEpoch}
               <SectionControls
                 {section}
@@ -800,40 +816,42 @@
                 onSaved={handleSectionSaved}
                 onDeleted={(status) => handleSectionDeleted(section, status)}
                 onReload={() => reloadSections(section)}
-              />
+              >
+                {#snippet moves()}
+                  <ReorderButtons
+                    menu
+                    rowId={section.id}
+                    label={`section ${section.title}`}
+                    canMoveUp={sectionIndex > 0}
+                    canMoveDown={sectionIndex < sections.length - 1}
+                    saving={reordering}
+                    onMove={(direction) => moveSection(section, direction)}
+                  />
+                {/snippet}
+                {#snippet add()}
+                  {#if definition && !addingHere}
+                    <button
+                      type="button"
+                      class="button button--quiet section-add"
+                      id={`add-${section.slug}`}
+                      onclick={() => openNewEntry(section)}
+                      disabled={entryEditor !== null}
+                      aria-label={`Add ${section.title} entry`}
+                    >
+                      <svg
+                        class="button-icon"
+                        viewBox="0 0 20 20"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <path d="M10 4.5v11M4.5 10h11" />
+                      </svg>
+                      Add Entry
+                    </button>
+                  {/if}
+                {/snippet}
+              </SectionControls>
             {/key}
-            <div class="card-header-actions">
-              {#if section.is_hidden}
-                <span class="meta-badge" data-testid="section-hidden">Hidden</span>
-              {/if}
-              <span class="meta-badge">
-                {section.entries.length}
-                {section.entries.length === 1 ? 'entry' : 'entries'}
-              </span>
-              <ReorderButtons
-                rowId={section.id}
-                label={`section ${section.title}`}
-                canMoveUp={sectionIndex > 0}
-                canMoveDown={sectionIndex < sections.length - 1}
-                saving={reordering}
-                onMove={(direction) => moveSection(section, direction)}
-              />
-              {#if definition && !addingHere}
-                <button
-                  type="button"
-                  class="button button--quiet"
-                  id={`add-${section.slug}`}
-                  onclick={() => openNewEntry(section)}
-                  disabled={entryEditor !== null}
-                  aria-label={`Add ${section.title} entry`}
-                >
-                  <svg class="button-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                    <path d="M10 4.5v11M4.5 10h11" />
-                  </svg>
-                  Add Entry
-                </button>
-              {/if}
-            </div>
           </div>
 
           <p
@@ -1313,6 +1331,21 @@
     color: var(--ink-primary);
   }
 
+  .card-header--section {
+    gap: var(--space-2);
+  }
+
+  .card-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .section-meta {
+    margin: var(--space-1) 0 0;
+    font-size: 0.8125rem;
+    color: var(--ink-secondary);
+  }
+
   .card-header-actions {
     display: flex;
     flex-wrap: wrap;
@@ -1612,6 +1645,14 @@
   }
 
   @media (max-width: 600px) {
+    .card-header--section {
+      align-items: flex-start;
+    }
+
+    .section-add {
+      flex: 0 0 100%;
+    }
+
     .entry-head {
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: 'heading' 'dates' 'actions';
