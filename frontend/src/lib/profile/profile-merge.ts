@@ -1,7 +1,7 @@
 // Applies a write the server already confirmed to the profile on screen. Used only when the
-// refresh after that write fails, so the page never shows a saved entry as missing (inviting a
-// duplicate) or a deleted one as present.
-import type { ProfileData, ProfileEntry } from '#lib/api/client.ts';
+// refresh after that write fails, so the page never shows a saved entry or section as missing
+// (inviting a duplicate) or a deleted one as present.
+import type { ProfileData, ProfileEntry, ProfileSection } from '#lib/api/client.ts';
 
 export function withSavedEntry(
   profile: ProfileData,
@@ -31,4 +31,18 @@ export function withoutEntry(profile: ProfileData, entryId: string): ProfileData
       entries: section.entries.filter((e) => e.id !== entryId)
     }))
   };
+}
+
+export function withSavedSection(profile: ProfileData, saved: ProfileSection): ProfileData {
+  const exists = profile.sections.some((s) => s.id === saved.id);
+  return {
+    ...profile,
+    sections: exists
+      ? profile.sections.map((s) => (s.id === saved.id ? saved : s))
+      : [...profile.sections, saved]
+  };
+}
+
+export function withoutSection(profile: ProfileData, sectionId: string): ProfileData {
+  return { ...profile, sections: profile.sections.filter((s) => s.id !== sectionId) };
 }

@@ -15,7 +15,14 @@
   import HistoryDrawer from '#lib/history/HistoryDrawer.svelte';
   import BasicsForm from '#lib/profile/BasicsForm.svelte';
   import DefinitionForm from '#lib/profile/DefinitionForm.svelte';
-  import { withSavedEntry, withoutEntry } from '#lib/profile/profile-merge.ts';
+  import SectionControls from '#lib/profile/SectionControls.svelte';
+  import SectionTitleForm from '#lib/profile/SectionTitleForm.svelte';
+  import {
+    withSavedEntry,
+    withSavedSection,
+    withoutEntry,
+    withoutSection
+  } from '#lib/profile/profile-merge.ts';
   import { displayFlag, formatDateRange } from '#lib/profile/definition-form.ts';
   import {
     entryHeading,
@@ -26,6 +33,7 @@
     entryTags,
     featuredFirst
   } from '#lib/profile/entry-display.ts';
+  import '#lib/profile/confirm-dialog.css';
   import type { PageData } from './$types';
 
   type EntryEditor =
@@ -190,6 +198,70 @@
       return 'closed';
     }
     return 'reloaded';
+  }
+
+  let addingSection = $state(false);
+  let addSectionButton = $state<HTMLButtonElement | null>(null);
+  // Outlives the section it reports on, so it sits beside Add Section.
+  let sectionListStatus = $state('');
+
+  function startAddingSection() {
+    sectionListStatus = '';
+    addingSection = true;
+  }
+
+  async function stopAddingSection() {
+    addingSection = false;
+    await tick();
+    addSectionButton?.focus();
+  }
+
+  // A section removed elsewhere would leave its new-entry editor invisible and every Add Entry
+  // button disabled.
+  function dropOrphanedEditor() {
+    const sectionId = entryEditor?.sectionId;
+    if (sectionId && !profile?.sections.some((s) => s.id === sectionId)) entryEditor = null;
+  }
+
+  async function refreshAfterSectionSave(saved: ProfileSection) {
+    await invalidateAll();
+    historyRefresh++;
+    if (!data.profile && lastProfile) lastProfile = withSavedSection(lastProfile, saved);
+  }
+
+  async function handleSectionAdded(saved: ProfileSection) {
+    await refreshAfterSectionSave(saved);
+    addingSection = false;
+    setStatus(saved.id, 'Section added.');
+    await tick();
+    document.getElementById(`add-${saved.slug}`)?.focus();
+  }
+
+  async function handleSectionSaved(saved: ProfileSection, status: string) {
+    sectionListStatus = '';
+    await refreshAfterSectionSave(saved);
+    setStatus(saved.id, status);
+  }
+
+  async function handleSectionDeleted(section: ProfileSection, status: string) {
+    await invalidateAll();
+    historyRefresh++;
+    if (!data.profile && lastProfile) lastProfile = withoutSection(lastProfile, section.id);
+    dropOrphanedEditor();
+    sectionListStatus = status;
+    await tick();
+    addSectionButton?.focus();
+  }
+
+  async function reloadSections(section: ProfileSection): Promise<ReloadResult> {
+    await invalidateAll();
+    if (!data.profile) return 'failed';
+    if (profile?.sections.some((s) => s.id === section.id)) return 'reloaded';
+    dropOrphanedEditor();
+    sectionListStatus = `${section.title} was deleted elsewhere.`;
+    await tick();
+    addSectionButton?.focus();
+    return 'closed';
   }
 
   let deleteDialog = $state<HTMLDialogElement | null>(null);
@@ -555,6 +627,9 @@
           <div class="card-header">
             <h2 id={`heading-${section.slug}`}>{section.title}</h2>
             <div class="card-header-actions">
+              {#if section.is_hidden}
+                <span class="meta-badge" data-testid="section-hidden">Hidden</span>
+              {/if}
               <span class="meta-badge">
                 {section.entries.length}
                 {section.entries.length === 1 ? 'entry' : 'entries'}
@@ -576,6 +651,17 @@
               {/if}
             </div>
           </div>
+
+          {#key restoreEpoch}
+            <SectionControls
+              {section}
+              {memberId}
+              deleteDisabled={entryEditor?.sectionId === section.id}
+              onSaved={handleSectionSaved}
+              onDeleted={(status) => handleSectionDeleted(section, status)}
+              onReload={() => reloadSections(section)}
+            />
+          {/key}
 
           <p
             class="save-status"
@@ -730,11 +816,47 @@
           {/if}
         </section>
       {/each}
+
+      <div class="add-section">
+        <p
+          class="save-status"
+          class:save-status--shown={sectionListStatus !== ''}
+          role="status"
+          data-testid="section-list-status"
+        >
+          {sectionListStatus}
+        </p>
+        {#if addingSection}
+          <section class="panel profile-card" aria-labelledby="profile_new_section_heading">
+            <div class="card-header">
+              <h2 id="profile_new_section_heading">New Section</h2>
+            </div>
+            <SectionTitleForm
+              {memberId}
+              idPrefix="profile_new_section"
+              onSaved={handleSectionAdded}
+              onCancel={stopAddingSection}
+            />
+          </section>
+        {:else}
+          <button
+            type="button"
+            class="button add-section-button"
+            bind:this={addSectionButton}
+            onclick={startAddingSection}
+          >
+            <svg class="button-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              <path d="M10 4.5v11M4.5 10h11" />
+            </svg>
+            Add Section
+          </button>
+        {/if}
+      </div>
     </div>
   </div>
 
   <dialog
-    class="confirm-dialog"
+    class="confirm-dialog profile-confirm"
     bind:this={deleteDialog}
     aria-labelledby="delete-entry-title"
     aria-describedby="delete-entry-body"
@@ -885,6 +1007,15 @@
     outline-offset: 2px;
   }
 
+  .section-index-link span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .add-section-button {
+    width: 100%;
+  }
+
   .section-count {
     font-size: 0.75rem;
     font-family: var(--font-mono);
@@ -957,6 +1088,8 @@
   }
 
   .card-header h2 {
+    min-width: 0;
+    overflow-wrap: anywhere;
     margin: 0;
     font-size: 1.125rem;
     font-weight: 600;
@@ -1144,18 +1277,6 @@
     color: var(--status-error);
   }
 
-  .button--danger-solid {
-    background-color: var(--status-error);
-    border-color: var(--status-error);
-    color: var(--bg-surface);
-  }
-
-  .button--danger-solid:hover:not(:disabled) {
-    background-color: var(--status-error);
-    border-color: var(--status-error);
-    filter: brightness(0.92);
-  }
-
   .refresh-error {
     display: flex;
     flex-wrap: wrap;
@@ -1174,73 +1295,6 @@
   .refresh-error p {
     margin: 0;
     max-width: 68ch;
-  }
-
-  .confirm-dialog {
-    width: min(100% - 2 * var(--space-6), 28rem);
-    padding: var(--space-6);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    background-color: var(--bg-surface);
-    color: var(--ink-primary);
-    box-shadow: var(--shadow-menu);
-  }
-
-  .confirm-dialog:modal {
-    overscroll-behavior: contain;
-  }
-
-  .confirm-dialog::backdrop {
-    overflow: hidden;
-    overscroll-behavior: contain;
-    background-color: rgb(0 0 0 / 0.4);
-  }
-
-  .confirm-title {
-    margin: 0 0 var(--space-2);
-    font-size: 1.125rem;
-    font-weight: 600;
-  }
-
-  .confirm-body {
-    margin: 0 0 var(--space-4);
-    font-size: 0.875rem;
-    line-height: 1.55;
-    color: var(--ink-secondary);
-  }
-
-  .confirm-notice {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
-    margin: 0 0 var(--space-4);
-    padding: var(--space-3);
-    border: 1px solid;
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-  }
-
-  .confirm-notice p {
-    margin: 0;
-  }
-
-  .confirm-notice--warning {
-    background-color: var(--status-degraded-bg);
-    border-color: var(--status-degraded-border);
-    color: var(--status-degraded);
-  }
-
-  .confirm-notice--error {
-    background-color: var(--status-error-bg);
-    border-color: var(--status-error-bg);
-    color: var(--status-error);
-  }
-
-  .confirm-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
   }
 
   .entry-title {
@@ -1345,10 +1399,6 @@
     /* Ghost buttons: pull the first label back to the text edge. */
     .entry-actions {
       margin-inline-start: calc(-1 * var(--space-3));
-    }
-
-    .confirm-actions .button {
-      flex: 1 1 100%;
     }
   }
 

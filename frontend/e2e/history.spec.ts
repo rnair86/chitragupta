@@ -427,7 +427,7 @@ test('a save that finishes while History is open refreshes the list', async ({
     await route.continue();
   });
   await page.getByRole('button', { name: 'Edit Basics' }).click();
-  await page.getByLabel('Name').fill('Saved from the form');
+  await page.getByLabel('Name', { exact: true }).fill('Saved from the form');
   await page.getByRole('button', { name: 'Save Basics' }).click();
 
   // History opens and loads while the save is still pending.
@@ -459,7 +459,7 @@ test('Load older cannot cancel the refresh a finished save triggered', async ({
     await route.continue();
   });
   await page.getByRole('button', { name: 'Edit Basics' }).click();
-  await page.getByLabel('Name').fill('Saved from the form');
+  await page.getByLabel('Name', { exact: true }).fill('Saved from the form');
   await page.getByRole('button', { name: 'Save Basics' }).click();
 
   await page.getByTestId('history-open').click();
@@ -1051,7 +1051,7 @@ async function openWithPendingSave(page: Page, baseURL: string) {
     await route.continue();
   });
   await page.getByRole('button', { name: 'Edit Basics' }).click();
-  await page.getByLabel('Name').fill('Saved from the form');
+  await page.getByLabel('Name', { exact: true }).fill('Saved from the form');
   await page.getByRole('button', { name: 'Save Basics' }).click();
   await page.getByTestId('history-open').click();
   const drawer = page.getByTestId('history-drawer');
@@ -1396,7 +1396,7 @@ test('restore only: previews exact changes, restores, and resets open editors', 
 
   await page.goto(`${baseURL}/profile`);
   await page.getByRole('button', { name: 'Edit Basics' }).click();
-  await page.getByLabel('Name').fill('Unsaved draft');
+  await page.getByLabel('Name', { exact: true }).fill('Unsaved draft');
   // An editor open on an entry the restore will remove.
   await page.locator(`#edit-${gamma.id}`).click();
   await expect(page.locator('#add-work')).toBeDisabled();
@@ -1441,7 +1441,7 @@ test('restore only: previews exact changes, restores, and resets open editors', 
   await page.keyboard.press('Escape');
 
   // The open Basics form was rebuilt from the restored profile; the draft is gone.
-  await expect(page.getByLabel('Name')).toHaveValue('Original Name');
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Original Name');
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByTestId('profile-basics')).toContainText('Original Name');
   const rows = page.getByTestId('entry-row');
@@ -1467,7 +1467,7 @@ test('restore only: a stale preview refreshes, keeps the open form text, and ask
 
   await page.goto(`${baseURL}/profile`);
   await page.getByRole('button', { name: 'Edit Basics' }).click();
-  await page.getByLabel('Name').fill('Keep this draft');
+  await page.getByLabel('Name', { exact: true }).fill('Keep this draft');
   const bodies: { current_revision_id: string }[] = [];
   page.on('request', (request) => {
     if (request.method() === 'POST' && restoreUrl.test(request.url())) {
@@ -1487,7 +1487,7 @@ test('restore only: a stale preview refreshes, keeps the open form text, and ask
   await expect(dialog).toBeVisible();
   await expect(dialog.getByTestId('restore-cancel')).toBeFocused();
   await expect(dialog.getByTestId('restore-confirm')).toBeEnabled();
-  await expect(page.getByLabel('Name')).toHaveValue('Keep this draft');
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Keep this draft');
   expect(bodies).toHaveLength(1);
   await proofShot(page, testInfo, 'phone', 'restore-stale');
 
@@ -1497,7 +1497,7 @@ test('restore only: a stale preview refreshes, keeps the open form text, and ask
   expect(bodies).toHaveLength(2);
   expect(bodies[1].current_revision_id).not.toBe(bodies[0].current_revision_id);
   await page.keyboard.press('Escape');
-  await expect(page.getByLabel('Name')).toHaveValue('Original Name');
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Original Name');
   guards.assertClean();
 });
 
@@ -1676,7 +1676,7 @@ test('restore only: a lost answer that did apply restarts open editors on close'
 
   await page.goto(`${baseURL}/profile`);
   await page.getByRole('button', { name: 'Edit Basics' }).click();
-  await page.getByLabel('Name').fill('Stale draft');
+  await page.getByLabel('Name', { exact: true }).fill('Stale draft');
   // The server applies the restore, then the answer is lost.
   await page.route(restoreUrl, async (route) => {
     await route.fetch();
@@ -1688,7 +1688,7 @@ test('restore only: a lost answer that did apply restarts open editors on close'
   await dialog.getByTestId('restore-cancel').click();
   await expect(dialog).toBeHidden();
   await page.keyboard.press('Escape');
-  await expect(page.getByLabel('Name')).toHaveValue('Original Name');
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Original Name');
   guards.assertClean();
 });
 
@@ -1705,7 +1705,7 @@ test('restore only: a lost answer with a failed history reload still restarts op
 
   await page.goto(`${baseURL}/profile`);
   await page.getByRole('button', { name: 'Edit Basics' }).click();
-  await page.getByLabel('Name').fill('Stale draft');
+  await page.getByLabel('Name', { exact: true }).fill('Stale draft');
   // The server applies the restore, then the answer is lost.
   await page.route(restoreUrl, async (route) => {
     await route.fetch();
@@ -1719,7 +1719,7 @@ test('restore only: a lost answer with a failed history reload still restarts op
   await dialog.getByTestId('restore-cancel').click();
   await expect(dialog).toBeHidden();
   await page.keyboard.press('Escape');
-  await expect(page.getByLabel('Name')).toHaveValue('Original Name');
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Original Name');
   guards.assertClean();
 });
 
@@ -1884,7 +1884,7 @@ test('restore and merge: a stale preview keeps the choices and open form text, t
 
   await page.goto(`${baseURL}/profile`);
   await page.getByRole('button', { name: 'Edit Basics' }).click();
-  await page.getByLabel('Name').fill('Keep this draft');
+  await page.getByLabel('Name', { exact: true }).fill('Keep this draft');
   const { dialog } = await openRestoreFor(page, targetVersion);
   await dialog.getByTestId('restore-mode-merge').check();
   await waitForTransitions(dialog);
@@ -1909,7 +1909,7 @@ test('restore and merge: a stale preview keeps the choices and open form text, t
   await expect(entryAction(dialog, comet.id)).toHaveValue('keep');
   await expect(conflictFor(dialog, atlasNew.id).getByTestId('restore-use-current')).toBeChecked();
   await expect(dialog.getByTestId('restore-confirm')).toBeEnabled();
-  await expect(page.getByLabel('Name')).toHaveValue('Keep this draft');
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Keep this draft');
   expect(bodies).toHaveLength(1);
 
   await dialog.getByTestId('restore-confirm').click();
