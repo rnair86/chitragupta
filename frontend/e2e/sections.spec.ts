@@ -649,23 +649,31 @@ test('section actions sit in a menu beside the title, apart from entry actions',
   await page.keyboard.press('Shift+Tab');
   await expect(remove).toBeHidden();
 
-  // A menu dismissed while its move is saving stays closed.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/v1/profile/section-order', async (route) => {
-    await held;
-    await route.continue();
-  });
-  await openMenu(talks);
-  await up.click();
-  await page.keyboard.press('Escape');
-  await expect(up).toBeHidden();
-  release();
-  await expect(page.getByTestId('reorder-status')).toHaveText(
-    'Talks section moved up, now 8 of 11.'
-  );
-  await expect(up).toBeHidden();
-  await page.unroute('**/api/v1/profile/section-order');
+  // A menu dismissed while its move is saving stays closed, however it was dismissed.
+  const dismissals = [
+    () => page.keyboard.press('Escape'),
+    () => page.locator('#profile-heading').click(),
+    () => trigger.click()
+  ];
+  for (const [index, dismiss] of dismissals.entries()) {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/v1/profile/section-order', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openMenu(talks);
+    await up.click();
+    await dismiss();
+    await expect(up).toBeHidden();
+    release();
+    await expect(page.getByTestId('reorder-status')).toHaveText(
+      `Talks section moved up, now ${8 - index} of 11.`
+    );
+    await expect(up).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await page.unroute('**/api/v1/profile/section-order');
+  }
 
   // Narrowest phones: the menu stays on screen and nothing is squeezed.
   await page.setViewportSize({ width: 320, height: 844 });

@@ -334,24 +334,18 @@
     reordering = true;
     reorderNotice = null;
     reorderAnnouncement = '';
-    // A section menu dismissed while the move is saving stays closed. The move itself also closes
-    // it, so watch for the person's own Escape or outside press instead of its open state.
-    const menu = document.getElementById(`move-${direction}-${rowId}`)?.closest('[popover]');
+    // A section menu dismissed while the move is saving stays closed. Moving its card also closes
+    // it, but silently: only Escape, an outside press, tabbing away or its button fire this event.
+    const menu = document
+      .getElementById(`move-${direction}-${rowId}`)
+      ?.closest<HTMLElement>('[popover]');
     const watch = new AbortController();
     let dismissed = false;
-    if (menu) {
-      const options = { capture: true, signal: watch.signal };
-      window.addEventListener(
-        'keydown',
-        (event) => (dismissed ||= event.key === 'Escape'),
-        options
-      );
-      window.addEventListener(
-        'pointerdown',
-        (event) => (dismissed ||= !menu.contains(event.target as Node)),
-        options
-      );
-    }
+    menu?.addEventListener(
+      'beforetoggle',
+      (event) => (dismissed ||= (event as ToggleEvent).newState === 'closed'),
+      { signal: watch.signal }
+    );
     try {
       const { data: saved, error, response } = await send();
       const problem = reorderProblem(response.status, error as ApiError | undefined);
@@ -363,7 +357,14 @@
         const announcement = await refresh(saved!);
         reorderAnnouncement = announcement;
         await tick();
-        if (!dismissed) focusMoveButton(rowId, direction);
+        if (!dismissed) {
+          focusMoveButton(rowId, direction);
+        } else if (document.activeElement === document.body) {
+          // The card moved after the menu closed, taking focus off its button.
+          document
+            .querySelector<HTMLElement>(`[popovertarget="${menu?.id}"]`)
+            ?.focus({ preventScroll: true });
+        }
       }
     } catch {
       const problem = { kind: 'failed', message: REORDER_UNREACHABLE_NOTICE } as const;
