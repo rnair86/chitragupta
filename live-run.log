@@ -1,0 +1,12 @@
+Revision a802ac5 (21c39a3 only changes whitespace in one span and drops an unused type export)
+Real server built from this revision, plain HTTP at http://chitragupta.test:8096, fresh data directory.
+
+POST work  {"data":{...,"highlights":[2 rows]},"display_style":"compact"}  -> 201
+POST skill {"data":{"name":"Databases"},"is_featured":true}                -> 201
+Education form checkbox count: 0
+POST education {"data":{"institution":"Example University"}}               -> 201   (no flag sent)
+PUT work with a stale expected_version, "display_style":"full"             -> 409
+  form after 409: position="My Unsaved Title" compact=unchecked (typed values kept)
+  after Reload Latest: position="Saved Elsewhere" compact=checked
+390px dark theme: checkbox row 235x44 CSS px, page scrollWidth 375
+Volunteer: Space toggled "Compact", Enter saved, record shows "Compact", no console errors
