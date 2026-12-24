@@ -1,0 +1,9 @@
+git diff --name-status origin/main..8c397c541cb85d9b781ebb8995025567e5b5683b -- docs/contracts/fixtures/
+A	docs/contracts/fixtures/browser_documents/lost-response-replay.result.json
+A	docs/contracts/fixtures/browser_documents/reorder-only.content.json
+A	docs/contracts/fixtures/browser_documents/reorder-only.request.json
+A	docs/contracts/fixtures/browser_documents/reused-key.error.json
+A	docs/contracts/fixtures/browser_documents/source-conflict.error.json
+A	docs/contracts/fixtures/browser_documents/stale-head.error.json
+A	docs/contracts/fixtures/resume-content.v1/override.json
+A	docs/contracts/fixtures/save_resume/override.json
