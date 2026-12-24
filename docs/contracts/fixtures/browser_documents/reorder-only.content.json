@@ -72,6 +72,29 @@
           }
         }
       ]
+    },
+    {
+      "section_id": "01960a3e-8000-7a00-8000-000000000104",
+      "slug": "skills",
+      "title": "Skills",
+      "entry_type": "skill",
+      "entries": [
+        {
+          "entry_id": "01960a3e-9000-7b00-8000-000000000205",
+          "entry_version": 1,
+          "display_style": "full",
+          "is_featured": true,
+          "data": {
+            "name": "Data",
+            "keywords": [
+              "Python",
+              "SQL",
+              "Airflow",
+              "Kafka"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

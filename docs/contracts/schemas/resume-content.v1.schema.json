@@ -157,7 +157,12 @@
         "source": [
           "overrides"
         ]
-      }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/basics_override_pairing"
+        }
+      ]
     },
     "sections": {
       "type": "array",
@@ -358,7 +363,12 @@
                     "source": [
                       "overrides"
                     ]
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/entry_override_pairing"
+                    }
+                  ]
                 }
               },
               "section_version": {
@@ -377,7 +387,12 @@
               "source": [
                 "overrides"
               ]
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/section_override_pairing"
+              }
+            ]
           },
           {
             "type": "object",
@@ -564,7 +579,12 @@
                     "source": [
                       "overrides"
                     ]
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/entry_override_pairing"
+                    }
+                  ]
                 }
               },
               "section_version": {
@@ -583,7 +603,12 @@
               "source": [
                 "overrides"
               ]
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/section_override_pairing"
+              }
+            ]
           },
           {
             "type": "object",
@@ -778,7 +803,12 @@
                     "source": [
                       "overrides"
                     ]
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/entry_override_pairing"
+                    }
+                  ]
                 }
               },
               "section_version": {
@@ -797,7 +827,12 @@
               "source": [
                 "overrides"
               ]
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/section_override_pairing"
+              }
+            ]
           },
           {
             "type": "object",
@@ -947,7 +982,12 @@
                     "source": [
                       "overrides"
                     ]
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/entry_override_pairing"
+                    }
+                  ]
                 }
               },
               "section_version": {
@@ -966,7 +1006,12 @@
               "source": [
                 "overrides"
               ]
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/section_override_pairing"
+              }
+            ]
           },
           {
             "type": "object",
@@ -1116,7 +1161,12 @@
                     "source": [
                       "overrides"
                     ]
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/entry_override_pairing"
+                    }
+                  ]
                 }
               },
               "section_version": {
@@ -1135,7 +1185,12 @@
               "source": [
                 "overrides"
               ]
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/section_override_pairing"
+              }
+            ]
           },
           {
             "type": "object",
@@ -1285,7 +1340,12 @@
                     "source": [
                       "overrides"
                     ]
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/entry_override_pairing"
+                    }
+                  ]
                 }
               },
               "section_version": {
@@ -1304,7 +1364,12 @@
               "source": [
                 "overrides"
               ]
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/section_override_pairing"
+              }
+            ]
           },
           {
             "type": "object",
@@ -1458,7 +1523,12 @@
                     "source": [
                       "overrides"
                     ]
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/entry_override_pairing"
+                    }
+                  ]
                 }
               },
               "section_version": {
@@ -1477,7 +1547,12 @@
               "source": [
                 "overrides"
               ]
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/section_override_pairing"
+              }
+            ]
           },
           {
             "type": "object",
@@ -1656,7 +1731,12 @@
                     "source": [
                       "overrides"
                     ]
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/entry_override_pairing"
+                    }
+                  ]
                 }
               },
               "section_version": {
@@ -1675,7 +1755,12 @@
               "source": [
                 "overrides"
               ]
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/section_override_pairing"
+              }
+            ]
           },
           {
             "type": "object",
@@ -1817,7 +1902,12 @@
                     "source": [
                       "overrides"
                     ]
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/entry_override_pairing"
+                    }
+                  ]
                 }
               },
               "section_version": {
@@ -1836,7 +1926,12 @@
               "source": [
                 "overrides"
               ]
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/section_override_pairing"
+              }
+            ]
           },
           {
             "type": "object",
@@ -1982,7 +2077,12 @@
                     "source": [
                       "overrides"
                     ]
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/entry_override_pairing"
+                    }
+                  ]
                 }
               },
               "section_version": {
@@ -2001,7 +2101,12 @@
               "source": [
                 "overrides"
               ]
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/section_override_pairing"
+              }
+            ]
           },
           {
             "type": "object",
@@ -2184,7 +2289,12 @@
                     "source": [
                       "overrides"
                     ]
-                  }
+                  },
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/entry_override_pairing"
+                    }
+                  ]
                 }
               },
               "section_version": {
@@ -2203,7 +2313,12 @@
               "source": [
                 "overrides"
               ]
-            }
+            },
+            "allOf": [
+              {
+                "$ref": "#/$defs/section_override_pairing"
+              }
+            ]
           }
         ]
       }
@@ -2267,6 +2382,382 @@
           }
         }
       }
+    },
+    "basics_override_pairing": {
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "headline"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "headline"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "headline"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "headline"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "summary"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "summary"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "summary"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "summary"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "section_override_pairing": {
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "entry_override_pairing": {
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "display_style"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "display_style"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "display_style"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "display_style"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "is_featured"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "is_featured"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "is_featured"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "is_featured"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "fields"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "fields"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "fields"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "fields"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "highlights"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "highlights"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "required": [
+                  "highlights"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "required": [
+                  "highlights"
+                ]
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

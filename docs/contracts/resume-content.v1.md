@@ -135,7 +135,7 @@ If the member later edits highlight `…0301` or deletes entry `…0203`, both f
 
 * Freeze in `internal/domain` (a pure function from profile and selection to content), so tests need no database.
 * Build the content from the same profile read that produced `source_profile_revision_id`.
-* Validate stored content against the field definitions before writing it; a failure there is an `internal_error`, never an agent-facing validation error, because the input was already validated.
+* Validate stored content against the field definitions before writing it, including verifying that `overrides` and `source` carry the exact same field keys (in `fields`) and highlight IDs (in `highlights`); a failure there is an `internal_error`, never an agent-facing validation error, because the input was already validated.
 * Never log content text (design §11.3).
 
 ## Approval
