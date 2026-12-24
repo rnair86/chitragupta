@@ -112,11 +112,11 @@
           "$ref": "#/$defs/uuid"
         },
         "headline_override": {
-          "description": "Replaces the resolved headline; empty string clears it.",
+          "description": "Phase 10. Rejected with unsupported_field before then.",
           "type": "string"
         },
         "summary_override": {
-          "description": "Replaces the resolved summary; empty string clears it.",
+          "description": "Phase 10. Rejected with unsupported_field before then.",
           "type": "string"
         },
         "sections": {
@@ -140,7 +140,7 @@
           "$ref": "#/$defs/uuid"
         },
         "title_override": {
-          "description": "Replaces the section title on this resume.",
+          "description": "Phase 10. Rejected with unsupported_field before then.",
           "type": "string"
         },
         "entries": {
@@ -170,7 +170,7 @@
           }
         },
         "display_style": {
-          "description": "Overrides display_style for this resume (work and volunteer entries only).",
+          "description": "Phase 10. Rejected with unsupported_field before then.",
           "type": "string",
           "enum": [
             "full",
@@ -178,18 +178,18 @@
           ]
         },
         "is_featured": {
-          "description": "Overrides is_featured for this resume (skill entries only).",
+          "description": "Phase 10. Rejected with unsupported_field before then.",
           "type": "boolean"
         },
         "field_overrides": {
-          "description": "Keys are the entry type's text, longtext, date, url and enum fields.",
+          "description": "Phase 10. Rejected with unsupported_field before then. Keys are the entry type's text, longtext, date, url and enum fields.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
           }
         },
         "highlight_overrides": {
-          "description": "Overrides the text of selected highlights by ID (entries with highlights only).",
+          "description": "Phase 10. Rejected with unsupported_field before then.",
           "type": "array",
           "maxItems": 100,
           "items": {
