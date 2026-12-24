@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProfileData, ProfileEntry } from '#lib/api/client.ts';
-import { withSavedEntry, withoutEntry } from './profile-merge.ts';
+import { withSavedEntry, withSavedSection, withoutEntry, withoutSection } from './profile-merge.ts';
 
 const entry = (id: string, version = 1): ProfileEntry => ({
   id,
@@ -41,5 +41,27 @@ describe('profile merge', () => {
   it('removes a deleted entry', () => {
     const after = withoutEntry(profile(), 'a');
     expect(after.sections[0].entries.map((e) => e.id)).toEqual(['b']);
+  });
+});
+
+describe('section fallbacks', () => {
+  const section = (id: string, title: string) =>
+    ({ id, title, entries: [] }) as unknown as ProfileData['sections'][number];
+  const profile = { sections: [section('a', 'A'), section('b', 'B')] } as unknown as ProfileData;
+
+  it('replaces a saved section in place and appends a new one', () => {
+    expect(withSavedSection(profile, section('a', 'A2')).sections.map((s) => s.title)).toEqual([
+      'A2',
+      'B'
+    ]);
+    expect(withSavedSection(profile, section('c', 'C')).sections.map((s) => s.title)).toEqual([
+      'A',
+      'B',
+      'C'
+    ]);
+  });
+
+  it('drops a deleted section', () => {
+    expect(withoutSection(profile, 'a').sections.map((s) => s.id)).toEqual(['b']);
   });
 });

@@ -37,16 +37,16 @@ test('seeded member preserves a stale draft until reload in two tabs', async ({
   await other.goto(`${baseURL}/profile`);
   await page.getByRole('button', { name: 'Edit Basics' }).click();
   await other.getByRole('button', { name: 'Edit Basics' }).click();
-  await page.getByLabel('Name').fill(savedName);
+  await page.getByLabel('Name', { exact: true }).fill(savedName);
   await page.getByRole('button', { name: 'Save Basics' }).click();
   await expect(page.getByTestId('profile-basics')).toContainText(savedName);
-  await other.getByLabel('Name').fill('Alex Draft');
+  await other.getByLabel('Name', { exact: true }).fill('Alex Draft');
   await other.getByRole('button', { name: 'Save Basics' }).click();
   const conflict = other.getByTestId('basics-conflict');
   await expect(conflict).toContainText('discard');
-  await expect(other.getByLabel('Name')).toHaveValue('Alex Draft');
+  await expect(other.getByLabel('Name', { exact: true })).toHaveValue('Alex Draft');
   await conflict.getByRole('button', { name: 'Reload Latest' }).click();
-  await expect(other.getByLabel('Name')).toHaveValue(savedName);
+  await expect(other.getByLabel('Name', { exact: true })).toHaveValue(savedName);
   guards.assertClean();
   otherGuards.assertClean();
   await other.close();
@@ -443,19 +443,24 @@ async function addIntroduction(page: Page, name: string, summary: string, taglin
   await card.getByLabel('Summary').fill(summary);
 }
 
-test('introductions show errors on their card, then add, edit and remove keeping IDs', async ({
-  page
-}, testInfo) => {
+// Two tests rather than one: each journey is many clicks, and together they fill WebKit's whole
+// test timeout on a CI runner.
+async function openIntroductions(page: Page, projectName: string) {
   const baseURL = getBaseURL();
   const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
     allowedConsoleErrors: [/status of 401/, /status of 400/]
   });
-  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'intro-member-1');
+  await enrollActiveMember(page, baseURL, uniqueName(projectName), 'intro-member-1');
 
   const card = page.getByTestId('profile-basics');
   const edit = card.getByRole('button', { name: 'Edit Basics' });
   const save = page.getByRole('button', { name: 'Save Basics' });
   const intro = (n: number) => page.getByRole('group', { name: `Introduction ${n}`, exact: true });
+  return { guards, card, edit, save, intro };
+}
+
+test('introductions show errors on their card', async ({ page }, testInfo) => {
+  const { guards, edit, save, intro } = await openIntroductions(page, testInfo.project.name);
 
   await edit.click();
   await addIntroduction(page, 'Backend', 'Builds services.');
@@ -507,7 +512,11 @@ test('introductions show errors on their card, then add, edit and remove keeping
   await expect(alert).toBeVisible();
   await page.getByRole('button', { name: 'Remove introduction 4, Padded', exact: true }).click();
   await expect(alert).toHaveCount(0);
-  await page.getByRole('button', { name: 'Cancel' }).click();
+  guards.assertClean();
+});
+
+test('introductions are added, edited and removed keeping IDs', async ({ page }, testInfo) => {
+  const { guards, card, edit, save, intro } = await openIntroductions(page, testInfo.project.name);
 
   await edit.click();
   await addIntroduction(page, 'Backend', 'Builds services.', 'Services that stay up');

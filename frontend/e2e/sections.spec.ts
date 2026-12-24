@@ -1,0 +1,320 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  attachBrowserGuards,
+  enrollActiveMember,
+  getBaseURL,
+  memberHeaders,
+  waitForTransitions
+} from './helpers.ts';
+
+const uniqueName = (projectName: string) =>
+  `s${projectName.slice(0, 3)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+async function openMember(page: Page, projectName: string, allowed: RegExp[] = []) {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/, ...allowed]
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enrollActiveMember(page, baseURL, uniqueName(projectName), 'section-member-pass-1');
+  await expect(page.getByTestId('profile-basics')).toBeVisible();
+  return { baseURL, guards };
+}
+
+const card = (page: Page, slug: string) => page.locator(`[data-section-slug="${slug}"]`);
+
+async function addSection(page: Page, title: string) {
+  await page.getByRole('button', { name: 'Add Section' }).click();
+  await page.getByLabel('Section title').fill(title);
+  await page.getByRole('button', { name: 'Create Section' }).click();
+}
+
+async function expectTouchTarget(locator: Locator) {
+  await waitForTransitions(locator);
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+}
+
+async function apiAddSection(page: Page, title: string) {
+  const response = await page.request.post(`${getBaseURL()}/api/v1/profile/sections`, {
+    headers: await memberHeaders(page),
+    data: { title }
+  });
+  expect(response.status()).toBe(201);
+  return (await response.json()) as { id: string; slug: string; version: number };
+}
+
+async function apiRenameSection(
+  page: Page,
+  section: { id: string; version: number },
+  title: string
+) {
+  const response = await page.request.put(`${getBaseURL()}/api/v1/profile/sections/${section.id}`, {
+    headers: await memberHeaders(page),
+    data: { expected_version: section.version, title, is_hidden: false }
+  });
+  expect(response.status()).toBe(200);
+}
+
+test('a member manages a custom section and its entries on a phone over plain HTTP', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name);
+  const talks = card(page, 'conference-talks');
+
+  const addButton = page.getByRole('button', { name: 'Add Section' });
+  await expectTouchTarget(addButton);
+  await addSection(page, 'Conference Talks');
+  await expect(talks.getByRole('heading', { level: 2 })).toHaveText('Conference Talks');
+  await expect(talks.getByTestId('section-status')).toHaveText('Section added.');
+  await expect(talks.getByRole('button', { name: 'Add Conference Talks entry' })).toBeFocused();
+
+  for (const name of ['Rename', 'Hide', 'Delete']) {
+    await expectTouchTarget(
+      talks.getByRole('button', { name: `${name} section Conference Talks` })
+    );
+  }
+
+  // Add, edit and delete an entry, reloading after each write.
+  await talks.getByRole('button', { name: 'Add Conference Talks entry' }).click();
+  await talks.getByRole('textbox', { name: 'Title', exact: true }).fill('Pipelines on a Budget');
+  await talks.getByRole('button', { name: 'Add Entry', exact: true }).click();
+  await expect(talks.getByTestId('entry-row')).toContainText('Pipelines on a Budget');
+  await page.reload();
+  await expect(talks.getByTestId('entry-row')).toContainText('Pipelines on a Budget');
+
+  await talks.getByRole('button', { name: 'Edit Pipelines on a Budget' }).click();
+  await talks
+    .getByRole('textbox', { name: 'Title', exact: true })
+    .fill('Pipelines on a Shoestring');
+  await talks.getByRole('button', { name: 'Save Entry' }).click();
+  await expect(talks.getByTestId('entry-row')).toContainText('Pipelines on a Shoestring');
+  await page.reload();
+  await expect(talks.getByTestId('entry-row')).toContainText('Pipelines on a Shoestring');
+
+  // A section with entries explains why it cannot be deleted yet.
+  const dialog = page.getByTestId('section-delete-dialog');
+  await talks.getByRole('button', { name: 'Delete section Conference Talks' }).click();
+  await expect(dialog).toContainText('Remove the 1 entry in Conference Talks first');
+  await expect(dialog.getByRole('button', { name: 'Delete Section' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // A hidden section is labelled and still editable.
+  await talks.getByRole('button', { name: 'Hide section Conference Talks' }).click();
+  await expect(talks.getByTestId('section-hidden')).toHaveText('Hidden');
+  // The badges drop to their own line instead of squeezing the title into fragments.
+  const titleLines = await talks
+    .getByRole('heading', { level: 2 })
+    .evaluate(
+      (el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)
+    );
+  expect(Math.round(titleLines)).toBe(1);
+  await page.reload();
+  await expect(talks.getByTestId('section-hidden')).toHaveText('Hidden');
+  await talks.getByRole('button', { name: 'Delete Pipelines on a Shoestring' }).click();
+  await page.getByRole('button', { name: 'Delete Entry' }).click();
+  await expect(talks.getByTestId('entry-row')).toHaveCount(0);
+  await page.reload();
+  await expect(talks.getByTestId('entry-row')).toHaveCount(0);
+  await talks.getByRole('button', { name: 'Show section Conference Talks' }).click();
+  await expect(talks.getByTestId('section-status')).toHaveText('Section shown.');
+  await expect(talks.getByTestId('section-hidden')).toHaveCount(0);
+
+  // Rename, then delete the empty section. The title is printed as text.
+  await talks.getByRole('button', { name: 'Rename section Conference Talks' }).click();
+  await expect(talks.getByLabel('Section title')).toBeFocused();
+  await expect(talks.getByLabel('Section title')).toHaveValue('Conference Talks');
+  await talks.getByLabel('Section title').fill('<b>Talks</b>');
+  await talks.getByRole('button', { name: 'Save Title' }).click();
+  await expect(talks.getByRole('heading', { level: 2 })).toHaveText('<b>Talks</b>');
+  await expect(talks.getByTestId('section-status')).toHaveText('Section renamed.');
+  await page.reload();
+  await expect(talks.getByRole('heading', { level: 2 })).toHaveText('<b>Talks</b>');
+
+  await talks.getByRole('button', { name: 'Delete section <b>Talks</b>' }).click();
+  await expect(dialog.getByRole('button', { name: 'Keep Section' })).toBeFocused();
+  await expectTouchTarget(dialog.getByRole('button', { name: 'Delete Section' }));
+  await dialog.getByRole('button', { name: 'Delete Section' }).click();
+  await expect(talks).toHaveCount(0);
+  await expect(page.getByTestId('section-list-status')).toHaveText('Section deleted.');
+  await expect(addButton).toBeFocused();
+  await page.reload();
+  await expect(page.getByTestId('profile-section')).toHaveCount(10);
+  await expect(talks).toHaveCount(0);
+
+  // Standard sections offer rename and hide, never delete.
+  const work = card(page, 'work');
+  await expect(work.getByRole('button', { name: 'Hide section Work' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Delete section / })).toHaveCount(0);
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  guards.assertClean();
+});
+
+test('a stale section write keeps the typed title and offers a reload', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name, [/status of (404|409)/]);
+  const section = await apiAddSection(page, 'Talks');
+  await page.reload();
+  const talks = card(page, 'talks');
+
+  await talks.getByRole('button', { name: 'Rename section Talks' }).click();
+  await talks.getByLabel('Section title').fill('My typed title');
+  await apiRenameSection(page, section, 'Renamed elsewhere');
+  await talks.getByRole('button', { name: 'Save Title' }).click();
+  await expect(talks.getByTestId('section-problem')).toContainText(
+    'This section changed elsewhere. Reload to continue.'
+  );
+  await expect(talks.getByLabel('Section title')).toHaveValue('My typed title');
+  await talks.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(talks.getByLabel('Section title')).toHaveValue('Renamed elsewhere');
+  await expect(talks.getByTestId('section-problem')).toHaveCount(0);
+  await talks.getByRole('button', { name: 'Cancel' }).click();
+
+  // Hide and delete refuse a stale copy too.
+  await apiRenameSection(page, { id: section.id, version: section.version + 1 }, 'Again');
+  await talks.getByRole('button', { name: 'Hide section Renamed elsewhere' }).click();
+  await expect(talks.getByTestId('section-problem')).toContainText('changed elsewhere');
+  await talks.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(talks.getByRole('heading', { level: 2 })).toHaveText('Again');
+
+  const dialog = page.getByTestId('section-delete-dialog');
+  await apiRenameSection(page, { id: section.id, version: section.version + 2 }, 'Third');
+  await talks.getByRole('button', { name: 'Delete section Again' }).click();
+  await dialog.getByRole('button', { name: 'Delete Section' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('changed elsewhere');
+  await expect(dialog.getByRole('button', { name: 'Delete Section' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(talks.getByRole('heading', { level: 2 })).toHaveText('Third');
+
+  // Deleted elsewhere while a new entry is open: the page recovers instead of staying locked.
+  await talks.getByRole('button', { name: 'Rename section Third' }).click();
+  await card(page, 'work').getByRole('button', { name: 'Add Work entry' }).click();
+  const gone = await page.request.delete(
+    `${getBaseURL()}/api/v1/profile/sections/${section.id}?expected_version=${section.version + 3}`,
+    { headers: await memberHeaders(page) }
+  );
+  expect(gone.status()).toBe(204);
+  await talks.getByRole('button', { name: 'Save Title' }).click();
+  await talks.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(talks).toHaveCount(0);
+  await expect(page.getByTestId('section-list-status')).toHaveText('Third was deleted elsewhere.');
+  await expect(page.getByTestId('entry-form')).toBeVisible();
+  guards.assertClean();
+});
+
+test('a refused new section keeps the typed title', async ({ page }, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name, [/status of (400|409)/]);
+
+  await page.getByRole('button', { name: 'Add Section' }).click();
+  await page.getByRole('button', { name: 'Create Section' }).click();
+  await expect(page.getByLabel('Section title')).toHaveAttribute('aria-invalid', 'true');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: 'Add Section' })).toBeFocused();
+
+  // Ten standard sections already count towards the cap of 50.
+  for (let i = 1; i <= 40; i++) await apiAddSection(page, `Extra ${i}`);
+  await page.reload();
+  await addSection(page, 'One too many');
+  await expect(page.getByTestId('section-form')).toContainText(
+    'A profile holds at most 50 sections.'
+  );
+  await expect(page.getByLabel('Section title')).toHaveValue('One too many');
+
+  await page.route('**/api/v1/profile/sections', (route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: 'conflict', message: 'x', details: [{ field: 'member', message: 'x' }] }
+    })
+  );
+  await page.getByRole('button', { name: 'Create Section' }).click();
+  await expect(page.getByTestId('section-problem')).toContainText(
+    'The active account could not be confirmed.'
+  );
+  await expect(page.getByLabel('Section title')).toHaveValue('One too many');
+  guards.assertClean();
+});
+
+test('a saved section stays on screen when the refresh after it fails', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name, [/status of 500/]);
+  await page.route('**/api/v1/profile', (route) => route.fulfill({ status: 500, json: {} }));
+
+  await addSection(page, 'Talks');
+  await expect(page.getByTestId('profile-refresh-error')).toBeVisible();
+  await expect(card(page, 'talks')).toHaveCount(1);
+  guards.assertClean();
+});
+
+test('a long unbroken section title stays inside a phone screen', async ({ page }, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name);
+  const title = 'A'.repeat(200);
+  const section = await apiAddSection(page, title);
+  await page.reload();
+  const long = card(page, section.slug);
+  const overflow = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await expect(long).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
+  await long.getByRole('button', { name: `Add ${title} entry` }).click();
+  await expect(long.getByTestId('entry-form')).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await long.getByRole('button', { name: 'Cancel' }).click();
+
+  await long.getByRole('button', { name: `Delete section ${title}` }).click();
+  const dialog = page.getByTestId('section-delete-dialog');
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  guards.assertClean();
+});
+
+test('deleting a section that changed in another tab says what happened', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name, [/status of (404|409)/]);
+  const filled = await apiAddSection(page, 'Filled');
+  const removed = await apiAddSection(page, 'Removed');
+  await page.reload();
+  const dialog = page.getByTestId('section-delete-dialog');
+
+  // An open entry editor would be lost with its section.
+  const talks = card(page, 'filled');
+  await talks.getByRole('button', { name: 'Add Filled entry' }).click();
+  await expect(talks.getByRole('button', { name: 'Delete section Filled' })).toBeDisabled();
+  await talks.getByRole('button', { name: 'Cancel' }).click();
+
+  const entry = await page.request.post(
+    `${getBaseURL()}/api/v1/profile/sections/${filled.id}/entries`,
+    { headers: await memberHeaders(page), data: { data: { title: 'Added elsewhere' } } }
+  );
+  expect(entry.status()).toBe(201);
+  await talks.getByRole('button', { name: 'Delete section Filled' }).click();
+  await dialog.getByRole('button', { name: 'Delete Section' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('This section still has entries.');
+  await dialog.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(talks.getByTestId('entry-row')).toContainText('Added elsewhere');
+
+  const gone = await page.request.delete(
+    `${getBaseURL()}/api/v1/profile/sections/${removed.id}?expected_version=${removed.version}`,
+    { headers: await memberHeaders(page) }
+  );
+  expect(gone.status()).toBe(204);
+  await card(page, 'removed').getByRole('button', { name: 'Delete section Removed' }).click();
+  await dialog.getByRole('button', { name: 'Delete Section' }).click();
+  await expect(card(page, 'removed')).toHaveCount(0);
+  await expect(page.getByTestId('section-list-status')).toHaveText(
+    'That section was already deleted.'
+  );
+  guards.assertClean();
+});

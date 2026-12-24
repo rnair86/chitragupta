@@ -1,0 +1,86 @@
+/* Destructive confirmation on the profile page (docs/DESIGN.md, Confirmation dialog). */
+dialog.profile-confirm .button--danger-solid {
+  background-color: var(--status-error);
+  border-color: var(--status-error);
+  color: var(--bg-surface);
+}
+
+dialog.profile-confirm .button--danger-solid:hover:not(:disabled) {
+  background-color: var(--status-error);
+  border-color: var(--status-error);
+  filter: brightness(0.92);
+}
+
+dialog.profile-confirm {
+  width: min(100% - 2 * var(--space-6), 28rem);
+  padding: var(--space-6);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-menu);
+}
+
+dialog.profile-confirm:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.profile-confirm::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(0 0 0 / 0.4);
+}
+
+.profile-confirm .confirm-title {
+  margin: 0 0 var(--space-2);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.profile-confirm .confirm-body {
+  overflow-wrap: anywhere;
+  margin: 0 0 var(--space-4);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.profile-confirm .confirm-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid;
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+}
+
+.profile-confirm .confirm-notice p {
+  margin: 0;
+}
+
+.profile-confirm .confirm-notice--warning {
+  background-color: var(--status-degraded-bg);
+  border-color: var(--status-degraded-border);
+  color: var(--status-degraded);
+}
+
+.profile-confirm .confirm-notice--error {
+  background-color: var(--status-error-bg);
+  border-color: var(--status-error-bg);
+  color: var(--status-error);
+}
+
+.profile-confirm .confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+@media (max-width: 600px) {
+  .profile-confirm .confirm-actions .button {
+    flex: 1 1 100%;
+  }
+}

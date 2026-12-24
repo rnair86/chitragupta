@@ -513,6 +513,8 @@
   }
 
   .entry-form-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
     margin: 0;
     font-size: 1rem;
     font-weight: 600;
