@@ -1,0 +1,35 @@
+{
+  "revision": "fded27dad6407fd724bad405daf96c7d8e2b4265",
+  "secureContext": false,
+  "csp": "default-src 'self'; script-src 'self' 'sha256-...'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "entry_added_after_reload": ["Pipelines on a Budget"],
+  "entry_edited_after_reload": ["Pipelines on a Shoestring"],
+  "entry_edited_while_hidden_after_reload": ["Edited while hidden"],
+  "entries_after_delete_and_reload": [],
+  "hidden_label": "Hidden",
+  "stale_rename_message": "This section changed elsewhere. Reload to continue.",
+  "stale_rename_typed_text_kept": "My typed title",
+  "deleted_section_count_after_reload": 0,
+  "standard_section_delete_buttons": 0,
+  "fifty_cap_typed_text_kept": "One too many",
+  "horizontal_overflow_px_at_390": "none (scrollWidth - innerWidth = -15)",
+  "section_controls_under_44px": 0,
+  "request_origins": ["http://chitragupta.test:8096"],
+  "console_errors": [
+    "401 (auth check before sign-in)",
+    "409 (the deliberate stale rename)",
+    "400 (the deliberate 51st section)"
+  ],
+  "csp_violations": 0,
+  "writes": [
+    "POST /api/v1/profile/sections 201",
+    "POST /api/v1/profile/sections/{id}/entries 201",
+    "PUT /api/v1/profile/entries/{id} 200",
+    "PUT /api/v1/profile/sections/{id} 200 (hide)",
+    "DELETE /api/v1/profile/entries/{id} 204",
+    "PUT /api/v1/profile/sections/{id} 409 (stale rename)",
+    "PUT /api/v1/profile/sections/{id} 200 (rename)",
+    "DELETE /api/v1/profile/sections/{id} 204",
+    "POST /api/v1/profile/sections 400 (51st)"
+  ]
+}
