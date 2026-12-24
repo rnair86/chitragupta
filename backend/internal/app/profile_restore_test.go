@@ -1449,3 +1449,214 @@ func TestRestoreResponseCarriesTheLatestRevisionsCheckpoints(t *testing.T) {
 		t.Errorf("result = %+v, want the latest revision with its Stable checkpoint", res)
 	}
 }
+
+// importToken gives the fixture member an API token that may write the profile.
+func importToken(store *fakeStore, userID string) AuthToken {
+	token := domain.APIToken{
+		ID: domain.NewID(), UserID: userID, Name: "Profile import", TokenHash: "import-hash", CreatedAt: time.Now().UTC(),
+		Scopes: []domain.TokenScope{domain.ScopeRead, domain.ScopeProfileWrite},
+	}
+	store.apiTokens[token.ID] = token
+	return AuthToken{Token: token, User: store.users[userID]}
+}
+
+func batchImport(t *testing.T, svc *App, auth AuthToken, input string) domain.BatchWriteResult {
+	t.Helper()
+	raw, err := svc.BatchUpsertProfileEntries(t.Context(), auth, []byte(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result domain.BatchWriteResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+func restoreTo(t *testing.T, svc *App, store *fakeStore, userID, revisionID string) {
+	t.Helper()
+	revs := store.revisionsFor(userID)
+	res, err := svc.RestoreProfile(t.Context(), userID, revisionID, RestoreInput{CurrentRevisionID: revs[len(revs)-1].ID, Mode: RestoreModeRestoreOnly})
+	if err != nil || !res.Restored {
+		t.Fatalf("restore = %+v, %v", res, err)
+	}
+}
+
+func decodedSnapshot(t *testing.T, rev domain.ProfileRevision) domain.SnapshotContent {
+	t.Helper()
+	snap, err := domain.DecodeProfileSnapshot([]byte(rev.SnapshotJSON), rev.SnapshotSchemaVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap
+}
+
+// profile-write.v1 section 4.2: restoring past an import leaves only the section it created.
+func TestRestoreUndoesAOneCallImport(t *testing.T) {
+	svc, store, userID := newMember(t)
+	auth := importToken(store, userID)
+	work := sectionID(t, svc, userID, "work")
+	skills := sectionID(t, svc, userID, "skills")
+	sectionsBefore := map[string]domain.ProfileSection{}
+	for id, s := range store.profileSections {
+		sectionsBefore[id] = s
+	}
+	input := `{"schema_version":1,
+		"basics":{"expected_version":0,"name":"Jordan Example","title":"Data Engineer","email":"jordan@example.com","phone":"","location":{},"links":[],"summary_variants":[],"custom":{}},
+		"sections":[{"ref":"talks","title":"Conference Talks"}],
+		"entries":[
+			{"section_id":"` + work + `","data":` + workData + `},
+			{"section_id":"` + skills + `","data":{"name":"Go"}},
+			{"section_ref":"talks","data":{"title":"Pipelines on a Budget"}},
+			{"section_ref":"talks","data":{"title":"Testing Data Loads"}}]}`
+
+	imported := batchImport(t, svc, auth, input)
+
+	revs := store.revisionsFor(userID)
+	if len(revs) != 2 || revs[0].CreatedBy != "system" || revs[0].ChangeSummary != "Starting profile" ||
+		revs[1].CreatedBy != "agent" || revs[1].APITokenID == nil || *revs[1].APITokenID != auth.Token.ID {
+		t.Fatalf("revisions = %+v, want the starting profile and one agent revision", revs)
+	}
+	doc := domain.DocumentRevision{
+		ID: domain.NewID(), DocumentID: domain.NewID(), Version: 1, ContentJSON: `{"a":1}`, ContentSchemaVersion: 1,
+		SourceProfileRevisionID: revs[1].ID, CreatedBy: "agent", CreatedAt: time.Unix(1, 0).UTC(),
+	}
+	docKey := documentVersionKey{documentID: doc.DocumentID, version: 1}
+	store.revisions[docKey] = doc
+
+	restoreTo(t, svc, store, userID, revs[0].ID)
+
+	talks := imported.Sections[0].SectionID
+	if s := store.profileSections[talks]; s.DeletedAt != nil || !s.IsHidden || s.Slug != "conference-talks" {
+		t.Errorf("imported section = %+v, want live and hidden", s)
+	}
+	for _, e := range store.profileEntries {
+		if e.DeletedAt == nil {
+			t.Errorf("entry %s is still live in section %s", e.ID, e.SectionID)
+		}
+	}
+	for id, s := range sectionsBefore {
+		if !reflect.DeepEqual(store.profileSections[id], s) {
+			t.Errorf("section %s changed: %+v -> %+v", s.Slug, s, store.profileSections[id])
+		}
+	}
+	revs = store.revisionsFor(userID)
+	after := decodedSnapshot(t, revs[len(revs)-1])
+	after.Sections = slices.DeleteFunc(after.Sections, func(s domain.SnapshotSection) bool { return s.ID == talks })
+	if starting := decodedSnapshot(t, revs[0]); !reflect.DeepEqual(after, starting) {
+		t.Errorf("restored snapshot = %+v, want the starting profile %+v", after, starting)
+	}
+	if !reflect.DeepEqual(store.revisions[docKey], doc) || len(store.revisions) != 1 {
+		t.Errorf("saved documents changed: %+v", store.revisions)
+	}
+
+	again := batchImport(t, svc, auth, `{"schema_version":1,"sections":[{"ref":"talks","title":"Conference Talks"}]}`)
+	if got := again.Sections[0]; got.Slug != "conference-talks-2" || got.SectionID == talks {
+		t.Errorf("repeat import section = %+v, want a new section with slug conference-talks-2", got)
+	}
+}
+
+func TestRestoreReturnsADeletedSectionWithItsIDsAndHidesItsReplacement(t *testing.T) {
+	svc, store, userID := newMember(t)
+	ctx := t.Context()
+	session := memberSession(store, userID)
+	withTalk := func(title string) (domain.ProfileSection, domain.ProfileEntry) {
+		t.Helper()
+		section, err := svc.CreateProfileSection(ctx, session, "Talks")
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry, err := svc.CreateProfileEntry(ctx, session, section.ID, json.RawMessage(`{"title":"`+title+`"}`), domain.DisplayFlags{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return section, entry
+	}
+	original, originalEntry := withTalk("Pipelines on a Budget")
+	revs := store.revisionsFor(userID)
+	target := revs[len(revs)-1].ID
+	if err := svc.DeleteProfileEntry(ctx, session, originalEntry.ID, originalEntry.Version); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteProfileSection(ctx, session, original.ID, original.Version); err != nil {
+		t.Fatal(err)
+	}
+	replacement, replacementEntry := withTalk("Testing Data Loads")
+	if replacement.Slug != "talks-2" {
+		t.Fatalf("replacement slug = %s, want talks-2", replacement.Slug)
+	}
+
+	restoreTo(t, svc, store, userID, target)
+
+	if s := store.profileSections[original.ID]; s.DeletedAt != nil || s.IsHidden || s.Slug != "talks" || s.Title != "Talks" {
+		t.Errorf("original section = %+v, want it back as talks", s)
+	}
+	if e := store.profileEntries[originalEntry.ID]; e.DeletedAt != nil || e.SectionID != original.ID {
+		t.Errorf("original entry = %+v, want it live in its section", e)
+	}
+	if s := store.profileSections[replacement.ID]; s.DeletedAt != nil || !s.IsHidden || s.Slug != "talks-2" {
+		t.Errorf("replacement section = %+v, want live and hidden", s)
+	}
+	if e := store.profileEntries[replacementEntry.ID]; e.DeletedAt == nil {
+		t.Error("the replacement's entry is still live")
+	}
+}
+
+// profile-write.v1 section 3.2: the section cap applies only to creating.
+func TestRestorePastTheSectionCapLeavesOtherWritesWorking(t *testing.T) {
+	svc, store, userID := newMember(t)
+	ctx := t.Context()
+	session := memberSession(store, userID)
+	liveSections := func() []domain.ProfileSection {
+		t.Helper()
+		sections, err := store.ListProfileSections(ctx, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sections
+	}
+	var last domain.ProfileSection
+	for len(liveSections()) < domain.MaxLiveSections {
+		var err error
+		if last, err = svc.CreateProfileSection(ctx, session, "Extra"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	revs := store.revisionsFor(userID)
+	target := revs[len(revs)-1].ID
+	if err := svc.DeleteProfileSection(ctx, session, last.ID, last.Version); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateProfileSection(ctx, session, "Replacement"); err != nil {
+		t.Fatal(err)
+	}
+
+	restoreTo(t, svc, store, userID, target)
+
+	sections := liveSections()
+	if len(sections) != domain.MaxLiveSections+1 {
+		t.Fatalf("live sections = %d, want %d", len(sections), domain.MaxLiveSections+1)
+	}
+	restored := store.profileSections[last.ID]
+	if _, err := svc.UpdateProfileSection(ctx, session, restored.ID, SectionUpdate{ExpectedVersion: restored.Version, Title: "Renamed"}); err != nil {
+		t.Errorf("rename: %v", err)
+	}
+	sections = liveSections()
+	sections[0], sections[1] = sections[1], sections[0]
+	order := make([]string, len(sections))
+	moved := make([]domain.MovedRow, len(sections))
+	for i, s := range sections {
+		order[i], moved[i] = s.ID, domain.MovedRow{ID: s.ID, ExpectedVersion: s.Version}
+	}
+	if _, err := svc.ReorderProfileSections(ctx, session, order, moved); err != nil {
+		t.Errorf("reorder: %v", err)
+	}
+	if got := liveSections(); got[0].ID != order[0] || got[1].ID != order[1] {
+		t.Error("the reorder was not stored")
+	}
+	if _, err := svc.CreateProfileEntry(ctx, session, restored.ID, json.RawMessage(`{"title":"Still Writable"}`), domain.DisplayFlags{}); err != nil {
+		t.Errorf("new entry: %v", err)
+	}
+	_, err := svc.CreateProfileSection(ctx, session, "One Too Many")
+	wantCode(t, err, "invalid_input", "title")
+}
