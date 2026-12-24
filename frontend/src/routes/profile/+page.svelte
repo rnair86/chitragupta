@@ -20,9 +20,11 @@
   import {
     entryHeading,
     entryHighlights,
+    entryLevel,
     entrySubtitle,
     entrySummary,
-    entryTags
+    entryTags,
+    featuredFirst
   } from '#lib/profile/entry-display.ts';
   import type { PageData } from './$types';
 
@@ -128,6 +130,11 @@
     const rows = [...section.entries];
     rows.splice(Math.min(editor.index, rows.length), 0, editor.snapshot);
     return rows;
+  }
+
+  function displayRows(section: ProfileSection): ProfileEntry[] {
+    const rows = sectionRows(section);
+    return section.entry_type === 'skill' ? featuredFirst(rows) : rows;
   }
 
   function setStatus(sectionId: string, message: string) {
@@ -537,6 +544,7 @@
       {#each sections as section (section.id)}
         {@const definition = definitionFor(section.entry_type)}
         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+        {@const isSkill = section.entry_type === 'skill'}
         <section
           id={`section-${section.slug}`}
           class="panel profile-card"
@@ -595,7 +603,7 @@
             </div>
           {/if}
 
-          {#if sectionRows(section).length === 0}
+          {#if displayRows(section).length === 0}
             {#if !addingHere}
               <p class="empty-copy">
                 No entries in {section.title} yet. Use Add Entry to record one.
@@ -603,7 +611,7 @@
             {/if}
           {:else}
             <ul class="entry-list">
-              {#each sectionRows(section) as entry (entry.id)}
+              {#each displayRows(section) as entry (entry.id)}
                 {@const summary = entrySummary(entry.data)}
                 {@const tags = entryTags(entry.data)}
                 {@const highlights = entryHighlights(entry.data)}
@@ -630,12 +638,24 @@
                     {@const dates = formatDateRange(section.entry_type, entry.data)}
                     <div class="entry-head">
                       <div class="entry-heading">
-                        <p class="entry-title">
-                          <span>{entryHeading(entry.data)}</span>
+                        <div class="entry-title">
+                          <svelte:element this={isSkill ? 'h3' : 'span'} class="entry-name">
+                            {entryHeading(entry.data)}
+                          </svelte:element>
+                          {#if isSkill && entryLevel(entry.data)}
+                            <span class="entry-level" data-testid="entry-level">
+                              {entryLevel(entry.data)}
+                            </span>
+                          {/if}
+                          {#if isSkill && entry.is_featured}
+                            <span class="featured-badge" data-testid="entry-featured">
+                              Featured
+                            </span>
+                          {/if}
                           <span class="meta-badge" data-testid="entry-version">
                             v{entry.version}
                           </span>
-                        </p>
+                        </div>
                         {#if entrySubtitle(entry.data)}
                           <p class="entry-subtitle">{entrySubtitle(entry.data)}</p>
                         {/if}
@@ -686,7 +706,10 @@
                       <p class="entry-summary">{summary}</p>
                     {/if}
                     {#if tags.length > 0}
-                      <ul class="entry-tags">
+                      <ul
+                        class="entry-tags"
+                        aria-label={isSkill ? `${entryHeading(entry.data)} keywords` : undefined}
+                      >
                         {#each tags as tag, i (i)}
                           <li class="entry-tag">{tag}</li>
                         {/each}
@@ -1231,10 +1254,32 @@
   }
 
   /* Long unbroken titles wrap inside their column instead of covering the dates and actions. */
-  .entry-title > span:first-child,
-  .entry-subtitle {
+  .entry-name,
+  .entry-level,
+  .entry-subtitle,
+  .entry-tag {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  /* A skill group's name is a heading that reads like every other entry title. */
+  .entry-name {
+    font: inherit;
+    letter-spacing: normal;
+  }
+
+  .entry-level {
+    font-weight: 400;
+    color: var(--ink-secondary);
+  }
+
+  .featured-badge {
+    padding: 0.125rem var(--space-2);
+    border-radius: 999px;
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    font-size: 0.75rem;
+    font-weight: 500;
   }
 
   .entry-title .meta-badge {
