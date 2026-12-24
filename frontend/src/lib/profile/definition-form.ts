@@ -21,6 +21,15 @@ export interface HighlightDraft {
 export interface EntryDraft {
   values: Record<string, string>;
   highlights: HighlightDraft[];
+  // The one display flag this entry type offers: compact or featured.
+  flagged: boolean;
+}
+
+type DisplayFlag = 'compact' | 'featured';
+
+export function displayFlag(entryType: string): DisplayFlag | undefined {
+  if (entryType === 'work' || entryType === 'volunteer') return 'compact';
+  return entryType === 'skill' ? 'featured' : undefined;
 }
 
 export const MAX_HIGHLIGHTS = 100;
@@ -62,10 +71,24 @@ export function draftFromEntry(def: EntryTypeDefinition, entry?: ProfileEntry): 
       values[field.key] = typeof value === 'string' ? value : '';
     }
   }
+  const flag = displayFlag(def.entry_type);
   return {
     values,
-    highlights: savedHighlights(entry).map((h) => ({ key: rowKey(), id: h.id, text: h.text }))
+    highlights: savedHighlights(entry).map((h) => ({ key: rowKey(), id: h.id, text: h.text })),
+    flagged:
+      (flag === 'compact' && entry?.display_style === 'compact') ||
+      (flag === 'featured' && entry?.is_featured === true)
   };
+}
+
+// The server refuses a flag on any other entry type, so those send neither.
+export function toDisplayFlags(
+  entryType: string,
+  draft: EntryDraft
+): { display_style?: 'full' | 'compact'; is_featured?: boolean } {
+  const flag = displayFlag(entryType);
+  if (flag === 'compact') return { display_style: draft.flagged ? 'compact' : 'full' };
+  return flag === 'featured' ? { is_featured: draft.flagged } : {};
 }
 
 export function addHighlight(draft: EntryDraft): void {

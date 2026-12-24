@@ -754,6 +754,7 @@ test('a stale entry save keeps the typed text, warns, and Reload Latest discards
 
   const form = work.getByTestId('entry-form');
   await form.getByLabel('Position').fill('My Unsaved Title');
+  await form.getByLabel('Compact (one line on resumes)').check();
   await form.getByRole('button', { name: 'Save Entry' }).click();
   const conflict = form.getByTestId('entry-conflict');
   await expect(conflict).toBeVisible();
@@ -762,10 +763,12 @@ test('a stale entry save keeps the typed text, warns, and Reload Latest discards
   await expect(conflict).toContainText('This entry changed elsewhere. Reload to continue.');
   await expect(conflict).toContainText('discards your edits');
   await expect(form.getByLabel('Position')).toHaveValue('My Unsaved Title');
+  await expect(form.getByLabel('Compact (one line on resumes)')).toBeChecked();
 
   await conflict.getByRole('button', { name: 'Reload Latest' }).click();
   await expect(conflict).toHaveCount(0);
   await expect(form.getByLabel('Position')).toHaveValue('Saved Elsewhere');
+  await expect(form.getByLabel('Compact (one line on resumes)')).not.toBeChecked();
   await expect(form.getByLabel('Company')).toBeFocused();
 
   await form.getByLabel('Position').fill('Saved Here');
@@ -812,6 +815,7 @@ test('meets 44x44 CSS px touch targets in the mobile entry editor and conflict s
   }
   await expectTarget(form.getByLabel('Highlight 1', { exact: true }));
   await expectTarget(form.getByLabel('Employment Type'));
+  await expectTarget(form.locator('.check-row'));
 
   await page.evaluate(
     async (member) => {
@@ -1302,5 +1306,122 @@ test('a skill group can be edited and deleted on a phone with 44px targets', asy
   await expect(groups).toHaveCount(1);
   await expect(groups.getByTestId('entry-featured')).toHaveText('Featured');
 
+  guards.assertClean();
+});
+
+const compactLabel = 'Compact (one line on resumes)';
+
+// The data and flags the browser sends on each entry write.
+function captureEntryWrites(page: Page) {
+  const writes: Record<string, unknown>[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\/api\/v1\/profile\/(sections\/[^/]+\/entries|entries\/[^/]+)$/.test(path)) {
+      if (request.method() === 'POST' || request.method() === 'PUT') {
+        writes.push(request.postDataJSON() as Record<string, unknown>);
+      }
+    }
+  });
+  return writes;
+}
+
+test('a compact role stays compact with every highlight after a reload', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'flag-member-1');
+  const writes = captureEntryWrites(page);
+  const work = await addWorkEntry(page);
+  const row = work.getByTestId('entry-row');
+  await expect(row.getByTestId('entry-compact')).toHaveCount(0);
+
+  await work.getByRole('button', { name: 'Edit Data Engineer' }).click();
+  const form = work.getByTestId('entry-form');
+  await expect(form.getByLabel('Featured')).toHaveCount(0);
+  await expect(form.getByLabel(compactLabel)).not.toBeChecked();
+  await expect(form.getByLabel(compactLabel)).toHaveAccessibleDescription(
+    'Your profile keeps every highlight.'
+  );
+  await form.getByLabel(compactLabel).check();
+  await form.getByRole('button', { name: 'Save Entry' }).click();
+  await expect(row.getByTestId('entry-compact')).toHaveText('Compact');
+
+  await page.reload();
+  await expect(row.getByTestId('entry-compact')).toHaveText('Compact');
+  await expect(row).toContainText('Cut batch time.');
+  await expect(row).toContainText('Mentored two engineers.');
+  await work.getByRole('button', { name: 'Edit Data Engineer' }).click();
+  await expect(form.getByLabel(compactLabel)).toBeChecked();
+  await form.getByLabel(compactLabel).uncheck();
+  await form.getByRole('button', { name: 'Save Entry' }).click();
+  await expect(work.getByTestId('section-status')).toHaveText('Entry saved.');
+  await expect(row.getByTestId('entry-compact')).toHaveCount(0);
+
+  expect(writes.map((w) => w.display_style)).toEqual(['full', 'compact', 'full']);
+  expect(writes.filter((w) => 'is_featured' in w)).toEqual([]);
+  guards.assertClean();
+});
+
+test('a skill marked featured on create stays featured after a reload', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'flag-member-2');
+  const writes = captureEntryWrites(page);
+  const skills = page.locator('[data-section-slug="skills"]');
+  await skills.getByRole('button', { name: 'Add Skills entry' }).click();
+  const form = skills.getByTestId('entry-form');
+  await expect(form.getByLabel(compactLabel)).toHaveCount(0);
+  await form.getByLabel('Group Name').fill('Databases');
+  await form.getByLabel('Featured').check();
+  await form.getByRole('button', { name: 'Add Entry' }).click();
+  await expect(skills.getByTestId('entry-featured')).toHaveText('Featured');
+
+  await page.reload();
+  await expect(skills.getByTestId('entry-featured')).toHaveText('Featured');
+  await skills.getByRole('button', { name: 'Edit Databases' }).click();
+  await expect(form.getByLabel('Featured')).toBeChecked();
+  await form.getByLabel('Featured').uncheck();
+  await form.getByRole('button', { name: 'Save Entry' }).click();
+  await expect(skills.getByTestId('section-status')).toHaveText('Entry saved.');
+  await expect(skills.getByTestId('entry-featured')).toHaveCount(0);
+
+  expect(writes.map((w) => w.is_featured)).toEqual([true, false]);
+  expect(writes.filter((w) => 'display_style' in w)).toEqual([]);
+  guards.assertClean();
+});
+
+test('other entry types show no flag toggle and send no flag', async ({ page }, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'flag-member-3');
+  const writes = captureEntryWrites(page);
+  const education = page.locator('[data-section-slug="education"]');
+  await education.getByRole('button', { name: 'Add Education entry' }).click();
+  const form = education.getByTestId('entry-form');
+  await expect(form.getByRole('checkbox')).toHaveCount(0);
+  await form.getByLabel('Institution').fill('Example University');
+  await form.getByRole('button', { name: 'Add Entry' }).click();
+  await expect(education.getByTestId('section-status')).toHaveText('Entry added.');
+
+  await education.getByRole('button', { name: 'Edit Example University' }).click();
+  await expect(form.getByRole('checkbox')).toHaveCount(0);
+  await form.getByLabel('Area').fill('Physics');
+  await form.getByRole('button', { name: 'Save Entry' }).click();
+  await expect(education.getByTestId('section-status')).toHaveText('Entry saved.');
+
+  expect(writes).toHaveLength(2);
+  for (const write of writes) {
+    expect(write).not.toHaveProperty('display_style');
+    expect(write).not.toHaveProperty('is_featured');
+  }
   guards.assertClean();
 });

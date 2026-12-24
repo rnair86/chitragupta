@@ -16,7 +16,7 @@
   import BasicsForm from '#lib/profile/BasicsForm.svelte';
   import DefinitionForm from '#lib/profile/DefinitionForm.svelte';
   import { withSavedEntry, withoutEntry } from '#lib/profile/profile-merge.ts';
-  import { formatDateRange } from '#lib/profile/definition-form.ts';
+  import { displayFlag, formatDateRange } from '#lib/profile/definition-form.ts';
   import {
     entryHeading,
     entryHighlights,
@@ -648,9 +648,10 @@
                             </span>
                           {/if}
                           {#if isSkill && entry.is_featured}
-                            <span class="featured-badge" data-testid="entry-featured">
-                              Featured
-                            </span>
+                            <span class="flag-badge" data-testid="entry-featured">Featured</span>
+                          {/if}
+                          {#if displayFlag(section.entry_type) === 'compact' && entry.display_style === 'compact'}
+                            <span class="flag-badge" data-testid="entry-compact">Compact</span>
                           {/if}
                           <span class="meta-badge" data-testid="entry-version">
                             v{entry.version}
@@ -1273,7 +1274,7 @@
     color: var(--ink-secondary);
   }
 
-  .featured-badge {
+  .flag-badge {
     padding: 0.125rem var(--space-2);
     border-radius: 999px;
     background-color: var(--accent-soft);

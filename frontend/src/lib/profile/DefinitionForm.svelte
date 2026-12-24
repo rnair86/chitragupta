@@ -14,6 +14,7 @@
   } from '#lib/api/client.ts';
   import { detailKey, type FieldIssue } from './basics-form.ts';
   import {
+    displayFlag,
     draftFromEntry,
     entryFieldMessage,
     enumLabel,
@@ -21,6 +22,7 @@
     layoutFields,
     pruneBlankHighlights,
     serializeEntryBody,
+    toDisplayFlags,
     toEntryData,
     validateEntryDraft,
     type EntryDraft
@@ -67,6 +69,7 @@
   let formEl = $state<HTMLFormElement | null>(null);
 
   const isNew = $derived(base === undefined);
+  const flag = $derived(displayFlag(definition.entry_type));
   const headingId = $derived(`${idPrefix}-heading`);
   const fieldId = (key: string) => `${idPrefix}-${key}`;
   const busy = $derived(saving || reloading);
@@ -139,17 +142,18 @@
 
   async function send() {
     const data = toEntryData(definition, draft, base);
+    const flags = toDisplayFlags(definition.entry_type, draft);
     const client = createApiClient(undefined, memberId);
     if (base === undefined) {
       return client.POST('/api/v1/profile/sections/{section_id}/entries', {
         params: { path: { section_id: sectionId } },
-        body: { data },
+        body: { data, ...flags },
         bodySerializer: serializeEntryBody
       });
     }
     return client.PUT('/api/v1/profile/entries/{entry_id}', {
       params: { path: { entry_id: base.id } },
-      body: { expected_version: base.version, data },
+      body: { expected_version: base.version, data, ...flags },
       bodySerializer: serializeEntryBody
     });
   }
@@ -458,6 +462,23 @@
         />
       {/if}
     {/each}
+    {#if flag}
+      <div>
+        <label class="check-row">
+          <input
+            type="checkbox"
+            bind:checked={draft.flagged}
+            aria-describedby={flag === 'compact' ? `${idPrefix}-compact-hint` : undefined}
+          />
+          <span>{flag === 'compact' ? 'Compact (one line on resumes)' : 'Featured'}</span>
+        </label>
+        {#if flag === 'compact'}
+          <p class="field-hint" id={`${idPrefix}-compact-hint`}>
+            Your profile keeps every highlight.
+          </p>
+        {/if}
+      </div>
+    {/if}
   </fieldset>
 
   <div class="form-actions">
