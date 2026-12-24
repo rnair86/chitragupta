@@ -334,8 +334,8 @@
     reordering = true;
     reorderNotice = null;
     reorderAnnouncement = '';
-    // A section menu dismissed while the move is saving stays closed. Moving its card also closes
-    // it, but silently: only Escape, an outside press, tabbing away or its button fire this event.
+    // A section menu dismissed while the move is saving stays closed, unless it is opened again.
+    // Every close and open fires this event except the silent close when its card moves in the DOM.
     const menu = document
       .getElementById(`move-${direction}-${rowId}`)
       ?.closest<HTMLElement>('[popover]');
@@ -343,7 +343,7 @@
     let dismissed = false;
     menu?.addEventListener(
       'beforetoggle',
-      (event) => (dismissed ||= (event as ToggleEvent).newState === 'closed'),
+      (event) => (dismissed = (event as ToggleEvent).newState === 'closed'),
       { signal: watch.signal }
     );
     try {

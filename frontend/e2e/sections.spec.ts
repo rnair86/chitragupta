@@ -675,6 +675,38 @@ test('section actions sit in a menu beside the title, apart from entry actions',
     await page.unroute('**/api/v1/profile/section-order');
   }
 
+  // Moving down relocates the card itself, which takes focus off whatever is inside it.
+  const down = talks.getByRole('button', { name: 'Move section Talks down' });
+  const moveDownWhileSaving = async (during: () => Promise<void>, position: number) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/v1/profile/section-order', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openMenu(talks);
+    await down.click();
+    await during();
+    release();
+    await expect(page.getByTestId('reorder-status')).toHaveText(
+      `Talks section moved down, now ${position} of 11.`
+    );
+    await page.unroute('**/api/v1/profile/section-order');
+  };
+
+  await moveDownWhileSaving(() => page.keyboard.press('Escape'), 7);
+  await expect(down).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  // Opening the menu again during the same save keeps it open.
+  await moveDownWhileSaving(async () => {
+    await page.keyboard.press('Escape');
+    await openMenu(talks);
+  }, 8);
+  await expect(down).toBeVisible();
+  await expect(down).toBeFocused();
+  await page.keyboard.press('Escape');
+
   // Narrowest phones: the menu stays on screen and nothing is squeezed.
   await page.setViewportSize({ width: 320, height: 844 });
   await openMenu(talks);
