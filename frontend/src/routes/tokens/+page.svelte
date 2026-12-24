@@ -486,7 +486,7 @@
           Tokens with <span class="code-value">profile:write</span> expire automatically within
           <strong>{profilePolicyLabel}</strong> (configured
           <span class="code-value">PROFILE_TOKEN_TTL</span>
-          policy, 24 hours by default). Agent profile editing becomes available in Phase 9.
+          policy, 24 hours by default).
         </p>
       </div>
     {/if}

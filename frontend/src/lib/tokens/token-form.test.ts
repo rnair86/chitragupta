@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_SCOPES,
+  TOKEN_PRESETS,
   buildMcpConfigSnippet,
   formatTTLDuration,
   hasProfileWriteScope,
@@ -12,6 +14,14 @@ describe('token-form helpers', () => {
     expect(scopesForPreset('read-only')).toEqual(['read']);
     expect(scopesForPreset('tailoring')).toEqual(['read', 'documents:write']);
     expect(scopesForPreset('profile-import')).toEqual(['read', 'profile:write']);
+  });
+
+  it('describes presets and scopes without announcing a future phase', () => {
+    const copy = [
+      ...TOKEN_PRESETS.map((preset) => preset.description),
+      ...ALL_SCOPES.map((scope) => scope.hint)
+    ];
+    expect(copy.filter((text) => /phase/i.test(text))).toEqual([]);
   });
 
   it('normalizes selected scopes so write scopes imply read in canonical order', () => {
