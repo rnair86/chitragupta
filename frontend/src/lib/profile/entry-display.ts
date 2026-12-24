@@ -58,3 +58,16 @@ export function entryHighlights(data: EntryData): { id: string; text: string }[]
   }
   return out;
 }
+
+export function entryLevel(data: EntryData): string {
+  const { level } = data;
+  return typeof level === 'string' && level.trim() ? level : '';
+}
+
+// Display order only, the same partition the resume templates apply. Stored order is unchanged.
+export function featuredFirst<T extends { is_featured: boolean }>(entries: T[]): T[] {
+  return [
+    ...entries.filter((entry) => entry.is_featured),
+    ...entries.filter((entry) => !entry.is_featured)
+  ];
+}

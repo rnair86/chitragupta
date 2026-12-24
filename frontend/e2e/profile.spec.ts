@@ -1141,7 +1141,7 @@ for (const viewport of [
     await expect(work.getByTestId('section-status')).toHaveText('Entry added.');
 
     const row = work.getByTestId('entry-row');
-    const title = row.locator('.entry-title > span').first();
+    const title = row.locator('.entry-name');
     const titleBox = await title.boundingBox();
     const rowBox = await row.boundingBox();
     const dates = await row.getByTestId('entry-dates').boundingBox();
@@ -1160,3 +1160,147 @@ for (const viewport of [
     guards.assertClean();
   });
 }
+
+// The REST create route has no is_featured, so featured groups are written the way an agent does it.
+async function addSkillGroups(page: Page, groups: { data: object; featured?: boolean }[]) {
+  const baseURL = getBaseURL();
+  const member = await memberHeaders(page);
+  const created = await page.request.post(`${baseURL}/api/v1/tokens`, {
+    headers: { ...member, Origin: baseURL },
+    data: { name: 'E2E Skills', scopes: ['profile:write'] }
+  });
+  expect(created.status()).toBe(201);
+  const { plaintext } = (await created.json()) as { plaintext: string };
+  const profile = await (
+    await page.request.get(`${baseURL}/api/v1/profile`, { headers: member })
+  ).json();
+  const skills = profile.sections.find((s: { slug: string }) => s.slug === 'skills');
+  for (const group of groups) {
+    const response = await page.request.post(`${baseURL}/mcp`, {
+      headers: {
+        Authorization: `Bearer ${plaintext}`,
+        Accept: 'application/json, text/event-stream'
+      },
+      data: {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'add_or_update_profile_entry',
+          arguments: {
+            schema_version: 1,
+            section_id: skills.id,
+            data: group.data,
+            is_featured: group.featured ?? false
+          }
+        }
+      }
+    });
+    const reply = await response.json();
+    expect(reply.result?.isError ?? !reply.result).toBeFalsy();
+  }
+  await page.reload();
+}
+
+const skillGroups = [
+  { data: { name: 'Languages', level: 'Advanced', keywords: ['Go', 'SQL'] } },
+  { data: { name: 'Tools' } },
+  {
+    data: { name: 'Databases', level: 'Expert', keywords: ['SQLite', '<b>bold</b>'] },
+    featured: true
+  },
+  { data: { name: 'Cloud' }, featured: true }
+];
+
+test('skills read as groups, featured first and labelled, with no empty level or keywords', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'skill-member-1');
+  await addSkillGroups(page, skillGroups);
+
+  const skills = page.locator('[data-section-slug="skills"]');
+  const groups = skills.getByTestId('entry-row');
+  await expect(skills.getByRole('heading', { level: 3 })).toHaveText([
+    'Databases',
+    'Cloud',
+    'Languages',
+    'Tools'
+  ]);
+  const [databases, cloud, languages, tools] = [0, 1, 2, 3].map((i) => groups.nth(i));
+
+  await expect(databases.getByTestId('entry-featured')).toHaveText('Featured');
+  await expect(cloud.getByTestId('entry-featured')).toHaveText('Featured');
+  await expect(languages.getByTestId('entry-featured')).toHaveCount(0);
+  await expect(tools.getByTestId('entry-featured')).toHaveCount(0);
+
+  await expect(databases.getByTestId('entry-level')).toHaveText('Expert');
+  await expect(languages.getByTestId('entry-level')).toHaveText('Advanced');
+  await expect(languages.getByRole('list', { name: 'Languages keywords' })).toBeVisible();
+  await expect(languages.getByRole('listitem')).toHaveText(['Go', 'SQL']);
+  await expect(databases.getByRole('listitem')).toHaveText(['SQLite', '<b>bold</b>']);
+  await expect(skills.locator('b')).toHaveCount(0);
+  for (const bare of [cloud, tools]) {
+    await expect(bare.getByTestId('entry-level')).toHaveCount(0);
+    await expect(bare.getByRole('list')).toHaveCount(0);
+  }
+
+  // Display order only: the stored order is unchanged.
+  const stored = await (
+    await page.request.get(`${baseURL}/api/v1/profile`, { headers: await memberHeaders(page) })
+  ).json();
+  expect(
+    stored.sections
+      .find((s: { slug: string }) => s.slug === 'skills')
+      .entries.map((e: { data: { name: string } }) => e.data.name)
+  ).toEqual(['Languages', 'Tools', 'Databases', 'Cloud']);
+
+  guards.assertClean();
+});
+
+test('a skill group can be edited and deleted on a phone with 44px targets', async ({
+  page
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'skill-member-2');
+  await addSkillGroups(page, [
+    skillGroups[0],
+    { data: { name: 'X'.repeat(120), level: 'Expert', keywords: ['k'.repeat(90)] }, featured: true }
+  ]);
+
+  const skills = page.locator('[data-section-slug="skills"]');
+  const groups = skills.getByTestId('entry-row');
+  await expect(groups).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  const languages = groups.nth(1);
+  const edit = languages.getByRole('button', { name: 'Edit Languages' });
+  const remove = languages.getByRole('button', { name: 'Delete Languages' });
+  for (const button of [edit, remove]) {
+    const box = await button.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+  }
+
+  await edit.click();
+  const form = skills.getByTestId('entry-form');
+  await form.getByLabel('Level').fill('Fluent');
+  await form.getByRole('button', { name: 'Save Entry' }).click();
+  await expect(skills.getByTestId('section-status')).toHaveText('Entry saved.');
+  await expect(languages.getByTestId('entry-level')).toHaveText('Fluent');
+
+  await remove.click();
+  await page.getByTestId('delete-dialog').getByRole('button', { name: 'Delete Entry' }).click();
+  await expect(skills.getByTestId('section-status')).toHaveText('Entry deleted.');
+  await expect(groups).toHaveCount(1);
+  await expect(groups.getByTestId('entry-featured')).toHaveText('Featured');
+
+  guards.assertClean();
+});
