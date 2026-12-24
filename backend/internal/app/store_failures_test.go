@@ -107,7 +107,7 @@ func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
 		{name: "CreateProfileEntry", prepare: memberOperation(func(t *testing.T, svc *App, store *fakeStore, userID string) func() error {
 			session, work := memberSession(store, userID), sectionID(t, svc, userID, "work")
 			return func() error {
-				return discard(svc.CreateProfileEntry(t.Context(), session, work, json.RawMessage(workData)))
+				return discard(svc.CreateProfileEntry(t.Context(), session, work, json.RawMessage(workData), domain.DisplayFlags{}))
 			}
 		})},
 		{name: "CreateSeedProfileEntry", prepare: memberOperation(func(t *testing.T, svc *App, _ *fakeStore, userID string) func() error {
@@ -120,7 +120,7 @@ func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
 			f := newRestoreFixture(t)
 			session := memberSession(f.store, f.userID)
 			return operation{f.store, func() error {
-				return discard(f.svc.UpdateProfileEntry(t.Context(), session, f.entry.ID, 1, json.RawMessage(`{"name":"Other","position":"Manager","startDate":"2023"}`)))
+				return discard(f.svc.UpdateProfileEntry(t.Context(), session, f.entry.ID, 1, json.RawMessage(`{"name":"Other","position":"Manager","startDate":"2023"}`), domain.DisplayFlags{}))
 			}}
 		}},
 		{name: "DeleteProfileEntry", prepare: func(t *testing.T) operation {

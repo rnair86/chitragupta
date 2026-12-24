@@ -342,8 +342,7 @@ func TestBrowserUpdateKeepsTheDisplayFlags(t *testing.T) {
 	stored.DisplayStyle, stored.IsFeatured = "compact", true
 	env.store.profileEntries[entry.EntryID] = stored
 
-	if _, err := env.app.UpdateProfileEntry(t.Context(), memberSession(env.store, env.auth.User.ID), entry.EntryID, 1,
-		json.RawMessage(`{"name":"A","position":"B","startDate":"2020"}`)); err != nil {
+	if _, err := env.app.UpdateProfileEntry(t.Context(), memberSession(env.store, env.auth.User.ID), entry.EntryID, 1, json.RawMessage(`{"name":"A","position":"B","startDate":"2020"}`), domain.DisplayFlags{}); err != nil {
 		t.Fatal(err)
 	}
 	got := env.store.profileEntries[entry.EntryID]

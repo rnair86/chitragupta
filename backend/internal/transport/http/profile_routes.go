@@ -484,11 +484,23 @@ func registerProfileReorderRoutes(api huma.API, deps apiDeps) {
 	})
 }
 
+// EntryFlagFields are the optional display flags of an entry write. Their fields are promoted into
+// the request body. Exported because Huma skips an unexported embedded type.
+type EntryFlagFields struct {
+	DisplayStyle *string `json:"display_style,omitempty" enum:"full,compact" nullable:"false" doc:"work and volunteer entries only"`
+	IsFeatured   *bool   `json:"is_featured,omitempty" nullable:"false" doc:"skill entries only"`
+}
+
+func (f EntryFlagFields) flags() domain.DisplayFlags {
+	return domain.DisplayFlags{DisplayStyle: f.DisplayStyle, IsFeatured: f.IsFeatured}
+}
+
 type createEntryInput struct {
 	MemberCheckHeader
 	SectionID string `path:"section_id"`
 	Body      struct {
 		Data rawJSONObject `json:"data"`
+		EntryFlagFields
 	}
 }
 
@@ -498,6 +510,7 @@ type updateEntryInput struct {
 	Body    struct {
 		ExpectedVersion int           `json:"expected_version" minimum:"1"`
 		Data            rawJSONObject `json:"data"`
+		EntryFlagFields
 	}
 }
 
@@ -535,7 +548,7 @@ func registerProfileEntryRoutes(api huma.API, deps apiDeps) {
 		if err != nil {
 			return nil, err
 		}
-		created, err := deps.cfg.App.CreateProfileEntry(ctx, session, in.SectionID, json.RawMessage(in.Body.Data))
+		created, err := deps.cfg.App.CreateProfileEntry(ctx, session, in.SectionID, json.RawMessage(in.Body.Data), in.Body.flags())
 		if err != nil {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
 		}
@@ -555,7 +568,7 @@ func registerProfileEntryRoutes(api huma.API, deps apiDeps) {
 		if err != nil {
 			return nil, err
 		}
-		saved, err := deps.cfg.App.UpdateProfileEntry(ctx, session, in.EntryID, in.Body.ExpectedVersion, json.RawMessage(in.Body.Data))
+		saved, err := deps.cfg.App.UpdateProfileEntry(ctx, session, in.EntryID, in.Body.ExpectedVersion, json.RawMessage(in.Body.Data), in.Body.flags())
 		if err != nil {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
 		}

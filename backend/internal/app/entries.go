@@ -15,7 +15,7 @@ import (
 // CreateProfileEntry adds an entry to one of the member's live sections (rest-routes 4.4).
 // The entry write and the revision append share one transaction, which first re-checks the
 // session so a revoked or gated session cannot write.
-func (a *App) CreateProfileEntry(ctx context.Context, session domain.Session, sectionID string, rawData json.RawMessage) (domain.ProfileEntry, error) {
+func (a *App) CreateProfileEntry(ctx context.Context, session domain.Session, sectionID string, rawData json.RawMessage, flags domain.DisplayFlags) (domain.ProfileEntry, error) {
 	raw, err := decodeEntryData(rawData)
 	if err != nil {
 		return domain.ProfileEntry{}, err
@@ -26,7 +26,7 @@ func (a *App) CreateProfileEntry(ctx context.Context, session domain.Session, se
 		if err != nil {
 			return err
 		}
-		created, err = a.createProfileEntryForUser(ctx, tx, user.ID, sectionID, raw)
+		created, err = a.createProfileEntryForUser(ctx, tx, user.ID, sectionID, raw, flags)
 		return err
 	})
 	if err != nil {
@@ -44,7 +44,7 @@ func (a *App) CreateSeedProfileEntry(ctx context.Context, userID, sectionID stri
 	}
 	var created domain.ProfileEntry
 	err = a.store.InTx(ctx, func(tx domain.Tx) error {
-		created, err = a.createProfileEntryForUser(ctx, tx, userID, sectionID, raw)
+		created, err = a.createProfileEntryForUser(ctx, tx, userID, sectionID, raw, domain.DisplayFlags{})
 		return err
 	})
 	if err != nil {
@@ -53,7 +53,7 @@ func (a *App) CreateSeedProfileEntry(ctx context.Context, userID, sectionID stri
 	return created, nil
 }
 
-func (a *App) createProfileEntryForUser(ctx context.Context, tx domain.Tx, userID, sectionID string, raw map[string]any) (domain.ProfileEntry, error) {
+func (a *App) createProfileEntryForUser(ctx context.Context, tx domain.Tx, userID, sectionID string, raw map[string]any, flags domain.DisplayFlags) (domain.ProfileEntry, error) {
 	starting, err := a.startingSnapshot(ctx, tx, userID)
 	if err != nil {
 		return domain.ProfileEntry{}, err
@@ -66,10 +66,14 @@ func (a *App) createProfileEntryForUser(ctx context.Context, tx domain.Tx, userI
 	if err != nil {
 		return domain.ProfileEntry{}, err
 	}
+	if err := flags.Check(section.EntryType); err != nil {
+		return domain.ProfileEntry{}, err
+	}
 	if err := finishEntryData(section.EntryType, data, nil); err != nil {
 		return domain.ProfileEntry{}, err
 	}
-	created, err := a.insertEntry(ctx, tx, section, data, "full", false)
+	display := flags.Apply(domain.ProfileEntry{DisplayStyle: "full"})
+	created, err := a.insertEntry(ctx, tx, section, data, display.DisplayStyle, display.IsFeatured)
 	if err != nil {
 		return domain.ProfileEntry{}, err
 	}
@@ -103,9 +107,9 @@ func (a *App) insertEntry(ctx context.Context, tx domain.Tx, section domain.Prof
 	return entry, nil
 }
 
-// UpdateProfileEntry replaces a live entry's data at expectedVersion (rest-routes 4.5). The
-// session is re-checked first inside the write transaction.
-func (a *App) UpdateProfileEntry(ctx context.Context, session domain.Session, entryID string, expectedVersion int, rawData json.RawMessage) (domain.ProfileEntry, error) {
+// UpdateProfileEntry replaces a live entry's data, and the flags that were sent, at
+// expectedVersion (rest-routes 4.5). The session is re-checked first inside the write transaction.
+func (a *App) UpdateProfileEntry(ctx context.Context, session domain.Session, entryID string, expectedVersion int, rawData json.RawMessage, flags domain.DisplayFlags) (domain.ProfileEntry, error) {
 	raw, err := decodeEntryData(rawData)
 	if err != nil {
 		return domain.ProfileEntry{}, err
@@ -116,7 +120,7 @@ func (a *App) UpdateProfileEntry(ctx context.Context, session domain.Session, en
 		if err != nil {
 			return err
 		}
-		saved, err = a.updateProfileEntryForUser(ctx, tx, user.ID, entryID, expectedVersion, raw)
+		saved, err = a.updateProfileEntryForUser(ctx, tx, user.ID, entryID, expectedVersion, raw, flags)
 		return err
 	})
 	if err != nil {
@@ -125,7 +129,7 @@ func (a *App) UpdateProfileEntry(ctx context.Context, session domain.Session, en
 	return saved, nil
 }
 
-func (a *App) updateProfileEntryForUser(ctx context.Context, tx domain.Tx, userID, entryID string, expectedVersion int, raw map[string]any) (domain.ProfileEntry, error) {
+func (a *App) updateProfileEntryForUser(ctx context.Context, tx domain.Tx, userID, entryID string, expectedVersion int, raw map[string]any, flags domain.DisplayFlags) (domain.ProfileEntry, error) {
 	starting, err := a.startingSnapshot(ctx, tx, userID)
 	if err != nil {
 		return domain.ProfileEntry{}, err
@@ -138,16 +142,19 @@ func (a *App) updateProfileEntryForUser(ctx context.Context, tx domain.Tx, userI
 	if err != nil {
 		return domain.ProfileEntry{}, err
 	}
+	if err := flags.Check(current.EntryType); err != nil {
+		return domain.ProfileEntry{}, err
+	}
 	if err := checkEntryVersion(expectedVersion, current.Version); err != nil {
 		return domain.ProfileEntry{}, err
 	}
 	if err := finishEntryData(current.EntryType, data, highlightIDs(current.Data)); err != nil {
 		return domain.ProfileEntry{}, err
 	}
-	saved := current
-	// Equal data keeps the row and version; the revision check still runs (rest-routes 4.5).
-	if !reflect.DeepEqual(current.Data, data) {
-		saved.Data = data
+	saved := flags.Apply(current)
+	saved.Data = data
+	// Equal data and flags keep the row and version; the revision check still runs (rest-routes 4.5).
+	if !reflect.DeepEqual(saved, current) {
 		saved.Version = current.Version + 1
 		saved.UpdatedAt = a.now()
 		if err := tx.UpdateProfileEntry(ctx, saved); err != nil {

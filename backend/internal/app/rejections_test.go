@@ -120,7 +120,7 @@ func TestEntryDataMustBeOneJSONObject(t *testing.T) {
 	svc, store, userID := newMember(t)
 	session, work := memberSession(store, userID), sectionID(t, svc, userID, "work")
 	for _, data := range []string{``, `[]`, `null`, `{} {}`} {
-		_, err := svc.CreateProfileEntry(t.Context(), session, work, json.RawMessage(data))
+		_, err := svc.CreateProfileEntry(t.Context(), session, work, json.RawMessage(data), domain.DisplayFlags{})
 		if de := wantErrorCode(t, err, "invalid_input"); de.Details[0].Field != "data" {
 			t.Errorf("%q: details = %+v", data, de.Details)
 		}

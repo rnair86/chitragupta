@@ -124,7 +124,7 @@ func TestUpdateProfileSectionRenamesAndHides(t *testing.T) {
 	svc, store, userID := newMember(t)
 	session := memberSession(store, userID)
 	work := sectionID(t, svc, userID, "work")
-	entry, err := svc.CreateProfileEntry(ctx, session, work, []byte(workData))
+	entry, err := svc.CreateProfileEntry(ctx, session, work, []byte(workData), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestDeleteProfileSectionKeepsTheRowAndReservesTheSlug(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry, err := svc.CreateProfileEntry(ctx, session, created.ID, []byte(`{"title":"A"}`))
+	entry, err := svc.CreateProfileEntry(ctx, session, created.ID, []byte(`{"title":"A"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,10 +265,10 @@ func TestDeleteProfileSectionChecksInOrderAndWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.CreateProfileEntry(ctx, session, full.ID, []byte(`{"title":"A"}`)); err != nil {
+	if _, err := svc.CreateProfileEntry(ctx, session, full.ID, []byte(`{"title":"A"}`), domain.DisplayFlags{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.CreateProfileEntry(ctx, session, work, []byte(workData)); err != nil {
+	if _, err := svc.CreateProfileEntry(ctx, session, work, []byte(workData), domain.DisplayFlags{}); err != nil {
 		t.Fatal(err)
 	}
 	before := maps.Clone(store.profileSections)

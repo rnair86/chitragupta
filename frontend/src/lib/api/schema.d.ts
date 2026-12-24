@@ -452,6 +452,13 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      /**
+       * @description work and volunteer entries only
+       * @enum {string}
+       */
+      display_style?: 'full' | 'compact';
+      /** @description skill entries only */
+      is_featured?: boolean;
     };
     CreateSectionInputBody: {
       title: string;
@@ -796,8 +803,15 @@ export interface components {
       data: {
         [key: string]: unknown;
       };
+      /**
+       * @description work and volunteer entries only
+       * @enum {string}
+       */
+      display_style?: 'full' | 'compact';
       /** Format: int64 */
       expected_version: number;
+      /** @description skill entries only */
+      is_featured?: boolean;
     };
     UpdateSectionInputBody: {
       /** Format: int64 */

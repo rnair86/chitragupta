@@ -52,7 +52,8 @@ func newSaveToolEnvWith(t *testing.T, appOpts app.Options) *saveToolEnv {
 		}
 	}
 	entry, err := env.app.CreateProfileEntry(ctx, env.aliceSession, env.sectionID, json.RawMessage(
-		`{"name":"Example Robotics","position":"Engineer","startDate":"2022-03","highlights":[{"text":"Cut runtime."},{"text":"Mentored two."}]}`))
+		`{"name":"Example Robotics","position":"Engineer","startDate":"2022-03","highlights":[{"text":"Cut runtime."},{"text":"Mentored two."}]}`), domain.DisplayFlags{})
+
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +184,8 @@ func TestSaveResumeToolSavesReplaysAndFreezes(t *testing.T) {
 
 	// Editing and deleting profile rows never changes the saved revision.
 	entry, err := env.app.UpdateProfileEntry(ctx, env.aliceSession, env.entryID, 1, json.RawMessage(
-		`{"name":"Renamed","position":"Engineer","startDate":"2022-03"}`))
+		`{"name":"Renamed","position":"Engineer","startDate":"2022-03"}`), domain.DisplayFlags{})
+
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +264,7 @@ func TestSaveResumeToolContractErrors(t *testing.T) {
 		t.Errorf("a refused call wrote revision 3: %v", err)
 	}
 
-	entry, err := env.app.CreateProfileEntry(t.Context(), env.aliceSession, env.sectionID, json.RawMessage(`{"name":"Gone","position":"Engineer","startDate":"2020"}`))
+	entry, err := env.app.CreateProfileEntry(t.Context(), env.aliceSession, env.sectionID, json.RawMessage(`{"name":"Gone","position":"Engineer","startDate":"2020"}`), domain.DisplayFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
