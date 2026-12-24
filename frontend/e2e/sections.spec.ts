@@ -277,3 +277,44 @@ test('a long unbroken section title stays inside a phone screen', async ({ page 
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   guards.assertClean();
 });
+
+test('deleting a section that changed in another tab says what happened', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name, [/status of (404|409)/]);
+  const filled = await apiAddSection(page, 'Filled');
+  const removed = await apiAddSection(page, 'Removed');
+  await page.reload();
+  const dialog = page.getByTestId('section-delete-dialog');
+
+  // An open entry editor would be lost with its section.
+  const talks = card(page, 'filled');
+  await talks.getByRole('button', { name: 'Add Filled entry' }).click();
+  await expect(talks.getByRole('button', { name: 'Delete section Filled' })).toBeDisabled();
+  await talks.getByRole('button', { name: 'Cancel' }).click();
+
+  const entry = await page.request.post(
+    `${getBaseURL()}/api/v1/profile/sections/${filled.id}/entries`,
+    { headers: await memberHeaders(page), data: { data: { title: 'Added elsewhere' } } }
+  );
+  expect(entry.status()).toBe(201);
+  await talks.getByRole('button', { name: 'Delete section Filled' }).click();
+  await dialog.getByRole('button', { name: 'Delete Section' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('This section still has entries.');
+  await dialog.getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(talks.getByTestId('entry-row')).toContainText('Added elsewhere');
+
+  const gone = await page.request.delete(
+    `${getBaseURL()}/api/v1/profile/sections/${removed.id}?expected_version=${removed.version}`,
+    { headers: await memberHeaders(page) }
+  );
+  expect(gone.status()).toBe(204);
+  await card(page, 'removed').getByRole('button', { name: 'Delete section Removed' }).click();
+  await dialog.getByRole('button', { name: 'Delete Section' }).click();
+  await expect(card(page, 'removed')).toHaveCount(0);
+  await expect(page.getByTestId('section-list-status')).toHaveText(
+    'That section was already deleted.'
+  );
+  guards.assertClean();
+});
