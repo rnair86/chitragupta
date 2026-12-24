@@ -25,7 +25,7 @@ export interface EntryDraft {
   flagged: boolean;
 }
 
-export type DisplayFlag = 'compact' | 'featured';
+type DisplayFlag = 'compact' | 'featured';
 
 export function displayFlag(entryType: string): DisplayFlag | undefined {
   if (entryType === 'work' || entryType === 'volunteer') return 'compact';

@@ -648,7 +648,7 @@
                             </span>
                           {/if}
                           {#if isSkill && entry.is_featured}
-                            <span class="flag-badge" data-testid="entry-featured"> Featured </span>
+                            <span class="flag-badge" data-testid="entry-featured">Featured</span>
                           {/if}
                           {#if displayFlag(section.entry_type) === 'compact' && entry.display_style === 'compact'}
                             <span class="flag-badge" data-testid="entry-compact">Compact</span>
