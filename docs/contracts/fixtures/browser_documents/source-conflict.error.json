@@ -1,0 +1,14 @@
+{
+  "code": "conflict",
+  "message": "Your profile changed since the editor loaded it",
+  "details": [
+    {
+      "field": "content.basics.contact",
+      "message": "profile contact details changed since you loaded them"
+    },
+    {
+      "field": "content.sections[0].entries[1]",
+      "message": "profile entry changed since you loaded it"
+    }
+  ]
+}

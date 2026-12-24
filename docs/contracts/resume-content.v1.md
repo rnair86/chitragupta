@@ -1,6 +1,6 @@
 # resume-content.v1
 
-* **Status:** Approved (Phase 6 baseline); Phase 10 provenance and carry-forward updates proposed, awaiting maintainer approval (see Approval).
+* **Status:** Proposed, awaiting maintainer approval (see Approval).
 * **Binding source:** `docs/system_design.md` §5.3 (`document_revisions`), §6.2 (entry types), §6.3 (snapshots), §7.1 (documents and saving) and §7.2 (templates). If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** `document_revisions.content_json` for `kind: "resume"`, written by `save_resume` (`save_resume.v1.md`) from Phase 6 and by the web editor from Phase 10; read by `get_document`, the document page and the template-data builder (`template-data.v1.md`).
 * **Machine-readable part:** `schemas/resume-content.v1.schema.json`, generated from the entry-type field definitions (design §6.2). Examples: `fixtures/resume-content.v1/`.
@@ -90,7 +90,7 @@ MCP `save_resume` (create, append and copy) and browser create (`POST /api/v1/do
 * **Refresh units:** (1) the basics contact block (`name`, `email`, `phone`, `location`, `links`, `custom`), (2) the Introduction (`summary_variant_id`, `headline`, `summary`), (3) each section's `title`, and (4) each entry (its `entry_version`, `display_style`, `is_featured`, `data` and `highlights`).
 * **Application order:** for each unit, start from the base revision's pre-override values (reconstructed from `source` where overridden in the base revision, else the frozen fields; never from client-submitted text), replace them with live profile text if the unit is newly added or marked for refresh, then apply the request's overrides and record `source` from those pre-override values.
 * **Reorder-only save:** when no unit is newly added or refreshed and no override changes, every carried unit's text, `source`, `overrides` and `entry_version` stay byte-identical to the base revision, even if the profile changed in the meantime.
-* **Clearing an override:** removing an override on a unit refreshes that unit from the live profile (so clearing a `headline_override` restores the current profile headline, not an older carried one). If the unit's profile source has been soft-deleted, the override may be edited to new text but cannot be cleared.
+* **Clearing an override:** removing an override (omitting it from the request) refreshes that unit from the live profile (so removing a `headline_override` restores the current profile headline, not an older carried one; sending `""` for `headline_override` or `summary_override` is still an active override that leaves the field blank). If the unit's profile source has been soft-deleted, the override may be edited to new text but cannot be removed.
 * **Introduction inheriting `basics.title`:** when `summary_variant_id` is absent, or the selected variant has an empty `headline`, the Introduction unit's source headline comes from `basics.title`. Refreshing the Introduction reads `basics.title` alongside the variant.
 * **Deleted and moved sources:** a carried entry, section or summary variant that was soft-deleted from the profile remains valid as carried text; attempting to refresh a soft-deleted source owned by the signed-in member is rejected with 409 `conflict` (`rest-routes.md` section 10.4), while unknown or foreign profile IDs always return 404 `not_found`. A carried entry whose live profile row moved to another section of the same `entry_type` stays in its current resume section and refreshes its data and highlights in place. When an entry is refreshed, any highlight deleted from the live profile entry is dropped along with its `highlight_overrides` item (the editor warns before confirming the refresh).
 * **`source_profile_revision_id`:** set to the member's latest profile revision (or `null` if they have none) only when every unit in the revision was resolved from the live profile during this save. Whenever any unit carries text from a base revision, `source_profile_revision_id` is `null`.
@@ -144,5 +144,5 @@ Proposed together with `save_resume.v1.md` and `template-data.v1.md`. Any later 
 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
-| rnair86 (maintainer) | approved (Phase 6 baseline) | 2026-12-13 |
+| rnair86 (maintainer) | pending (Phase 6 baseline) | |
 | rnair86 (maintainer) | pending (Phase 10 provenance, overrides and carry-forward rules) | |
