@@ -1,8 +1,15 @@
 package mcptransport_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"reflect"
 	"slices"
@@ -16,6 +23,7 @@ import (
 
 	"github.com/rnair86/chitragupta/backend/internal/app"
 	"github.com/rnair86/chitragupta/backend/internal/domain"
+	transporthttp "github.com/rnair86/chitragupta/backend/internal/transport/http"
 )
 
 const writeTool = "add_or_update_profile_entry"
@@ -1275,5 +1283,306 @@ func TestBatchUpsertBasicsRollsBackWithAnEntry(t *testing.T) {
 	}
 	if b := env.basics(t, env.bob.ID); b.Version != 0 || len(env.revisions(t, env.bob.ID)) != 0 {
 		t.Errorf("basics = %+v", b)
+	}
+}
+
+// undoEnv is one member using the whole server: MCP tools and browser routes on one address.
+type undoEnv struct {
+	*saveToolEnv
+	userID  string
+	base    string
+	browser *http.Client
+}
+
+// newUndoEnv signs a member who has written nothing into the browser and makes env.session their
+// import agent.
+func newUndoEnv(t *testing.T) *undoEnv {
+	t.Helper()
+	ctx := t.Context()
+	env := newSaveToolEnv(t)
+	carol, password, err := env.app.CreateMemberWithTemporaryPassword(ctx, "carol", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.store.InTx(ctx, func(tx domain.Tx) error {
+		stored, err := tx.UserByID(ctx, carol.ID)
+		if err != nil {
+			return err
+		}
+		return tx.UpdateUserPassword(ctx, carol.ID, stored.PasswordHash, false)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, token, err := env.app.CreateAPIToken(ctx, carol.ID, app.CreateTokenInput{
+		Name: "Profile import", Scopes: []string{"read", "profile:write", "documents:write"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server := httptest.NewUnstartedServer(nil)
+	base := "http://" + server.Listener.Addr().String()
+	baseURL, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.Config.Handler = transporthttp.NewHandler(transporthttp.Config{
+		BaseURL: baseURL, Version: "test", App: env.app, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Ready: func(context.Context) (int, error) { return 1, nil },
+	})
+	server.Start()
+	t.Cleanup(server.Close)
+
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
+	agent, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+		Endpoint:   base + "/mcp",
+		HTTPClient: &http.Client{Transport: bearerRoundTripper{token: token, base: server.Client().Transport}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = agent.Close() })
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.session = agent
+	undo := &undoEnv{saveToolEnv: env, userID: carol.ID, base: base, browser: &http.Client{Jar: jar}}
+	undo.route(t, http.MethodPost, "/auth/login", map[string]any{"username": "carol", "password": password}, http.StatusOK, nil)
+	return undo
+}
+
+// route calls a browser route as the signed-in member and decodes the answer into out, if given.
+func (e *undoEnv) route(t *testing.T, method, path string, body any, status int, out any) {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), method, e.base+"/api/v1"+path, strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if path != "/auth/login" {
+		req.Header.Set("X-Chitragupta-Member", e.userID)
+	}
+	res, err := e.browser.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	answer, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != status {
+		t.Fatalf("%s %s = %d %s, %v, want %d", method, path, res.StatusCode, answer, err, status)
+	}
+	if out != nil {
+		if err := json.Unmarshal(answer, out); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// restoreTo restores revisionID as the history screen does and returns the new latest revision ID.
+func (e *undoEnv) restoreTo(t *testing.T, revisionID string) string {
+	t.Helper()
+	var out struct {
+		Restored bool `json:"restored"`
+		Revision struct {
+			ID string `json:"id"`
+		} `json:"revision"`
+	}
+	e.route(t, http.MethodPost, "/profile/revisions/"+revisionID+"/restore",
+		map[string]any{"current_revision_id": e.revisions(t, e.userID)[0].ID, "mode": "restore_only"}, http.StatusOK, &out)
+	if !out.Restored {
+		t.Fatal("restore changed nothing")
+	}
+	return out.Revision.ID
+}
+
+// snapshot is a revision's stored profile as the browser reads it, without the named section.
+func (e *undoEnv) snapshot(t *testing.T, revisionID, without string) map[string]any {
+	t.Helper()
+	var out struct {
+		Snapshot map[string]any `json:"snapshot"`
+	}
+	e.route(t, http.MethodGet, "/profile/revisions/"+revisionID, nil, http.StatusOK, &out)
+	sections, ok := out.Snapshot["sections"].([]any)
+	if !ok {
+		t.Fatalf("snapshot = %v", out.Snapshot)
+	}
+	out.Snapshot["sections"] = slices.DeleteFunc(sections, func(s any) bool { return s.(map[string]any)["id"] == without })
+	return out.Snapshot
+}
+
+type agentSection struct {
+	ID       string `json:"id"`
+	Slug     string `json:"slug"`
+	Title    string `json:"title"`
+	IsHidden bool   `json:"is_hidden"`
+	Entries  []struct {
+		ID string `json:"id"`
+	} `json:"entries"`
+}
+
+// agentSections is get_profile's section list by section ID.
+func (e *undoEnv) agentSections(t *testing.T, args map[string]any) map[string]agentSection {
+	t.Helper()
+	text, isError := e.read(t, e.session, "get_profile", args)
+	if isError {
+		t.Fatal(text)
+	}
+	var profile struct {
+		Sections []agentSection `json:"sections"`
+	}
+	if err := json.Unmarshal([]byte(text), &profile); err != nil {
+		t.Fatal(err)
+	}
+	sections := map[string]agentSection{}
+	for _, s := range profile.Sections {
+		sections[s.ID] = s
+	}
+	return sections
+}
+
+// The Phase 9 exit: a one-call import is one revision, and restoring past it undoes it.
+func TestRestoreUndoesABatchImport(t *testing.T) {
+	env := newUndoEnv(t)
+	work := env.sectionBySlug(t, env.userID, "work")
+	skills := env.sectionBySlug(t, env.userID, "skills")
+	talks := map[string]any{"ref": "talks", "title": "Conference Talks"}
+	byRef := func(title string) map[string]any {
+		return map[string]any{"section_ref": "talks", "data": map[string]any{"title": title}}
+	}
+
+	imported, _ := env.batched(t, env.session, batchArgs(
+		map[string]any{"basics": basicsArgs(0, variant("", "Default")), "sections": []any{talks}},
+		newItem(work.ID, workEntry()), newItem(skills.ID, map[string]any{"name": "Go"}),
+		byRef("Pipelines on a Budget"), byRef("Testing Data Loads"),
+	))
+
+	revs := env.revisions(t, env.userID) // newest first
+	if len(revs) != 2 || revs[1].ChangeSummary != "Starting profile" || revs[1].CreatedBy != "system" || revs[0].CreatedBy != "agent" {
+		t.Fatalf("revisions = %+v, want the starting profile and one agent revision", revs)
+	}
+	saved, _ := env.save(t, map[string]any{"schema_version": 1, "title": "Imported", "content": map[string]any{"sections": []any{
+		map[string]any{"section_id": work.ID, "entries": []any{map[string]any{"entry_id": imported.Entries[0].EntryID}}},
+	}}})
+	readDocument := func() (string, domain.DocumentRevision) {
+		text, isError := env.read(t, env.session, "get_document", map[string]any{"document_id": saved.Document.ID})
+		if isError {
+			t.Fatal(text)
+		}
+		rev, err := env.store.DocumentRevision(t.Context(), env.userID, saved.Document.ID, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return text, rev
+	}
+	documentBefore, revisionBefore := readDocument()
+
+	restored := env.restoreTo(t, revs[1].ID)
+
+	section := imported.Sections[0].SectionID
+	if got, want := env.snapshot(t, restored, section), env.snapshot(t, revs[1].ID, ""); !reflect.DeepEqual(got, want) {
+		t.Errorf("restored profile = %v, want the starting profile %v", got, want)
+	}
+	visible := env.agentSections(t, map[string]any{})
+	if _, ok := visible[section]; ok {
+		t.Error("get_profile lists the imported section without include_hidden")
+	}
+	for _, s := range visible {
+		if len(s.Entries) != 0 {
+			t.Errorf("section %s still has entries", s.Slug)
+		}
+	}
+	hidden, ok := env.agentSections(t, map[string]any{"include_hidden": true})[section]
+	if !ok || !hidden.IsHidden || hidden.Slug != "conference-talks" || len(hidden.Entries) != 0 {
+		t.Errorf("imported section = %+v, want live, hidden and empty", hidden)
+	}
+	documentAfter, revisionAfter := readDocument()
+	if documentAfter != documentBefore || !reflect.DeepEqual(revisionAfter, revisionBefore) {
+		t.Errorf("saved document changed:\n%s\n%s", documentBefore, documentAfter)
+	}
+
+	again, _ := env.batched(t, env.session, batchArgs(map[string]any{"sections": []any{talks}}))
+	if got := again.Sections[0]; got.Slug != "conference-talks-2" || got.SectionID == section {
+		t.Errorf("repeat import section = %+v, want a new section with slug conference-talks-2", got)
+	}
+}
+
+func TestRestoreReturnsADeletedSectionPastTheCap(t *testing.T) {
+	env := newUndoEnv(t)
+	type row struct {
+		ID      string `json:"id"`
+		Slug    string `json:"slug"`
+		Version int    `json:"version"`
+	}
+	create := func(title string) row {
+		var out row
+		env.route(t, http.MethodPost, "/profile/sections", map[string]any{"title": title}, http.StatusCreated, &out)
+		return out
+	}
+	original := create("Talks")
+	var entry row
+	env.route(t, http.MethodPost, "/profile/sections/"+original.ID+"/entries",
+		map[string]any{"data": map[string]any{"title": "Pipelines on a Budget"}}, http.StatusCreated, &entry)
+	for range domain.MaxLiveSections - len(env.sections(t, env.userID)) {
+		create("Extra")
+	}
+	target := env.revisions(t, env.userID)[0].ID
+
+	env.route(t, http.MethodDelete, "/profile/entries/"+entry.ID+"?expected_version=1", nil, http.StatusNoContent, nil)
+	env.route(t, http.MethodDelete, "/profile/sections/"+original.ID+"?expected_version=1", nil, http.StatusNoContent, nil)
+	replacement := create("Talks")
+	if replacement.Slug != "talks-2" {
+		t.Fatalf("replacement = %+v, want slug talks-2", replacement)
+	}
+
+	env.restoreTo(t, target)
+
+	sections := env.sections(t, env.userID)
+	if len(sections) != domain.MaxLiveSections+1 {
+		t.Fatalf("live sections = %d, want %d", len(sections), domain.MaxLiveSections+1)
+	}
+	all := env.agentSections(t, map[string]any{"include_hidden": true})
+	if s := all[original.ID]; s.Slug != "talks" || s.IsHidden || len(s.Entries) != 1 || s.Entries[0].ID != entry.ID {
+		t.Errorf("original section = %+v, want its ID, slug and entry %s back", s, entry.ID)
+	}
+	if s := all[replacement.ID]; s.Slug != "talks-2" || !s.IsHidden || len(s.Entries) != 0 {
+		t.Errorf("replacement section = %+v, want hidden and empty", s)
+	}
+
+	restored := env.sectionBySlug(t, env.userID, "talks")
+	env.route(t, http.MethodPut, "/profile/sections/"+restored.ID,
+		map[string]any{"expected_version": restored.Version, "title": "Renamed", "is_hidden": false}, http.StatusOK, nil)
+	renamed, _ := env.batched(t, env.session, batchArgs(
+		map[string]any{"sections": []any{map[string]any{"section_id": restored.ID, "expected_version": restored.Version + 1, "title": "Talks Given"}}},
+		newItem(restored.ID, map[string]any{"title": "Still Writable"}),
+	))
+	if renamed.Sections[0].Outcome != "updated" || renamed.Entries[0].Outcome != "created" {
+		t.Errorf("agent write past the cap = %+v", renamed)
+	}
+
+	sections = env.sections(t, env.userID)
+	sections[0], sections[1] = sections[1], sections[0]
+	order, moved := []string{}, []any{}
+	for _, s := range sections {
+		order = append(order, s.ID)
+		moved = append(moved, map[string]any{"id": s.ID, "expected_version": s.Version})
+	}
+	env.route(t, http.MethodPut, "/profile/section-order", map[string]any{"order": order, "moved": moved}, http.StatusOK, nil)
+	if got := env.sections(t, env.userID); got[0].ID != order[0] || got[1].ID != order[1] {
+		t.Error("the reorder was not stored")
+	}
+
+	env.route(t, http.MethodPost, "/profile/sections", map[string]any{"title": "One Too Many"}, http.StatusBadRequest, nil)
+	text, isError := env.read(t, env.session, batchTool,
+		batchArgs(map[string]any{"sections": []any{map[string]any{"ref": "a", "title": "One Too Many"}}}))
+	if !isError || !strings.Contains(text, "a profile holds at most 50 sections") {
+		t.Errorf("agent create past the cap = %s", text)
 	}
 }
