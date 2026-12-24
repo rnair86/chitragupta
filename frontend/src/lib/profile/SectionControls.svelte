@@ -37,6 +37,7 @@
   } = $props();
 
   // Phones show the menu button beside the title and Add Entry below it, the reverse of desktop.
+  // The 600px width is repeated in this file's CSS and in the profile page's `.section-add` rule.
   const phone = new MediaQuery('max-width: 600px');
   const menuId = $derived(`section-menu-${section.id}`);
   let trigger = $state<HTMLButtonElement | null>(null);
@@ -49,7 +50,9 @@
   }
 
   function onMenuToggle(event: ToggleEvent) {
-    if (event.newState === 'closed' && document.activeElement === document.body) {
+    const active = document.activeElement;
+    // Some browsers report the toggle before focus has left the closing menu.
+    if (event.newState === 'closed' && (active === document.body || menu?.contains(active))) {
       trigger?.focus({ preventScroll: true });
     }
   }
@@ -192,11 +195,14 @@
   class="button button--quiet section-menu-trigger"
   bind:this={trigger}
   popovertarget={menuId}
+  onfocusout={onMenuFocusOut}
   style:anchor-name={`--${menuId}`}
   aria-label={`Actions for section ${section.title}`}
 >
   <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-    <path d="M10 4.5v.01M10 10v.01M10 15.5v.01" />
+    <circle cx="10" cy="4.5" r="1.4" />
+    <circle cx="10" cy="10" r="1.4" />
+    <circle cx="10" cy="15.5" r="1.4" />
   </svg>
 </button>
 <div
@@ -368,15 +374,17 @@
 
   .section-menu-trigger {
     padding: 0;
+    color: var(--ink-secondary);
+  }
+
+  .section-menu-trigger:has(+ .section-menu:popover-open) {
+    background-color: var(--bg-subtle);
   }
 
   .section-menu-trigger svg {
-    inline-size: 20px;
-    block-size: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2.5;
-    stroke-linecap: round;
+    inline-size: 18px;
+    block-size: 18px;
+    fill: currentColor;
   }
 
   .section-menu {
@@ -409,6 +417,10 @@
     background-color: var(--bg-subtle);
   }
 
+  .section-menu :global(.button:active:not(:disabled)) {
+    background-color: var(--accent-soft);
+  }
+
   .section-menu :global(.button:focus-visible) {
     outline-offset: -2px;
   }
@@ -431,6 +443,8 @@
   @supports not (position-area: block-end) {
     .section-menu {
       inset: auto var(--space-3) var(--space-3);
+      inline-size: auto;
+      margin: 0;
     }
   }
 

@@ -318,7 +318,7 @@
   ) {
     reorderNotice = { ...problem, sectionId, rowId, direction };
     // An open section menu would cover the notice.
-    document.querySelector<HTMLElement>('.section-menu:popover-open')?.hidePopover();
+    document.querySelector<HTMLElement>('[popover]:popover-open')?.hidePopover();
     await tick();
     reorderNoticeBox?.focus();
   }
@@ -334,6 +334,24 @@
     reordering = true;
     reorderNotice = null;
     reorderAnnouncement = '';
+    // A section menu dismissed while the move is saving stays closed. The move itself also closes
+    // it, so watch for the person's own Escape or outside press instead of its open state.
+    const menu = document.getElementById(`move-${direction}-${rowId}`)?.closest('[popover]');
+    const watch = new AbortController();
+    let dismissed = false;
+    if (menu) {
+      const options = { capture: true, signal: watch.signal };
+      window.addEventListener(
+        'keydown',
+        (event) => (dismissed ||= event.key === 'Escape'),
+        options
+      );
+      window.addEventListener(
+        'pointerdown',
+        (event) => (dismissed ||= !menu.contains(event.target as Node)),
+        options
+      );
+    }
     try {
       const { data: saved, error, response } = await send();
       const problem = reorderProblem(response.status, error as ApiError | undefined);
@@ -345,12 +363,13 @@
         const announcement = await refresh(saved!);
         reorderAnnouncement = announcement;
         await tick();
-        focusMoveButton(rowId, direction);
+        if (!dismissed) focusMoveButton(rowId, direction);
       }
     } catch {
       const problem = { kind: 'failed', message: REORDER_UNREACHABLE_NOTICE } as const;
       await showReorderNotice(problem, sectionId, rowId, direction);
     } finally {
+      watch.abort();
       reordering = false;
     }
   }
