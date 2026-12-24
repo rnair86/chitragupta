@@ -1,0 +1,1164 @@
+$ playwright test --workers=2
+$ vite build
+[36mvite v8.4.4 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+2:23:38 PM [vite-plugin-svelte] src/routes/+layout.svelte:331:16 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+329:               <svg
+330:                 class="user-menu-chevron"
+331:                 class:user-menu-chevron--open={userMenuOpen}
+                                                                 ^
+332:                 width="16"
+333:                 height="16"
+2:23:38 PM [vite-plugin-svelte] src/routes/documents/+page.svelte:42:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+40:     <ul class="document-list">
+41:       {#each data.documents as document (document.id)}
+42:         {@const target = [document.role, document.company].filter(Boolean).join(' · ')}
+                                                                                           ^
+43:         <li>
+44:           <a class="document-row" href={resolve('/documents/[id]', { id: document.id })}>
+2:23:38 PM [vite-plugin-svelte] src/routes/tokens/+page.svelte:421:37 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+419:       <div class="preset-grid">
+420:         {#each TOKEN_PRESETS as option (option.id)}
+421:           <label class="preset-card" class:preset-card--muted={useAdvanced}>
+                                                                                ^
+422:             <input
+423:               type="radio"
+2:23:38 PM [vite-plugin-svelte] src/routes/tokens/+page.svelte:460:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+458:         <div class="advanced-list">
+459:           {#each ALL_SCOPES as scopeOption (scopeOption.value)}
+460:             {@const checked = effectiveScopes.includes(scopeOption.value)}
+                                                                               ^
+461:             {@const lockedRead = scopeOption.value === 'read' && isReadImplied()}
+462:             <label class="scope-check-row">
+2:23:38 PM [vite-plugin-svelte] src/routes/tokens/+page.svelte:461:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+459:           {#each ALL_SCOPES as scopeOption (scopeOption.value)}
+460:             {@const checked = effectiveScopes.includes(scopeOption.value)}
+461:             {@const lockedRead = scopeOption.value === 'read' && isReadImplied()}
+                                                                                      ^
+462:             <label class="scope-check-row">
+463:               <input
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:631:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+629:   </section>
+630: {:else}
+631:   {@const basics = profile.basics}
+                                       ^
+632:   {@const sections = profile.sections}
+633: 
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:632:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+630: {:else}
+631:   {@const basics = profile.basics}
+632:   {@const sections = profile.sections}
+                                           ^
+633: 
+634:   {#if refreshError}
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:656:6 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+654:     </a>
+655:     {#each sections as section (section.id)}
+656:       {@const anchorId = `section-${section.slug}`}
+                                                        ^
+657:       <a
+658:         class="section-tab"
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:680:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+678:         </a>
+679:         {#each sections as section (section.id)}
+680:           {@const anchorId = `section-${section.slug}`}
+                                                            ^
+681:           <a
+682:             class="section-index-link"
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:720:10 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+718:         <p
+719:           class="save-status"
+720:           class:save-status--shown={basicsStatus !== ''}
+                                                             ^
+721:           role="status"
+722:           data-testid="basics-status"
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:807:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+805: 
+806:       {#each sections as section, sectionIndex (section.id)}
+807:         {@const definition = definitionFor(section.entry_type)}
+                                                                    ^
+808:         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+809:         {@const isSkill = section.entry_type === 'skill'}
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:808:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+806:       {#each sections as section, sectionIndex (section.id)}
+807:         {@const definition = definitionFor(section.entry_type)}
+808:         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+                                                                                                      ^
+809:         {@const isSkill = section.entry_type === 'skill'}
+810:         <section
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:809:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+807:         {@const definition = definitionFor(section.entry_type)}
+808:         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+809:         {@const isSkill = section.entry_type === 'skill'}
+                                                              ^
+810:         <section
+811:           id={`section-${section.slug}`}
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:876:12 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+874:           <p
+875:             class="save-status"
+876:             class:save-status--shown={(sectionStatus[section.id] ?? '') !== ''}
+                                                                                    ^
+877:             role="status"
+878:             data-testid="section-status"
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:941:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+939:             <ul class="entry-list">
+940:               {#each displayRows(section) as entry (entry.id)}
+941:                 {@const summary = entrySummary(entry.data)}
+                                                                ^
+942:                 {@const tags = entryTags(entry.data)}
+943:                 {@const highlights = entryHighlights(entry.data)}
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:942:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+940:               {#each displayRows(section) as entry (entry.id)}
+941:                 {@const summary = entrySummary(entry.data)}
+942:                 {@const tags = entryTags(entry.data)}
+                                                          ^
+943:                 {@const highlights = entryHighlights(entry.data)}
+944:                 {@const editingThis =
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:943:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+941:                 {@const summary = entrySummary(entry.data)}
+942:                 {@const tags = entryTags(entry.data)}
+943:                 {@const highlights = entryHighlights(entry.data)}
+                                                                      ^
+944:                 {@const editingThis =
+945:                   entryEditor?.mode === 'edit' && entryEditor.entryId === entry.id}
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:944:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+942:                 {@const tags = entryTags(entry.data)}
+943:                 {@const highlights = entryHighlights(entry.data)}
+944:                 {@const editingThis =
+                                          ^
+945:                   entryEditor?.mode === 'edit' && entryEditor.entryId === entry.id}
+946:                 <li class="entry-row" data-testid="entry-row" data-entry-id={entry.id}>
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:964:20 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+962:                     </div>
+963:                   {:else}
+964:                     {@const dates = formatDateRange(section.entry_type, entry.data)}
+                                                                                         ^
+965:                     <div class="entry-head">
+966:                       <div class="entry-heading">
+2:23:38 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:1073:10 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+1071:         <p
+1072:           class="save-status"
+1073:           class:save-status--shown={sectionListStatus !== ''}
+                                                                   ^
+1074:           role="status"
+1075:           data-testid="section-list-status"
+2:23:38 PM [vite-plugin-svelte] src/lib/ui/CopyField.svelte:45:24 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+43: <div class="copy-field" data-testid={testId}>
+44:   <label class="field-label copy-label" for={id}>{label}</label>
+45:   <div class="copy-row" class:copy-row--stacked={rows > 2}>
+                                                              ^
+46:     <textarea
+47:       {id}
+2:23:38 PM [vite-plugin-svelte] src/lib/ui/CopyField.svelte:62:6 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+60:       type="button"
+61:       class="button copy-btn"
+62:       class:button--primary={primaryAction}
+                                               ^
+63:       onclick={selectAll}
+64:     >
+2:23:38 PM [vite-plugin-svelte] src/lib/history/HistoryDrawer.svelte:552:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+550:       <ol class="history-list" data-testid="history-list">
+551:         {#each bursts as burst (burst.key)}
+552:           {@const newest = burst.revisions[0]}
+                                                   ^
+553:           {@const isExpanded = !!expanded[burst.key]}
+554:           {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+2:23:38 PM [vite-plugin-svelte] src/lib/history/HistoryDrawer.svelte:553:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+551:         {#each bursts as burst (burst.key)}
+552:           {@const newest = burst.revisions[0]}
+553:           {@const isExpanded = !!expanded[burst.key]}
+                                                          ^
+554:           {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+555:           <li class="history-group" data-testid="history-burst">
+2:23:38 PM [vite-plugin-svelte] src/lib/history/HistoryDrawer.svelte:554:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+552:           {@const newest = burst.revisions[0]}
+553:           {@const isExpanded = !!expanded[burst.key]}
+554:           {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+                                                                                     ^
+555:           <li class="history-group" data-testid="history-burst">
+556:             {#if burst.revisions.length > 1}
+2:23:38 PM [vite-plugin-svelte] src/lib/profile/BasicsForm.svelte:262:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+260:   hint?: string
+261: )}
+262:   {@const id = idFor(key) ?? key}
+                                      ^
+263:   <div class="field">
+264:     <label class="field-label" for={id}>{label}</label>
+2:23:38 PM [vite-plugin-svelte] src/lib/profile/BasicsForm.svelte:515:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+513:         <ol class="link-rows">
+514:           {#each draft.links as link, i (i)}
+515:             {@const labelKey = `links.label:${i}`}
+                                                       ^
+516:             {@const urlKey = `links.url:${i}`}
+517:             <li class="link-row">
+2:23:38 PM [vite-plugin-svelte] src/lib/profile/BasicsForm.svelte:516:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+514:           {#each draft.links as link, i (i)}
+515:             {@const labelKey = `links.label:${i}`}
+516:             {@const urlKey = `links.url:${i}`}
+                                                   ^
+517:             <li class="link-row">
+518:               <div class="field">
+2:23:38 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:280:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+278: 
+279: {#snippet control(field: FieldDefinition, span: string, narrowSpan: string)}
+280:   {@const id = fieldId(field.key)}
+                                       ^
+281:   {@const key = `data.${field.key}`}
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+2:23:38 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:281:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+279: {#snippet control(field: FieldDefinition, span: string, narrowSpan: string)}
+280:   {@const id = fieldId(field.key)}
+281:   {@const key = `data.${field.key}`}
+                                         ^
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+2:23:38 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:282:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+280:   {@const id = fieldId(field.key)}
+281:   {@const key = `data.${field.key}`}
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+                                                              ^
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+284:   {@const invalid = errors[key] ? 'true' : 'false'}
+2:23:38 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:283:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+281:   {@const key = `data.${field.key}`}
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+                                                        ^
+284:   {@const invalid = errors[key] ? 'true' : 'false'}
+285:   <div class={`field field--${span} field--narrow-${narrowSpan}`}>
+2:23:38 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:284:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+284:   {@const invalid = errors[key] ? 'true' : 'false'}
+                                                        ^
+285:   <div class={`field field--${span} field--narrow-${narrowSpan}`}>
+286:     <label class="field-label" for={id}>
+2:23:38 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:292:8 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+290:       <textarea
+291:         class="input text-area"
+292:         class:text-area--list={field.kind === 'list'}
+                                                          ^
+293:         {id}
+294:         name={field.key}
+2:23:38 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:321:8 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+319:       <input
+320:         class="input"
+321:         class:input--mono={field.kind === 'date'}
+                                                      ^
+322:         {id}
+323:         name={field.key}
+2:23:38 PM [vite-plugin-svelte] src/lib/profile/HighlightsEditor.svelte:72:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+70:     <ol class="highlight-rows">
+71:       {#each draft.highlights as row, i (row.key)}
+72:         {@const error = rowError(i)}
+                                        ^
+73:         <li class="highlight-row" data-testid="highlight-row">
+74:           <div class="highlight-text">
+2:23:38 PM [vite-plugin-svelte] src/lib/history/RestoreDialog.svelte:339:2 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+337: <dialog
+338:   class="restore-dialog"
+339:   class:restore-dialog--merge={merging}
+                                            ^
+340:   bind:this={dialog}
+341:   aria-labelledby="restore-title"
+✓ 212 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/server/.vite/manifest.json                              8.19 kB │ gzip:  0.99 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.B7LoMUYk.css         1.16 kB │ gzip:  0.47 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.R7CeDQcU.css         5.01 kB │ gzip:  1.23 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.WF52Hu3Z.css         7.20 kB │ gzip:  1.65 kB
+.svelte-kit/output/server/_app/immutable/assets/_layout.DzVeUsSG.css      19.16 kB │ gzip:  4.07 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.iTR-GYyW.css        37.79 kB │ gzip:  5.71 kB
+.svelte-kit/output/server/chunks/paths.js                                  0.03 kB │ gzip:  0.05 kB
+.svelte-kit/output/server/chunks/server.js                                 0.21 kB │ gzip:  0.14 kB │ map:   0.64 kB
+.svelte-kit/output/server/chunks/index-server.js                           0.21 kB │ gzip:  0.18 kB │ map:   1.71 kB
+.svelte-kit/output/server/env.js                                           0.29 kB │ gzip:  0.18 kB │ map:   0.57 kB
+.svelte-kit/output/server/entries/pages/_layout.ts.js                      0.65 kB │ gzip:  0.38 kB │ map:   1.28 kB
+.svelte-kit/output/server/chunks/navigation.js                             0.70 kB │ gzip:  0.35 kB │ map:   1.29 kB
+.svelte-kit/output/server/entries/pages/_error.svelte.js                   0.73 kB │ gzip:  0.43 kB │ map:   0.74 kB
+.svelte-kit/output/server/chunks/state.js                                  0.79 kB │ gzip:  0.35 kB │ map:   2.30 kB
+.svelte-kit/output/server/entries/pages/_page.ts.js                        1.03 kB │ gzip:  0.53 kB │ map:   2.30 kB
+.svelte-kit/output/server/entries/pages/admin/_page.ts.js                  1.28 kB │ gzip:  0.59 kB │ map:   2.59 kB
+.svelte-kit/output/server/entries/pages/profile/_page.ts.js                1.29 kB │ gzip:  0.59 kB │ map:   2.60 kB
+.svelte-kit/output/server/entries/pages/documents/_page.ts.js              1.31 kB │ gzip:  0.60 kB │ map:   2.48 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.ts.js                 1.45 kB │ gzip:  0.64 kB │ map:   2.76 kB
+.svelte-kit/output/server/entries/pages/login/_page.svelte.js              1.59 kB │ gzip:  0.71 kB │ map:   3.14 kB
+.svelte-kit/output/server/chunks/client.js                                 1.76 kB │ gzip:  0.70 kB │ map:   8.88 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.ts.js         1.89 kB │ gzip:  0.80 kB │ map:   3.57 kB
+.svelte-kit/output/server/entries/pages/_page.svelte.js                    2.04 kB │ gzip:  0.86 kB │ map:   3.12 kB
+.svelte-kit/output/server/index.js                                         2.36 kB │ gzip:  0.96 kB │ map:   3.40 kB
+.svelte-kit/output/server/entries/pages/change-password/_page.svelte.js    2.44 kB │ gzip:  0.90 kB │ map:   5.19 kB
+.svelte-kit/output/server/entries/pages/documents/_page.svelte.js          2.87 kB │ gzip:  1.11 kB │ map:   4.56 kB
+.svelte-kit/output/server/entries/pages/admin/_page.svelte.js              3.91 kB │ gzip:  1.40 kB │ map:   8.64 kB
+.svelte-kit/output/server/chunks/entry-display.js                          4.87 kB │ gzip:  1.65 kB │ map:  16.97 kB
+.svelte-kit/output/server/entries/pages/_layout.svelte.js                  4.93 kB │ gzip:  1.71 kB │ map:  16.58 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.svelte.js            12.54 kB │ gzip:  3.50 kB │ map:  38.23 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.svelte.js    14.36 kB │ gzip:  3.80 kB │ map:  27.35 kB
+.svelte-kit/output/server/chunks/functions.js                             43.41 kB │ gzip: 10.72 kB │ map:  80.48 kB
+.svelte-kit/output/server/chunks/server2.js                               47.48 kB │ gzip: 13.07 kB │ map: 136.24 kB
+.svelte-kit/output/server/remote-entry.js                                 55.42 kB │ gzip: 12.07 kB │ map:  92.08 kB
+.svelte-kit/output/server/chunks/internal.js                             116.84 kB │ gzip: 31.25 kB │ map: 254.28 kB
+.svelte-kit/output/server/chunks/instance.js                             131.35 kB │ gzip: 35.51 kB │ map: 262.37 kB
+.svelte-kit/output/server/entries/pages/profile/_page.svelte.js          144.93 kB │ gzip: 31.12 kB │ map: 354.90 kB
+
+[32m✓ built in 1.32s[39m
+Analysing routes
+Building app
+[36mvite v8.4.4 [32mbuilding client environment for production...[36m[39m
+transforming...
+2:23:41 PM [vite-plugin-svelte] src/routes/documents/+page.svelte:42:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+40:     <ul class="document-list">
+41:       {#each data.documents as document (document.id)}
+42:         {@const target = [document.role, document.company].filter(Boolean).join(' · ')}
+                                                                                           ^
+43:         <li>
+44:           <a class="document-row" href={resolve('/documents/[id]', { id: document.id })}>
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:631:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+629:   </section>
+630: {:else}
+631:   {@const basics = profile.basics}
+                                       ^
+632:   {@const sections = profile.sections}
+633: 
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:632:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+630: {:else}
+631:   {@const basics = profile.basics}
+632:   {@const sections = profile.sections}
+                                           ^
+633: 
+634:   {#if refreshError}
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:656:6 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+654:     </a>
+655:     {#each sections as section (section.id)}
+656:       {@const anchorId = `section-${section.slug}`}
+                                                        ^
+657:       <a
+658:         class="section-tab"
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:680:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+678:         </a>
+679:         {#each sections as section (section.id)}
+680:           {@const anchorId = `section-${section.slug}`}
+                                                            ^
+681:           <a
+682:             class="section-index-link"
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:720:10 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+718:         <p
+719:           class="save-status"
+720:           class:save-status--shown={basicsStatus !== ''}
+                                                             ^
+721:           role="status"
+722:           data-testid="basics-status"
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:807:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+805: 
+806:       {#each sections as section, sectionIndex (section.id)}
+807:         {@const definition = definitionFor(section.entry_type)}
+                                                                    ^
+808:         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+809:         {@const isSkill = section.entry_type === 'skill'}
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:808:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+806:       {#each sections as section, sectionIndex (section.id)}
+807:         {@const definition = definitionFor(section.entry_type)}
+808:         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+                                                                                                      ^
+809:         {@const isSkill = section.entry_type === 'skill'}
+810:         <section
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:809:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+807:         {@const definition = definitionFor(section.entry_type)}
+808:         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+809:         {@const isSkill = section.entry_type === 'skill'}
+                                                              ^
+810:         <section
+811:           id={`section-${section.slug}`}
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:876:12 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+874:           <p
+875:             class="save-status"
+876:             class:save-status--shown={(sectionStatus[section.id] ?? '') !== ''}
+                                                                                    ^
+877:             role="status"
+878:             data-testid="section-status"
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:941:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+939:             <ul class="entry-list">
+940:               {#each displayRows(section) as entry (entry.id)}
+941:                 {@const summary = entrySummary(entry.data)}
+                                                                ^
+942:                 {@const tags = entryTags(entry.data)}
+943:                 {@const highlights = entryHighlights(entry.data)}
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:942:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+940:               {#each displayRows(section) as entry (entry.id)}
+941:                 {@const summary = entrySummary(entry.data)}
+942:                 {@const tags = entryTags(entry.data)}
+                                                          ^
+943:                 {@const highlights = entryHighlights(entry.data)}
+944:                 {@const editingThis =
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:943:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+941:                 {@const summary = entrySummary(entry.data)}
+942:                 {@const tags = entryTags(entry.data)}
+943:                 {@const highlights = entryHighlights(entry.data)}
+                                                                      ^
+944:                 {@const editingThis =
+945:                   entryEditor?.mode === 'edit' && entryEditor.entryId === entry.id}
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:944:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+942:                 {@const tags = entryTags(entry.data)}
+943:                 {@const highlights = entryHighlights(entry.data)}
+944:                 {@const editingThis =
+                                          ^
+945:                   entryEditor?.mode === 'edit' && entryEditor.entryId === entry.id}
+946:                 <li class="entry-row" data-testid="entry-row" data-entry-id={entry.id}>
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:964:20 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+962:                     </div>
+963:                   {:else}
+964:                     {@const dates = formatDateRange(section.entry_type, entry.data)}
+                                                                                         ^
+965:                     <div class="entry-head">
+966:                       <div class="entry-heading">
+2:23:41 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:1073:10 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+1071:         <p
+1072:           class="save-status"
+1073:           class:save-status--shown={sectionListStatus !== ''}
+                                                                   ^
+1074:           role="status"
+1075:           data-testid="section-list-status"
+2:23:41 PM [vite-plugin-svelte] src/routes/tokens/+page.svelte:421:37 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+419:       <div class="preset-grid">
+420:         {#each TOKEN_PRESETS as option (option.id)}
+421:           <label class="preset-card" class:preset-card--muted={useAdvanced}>
+                                                                                ^
+422:             <input
+423:               type="radio"
+2:23:41 PM [vite-plugin-svelte] src/routes/tokens/+page.svelte:460:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+458:         <div class="advanced-list">
+459:           {#each ALL_SCOPES as scopeOption (scopeOption.value)}
+460:             {@const checked = effectiveScopes.includes(scopeOption.value)}
+                                                                               ^
+461:             {@const lockedRead = scopeOption.value === 'read' && isReadImplied()}
+462:             <label class="scope-check-row">
+2:23:41 PM [vite-plugin-svelte] src/routes/tokens/+page.svelte:461:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+459:           {#each ALL_SCOPES as scopeOption (scopeOption.value)}
+460:             {@const checked = effectiveScopes.includes(scopeOption.value)}
+461:             {@const lockedRead = scopeOption.value === 'read' && isReadImplied()}
+                                                                                      ^
+462:             <label class="scope-check-row">
+463:               <input
+2:23:41 PM [vite-plugin-svelte] src/routes/+layout.svelte:331:16 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+329:               <svg
+330:                 class="user-menu-chevron"
+331:                 class:user-menu-chevron--open={userMenuOpen}
+                                                                 ^
+332:                 width="16"
+333:                 height="16"
+2:23:41 PM [vite-plugin-svelte] src/lib/history/HistoryDrawer.svelte:552:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+550:       <ol class="history-list" data-testid="history-list">
+551:         {#each bursts as burst (burst.key)}
+552:           {@const newest = burst.revisions[0]}
+                                                   ^
+553:           {@const isExpanded = !!expanded[burst.key]}
+554:           {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+2:23:41 PM [vite-plugin-svelte] src/lib/history/HistoryDrawer.svelte:553:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+551:         {#each bursts as burst (burst.key)}
+552:           {@const newest = burst.revisions[0]}
+553:           {@const isExpanded = !!expanded[burst.key]}
+                                                          ^
+554:           {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+555:           <li class="history-group" data-testid="history-burst">
+2:23:41 PM [vite-plugin-svelte] src/lib/history/HistoryDrawer.svelte:554:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+552:           {@const newest = burst.revisions[0]}
+553:           {@const isExpanded = !!expanded[burst.key]}
+554:           {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+                                                                                     ^
+555:           <li class="history-group" data-testid="history-burst">
+556:             {#if burst.revisions.length > 1}
+2:23:41 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:280:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+278: 
+279: {#snippet control(field: FieldDefinition, span: string, narrowSpan: string)}
+280:   {@const id = fieldId(field.key)}
+                                       ^
+281:   {@const key = `data.${field.key}`}
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+2:23:41 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:281:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+279: {#snippet control(field: FieldDefinition, span: string, narrowSpan: string)}
+280:   {@const id = fieldId(field.key)}
+281:   {@const key = `data.${field.key}`}
+                                         ^
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+2:23:41 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:282:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+280:   {@const id = fieldId(field.key)}
+281:   {@const key = `data.${field.key}`}
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+                                                              ^
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+284:   {@const invalid = errors[key] ? 'true' : 'false'}
+2:23:41 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:283:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+281:   {@const key = `data.${field.key}`}
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+                                                        ^
+284:   {@const invalid = errors[key] ? 'true' : 'false'}
+285:   <div class={`field field--${span} field--narrow-${narrowSpan}`}>
+2:23:41 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:284:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+284:   {@const invalid = errors[key] ? 'true' : 'false'}
+                                                        ^
+285:   <div class={`field field--${span} field--narrow-${narrowSpan}`}>
+286:     <label class="field-label" for={id}>
+2:23:41 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:292:8 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+290:       <textarea
+291:         class="input text-area"
+292:         class:text-area--list={field.kind === 'list'}
+                                                          ^
+293:         {id}
+294:         name={field.key}
+2:23:41 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:321:8 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+319:       <input
+320:         class="input"
+321:         class:input--mono={field.kind === 'date'}
+                                                      ^
+322:         {id}
+323:         name={field.key}
+2:23:41 PM [vite-plugin-svelte] src/lib/profile/BasicsForm.svelte:262:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+260:   hint?: string
+261: )}
+262:   {@const id = idFor(key) ?? key}
+                                      ^
+263:   <div class="field">
+264:     <label class="field-label" for={id}>{label}</label>
+2:23:41 PM [vite-plugin-svelte] src/lib/profile/BasicsForm.svelte:515:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+513:         <ol class="link-rows">
+514:           {#each draft.links as link, i (i)}
+515:             {@const labelKey = `links.label:${i}`}
+                                                       ^
+516:             {@const urlKey = `links.url:${i}`}
+517:             <li class="link-row">
+2:23:41 PM [vite-plugin-svelte] src/lib/profile/BasicsForm.svelte:516:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+514:           {#each draft.links as link, i (i)}
+515:             {@const labelKey = `links.label:${i}`}
+516:             {@const urlKey = `links.url:${i}`}
+                                                   ^
+517:             <li class="link-row">
+518:               <div class="field">
+2:23:41 PM [vite-plugin-svelte] src/lib/ui/CopyField.svelte:45:24 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+43: <div class="copy-field" data-testid={testId}>
+44:   <label class="field-label copy-label" for={id}>{label}</label>
+45:   <div class="copy-row" class:copy-row--stacked={rows > 2}>
+                                                              ^
+46:     <textarea
+47:       {id}
+2:23:41 PM [vite-plugin-svelte] src/lib/ui/CopyField.svelte:62:6 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+60:       type="button"
+61:       class="button copy-btn"
+62:       class:button--primary={primaryAction}
+                                               ^
+63:       onclick={selectAll}
+64:     >
+2:23:41 PM [vite-plugin-svelte] src/lib/profile/HighlightsEditor.svelte:72:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+70:     <ol class="highlight-rows">
+71:       {#each draft.highlights as row, i (row.key)}
+72:         {@const error = rowError(i)}
+                                        ^
+73:         <li class="highlight-row" data-testid="highlight-row">
+74:           <div class="highlight-text">
+2:23:41 PM [vite-plugin-svelte] src/lib/history/RestoreDialog.svelte:339:2 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+337: <dialog
+338:   class="restore-dialog"
+339:   class:restore-dialog--merge={merging}
+                                            ^
+340:   bind:this={dialog}
+341:   aria-labelledby="restore-title"
+✓ 280 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/client/_app/version.json                           0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/.vite/manifest.json                         8.32 kB │ gzip:  1.04 kB
+.svelte-kit/output/client/_app/immutable/assets/5.B7LoMUYk.css        1.16 kB │ gzip:  0.47 kB
+.svelte-kit/output/client/_app/immutable/assets/6.R7CeDQcU.css        5.01 kB │ gzip:  1.23 kB
+.svelte-kit/output/client/_app/immutable/assets/9.RfgaZzc0.css        8.07 kB │ gzip:  1.84 kB
+.svelte-kit/output/client/_app/immutable/assets/0.DzVeUsSG.css       19.16 kB │ gzip:  4.07 kB
+.svelte-kit/output/client/_app/immutable/assets/8.iTR-GYyW.css       37.79 kB │ gzip:  5.71 kB
+.svelte-kit/output/client/_app/immutable/chunks/BncjWhWA.js           0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/CE4rGSPp.js           0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/CP5YJsX6.js           0.05 kB │ gzip:  0.06 kB
+.svelte-kit/output/client/_app/immutable/entry/payload.DSmR2FwN.js    0.06 kB │ gzip:  0.07 kB
+.svelte-kit/output/client/_app/immutable/chunks/P3Pd_6ND.js           0.22 kB │ gzip:  0.19 kB
+.svelte-kit/output/client/_app/immutable/entry/start.DAyCjU80.js      0.52 kB │ gzip:  0.31 kB
+.svelte-kit/output/client/_app/immutable/chunks/CXdq0JAl.js           0.62 kB │ gzip:  0.39 kB
+.svelte-kit/output/client/_app/immutable/nodes/1.zgwPf0Tt.js          0.67 kB │ gzip:  0.44 kB
+.svelte-kit/output/client/_app/immutable/chunks/Beqi9dRN.js           1.32 kB │ gzip:  0.65 kB
+.svelte-kit/output/client/_app/immutable/chunks/R788qrqa.js           1.71 kB │ gzip:  0.88 kB
+.svelte-kit/output/client/_app/immutable/nodes/7.CRehlYfg.js          2.12 kB │ gzip:  1.12 kB
+.svelte-kit/output/client/_app/immutable/entry/app.soadfoG4.js        2.34 kB │ gzip:  0.90 kB
+.svelte-kit/output/client/_app/immutable/nodes/2.CvMcneVE.js          2.97 kB │ gzip:  1.41 kB
+.svelte-kit/output/client/_app/immutable/nodes/4.DuHoG3sp.js          3.32 kB │ gzip:  1.52 kB
+.svelte-kit/output/client/_app/immutable/nodes/5.B2ev_ALP.js          3.36 kB │ gzip:  1.58 kB
+.svelte-kit/output/client/_app/immutable/chunks/BrtUgSSt.js           5.07 kB │ gzip:  2.02 kB
+.svelte-kit/output/client/_app/immutable/nodes/3.DdCy-aMA.js          6.52 kB │ gzip:  2.74 kB
+.svelte-kit/output/client/_app/immutable/nodes/0.CVyufcmg.js          8.42 kB │ gzip:  3.35 kB
+.svelte-kit/output/client/_app/immutable/chunks/DuDs99jG.js           9.30 kB │ gzip:  3.45 kB
+.svelte-kit/output/client/_app/immutable/nodes/6.B7ipzpXF.js         13.96 kB │ gzip:  5.32 kB
+.svelte-kit/output/client/_app/immutable/nodes/9.CAzFsI1V.js         20.17 kB │ gzip:  7.19 kB
+.svelte-kit/output/client/_app/immutable/chunks/DicONELV.js          42.62 kB │ gzip: 15.66 kB
+.svelte-kit/output/client/_app/immutable/chunks/MWuxhr3P.js          66.04 kB │ gzip: 25.36 kB
+.svelte-kit/output/client/_app/immutable/nodes/8.DzlPXd0y.js        138.48 kB │ gzip: 40.23 kB
+
+[32m✓ built in 1.17s[39m
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-static
+Wrote site to "../backend/internal/transport/http/web/dist"
+✔ done
+
+Running 260 tests using 2 workers
+
+  x    2 [chromium] › e2e\account-check.spec.ts:68:1 › a tab left on one member cannot write after another member signs in (10.8s)
+  x    1 [chromium] › e2e\account-check.spec.ts:103:1 › a profile load held across an account switch is refused and shows nothing of the other member (11.1s)
+  ok   3 [chromium] › e2e\auth.spec.ts:7:1 › redirects unauthenticated browser to /login, signs in admin, persists across reload, and signs out (1.7s)
+  ok   4 [chromium] › e2e\account-check.spec.ts:148:1 › the server refuses a request that does not name the signed-in member (2.0s)
+  ok   5 [chromium] › e2e\auth.spec.ts:85:1 › meets 44x44 CSS px touch targets on mobile login and signed-in admin shell (1.1s)
+  ok   6 [chromium] › e2e\auth.spec.ts:163:1 › places the theme menu beside the username menu and keeps only one menu open (906ms)
+  ok   7 [chromium] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) (1.2s)
+  ok   8 [chromium] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (mobile) (1.3s)
+  x   10 [chromium] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation (919ms)
+  ok   9 [chromium] › e2e\documents.spec.ts:104:1 › another member and the admin cannot read the saved resume (1.8s)
+  ok  11 [chromium] › e2e\download.spec.ts:142:3 › an export failure shows a retry message, navigates nowhere and re-enables (desktop) (1.0s)
+  ok  12 [chromium] › e2e\download.spec.ts:97:1 › a second click while the export is pending sends no second request (1.1s)
+  ok  13 [chromium] › e2e\download.spec.ts:142:3 › an export failure shows a retry message, navigates nowhere and re-enables (mobile) (967ms)
+  ok  14 [chromium] › e2e\download.spec.ts:195:1 › a cross-origin export POST is refused and renders nothing (818ms)
+  ok  15 [chromium] › e2e\download.spec.ts:211:3 › a late export success after leaving the revision neither navigates nor shows an error (1.0s)
+  ok  16 [chromium] › e2e\download.spec.ts:211:3 › a late export failure after leaving the revision neither navigates nor shows an error (938ms)
+  ok  17 [chromium] › e2e\download.spec.ts:272:1 › a password-change gate during export sends the member to change their password (927ms)
+  ok  18 [chromium] › e2e\history.spec.ts:111:1 › pages older revisions into one burst and keeps the selection (2.9s)
+  ok  19 [chromium] › e2e\history.spec.ts:158:1 › highlights a burst only while it hides the selected revision (2.4s)
+  ok  20 [chromium] › e2e\history.spec.ts:194:1 › shows an empty state for a member with no revisions (2.0s)
+  ok  21 [chromium] › e2e\history.spec.ts:206:1 › phone: full-height modal, 44px targets, Escape returns focus to History (4.5s)
+  ok  22 [chromium] › e2e\history.spec.ts:251:3 › desktop: retries a failed first load and a failed Load older without losing pages (3.0s)
+  ok  23 [chromium] › e2e\history.spec.ts:294:3 › desktop: a refused account check on Load older replaces the loaded rows (2.6s)
+  ok  24 [chromium] › e2e\history.spec.ts:251:3 › phone: retries a failed first load and a failed Load older without losing pages (3.4s)
+  ok  25 [chromium] › e2e\history.spec.ts:294:3 › phone: a refused account check on Load older replaces the loaded rows (3.2s)
+  ok  26 [chromium] › e2e\history.spec.ts:334:1 › reopening revalidates, hides held rows meanwhile, and shows a save from another tab (4.3s)
+  ok  27 [chromium] › e2e\history.spec.ts:414:1 › a save that finishes while History is open refreshes the list (2.9s)
+  ok  28 [chromium] › e2e\history.spec.ts:444:1 › Load older cannot cancel the refresh a finished save triggered (2.9s)
+  ok  29 [chromium] › e2e\history.spec.ts:838:1 › names a checkpoint in place without losing loaded pages or touching the profile (3.0s)
+  ok  31 [chromium] › e2e\history.spec.ts:1457:1 › restore only: a stale preview refreshes, keeps the open form text, and asks again (3.9s)
+  ok  30 [chromium] › e2e\history.spec.ts:1368:1 › restore only: previews exact changes, restores, and resets open editors (4.7s)
+  ok  32 [chromium] › e2e\history.spec.ts:1666:1 › restore only: a lost answer that did apply restarts open editors on close (3.5s)
+  ok  33 [chromium] › e2e\history.spec.ts:1695:1 › restore only: a lost answer with a failed history reload still restarts open editors (4.0s)
+  ok  34 [chromium] › e2e\history.spec.ts:1781:1 › restore and merge: pairs a recreated entry, keeps a newer one, and confirms once resolved (6.0s)
+  ok  35 [chromium] › e2e\history.spec.ts:1875:1 › restore and merge: a stale preview keeps the choices and open form text, then asks again (5.8s)
+  ok  36 [chromium] › e2e\history.spec.ts:1958:1 › restore and merge: pairs a newer section, moves its kept entry in, and hides it (3.4s)
+  ok  37 [chromium] › e2e\history.spec.ts:2068:1 › restore and merge: choices that reproduce the latest profile say nothing changes (3.0s)
+  ok  38 [chromium] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › profile load shows the notice with Reload and no data (423ms)
+  ok  39 [chromium] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › documents load shows the notice with Reload and no data (505ms)
+  ok  40 [chromium] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › document detail load shows the notice with Reload and no data (417ms)
+  ok  41 [chromium] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › tokens load shows the notice with Reload and no data (467ms)
+  ok  42 [chromium] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › admin load shows the notice with Reload and no data (397ms)
+  ok  43 [chromium] › e2e\member-conflict.spec.ts:173:3 › member-mismatch refusals on loads › a refused refresh drops the held profile (704ms)
+  ok  44 [chromium] › e2e\member-conflict.spec.ts:197:3 › member-mismatch refusals on loads › a refused read hides a previously issued token and temporary password (727ms)
+  ok  45 [chromium] › e2e\member-conflict.spec.ts:225:3 › member-mismatch refusals on loads › a refused admin read hides a previously issued temporary password (576ms)
+  ok  46 [chromium] › e2e\member-conflict.spec.ts:252:3 › member-mismatch refusals on loads › a create that succeeds while the read is already refused never shows the token (535ms)
+  ok  47 [chromium] › e2e\member-conflict.spec.ts:285:3 › member-mismatch refusals on loads › an admin create that succeeds while the read is already refused never shows the password (505ms)
+  ok  48 [chromium] › e2e\member-conflict.spec.ts:322:3 › member-mismatch refusals on writes › BasicsForm: member copy, draft kept; stale copy unchanged; stale then member is exclusive (647ms)
+  ok  49 [chromium] › e2e\member-conflict.spec.ts:353:3 › member-mismatch refusals on writes › DefinitionForm: member copy, draft kept; stale then member is exclusive (655ms)
+  ok  50 [chromium] › e2e\member-conflict.spec.ts:384:3 › member-mismatch refusals on writes › profile entry delete shows the account notice with Reload (530ms)
+  ok  51 [chromium] › e2e\member-conflict.spec.ts:407:5 › member-mismatch refusals on writes › admin create user 409 member keeps its own copy and the typed username (521ms)
+  ok  52 [chromium] › e2e\member-conflict.spec.ts:407:5 › member-mismatch refusals on writes › admin create user 409 username keeps its own copy and the typed username (510ms)
+  ok  53 [chromium] › e2e\member-conflict.spec.ts:431:3 › member-mismatch refusals on writes › token create and revoke show the account notice with Reload (626ms)
+  ok  54 [chromium] › e2e\member-conflict.spec.ts:458:3 › member-mismatch refusals on writes › change-password shows the account notice with Reload (473ms)
+  ok  55 [chromium] › e2e\member-conflict.spec.ts:477:3 › member-mismatch refusals on writes › document export shows the account notice with Reload (592ms)
+  ok  56 [chromium] › e2e\member-conflict.spec.ts:495:1 › layout remounts children when the signed-in member changes in place (782ms)
+  ok  58 [chromium] › e2e\member-enrollment.spec.ts:127:1 › meets 44x44 CSS px touch targets on the mobile admin and change-password screens (1.2s)
+  ok  59 [chromium] › e2e\profile.spec.ts:16:1 › seeded member preserves a stale draft until reload in two tabs (1.2s)
+  ok  57 [chromium] › e2e\member-enrollment.spec.ts:39:1 › admin creates a member who must change the temporary password before using the app (2.8s)
+  ok  61 [chromium] › e2e\profile.spec.ts:122:1 › meets 44x44 CSS px touch targets on mobile Master Profile navigation (1.4s)
+  x   60 [chromium] › e2e\profile.spec.ts:68:1 › member opens Master Profile with Basics and ten default sections in order; admin gets 403 (6.9s)
+  x   62 [chromium] › e2e\profile.spec.ts:152:1 › keeps the mobile top bar within 390px for a maximum-length username (7.7s)
+  ok  64 [chromium] › e2e\profile.spec.ts:268:1 › a stale save keeps the typed text, warns, and Reload Latest loads the saved version (2.2s)
+  ok  63 [chromium] › e2e\profile.spec.ts:198:1 › member saves basics, sees them after reload, and an unchanged save stays at the same version (2.7s)
+  ok  65 [chromium] › e2e\profile.spec.ts:325:1 › basics form explains client and server validation next to the field (2.1s)
+  ok  66 [chromium] › e2e\profile.spec.ts:385:1 › meets 44x44 CSS px touch targets in the mobile basics editor (2.3s)
+  ok  67 [chromium] › e2e\profile.spec.ts:462:1 › introductions show errors on their card (2.5s)
+  ok  68 [chromium] › e2e\profile.spec.ts:518:1 › introductions are added, edited and removed keeping IDs (3.1s)
+  ok  69 [chromium] › e2e\profile.spec.ts:575:1 › twenty introductions are listed within a phone width and no more are offered (1.8s)
+  ok  70 [chromium] › e2e\profile.spec.ts:654:1 › member adds a work entry, reorders and edits highlights, then deletes it (2.7s)
+  ok  71 [chromium] › e2e\profile.spec.ts:737:1 › a stale entry save keeps the typed text, warns, and Reload Latest discards it (2.3s)
+  ok  73 [chromium] › e2e\profile.spec.ts:864:1 › an open edit keeps its draft when the entry is deleted elsewhere and the page refreshes (2.4s)
+  ok  72 [chromium] › e2e\profile.spec.ts:794:1 › meets 44x44 CSS px touch targets in the mobile entry editor and conflict state (2.7s)
+  ok  75 [chromium] › e2e\profile.spec.ts:980:1 › a stale delete moves focus to Reload Latest inside the dialog (2.1s)
+  ok  74 [chromium] › e2e\profile.spec.ts:927:1 › a failed Reload Latest keeps the unsaved draft and says so (2.2s)
+  ok  77 [chromium] › e2e\profile.spec.ts:1064:1 › two quick submits of a new entry create it once (1.7s)
+  ok  76 [chromium] › e2e\profile.spec.ts:1018:1 › editing an entry keeps a large custom number it was created with (1.9s)
+  ok  78 [chromium] › e2e\profile.spec.ts:1094:1 › a save whose refresh fails still shows the saved entry (1.8s)
+  ok  79 [chromium] › e2e\profile.spec.ts:1136:3 › a long unbroken entry title stays clear of the dates and actions on desktop (1.7s)
+  ok  80 [chromium] › e2e\profile.spec.ts:1136:3 › a long unbroken entry title stays clear of the dates and actions on mobile (1.8s)
+  ok  81 [chromium] › e2e\profile.spec.ts:1231:1 › skills read as groups, featured first and labelled, with no empty level or keywords (1.9s)
+  ok  82 [chromium] › e2e\profile.spec.ts:1280:1 › a skill group can be edited and deleted on a phone with 44px targets (2.3s)
+  ok  83 [chromium] › e2e\profile.spec.ts:1344:1 › a compact role stays compact with every highlight after a reload (2.6s)
+  ok  84 [chromium] › e2e\profile.spec.ts:1384:1 › a skill marked featured on create stays featured after a reload (2.1s)
+  ok  85 [chromium] › e2e\profile.spec.ts:1416:1 › other entry types show no flag toggle and send no flag (1.8s)
+  ok  87 [chromium] › e2e\sections.spec.ts:176:1 › a stale section write keeps the typed title and offers a reload (3.0s)
+  ok  86 [chromium] › e2e\sections.spec.ts:66:1 › a member manages a custom section and its entries on a phone over plain HTTP (4.6s)
+  ok  88 [chromium] › e2e\sections.spec.ts:234:1 › a refused new section keeps the typed title (3.0s)
+  ok  89 [chromium] › e2e\sections.spec.ts:266:1 › a saved section stays on screen when the refresh after it fails (1.7s)
+  ok  90 [chromium] › e2e\sections.spec.ts:278:1 › a long unbroken section title stays inside a phone screen (2.0s)
+  ok  91 [chromium] › e2e\sections.spec.ts:302:1 › deleting a section that changed in another tab says what happened (2.4s)
+  ok  93 [chromium] › e2e\sections.spec.ts:442:1 › skill groups move among the groups shown beside them (1.9s)
+  ok  92 [chromium] › e2e\sections.spec.ts:367:1 › a member reorders sections and entries with the keyboard on a phone (2.8s)
+  ok  94 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.0s)
+  ok  95 [chromium] › e2e\sections.spec.ts:506:1 › a section can be renamed after moving it with the rename form open (2.0s)
+  ok  96 [chromium] › e2e\sections.spec.ts:525:1 › reloading after the moved entry was deleted elsewhere keeps focus in its section (2.4s)
+  ok  98 [chromium] › e2e\smoke.spec.ts:24:1 › loads SPA shell over plain HTTP on a non-localhost host without CSP, cross-origin, or runtime errors (2.0s)
+  ok  97 [chromium] › e2e\sections.spec.ts:548:1 › section actions sit in a menu beside the title, apart from entry actions (4.7s)
+  ok  99 [chromium] › e2e\smoke.spec.ts:69:1 › reserves the brand mark before the logo loads so the wordmark does not shift (617ms)
+  ok 101 [chromium] › e2e\smoke.spec.ts:208:1 › serves SPA fallback on deep links and redirects unauthenticated users to /login (428ms)
+  ok 102 [chromium] › e2e\smoke.spec.ts:235:1 › loads and reloads a nested deep link without failed asset requests (491ms)
+  ok 103 [chromium] › e2e\smoke.spec.ts:263:1 › meets 44x44 CSS px touch target size on mobile viewport without CSP or cross-origin errors (772ms)
+  ok 100 [chromium] › e2e\smoke.spec.ts:106:1 › switches Light / Dark / System from the compact theme menu and persists the choice (1.7s)
+  ok 104 [chromium] › e2e\smoke.spec.ts:304:1 › returns JSON 404 for unknown API and MCP subpaths, and enforces /mcp method, auth and origin gates (24ms)
+  ok 105 [chromium] › e2e\smoke.spec.ts:340:1 › rejects mismatched Host header with 421 Misdirected Request (6ms)
+  ok 107 [chromium] › e2e\tokens.spec.ts:255:1 › meets 44x44 CSS px touch targets and stacked card layout on mobile /tokens (2.1s)
+  ok 106 [chromium] › e2e\tokens.spec.ts:51:1 › member creates a Tailoring token over plain HTTP, selects it without clipboard API, sees policy for profile:write, and revokes it (3.6s)
+  ok 108 [chromium] › e2e\history.spec.ts:578:3 › desktop: compares a revision with the latest as literal, selectable text (1.2s)
+  ok 110 [chromium] › e2e\history.spec.ts:638:1 › compares any two revisions and labels the lower version Older (1.0s)
+  ok 109 [chromium] › e2e\history.spec.ts:578:3 › phone: compares a revision with the latest as literal, selectable text (1.1s)
+  ok 111 [chromium] › e2e\history.spec.ts:666:1 › a refused account check on a snapshot fetch shows the notice and keeps no data (949ms)
+  ok 112 [chromium] › e2e\history.spec.ts:700:1 › retries a failed snapshot fetch from the comparison (981ms)
+  ok 113 [chromium] › e2e\history.spec.ts:741:1 › a refusal shows at once while the other snapshot request is still pending (908ms)
+  ok 114 [chromium] › e2e\history.spec.ts:780:1 › a refusal after the other snapshot already arrived leaves no comparison behind (1.1s)
+  ok 115 [chromium] › e2e\history.spec.ts:922:3 › desktop: checkpoint form keeps 44px targets and a refused account writes nothing (1.4s)
+  ok 116 [chromium] › e2e\history.spec.ts:922:3 › phone: checkpoint form keeps 44px targets and a refused account writes nothing (1.4s)
+  ok 117 [chromium] › e2e\history.spec.ts:970:1 › a checkpoint saved after another row was selected still shows on its own row (1.1s)
+  ok 118 [chromium] › e2e\history.spec.ts:1510:1 › restore only: restoring the latest revision says nothing changes (1.1s)
+  ok 119 [chromium] › e2e\history.spec.ts:1540:1 › restore only: a server answer of restored false says nothing changed (1.3s)
+  ok 120 [chromium] › e2e\history.spec.ts:1566:1 › restore only: a member refusal is not mistaken for a stale preview (1.1s)
+  ok 121 [chromium] › e2e\history.spec.ts:1589:1 › restore only: a failed or refused request keeps the dialog open and Retry works (1.3s)
+  ok 122 [chromium] › e2e\history.spec.ts:1638:1 › restore only: closing after a lost answer rereads the profile and history (1.2s)
+  ok 123 [chromium] › e2e\history.spec.ts:1929:1 › restore and merge: a member refusal is not mistaken for a stale preview (1.3s)
+  ok 124 [chromium] › e2e\history.spec.ts:1075:1 › a list refresh that left before the write landed after it keeps the badge once (1.4s)
+  ok 125 [chromium] › e2e\history.spec.ts:1111:1 › a list refresh that already carries the write is not doubled when the answer lands (1.3s)
+  ok 126 [chromium] › e2e\history.spec.ts:1152:1 › a write answered after closing and reopening History reaches an older retained row (1.4s)
+  ok 127 [chromium] › e2e\history.spec.ts:1251:3 › a late member refusal after closing and reopening History drops the held rows and shows its notice (1.2s)
+  ok 128 [chromium] › e2e\history.spec.ts:1251:3 › a late session refusal after closing and reopening History drops the held rows and shows its notice (1.2s)
+  ok 130 [chromium] › e2e\history.spec.ts:1286:1 › a password gate while History is open sends the member to change their password (1.0s)
+  ok 129 [chromium] › e2e\history.spec.ts:1270:1 › a late password gate after History closed does not navigate (1.6s)
+  ok 132 [webkit] › e2e\account-check.spec.ts:103:1 › a profile load held across an account switch is refused and shows nothing of the other member (9.1s)
+  ok 131 [webkit] › e2e\account-check.spec.ts:68:1 › a tab left on one member cannot write after another member signs in (9.3s)
+  ok 133 [webkit] › e2e\account-check.spec.ts:148:1 › the server refuses a request that does not name the signed-in member (3.2s)
+  ok 134 [webkit] › e2e\auth.spec.ts:7:1 › redirects unauthenticated browser to /login, signs in admin, persists across reload, and signs out (3.1s)
+  ok 136 [webkit] › e2e\auth.spec.ts:163:1 › places the theme menu beside the username menu and keeps only one menu open (2.3s)
+  ok 135 [webkit] › e2e\auth.spec.ts:85:1 › meets 44x44 CSS px touch targets on mobile login and signed-in admin shell (2.6s)
+  ok 137 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (mobile) (2.7s)
+  ok 138 [webkit] › e2e\documents.spec.ts:41:3 › seeded member finds a saved resume and reads its revisions (desktop) (3.2s)
+  x  140 [webkit] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation (2.5s)
+  ok 139 [webkit] › e2e\documents.spec.ts:104:1 › another member and the admin cannot read the saved resume (5.8s)
+  ok 141 [webkit] › e2e\download.spec.ts:97:1 › a second click while the export is pending sends no second request (2.7s)
+  ok 142 [webkit] › e2e\download.spec.ts:142:3 › an export failure shows a retry message, navigates nowhere and re-enables (desktop) (2.7s)
+  ok 143 [webkit] › e2e\download.spec.ts:142:3 › an export failure shows a retry message, navigates nowhere and re-enables (mobile) (2.6s)
+  ok 144 [webkit] › e2e\download.spec.ts:195:1 › a cross-origin export POST is refused and renders nothing (3.4s)
+  ok 145 [webkit] › e2e\download.spec.ts:211:3 › a late export success after leaving the revision neither navigates nor shows an error (3.5s)
+  ok 146 [webkit] › e2e\download.spec.ts:211:3 › a late export failure after leaving the revision neither navigates nor shows an error (2.6s)
+  ok 147 [webkit] › e2e\download.spec.ts:272:1 › a password-change gate during export sends the member to change their password (2.4s)
+  ok 148 [webkit] › e2e\history.spec.ts:111:1 › pages older revisions into one burst and keeps the selection (6.3s)
+  ok 149 [webkit] › e2e\history.spec.ts:158:1 › highlights a burst only while it hides the selected revision (5.5s)
+  ok 150 [webkit] › e2e\history.spec.ts:194:1 › shows an empty state for a member with no revisions (5.0s)
+  ok 151 [webkit] › e2e\history.spec.ts:206:1 › phone: full-height modal, 44px targets, Escape returns focus to History (8.6s)
+  ok 152 [webkit] › e2e\history.spec.ts:251:3 › desktop: retries a failed first load and a failed Load older without losing pages (5.6s)
+  ok 153 [webkit] › e2e\history.spec.ts:294:3 › desktop: a refused account check on Load older replaces the loaded rows (4.7s)
+  ok 154 [webkit] › e2e\history.spec.ts:251:3 › phone: retries a failed first load and a failed Load older without losing pages (5.0s)
+  ok 155 [webkit] › e2e\history.spec.ts:294:3 › phone: a refused account check on Load older replaces the loaded rows (5.1s)
+  ok 156 [webkit] › e2e\history.spec.ts:334:1 › reopening revalidates, hides held rows meanwhile, and shows a save from another tab (6.1s)
+  ok 157 [webkit] › e2e\history.spec.ts:414:1 › a save that finishes while History is open refreshes the list (4.7s)
+  ok 158 [webkit] › e2e\history.spec.ts:444:1 › Load older cannot cancel the refresh a finished save triggered (5.5s)
+  ok 159 [webkit] › e2e\history.spec.ts:838:1 › names a checkpoint in place without losing loaded pages or touching the profile (6.1s)
+  ok 160 [webkit] › e2e\history.spec.ts:1368:1 › restore only: previews exact changes, restores, and resets open editors (6.7s)
+  ok 161 [webkit] › e2e\history.spec.ts:1457:1 › restore only: a stale preview refreshes, keeps the open form text, and asks again (5.7s)
+  ok 162 [webkit] › e2e\history.spec.ts:1666:1 › restore only: a lost answer that did apply restarts open editors on close (6.1s)
+  ok 163 [webkit] › e2e\history.spec.ts:1695:1 › restore only: a lost answer with a failed history reload still restarts open editors (6.0s)
+  ok 164 [webkit] › e2e\history.spec.ts:1781:1 › restore and merge: pairs a recreated entry, keeps a newer one, and confirms once resolved (5.7s)
+  ok 165 [webkit] › e2e\history.spec.ts:1875:1 › restore and merge: a stale preview keeps the choices and open form text, then asks again (6.0s)
+  ok 166 [webkit] › e2e\history.spec.ts:1958:1 › restore and merge: pairs a newer section, moves its kept entry in, and hides it (5.7s)
+  ok 168 [webkit] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › profile load shows the notice with Reload and no data (1.3s)
+  ok 167 [webkit] › e2e\history.spec.ts:2068:1 › restore and merge: choices that reproduce the latest profile say nothing changes (5.4s)
+  ok 169 [webkit] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › documents load shows the notice with Reload and no data (1.3s)
+  ok 170 [webkit] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › document detail load shows the notice with Reload and no data (1.3s)
+  ok 172 [webkit] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › admin load shows the notice with Reload and no data (1.3s)
+  ok 171 [webkit] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › tokens load shows the notice with Reload and no data (1.5s)
+  ok 174 [webkit] › e2e\member-conflict.spec.ts:197:3 › member-mismatch refusals on loads › a refused read hides a previously issued token and temporary password (1.6s)
+  ok 173 [webkit] › e2e\member-conflict.spec.ts:173:3 › member-mismatch refusals on loads › a refused refresh drops the held profile (1.8s)
+  ok 175 [webkit] › e2e\member-conflict.spec.ts:225:3 › member-mismatch refusals on loads › a refused admin read hides a previously issued temporary password (1.4s)
+  ok 176 [webkit] › e2e\member-conflict.spec.ts:252:3 › member-mismatch refusals on loads › a create that succeeds while the read is already refused never shows the token (1.4s)
+  ok 177 [webkit] › e2e\member-conflict.spec.ts:285:3 › member-mismatch refusals on loads › an admin create that succeeds while the read is already refused never shows the password (1.6s)
+  ok 178 [webkit] › e2e\member-conflict.spec.ts:322:3 › member-mismatch refusals on writes › BasicsForm: member copy, draft kept; stale copy unchanged; stale then member is exclusive (2.0s)
+  ok 179 [webkit] › e2e\member-conflict.spec.ts:353:3 › member-mismatch refusals on writes › DefinitionForm: member copy, draft kept; stale then member is exclusive (1.9s)
+  ok 180 [webkit] › e2e\member-conflict.spec.ts:384:3 › member-mismatch refusals on writes › profile entry delete shows the account notice with Reload (1.5s)
+  ok 181 [webkit] › e2e\member-conflict.spec.ts:407:5 › member-mismatch refusals on writes › admin create user 409 member keeps its own copy and the typed username (1.3s)
+  ok 182 [webkit] › e2e\member-conflict.spec.ts:407:5 › member-mismatch refusals on writes › admin create user 409 username keeps its own copy and the typed username (1.3s)
+  ok 184 [webkit] › e2e\member-conflict.spec.ts:458:3 › member-mismatch refusals on writes › change-password shows the account notice with Reload (1.4s)
+  ok 183 [webkit] › e2e\member-conflict.spec.ts:431:3 › member-mismatch refusals on writes › token create and revoke show the account notice with Reload (2.0s)
+  ok 185 [webkit] › e2e\member-conflict.spec.ts:477:3 › member-mismatch refusals on writes › document export shows the account notice with Reload (1.5s)
+  ok 186 [webkit] › e2e\member-conflict.spec.ts:495:1 › layout remounts children when the signed-in member changes in place (2.3s)
+  ok 188 [webkit] › e2e\member-enrollment.spec.ts:127:1 › meets 44x44 CSS px touch targets on the mobile admin and change-password screens (3.1s)
+  -  189 [webkit] › e2e\profile.spec.ts:16:1 › seeded member preserves a stale draft until reload in two tabs
+  ok 187 [webkit] › e2e\member-enrollment.spec.ts:39:1 › admin creates a member who must change the temporary password before using the app (6.6s)
+  ok 190 [webkit] › e2e\profile.spec.ts:68:1 › member opens Master Profile with Basics and ten default sections in order; admin gets 403 (4.8s)
+  ok 191 [webkit] › e2e\profile.spec.ts:122:1 › meets 44x44 CSS px touch targets on mobile Master Profile navigation (3.1s)
+  ok 192 [webkit] › e2e\profile.spec.ts:152:1 › keeps the mobile top bar within 390px for a maximum-length username (7.9s)
+  ok 193 [webkit] › e2e\profile.spec.ts:198:1 › member saves basics, sees them after reload, and an unchanged save stays at the same version (12.0s)
+  ok 194 [webkit] › e2e\profile.spec.ts:268:1 › a stale save keeps the typed text, warns, and Reload Latest loads the saved version (8.3s)
+  ok 195 [webkit] › e2e\profile.spec.ts:325:1 › basics form explains client and server validation next to the field (6.8s)
+  ok 196 [webkit] › e2e\profile.spec.ts:385:1 › meets 44x44 CSS px touch targets in the mobile basics editor (5.3s)
+  ok 197 [webkit] › e2e\profile.spec.ts:462:1 › introductions show errors on their card (6.9s)
+  ok 198 [webkit] › e2e\profile.spec.ts:518:1 › introductions are added, edited and removed keeping IDs (8.4s)
+  ok 199 [webkit] › e2e\profile.spec.ts:575:1 › twenty introductions are listed within a phone width and no more are offered (4.2s)
+  ok 201 [webkit] › e2e\profile.spec.ts:737:1 › a stale entry save keeps the typed text, warns, and Reload Latest discards it (6.6s)
+  ok 200 [webkit] › e2e\profile.spec.ts:654:1 › member adds a work entry, reorders and edits highlights, then deletes it (8.0s)
+  ok 202 [webkit] › e2e\profile.spec.ts:794:1 › meets 44x44 CSS px touch targets in the mobile entry editor and conflict state (6.9s)
+  ok 203 [webkit] › e2e\profile.spec.ts:864:1 › an open edit keeps its draft when the entry is deleted elsewhere and the page refreshes (7.3s)
+  ok 204 [webkit] › e2e\profile.spec.ts:927:1 › a failed Reload Latest keeps the unsaved draft and says so (5.7s)
+  ok 205 [webkit] › e2e\profile.spec.ts:980:1 › a stale delete moves focus to Reload Latest inside the dialog (4.8s)
+  ok 206 [webkit] › e2e\profile.spec.ts:1018:1 › editing an entry keeps a large custom number it was created with (4.5s)
+  ok 207 [webkit] › e2e\profile.spec.ts:1064:1 › two quick submits of a new entry create it once (3.9s)
+  ok 209 [webkit] › e2e\profile.spec.ts:1136:3 › a long unbroken entry title stays clear of the dates and actions on desktop (4.1s)
+  ok 208 [webkit] › e2e\profile.spec.ts:1094:1 › a save whose refresh fails still shows the saved entry (4.4s)
+  ok 210 [webkit] › e2e\profile.spec.ts:1136:3 › a long unbroken entry title stays clear of the dates and actions on mobile (3.4s)
+  ok 211 [webkit] › e2e\profile.spec.ts:1231:1 › skills read as groups, featured first and labelled, with no empty level or keywords (3.7s)
+  ok 212 [webkit] › e2e\profile.spec.ts:1280:1 › a skill group can be edited and deleted on a phone with 44px targets (4.1s)
+  ok 213 [webkit] › e2e\profile.spec.ts:1344:1 › a compact role stays compact with every highlight after a reload (5.9s)
+  ok 214 [webkit] › e2e\profile.spec.ts:1384:1 › a skill marked featured on create stays featured after a reload (5.5s)
+  ok 215 [webkit] › e2e\profile.spec.ts:1416:1 › other entry types show no flag toggle and send no flag (4.6s)
+  ok 217 [webkit] › e2e\sections.spec.ts:176:1 › a stale section write keeps the typed title and offers a reload (5.7s)
+  ok 216 [webkit] › e2e\sections.spec.ts:66:1 › a member manages a custom section and its entries on a phone over plain HTTP (9.1s)
+  ok 218 [webkit] › e2e\sections.spec.ts:234:1 › a refused new section keeps the typed title (5.0s)
+  ok 219 [webkit] › e2e\sections.spec.ts:266:1 › a saved section stays on screen when the refresh after it fails (3.5s)
+  ok 220 [webkit] › e2e\sections.spec.ts:278:1 › a long unbroken section title stays inside a phone screen (4.0s)
+  ok 221 [webkit] › e2e\sections.spec.ts:302:1 › deleting a section that changed in another tab says what happened (5.2s)
+  ok 222 [webkit] › e2e\sections.spec.ts:367:1 › a member reorders sections and entries with the keyboard on a phone (6.2s)
+  ok 223 [webkit] › e2e\sections.spec.ts:442:1 › skill groups move among the groups shown beside them (4.3s)
+  ok 224 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (5.0s)
+  ok 225 [webkit] › e2e\sections.spec.ts:506:1 › a section can be renamed after moving it with the rename form open (5.2s)
+  ok 226 [webkit] › e2e\sections.spec.ts:525:1 › reloading after the moved entry was deleted elsewhere keeps focus in its section (4.5s)
+  ok 228 [webkit] › e2e\smoke.spec.ts:24:1 › loads SPA shell over plain HTTP on a non-localhost host without CSP, cross-origin, or runtime errors (3.3s)
+  ok 227 [webkit] › e2e\sections.spec.ts:548:1 › section actions sit in a menu beside the title, apart from entry actions (8.1s)
+  ok 229 [webkit] › e2e\smoke.spec.ts:69:1 › reserves the brand mark before the logo loads so the wordmark does not shift (1.3s)
+  ok 231 [webkit] › e2e\smoke.spec.ts:208:1 › serves SPA fallback on deep links and redirects unauthenticated users to /login (1.2s)
+  ok 232 [webkit] › e2e\smoke.spec.ts:235:1 › loads and reloads a nested deep link without failed asset requests (1.3s)
+  ok 230 [webkit] › e2e\smoke.spec.ts:106:1 › switches Light / Dark / System from the compact theme menu and persists the choice (3.6s)
+  ok 234 [webkit] › e2e\smoke.spec.ts:304:1 › returns JSON 404 for unknown API and MCP subpaths, and enforces /mcp method, auth and origin gates (22ms)
+  ok 235 [webkit] › e2e\smoke.spec.ts:340:1 › rejects mismatched Host header with 421 Misdirected Request (6ms)
+  ok 233 [webkit] › e2e\smoke.spec.ts:263:1 › meets 44x44 CSS px touch target size on mobile viewport without CSP or cross-origin errors (1.5s)
+  ok 237 [webkit] › e2e\tokens.spec.ts:255:1 › meets 44x44 CSS px touch targets and stacked card layout on mobile /tokens (3.5s)
+  ok 236 [webkit] › e2e\tokens.spec.ts:51:1 › member creates a Tailoring token over plain HTTP, selects it without clipboard API, sees policy for profile:write, and revokes it (6.8s)
+  ok 238 [webkit] › e2e\history.spec.ts:578:3 › desktop: compares a revision with the latest as literal, selectable text (2.2s)
+  ok 239 [webkit] › e2e\history.spec.ts:578:3 › phone: compares a revision with the latest as literal, selectable text (2.2s)
+  ok 240 [webkit] › e2e\history.spec.ts:638:1 › compares any two revisions and labels the lower version Older (2.1s)
+  ok 241 [webkit] › e2e\history.spec.ts:666:1 › a refused account check on a snapshot fetch shows the notice and keeps no data (2.0s)
+  ok 242 [webkit] › e2e\history.spec.ts:700:1 › retries a failed snapshot fetch from the comparison (2.1s)
+  ok 243 [webkit] › e2e\history.spec.ts:741:1 › a refusal shows at once while the other snapshot request is still pending (2.1s)
+  ok 244 [webkit] › e2e\history.spec.ts:780:1 › a refusal after the other snapshot already arrived leaves no comparison behind (2.8s)
+  ok 245 [webkit] › e2e\history.spec.ts:922:3 › desktop: checkpoint form keeps 44px targets and a refused account writes nothing (3.3s)
+  ok 246 [webkit] › e2e\history.spec.ts:922:3 › phone: checkpoint form keeps 44px targets and a refused account writes nothing (3.1s)
+  ok 247 [webkit] › e2e\history.spec.ts:970:1 › a checkpoint saved after another row was selected still shows on its own row (2.5s)
+  ok 248 [webkit] › e2e\history.spec.ts:1510:1 › restore only: restoring the latest revision says nothing changes (2.1s)
+  ok 249 [webkit] › e2e\history.spec.ts:1540:1 › restore only: a server answer of restored false says nothing changed (2.2s)
+  ok 250 [webkit] › e2e\history.spec.ts:1566:1 › restore only: a member refusal is not mistaken for a stale preview (2.3s)
+  ok 251 [webkit] › e2e\history.spec.ts:1589:1 › restore only: a failed or refused request keeps the dialog open and Retry works (2.6s)
+  ok 252 [webkit] › e2e\history.spec.ts:1638:1 › restore only: closing after a lost answer rereads the profile and history (2.4s)
+  ok 253 [webkit] › e2e\history.spec.ts:1929:1 › restore and merge: a member refusal is not mistaken for a stale preview (2.8s)
+  ok 254 [webkit] › e2e\history.spec.ts:1075:1 › a list refresh that left before the write landed after it keeps the badge once (2.8s)
+  ok 255 [webkit] › e2e\history.spec.ts:1111:1 › a list refresh that already carries the write is not doubled when the answer lands (2.8s)
+  ok 256 [webkit] › e2e\history.spec.ts:1152:1 › a write answered after closing and reopening History reaches an older retained row (2.4s)
+  ok 257 [webkit] › e2e\history.spec.ts:1251:3 › a late member refusal after closing and reopening History drops the held rows and shows its notice (2.3s)
+  ok 258 [webkit] › e2e\history.spec.ts:1251:3 › a late session refusal after closing and reopening History drops the held rows and shows its notice (2.3s)
+  ok 260 [webkit] › e2e\history.spec.ts:1286:1 › a password gate while History is open sends the member to change their password (2.1s)
+  ok 259 [webkit] › e2e\history.spec.ts:1270:1 › a late password gate after History closed does not navigate (2.4s)
+
+
+  1) [chromium] › e2e\account-check.spec.ts:68:1 › a tab left on one member cannot write after another member signs in 
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected: "http://chitragupta.test:8090/profile"
+    Received: "http://chitragupta.test:8090/change-password"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 5000ms
+        13 × locator resolved to <html lang="en">…</html>
+           - unexpected value "http://chitragupta.test:8090/change-password"
+
+
+       at helpers.ts:201
+
+      199 |   await page.getByLabel('Confirm New Password').fill(newPassword);
+      200 |   await page.getByRole('button', { name: 'Change Password' }).click();
+    > 201 |   await expect(page).toHaveURL(`${baseURL}/profile`);
+          |                      ^
+      202 |   await expectBrandLogo(page);
+      203 | }
+      204 |
+        at enrollActiveMember (<worktree>\frontend\e2e\helpers.ts:201:22)
+        at <worktree>\frontend\e2e\account-check.spec.ts:78:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\account-check-a-tab-left-o-ae461-ter-another-member-signs-in-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\account-check-a-tab-left-o-ae461-ter-another-member-signs-in-chromium\test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\account-check-a-tab-left-o-ae461-ter-another-member-signs-in-chromium\error-context.md
+
+  2) [chromium] › e2e\account-check.spec.ts:103:1 › a profile load held across an account switch is refused and shows nothing of the other member 
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected: "http://chitragupta.test:8090/profile"
+    Received: "http://chitragupta.test:8090/change-password"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 5000ms
+        14 × locator resolved to <html lang="en">…</html>
+           - unexpected value "http://chitragupta.test:8090/change-password"
+
+
+       at helpers.ts:201
+
+      199 |   await page.getByLabel('Confirm New Password').fill(newPassword);
+      200 |   await page.getByRole('button', { name: 'Change Password' }).click();
+    > 201 |   await expect(page).toHaveURL(`${baseURL}/profile`);
+          |                      ^
+      202 |   await expectBrandLogo(page);
+      203 | }
+      204 |
+        at enrollActiveMember (<worktree>\frontend\e2e\helpers.ts:201:22)
+        at <worktree>\frontend\e2e\account-check.spec.ts:112:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\account-check-a-profile-lo-dc53e-nothing-of-the-other-member-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\account-check-a-profile-lo-dc53e-nothing-of-the-other-member-chromium\test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\account-check-a-profile-lo-dc53e-nothing-of-the-other-member-chromium\error-context.md
+
+  3) [chromium] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+
+    Error: {"code":"internal_error","message":"An unexpected error occurred"}
+
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 500
+
+      53 |
+      54 |   const exportedResponse = await exported;
+    > 55 |   expect(exportedResponse.status(), await exportedResponse.text()).toBe(200);
+         |                                                                    ^
+      56 |   expect(exportedResponse.request().postDataJSON()).toEqual({ version: 1 });
+      57 |   const link = (await exportedResponse.json()) as { download_url: string; expires_at: string };
+      58 |   expect(new URL(link.download_url).pathname).toMatch(/^\/dl\/[^/]+$/);
+        at <worktree>\frontend\e2e\download.spec.ts:55:68
+
+    Error: page.waitForRequest: Test ended.
+
+      46 |     (r) => r.url().endsWith(exportURL) && r.request().method() === 'POST'
+      47 |   );
+    > 48 |   const navigation = page.waitForRequest(
+         |                           ^
+      49 |     (r) => new URL(r.url()).pathname.startsWith('/dl/') && r.isNavigationRequest()
+      50 |   );
+      51 |   const served = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/dl/'));
+        at <worktree>\frontend\e2e\download.spec.ts:48:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\download-Download-PDF-expo-07a08-ugh-a-main-frame-navigation-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\download-Download-PDF-expo-07a08-ugh-a-main-frame-navigation-chromium\error-context.md
+
+  4) [chromium] › e2e\profile.spec.ts:68:1 › member opens Master Profile with Basics and ten default sections in order; admin gets 403 
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected: "http://chitragupta.test:8090/admin"
+    Received: "http://chitragupta.test:8090/login"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 5000ms
+        14 × locator resolved to <html lang="en">…</html>
+           - unexpected value "http://chitragupta.test:8090/login"
+
+
+      102 |
+      103 |   await signIn(page, baseURL, adminUsername, adminPassword);
+    > 104 |   await expect(page).toHaveURL(`${baseURL}/admin`);
+          |                      ^
+      105 |   await expect(page.getByRole('link', { name: 'Profile' })).toHaveCount(0);
+      106 |
+      107 |   await page.goto(`${baseURL}/profile`);
+        at <worktree>\frontend\e2e\profile.spec.ts:104:22
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\profile-member-opens-Maste-d21cd-ons-in-order-admin-gets-403-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\profile-member-opens-Maste-d21cd-ons-in-order-admin-gets-403-chromium\error-context.md
+
+  5) [chromium] › e2e\profile.spec.ts:152:1 › keeps the mobile top bar within 390px for a maximum-length username 
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected: "http://chitragupta.test:8090/admin"
+    Received: "http://chitragupta.test:8090/login"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 5000ms
+        14 × locator resolved to <html lang="en">…</html>
+           - unexpected value "http://chitragupta.test:8090/login"
+
+
+       at helpers.ts:183
+
+      181 | ) {
+      182 |   await signIn(page, baseURL, adminUsername, adminPassword);
+    > 183 |   await expect(page).toHaveURL(`${baseURL}/admin`);
+          |                      ^
+      184 |
+      185 |   await page.getByLabel('Username').fill(username);
+      186 |   await page.getByRole('button', { name: 'Create User' }).click();
+        at enrollActiveMember (<worktree>\frontend\e2e\helpers.ts:183:22)
+        at <worktree>\frontend\e2e\profile.spec.ts:163:3
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\profile-keeps-the-mobile-t-3aec1-r-a-maximum-length-username-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\profile-keeps-the-mobile-t-3aec1-r-a-maximum-length-username-chromium\error-context.md
+
+  6) [webkit] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+
+    Error: {"code":"internal_error","message":"An unexpected error occurred"}
+
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 500
+
+      53 |
+      54 |   const exportedResponse = await exported;
+    > 55 |   expect(exportedResponse.status(), await exportedResponse.text()).toBe(200);
+         |                                                                    ^
+      56 |   expect(exportedResponse.request().postDataJSON()).toEqual({ version: 1 });
+      57 |   const link = (await exportedResponse.json()) as { download_url: string; expires_at: string };
+      58 |   expect(new URL(link.download_url).pathname).toMatch(/^\/dl\/[^/]+$/);
+        at <worktree>\frontend\e2e\download.spec.ts:55:68
+
+    Error: page.waitForRequest: Test ended.
+
+      46 |     (r) => r.url().endsWith(exportURL) && r.request().method() === 'POST'
+      47 |   );
+    > 48 |   const navigation = page.waitForRequest(
+         |                           ^
+      49 |     (r) => new URL(r.url()).pathname.startsWith('/dl/') && r.isNavigationRequest()
+      50 |   );
+      51 |   const served = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/dl/'));
+        at <worktree>\frontend\e2e\download.spec.ts:48:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\download-Download-PDF-expo-07a08-ugh-a-main-frame-navigation-webkit\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\download-Download-PDF-expo-07a08-ugh-a-main-frame-navigation-webkit\error-context.md
+
+  6 failed
+    [chromium] › e2e\account-check.spec.ts:68:1 › a tab left on one member cannot write after another member signs in 
+    [chromium] › e2e\account-check.spec.ts:103:1 › a profile load held across an account switch is refused and shows nothing of the other member 
+    [chromium] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+    [chromium] › e2e\profile.spec.ts:68:1 › member opens Master Profile with Basics and ten default sections in order; admin gets 403 
+    [chromium] › e2e\profile.spec.ts:152:1 › keeps the mobile top bar within 390px for a maximum-length username 
+    [webkit] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+  1 skipped
+  253 passed (7.2m)
+[ELIFECYCLE] Command failed with exit code 1.

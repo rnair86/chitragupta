@@ -1,0 +1,749 @@
+$ playwright test e2e/sections.spec.ts -g 'reorder over a change made elsewhere' --repeat-each=30 --workers=2 --trace=retain-on-failure
+$ vite build
+[36mvite v8.4.4 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+2:53:58 PM [vite-plugin-svelte] src/routes/+layout.svelte:331:16 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+329:               <svg
+330:                 class="user-menu-chevron"
+331:                 class:user-menu-chevron--open={userMenuOpen}
+                                                                 ^
+332:                 width="16"
+333:                 height="16"
+2:53:58 PM [vite-plugin-svelte] src/routes/documents/+page.svelte:42:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+40:     <ul class="document-list">
+41:       {#each data.documents as document (document.id)}
+42:         {@const target = [document.role, document.company].filter(Boolean).join(' · ')}
+                                                                                           ^
+43:         <li>
+44:           <a class="document-row" href={resolve('/documents/[id]', { id: document.id })}>
+2:53:59 PM [vite-plugin-svelte] src/routes/tokens/+page.svelte:421:37 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+419:       <div class="preset-grid">
+420:         {#each TOKEN_PRESETS as option (option.id)}
+421:           <label class="preset-card" class:preset-card--muted={useAdvanced}>
+                                                                                ^
+422:             <input
+423:               type="radio"
+2:53:59 PM [vite-plugin-svelte] src/routes/tokens/+page.svelte:460:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+458:         <div class="advanced-list">
+459:           {#each ALL_SCOPES as scopeOption (scopeOption.value)}
+460:             {@const checked = effectiveScopes.includes(scopeOption.value)}
+                                                                               ^
+461:             {@const lockedRead = scopeOption.value === 'read' && isReadImplied()}
+462:             <label class="scope-check-row">
+2:53:59 PM [vite-plugin-svelte] src/routes/tokens/+page.svelte:461:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+459:           {#each ALL_SCOPES as scopeOption (scopeOption.value)}
+460:             {@const checked = effectiveScopes.includes(scopeOption.value)}
+461:             {@const lockedRead = scopeOption.value === 'read' && isReadImplied()}
+                                                                                      ^
+462:             <label class="scope-check-row">
+463:               <input
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:631:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+629:   </section>
+630: {:else}
+631:   {@const basics = profile.basics}
+                                       ^
+632:   {@const sections = profile.sections}
+633: 
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:632:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+630: {:else}
+631:   {@const basics = profile.basics}
+632:   {@const sections = profile.sections}
+                                           ^
+633: 
+634:   {#if refreshError}
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:656:6 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+654:     </a>
+655:     {#each sections as section (section.id)}
+656:       {@const anchorId = `section-${section.slug}`}
+                                                        ^
+657:       <a
+658:         class="section-tab"
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:680:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+678:         </a>
+679:         {#each sections as section (section.id)}
+680:           {@const anchorId = `section-${section.slug}`}
+                                                            ^
+681:           <a
+682:             class="section-index-link"
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:720:10 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+718:         <p
+719:           class="save-status"
+720:           class:save-status--shown={basicsStatus !== ''}
+                                                             ^
+721:           role="status"
+722:           data-testid="basics-status"
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:807:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+805: 
+806:       {#each sections as section, sectionIndex (section.id)}
+807:         {@const definition = definitionFor(section.entry_type)}
+                                                                    ^
+808:         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+809:         {@const isSkill = section.entry_type === 'skill'}
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:808:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+806:       {#each sections as section, sectionIndex (section.id)}
+807:         {@const definition = definitionFor(section.entry_type)}
+808:         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+                                                                                                      ^
+809:         {@const isSkill = section.entry_type === 'skill'}
+810:         <section
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:809:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+807:         {@const definition = definitionFor(section.entry_type)}
+808:         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+809:         {@const isSkill = section.entry_type === 'skill'}
+                                                              ^
+810:         <section
+811:           id={`section-${section.slug}`}
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:876:12 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+874:           <p
+875:             class="save-status"
+876:             class:save-status--shown={(sectionStatus[section.id] ?? '') !== ''}
+                                                                                    ^
+877:             role="status"
+878:             data-testid="section-status"
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:941:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+939:             <ul class="entry-list">
+940:               {#each displayRows(section) as entry (entry.id)}
+941:                 {@const summary = entrySummary(entry.data)}
+                                                                ^
+942:                 {@const tags = entryTags(entry.data)}
+943:                 {@const highlights = entryHighlights(entry.data)}
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:942:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+940:               {#each displayRows(section) as entry (entry.id)}
+941:                 {@const summary = entrySummary(entry.data)}
+942:                 {@const tags = entryTags(entry.data)}
+                                                          ^
+943:                 {@const highlights = entryHighlights(entry.data)}
+944:                 {@const editingThis =
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:943:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+941:                 {@const summary = entrySummary(entry.data)}
+942:                 {@const tags = entryTags(entry.data)}
+943:                 {@const highlights = entryHighlights(entry.data)}
+                                                                      ^
+944:                 {@const editingThis =
+945:                   entryEditor?.mode === 'edit' && entryEditor.entryId === entry.id}
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:944:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+942:                 {@const tags = entryTags(entry.data)}
+943:                 {@const highlights = entryHighlights(entry.data)}
+944:                 {@const editingThis =
+                                          ^
+945:                   entryEditor?.mode === 'edit' && entryEditor.entryId === entry.id}
+946:                 <li class="entry-row" data-testid="entry-row" data-entry-id={entry.id}>
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:964:20 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+962:                     </div>
+963:                   {:else}
+964:                     {@const dates = formatDateRange(section.entry_type, entry.data)}
+                                                                                         ^
+965:                     <div class="entry-head">
+966:                       <div class="entry-heading">
+2:53:59 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:1073:10 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+1071:         <p
+1072:           class="save-status"
+1073:           class:save-status--shown={sectionListStatus !== ''}
+                                                                   ^
+1074:           role="status"
+1075:           data-testid="section-list-status"
+2:53:59 PM [vite-plugin-svelte] src/lib/ui/CopyField.svelte:45:24 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+43: <div class="copy-field" data-testid={testId}>
+44:   <label class="field-label copy-label" for={id}>{label}</label>
+45:   <div class="copy-row" class:copy-row--stacked={rows > 2}>
+                                                              ^
+46:     <textarea
+47:       {id}
+2:53:59 PM [vite-plugin-svelte] src/lib/ui/CopyField.svelte:62:6 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+60:       type="button"
+61:       class="button copy-btn"
+62:       class:button--primary={primaryAction}
+                                               ^
+63:       onclick={selectAll}
+64:     >
+2:53:59 PM [vite-plugin-svelte] src/lib/history/HistoryDrawer.svelte:552:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+550:       <ol class="history-list" data-testid="history-list">
+551:         {#each bursts as burst (burst.key)}
+552:           {@const newest = burst.revisions[0]}
+                                                   ^
+553:           {@const isExpanded = !!expanded[burst.key]}
+554:           {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+2:53:59 PM [vite-plugin-svelte] src/lib/history/HistoryDrawer.svelte:553:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+551:         {#each bursts as burst (burst.key)}
+552:           {@const newest = burst.revisions[0]}
+553:           {@const isExpanded = !!expanded[burst.key]}
+                                                          ^
+554:           {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+555:           <li class="history-group" data-testid="history-burst">
+2:53:59 PM [vite-plugin-svelte] src/lib/history/HistoryDrawer.svelte:554:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+552:           {@const newest = burst.revisions[0]}
+553:           {@const isExpanded = !!expanded[burst.key]}
+554:           {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+                                                                                     ^
+555:           <li class="history-group" data-testid="history-burst">
+556:             {#if burst.revisions.length > 1}
+2:53:59 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:280:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+278: 
+279: {#snippet control(field: FieldDefinition, span: string, narrowSpan: string)}
+280:   {@const id = fieldId(field.key)}
+                                       ^
+281:   {@const key = `data.${field.key}`}
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+2:53:59 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:281:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+279: {#snippet control(field: FieldDefinition, span: string, narrowSpan: string)}
+280:   {@const id = fieldId(field.key)}
+281:   {@const key = `data.${field.key}`}
+                                         ^
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+2:53:59 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:282:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+280:   {@const id = fieldId(field.key)}
+281:   {@const key = `data.${field.key}`}
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+                                                              ^
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+284:   {@const invalid = errors[key] ? 'true' : 'false'}
+2:53:59 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:283:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+281:   {@const key = `data.${field.key}`}
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+                                                        ^
+284:   {@const invalid = errors[key] ? 'true' : 'false'}
+285:   <div class={`field field--${span} field--narrow-${narrowSpan}`}>
+2:53:59 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:284:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+284:   {@const invalid = errors[key] ? 'true' : 'false'}
+                                                        ^
+285:   <div class={`field field--${span} field--narrow-${narrowSpan}`}>
+286:     <label class="field-label" for={id}>
+2:53:59 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:292:8 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+290:       <textarea
+291:         class="input text-area"
+292:         class:text-area--list={field.kind === 'list'}
+                                                          ^
+293:         {id}
+294:         name={field.key}
+2:53:59 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:321:8 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+319:       <input
+320:         class="input"
+321:         class:input--mono={field.kind === 'date'}
+                                                      ^
+322:         {id}
+323:         name={field.key}
+2:53:59 PM [vite-plugin-svelte] src/lib/profile/BasicsForm.svelte:262:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+260:   hint?: string
+261: )}
+262:   {@const id = idFor(key) ?? key}
+                                      ^
+263:   <div class="field">
+264:     <label class="field-label" for={id}>{label}</label>
+2:53:59 PM [vite-plugin-svelte] src/lib/profile/BasicsForm.svelte:515:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+513:         <ol class="link-rows">
+514:           {#each draft.links as link, i (i)}
+515:             {@const labelKey = `links.label:${i}`}
+                                                       ^
+516:             {@const urlKey = `links.url:${i}`}
+517:             <li class="link-row">
+2:53:59 PM [vite-plugin-svelte] src/lib/profile/BasicsForm.svelte:516:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+514:           {#each draft.links as link, i (i)}
+515:             {@const labelKey = `links.label:${i}`}
+516:             {@const urlKey = `links.url:${i}`}
+                                                   ^
+517:             <li class="link-row">
+518:               <div class="field">
+2:53:59 PM [vite-plugin-svelte] src/lib/profile/HighlightsEditor.svelte:72:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+70:     <ol class="highlight-rows">
+71:       {#each draft.highlights as row, i (row.key)}
+72:         {@const error = rowError(i)}
+                                        ^
+73:         <li class="highlight-row" data-testid="highlight-row">
+74:           <div class="highlight-text">
+2:53:59 PM [vite-plugin-svelte] src/lib/history/RestoreDialog.svelte:339:2 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+337: <dialog
+338:   class="restore-dialog"
+339:   class:restore-dialog--merge={merging}
+                                            ^
+340:   bind:this={dialog}
+341:   aria-labelledby="restore-title"
+✓ 212 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/server/.vite/manifest.json                              8.19 kB │ gzip:  0.99 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.B7LoMUYk.css         1.16 kB │ gzip:  0.47 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.R7CeDQcU.css         5.01 kB │ gzip:  1.23 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.WF52Hu3Z.css         7.20 kB │ gzip:  1.65 kB
+.svelte-kit/output/server/_app/immutable/assets/_layout.DzVeUsSG.css      19.16 kB │ gzip:  4.07 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.iTR-GYyW.css        37.79 kB │ gzip:  5.71 kB
+.svelte-kit/output/server/chunks/paths.js                                  0.03 kB │ gzip:  0.05 kB
+.svelte-kit/output/server/chunks/server.js                                 0.21 kB │ gzip:  0.14 kB │ map:   0.64 kB
+.svelte-kit/output/server/chunks/index-server.js                           0.21 kB │ gzip:  0.18 kB │ map:   1.71 kB
+.svelte-kit/output/server/env.js                                           0.29 kB │ gzip:  0.18 kB │ map:   0.57 kB
+.svelte-kit/output/server/entries/pages/_layout.ts.js                      0.65 kB │ gzip:  0.38 kB │ map:   1.28 kB
+.svelte-kit/output/server/chunks/navigation.js                             0.70 kB │ gzip:  0.35 kB │ map:   1.29 kB
+.svelte-kit/output/server/entries/pages/_error.svelte.js                   0.73 kB │ gzip:  0.43 kB │ map:   0.74 kB
+.svelte-kit/output/server/chunks/state.js                                  0.79 kB │ gzip:  0.35 kB │ map:   2.30 kB
+.svelte-kit/output/server/entries/pages/_page.ts.js                        1.03 kB │ gzip:  0.53 kB │ map:   2.30 kB
+.svelte-kit/output/server/entries/pages/admin/_page.ts.js                  1.28 kB │ gzip:  0.59 kB │ map:   2.59 kB
+.svelte-kit/output/server/entries/pages/profile/_page.ts.js                1.29 kB │ gzip:  0.59 kB │ map:   2.60 kB
+.svelte-kit/output/server/entries/pages/documents/_page.ts.js              1.31 kB │ gzip:  0.60 kB │ map:   2.48 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.ts.js                 1.45 kB │ gzip:  0.64 kB │ map:   2.76 kB
+.svelte-kit/output/server/entries/pages/login/_page.svelte.js              1.59 kB │ gzip:  0.71 kB │ map:   3.14 kB
+.svelte-kit/output/server/chunks/client.js                                 1.76 kB │ gzip:  0.70 kB │ map:   8.88 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.ts.js         1.89 kB │ gzip:  0.80 kB │ map:   3.57 kB
+.svelte-kit/output/server/entries/pages/_page.svelte.js                    2.04 kB │ gzip:  0.86 kB │ map:   3.12 kB
+.svelte-kit/output/server/index.js                                         2.36 kB │ gzip:  0.96 kB │ map:   3.40 kB
+.svelte-kit/output/server/entries/pages/change-password/_page.svelte.js    2.44 kB │ gzip:  0.90 kB │ map:   5.19 kB
+.svelte-kit/output/server/entries/pages/documents/_page.svelte.js          2.87 kB │ gzip:  1.11 kB │ map:   4.56 kB
+.svelte-kit/output/server/entries/pages/admin/_page.svelte.js              3.91 kB │ gzip:  1.40 kB │ map:   8.64 kB
+.svelte-kit/output/server/chunks/entry-display.js                          4.87 kB │ gzip:  1.65 kB │ map:  16.97 kB
+.svelte-kit/output/server/entries/pages/_layout.svelte.js                  4.93 kB │ gzip:  1.71 kB │ map:  16.58 kB
+.svelte-kit/output/server/entries/pages/tokens/_page.svelte.js            12.54 kB │ gzip:  3.50 kB │ map:  38.23 kB
+.svelte-kit/output/server/entries/pages/documents/_id_/_page.svelte.js    14.36 kB │ gzip:  3.80 kB │ map:  27.35 kB
+.svelte-kit/output/server/chunks/functions.js                             43.41 kB │ gzip: 10.72 kB │ map:  80.48 kB
+.svelte-kit/output/server/chunks/server2.js                               47.48 kB │ gzip: 13.07 kB │ map: 136.24 kB
+.svelte-kit/output/server/remote-entry.js                                 55.42 kB │ gzip: 12.07 kB │ map:  92.08 kB
+.svelte-kit/output/server/chunks/internal.js                             116.84 kB │ gzip: 31.25 kB │ map: 254.28 kB
+.svelte-kit/output/server/chunks/instance.js                             131.35 kB │ gzip: 35.51 kB │ map: 262.37 kB
+.svelte-kit/output/server/entries/pages/profile/_page.svelte.js          144.93 kB │ gzip: 31.11 kB │ map: 354.89 kB
+
+[32m✓ built in 1.43s[39m
+Analysing routes
+Building app
+[36mvite v8.4.4 [32mbuilding client environment for production...[36m[39m
+transforming...
+2:54:02 PM [vite-plugin-svelte] src/routes/+layout.svelte:331:16 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+329:               <svg
+330:                 class="user-menu-chevron"
+331:                 class:user-menu-chevron--open={userMenuOpen}
+                                                                 ^
+332:                 width="16"
+333:                 height="16"
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:631:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+629:   </section>
+630: {:else}
+631:   {@const basics = profile.basics}
+                                       ^
+632:   {@const sections = profile.sections}
+633: 
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:632:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+630: {:else}
+631:   {@const basics = profile.basics}
+632:   {@const sections = profile.sections}
+                                           ^
+633: 
+634:   {#if refreshError}
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:656:6 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+654:     </a>
+655:     {#each sections as section (section.id)}
+656:       {@const anchorId = `section-${section.slug}`}
+                                                        ^
+657:       <a
+658:         class="section-tab"
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:680:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+678:         </a>
+679:         {#each sections as section (section.id)}
+680:           {@const anchorId = `section-${section.slug}`}
+                                                            ^
+681:           <a
+682:             class="section-index-link"
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:720:10 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+718:         <p
+719:           class="save-status"
+720:           class:save-status--shown={basicsStatus !== ''}
+                                                             ^
+721:           role="status"
+722:           data-testid="basics-status"
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:807:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+805: 
+806:       {#each sections as section, sectionIndex (section.id)}
+807:         {@const definition = definitionFor(section.entry_type)}
+                                                                    ^
+808:         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+809:         {@const isSkill = section.entry_type === 'skill'}
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:808:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+806:       {#each sections as section, sectionIndex (section.id)}
+807:         {@const definition = definitionFor(section.entry_type)}
+808:         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+                                                                                                      ^
+809:         {@const isSkill = section.entry_type === 'skill'}
+810:         <section
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:809:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+807:         {@const definition = definitionFor(section.entry_type)}
+808:         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+809:         {@const isSkill = section.entry_type === 'skill'}
+                                                              ^
+810:         <section
+811:           id={`section-${section.slug}`}
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:876:12 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+874:           <p
+875:             class="save-status"
+876:             class:save-status--shown={(sectionStatus[section.id] ?? '') !== ''}
+                                                                                    ^
+877:             role="status"
+878:             data-testid="section-status"
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:941:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+939:             <ul class="entry-list">
+940:               {#each displayRows(section) as entry (entry.id)}
+941:                 {@const summary = entrySummary(entry.data)}
+                                                                ^
+942:                 {@const tags = entryTags(entry.data)}
+943:                 {@const highlights = entryHighlights(entry.data)}
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:942:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+940:               {#each displayRows(section) as entry (entry.id)}
+941:                 {@const summary = entrySummary(entry.data)}
+942:                 {@const tags = entryTags(entry.data)}
+                                                          ^
+943:                 {@const highlights = entryHighlights(entry.data)}
+944:                 {@const editingThis =
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:943:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+941:                 {@const summary = entrySummary(entry.data)}
+942:                 {@const tags = entryTags(entry.data)}
+943:                 {@const highlights = entryHighlights(entry.data)}
+                                                                      ^
+944:                 {@const editingThis =
+945:                   entryEditor?.mode === 'edit' && entryEditor.entryId === entry.id}
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:944:16 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+942:                 {@const tags = entryTags(entry.data)}
+943:                 {@const highlights = entryHighlights(entry.data)}
+944:                 {@const editingThis =
+                                          ^
+945:                   entryEditor?.mode === 'edit' && entryEditor.entryId === entry.id}
+946:                 <li class="entry-row" data-testid="entry-row" data-entry-id={entry.id}>
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:964:20 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+962:                     </div>
+963:                   {:else}
+964:                     {@const dates = formatDateRange(section.entry_type, entry.data)}
+                                                                                         ^
+965:                     <div class="entry-head">
+966:                       <div class="entry-heading">
+2:54:02 PM [vite-plugin-svelte] src/routes/profile/+page.svelte:1073:10 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+1071:         <p
+1072:           class="save-status"
+1073:           class:save-status--shown={sectionListStatus !== ''}
+                                                                   ^
+1074:           role="status"
+1075:           data-testid="section-list-status"
+2:54:02 PM [vite-plugin-svelte] src/routes/documents/+page.svelte:42:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+40:     <ul class="document-list">
+41:       {#each data.documents as document (document.id)}
+42:         {@const target = [document.role, document.company].filter(Boolean).join(' · ')}
+                                                                                           ^
+43:         <li>
+44:           <a class="document-row" href={resolve('/documents/[id]', { id: document.id })}>
+2:54:02 PM [vite-plugin-svelte] src/routes/tokens/+page.svelte:421:37 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+419:       <div class="preset-grid">
+420:         {#each TOKEN_PRESETS as option (option.id)}
+421:           <label class="preset-card" class:preset-card--muted={useAdvanced}>
+                                                                                ^
+422:             <input
+423:               type="radio"
+2:54:02 PM [vite-plugin-svelte] src/routes/tokens/+page.svelte:460:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+458:         <div class="advanced-list">
+459:           {#each ALL_SCOPES as scopeOption (scopeOption.value)}
+460:             {@const checked = effectiveScopes.includes(scopeOption.value)}
+                                                                               ^
+461:             {@const lockedRead = scopeOption.value === 'read' && isReadImplied()}
+462:             <label class="scope-check-row">
+2:54:02 PM [vite-plugin-svelte] src/routes/tokens/+page.svelte:461:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+459:           {#each ALL_SCOPES as scopeOption (scopeOption.value)}
+460:             {@const checked = effectiveScopes.includes(scopeOption.value)}
+461:             {@const lockedRead = scopeOption.value === 'read' && isReadImplied()}
+                                                                                      ^
+462:             <label class="scope-check-row">
+463:               <input
+2:54:02 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:280:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+278: 
+279: {#snippet control(field: FieldDefinition, span: string, narrowSpan: string)}
+280:   {@const id = fieldId(field.key)}
+                                       ^
+281:   {@const key = `data.${field.key}`}
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+2:54:02 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:281:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+279: {#snippet control(field: FieldDefinition, span: string, narrowSpan: string)}
+280:   {@const id = fieldId(field.key)}
+281:   {@const key = `data.${field.key}`}
+                                         ^
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+2:54:02 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:282:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+280:   {@const id = fieldId(field.key)}
+281:   {@const key = `data.${field.key}`}
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+                                                              ^
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+284:   {@const invalid = errors[key] ? 'true' : 'false'}
+2:54:02 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:283:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+281:   {@const key = `data.${field.key}`}
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+                                                        ^
+284:   {@const invalid = errors[key] ? 'true' : 'false'}
+285:   <div class={`field field--${span} field--narrow-${narrowSpan}`}>
+2:54:02 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:284:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+282:   {@const hint = fieldHint(definition.entry_type, field)}
+283:   {@const hintId = hint ? `${id}-hint` : undefined}
+284:   {@const invalid = errors[key] ? 'true' : 'false'}
+                                                        ^
+285:   <div class={`field field--${span} field--narrow-${narrowSpan}`}>
+286:     <label class="field-label" for={id}>
+2:54:02 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:292:8 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+290:       <textarea
+291:         class="input text-area"
+292:         class:text-area--list={field.kind === 'list'}
+                                                          ^
+293:         {id}
+294:         name={field.key}
+2:54:02 PM [vite-plugin-svelte] src/lib/profile/DefinitionForm.svelte:321:8 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+319:       <input
+320:         class="input"
+321:         class:input--mono={field.kind === 'date'}
+                                                      ^
+322:         {id}
+323:         name={field.key}
+2:54:02 PM [vite-plugin-svelte] src/lib/history/HistoryDrawer.svelte:552:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+550:       <ol class="history-list" data-testid="history-list">
+551:         {#each bursts as burst (burst.key)}
+552:           {@const newest = burst.revisions[0]}
+                                                   ^
+553:           {@const isExpanded = !!expanded[burst.key]}
+554:           {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+2:54:02 PM [vite-plugin-svelte] src/lib/history/HistoryDrawer.svelte:553:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+551:         {#each bursts as burst (burst.key)}
+552:           {@const newest = burst.revisions[0]}
+553:           {@const isExpanded = !!expanded[burst.key]}
+                                                          ^
+554:           {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+555:           <li class="history-group" data-testid="history-burst">
+2:54:02 PM [vite-plugin-svelte] src/lib/history/HistoryDrawer.svelte:554:10 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+552:           {@const newest = burst.revisions[0]}
+553:           {@const isExpanded = !!expanded[burst.key]}
+554:           {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+                                                                                     ^
+555:           <li class="history-group" data-testid="history-burst">
+556:             {#if burst.revisions.length > 1}
+2:54:02 PM [vite-plugin-svelte] src/lib/ui/CopyField.svelte:45:24 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+43: <div class="copy-field" data-testid={testId}>
+44:   <label class="field-label copy-label" for={id}>{label}</label>
+45:   <div class="copy-row" class:copy-row--stacked={rows > 2}>
+                                                              ^
+46:     <textarea
+47:       {id}
+2:54:02 PM [vite-plugin-svelte] src/lib/ui/CopyField.svelte:62:6 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+60:       type="button"
+61:       class="button copy-btn"
+62:       class:button--primary={primaryAction}
+                                               ^
+63:       onclick={selectAll}
+64:     >
+2:54:02 PM [vite-plugin-svelte] src/lib/profile/BasicsForm.svelte:262:2 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+260:   hint?: string
+261: )}
+262:   {@const id = idFor(key) ?? key}
+                                      ^
+263:   <div class="field">
+264:     <label class="field-label" for={id}>{label}</label>
+2:54:02 PM [vite-plugin-svelte] src/lib/profile/BasicsForm.svelte:515:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+513:         <ol class="link-rows">
+514:           {#each draft.links as link, i (i)}
+515:             {@const labelKey = `links.label:${i}`}
+                                                       ^
+516:             {@const urlKey = `links.url:${i}`}
+517:             <li class="link-row">
+2:54:02 PM [vite-plugin-svelte] src/lib/profile/BasicsForm.svelte:516:12 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+514:           {#each draft.links as link, i (i)}
+515:             {@const labelKey = `links.label:${i}`}
+516:             {@const urlKey = `links.url:${i}`}
+                                                   ^
+517:             <li class="link-row">
+518:               <div class="field">
+2:54:02 PM [vite-plugin-svelte] src/lib/profile/HighlightsEditor.svelte:72:8 `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated
+70:     <ol class="highlight-rows">
+71:       {#each draft.highlights as row, i (row.key)}
+72:         {@const error = rowError(i)}
+                                        ^
+73:         <li class="highlight-row" data-testid="highlight-row">
+74:           <div class="highlight-text">
+2:54:02 PM [vite-plugin-svelte] src/lib/history/RestoreDialog.svelte:339:2 `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated
+337: <dialog
+338:   class="restore-dialog"
+339:   class:restore-dialog--merge={merging}
+                                            ^
+340:   bind:this={dialog}
+341:   aria-labelledby="restore-title"
+✓ 280 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/client/_app/version.json                           0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/.vite/manifest.json                         8.32 kB │ gzip:  1.04 kB
+.svelte-kit/output/client/_app/immutable/assets/5.B7LoMUYk.css        1.16 kB │ gzip:  0.47 kB
+.svelte-kit/output/client/_app/immutable/assets/6.R7CeDQcU.css        5.01 kB │ gzip:  1.23 kB
+.svelte-kit/output/client/_app/immutable/assets/9.RfgaZzc0.css        8.07 kB │ gzip:  1.84 kB
+.svelte-kit/output/client/_app/immutable/assets/0.DzVeUsSG.css       19.16 kB │ gzip:  4.07 kB
+.svelte-kit/output/client/_app/immutable/assets/8.iTR-GYyW.css       37.79 kB │ gzip:  5.71 kB
+.svelte-kit/output/client/_app/immutable/chunks/BncjWhWA.js           0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/CE4rGSPp.js           0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/CP5YJsX6.js           0.05 kB │ gzip:  0.06 kB
+.svelte-kit/output/client/_app/immutable/entry/payload.DSmR2FwN.js    0.06 kB │ gzip:  0.07 kB
+.svelte-kit/output/client/_app/immutable/chunks/P3Pd_6ND.js           0.22 kB │ gzip:  0.19 kB
+.svelte-kit/output/client/_app/immutable/entry/start.DAyCjU80.js      0.52 kB │ gzip:  0.31 kB
+.svelte-kit/output/client/_app/immutable/chunks/CXdq0JAl.js           0.62 kB │ gzip:  0.39 kB
+.svelte-kit/output/client/_app/immutable/nodes/1.zgwPf0Tt.js          0.67 kB │ gzip:  0.44 kB
+.svelte-kit/output/client/_app/immutable/chunks/Beqi9dRN.js           1.32 kB │ gzip:  0.65 kB
+.svelte-kit/output/client/_app/immutable/chunks/R788qrqa.js           1.71 kB │ gzip:  0.88 kB
+.svelte-kit/output/client/_app/immutable/nodes/7.CRehlYfg.js          2.12 kB │ gzip:  1.12 kB
+.svelte-kit/output/client/_app/immutable/entry/app.B0MF9sLw.js        2.34 kB │ gzip:  0.90 kB
+.svelte-kit/output/client/_app/immutable/nodes/2.CvMcneVE.js          2.97 kB │ gzip:  1.41 kB
+.svelte-kit/output/client/_app/immutable/nodes/4.DuHoG3sp.js          3.32 kB │ gzip:  1.52 kB
+.svelte-kit/output/client/_app/immutable/nodes/5.B2ev_ALP.js          3.36 kB │ gzip:  1.58 kB
+.svelte-kit/output/client/_app/immutable/chunks/BrtUgSSt.js           5.07 kB │ gzip:  2.02 kB
+.svelte-kit/output/client/_app/immutable/nodes/3.DdCy-aMA.js          6.52 kB │ gzip:  2.74 kB
+.svelte-kit/output/client/_app/immutable/nodes/0.CVyufcmg.js          8.42 kB │ gzip:  3.35 kB
+.svelte-kit/output/client/_app/immutable/chunks/DuDs99jG.js           9.30 kB │ gzip:  3.45 kB
+.svelte-kit/output/client/_app/immutable/nodes/6.B7ipzpXF.js         13.96 kB │ gzip:  5.32 kB
+.svelte-kit/output/client/_app/immutable/nodes/9.CAzFsI1V.js         20.17 kB │ gzip:  7.19 kB
+.svelte-kit/output/client/_app/immutable/chunks/DicONELV.js          42.62 kB │ gzip: 15.66 kB
+.svelte-kit/output/client/_app/immutable/chunks/MWuxhr3P.js          66.04 kB │ gzip: 25.36 kB
+.svelte-kit/output/client/_app/immutable/nodes/8.Hb4-qzVe.js        138.48 kB │ gzip: 40.23 kB
+
+[32m✓ built in 1.18s[39m
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-static
+Wrote site to "../backend/internal/transport/http/web/dist"
+✔ done
+
+Running 60 tests using 2 workers
+
+  ok  1 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (3.3s)
+  ok  2 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (3.3s)
+  ok  3 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.8s)
+  ok  4 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (3.1s)
+  ok  5 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (3.0s)
+  ok  6 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.9s)
+  ok  7 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.9s)
+  ok  8 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.8s)
+  ok 10 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.7s)
+  ok  9 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.9s)
+  ok 11 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (3.0s)
+  ok 12 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (3.1s)
+  ok 13 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.7s)
+  ok 14 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.7s)
+  ok 16 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.7s)
+  ok 15 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.8s)
+  ok 17 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.8s)
+  ok 18 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.7s)
+  ok 19 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.8s)
+  ok 20 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.9s)
+  ok 21 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (3.1s)
+  ok 22 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (3.1s)
+  ok 23 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.7s)
+  ok 24 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.7s)
+  ok 26 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (3.0s)
+  ok 25 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (3.1s)
+  ok 28 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (8.7s)
+  ok 27 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (8.8s)
+  ok 30 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.7s)
+  ok 29 [chromium] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (2.8s)
+  ok 31 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (5.4s)
+  ok 32 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (5.3s)
+  ok 33 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (5.8s)
+  ok 34 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (5.7s)
+  ok 35 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (6.2s)
+  ok 36 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (6.5s)
+  ok 37 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (5.8s)
+  ok 38 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (5.6s)
+  ok 39 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (5.7s)
+  ok 40 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (5.7s)
+  ok 41 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (9.2s)
+  ok 42 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (10.5s)
+  ok 43 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (16.1s)
+  ok 44 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (13.9s)
+  ok 45 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (10.5s)
+  ok 46 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (10.9s)
+  ok 47 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (13.8s)
+  ok 48 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (13.4s)
+  ok 49 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (6.6s)
+  ok 50 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (6.6s)
+  ok 51 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (6.7s)
+  ok 52 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (6.7s)
+  ok 53 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (6.9s)
+  ok 54 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (7.2s)
+  ok 55 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (5.9s)
+  ok 56 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (6.0s)
+  ok 57 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (6.9s)
+  ok 58 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (6.7s)
+  ok 59 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (6.1s)
+  ok 60 [webkit] › e2e\sections.spec.ts:466:1 › a reorder over a change made elsewhere moves nothing and offers a reload (6.5s)
+
+  60 passed (3.6m)
