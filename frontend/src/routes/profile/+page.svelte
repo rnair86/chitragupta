@@ -7,6 +7,7 @@
     createApiClient,
     isMemberConflict,
     isPasswordChangeGate,
+    type ApiError,
     type ProfileBasics,
     type ProfileData,
     type ProfileEntry,
@@ -16,10 +17,13 @@
   import BasicsForm from '#lib/profile/BasicsForm.svelte';
   import DefinitionForm from '#lib/profile/DefinitionForm.svelte';
   import SectionControls from '#lib/profile/SectionControls.svelte';
+  import ReorderButtons from '#lib/profile/ReorderButtons.svelte';
   import SectionTitleForm from '#lib/profile/SectionTitleForm.svelte';
   import {
+    withEntryOrder,
     withSavedEntry,
     withSavedSection,
+    withSectionOrder,
     withoutEntry,
     withoutSection
   } from '#lib/profile/profile-merge.ts';
@@ -33,6 +37,14 @@
     entryTags,
     featuredFirst
   } from '#lib/profile/entry-display.ts';
+  import {
+    REORDER_UNREACHABLE_NOTICE,
+    moveNeighbour,
+    reorderProblem,
+    swapRequest,
+    type Direction,
+    type ReorderProblem
+  } from '#lib/profile/reorder.ts';
   import '#lib/profile/confirm-dialog.css';
   import type { PageData } from './$types';
 
@@ -105,6 +117,7 @@
           : !profile?.sections.some((s) => s.id === editor.sectionId);
       if (gone) entryEditor = null;
     }
+    reorderNotice = null;
     restoreEpoch++;
   }
   let sectionStatus = $state<Record<string, string>>({});
@@ -262,6 +275,143 @@
     await tick();
     addSectionButton?.focus();
     return 'closed';
+  }
+
+  // One reorder at a time: every version on screen is out of date until the refresh after it ends.
+  let reordering = $state(false);
+  let reorderAnnouncement = $state('');
+  // `sectionId` is the card that shows the notice; `rowId` is the section or entry that was moving.
+  let reorderNotice = $state<
+    (ReorderProblem & { sectionId: string; rowId: string; direction: Direction }) | null
+  >(null);
+  let reorderNoticeBox = $state<HTMLDivElement | null>(null);
+
+  const skillGroup = (entry: ProfileEntry) => entry.is_featured;
+
+  function entryNeighbour(section: ProfileSection, entry: ProfileEntry, direction: Direction) {
+    return moveNeighbour(
+      displayRows(section),
+      entry.id,
+      direction,
+      section.entry_type === 'skill' ? skillGroup : undefined
+    );
+  }
+
+  // The pressed button is disabled once its row reaches the end, so the other one takes focus.
+  function focusMoveButton(rowId: string, direction: Direction) {
+    const opposite = direction === 'up' ? 'down' : 'up';
+    const pressed = document.getElementById(`move-${direction}-${rowId}`) as HTMLButtonElement;
+    (pressed?.disabled ? document.getElementById(`move-${opposite}-${rowId}`) : pressed)?.focus();
+  }
+
+  async function showReorderNotice(
+    problem: ReorderProblem,
+    sectionId: string,
+    rowId: string,
+    direction: Direction
+  ) {
+    reorderNotice = { ...problem, sectionId, rowId, direction };
+    await tick();
+    reorderNoticeBox?.focus();
+  }
+
+  // Runs one reorder request. `refresh` shows the saved order and returns what to announce.
+  async function saveOrder<T>(
+    sectionId: string,
+    rowId: string,
+    direction: Direction,
+    send: () => Promise<{ data?: T; error?: unknown; response: Response }>,
+    refresh: (saved: T) => Promise<string>
+  ) {
+    reordering = true;
+    reorderNotice = null;
+    reorderAnnouncement = '';
+    try {
+      const { data: saved, error, response } = await send();
+      const problem = reorderProblem(response.status, error as ApiError | undefined);
+      if (problem?.kind === 'gate') {
+        await goto(resolve('/change-password'));
+      } else if (problem) {
+        await showReorderNotice(problem, sectionId, rowId, direction);
+      } else {
+        const announcement = await refresh(saved!);
+        reorderAnnouncement = announcement;
+        await tick();
+        focusMoveButton(rowId, direction);
+      }
+    } catch {
+      const problem = { kind: 'failed', message: REORDER_UNREACHABLE_NOTICE } as const;
+      await showReorderNotice(problem, sectionId, rowId, direction);
+    } finally {
+      reordering = false;
+    }
+  }
+
+  function moveSection(section: ProfileSection, direction: Direction) {
+    const sections = profile?.sections ?? [];
+    const other = moveNeighbour(sections, section.id, direction);
+    if (!other || reordering) return;
+    return saveOrder(
+      section.id,
+      section.id,
+      direction,
+      () =>
+        createApiClient(undefined, memberId).PUT('/api/v1/profile/section-order', {
+          body: swapRequest(sections, section.id, other.id)
+        }),
+      async ({ items }) => {
+        await invalidateAll();
+        historyRefresh++;
+        if (!data.profile && lastProfile) lastProfile = withSectionOrder(lastProfile, items);
+        const position = items.findIndex((item) => item.id === section.id) + 1;
+        return `${section.title} section moved ${direction}, now ${position} of ${items.length}.`;
+      }
+    );
+  }
+
+  function moveEntry(section: ProfileSection, entry: ProfileEntry, direction: Direction) {
+    const other = entryNeighbour(section, entry, direction);
+    if (!other || reordering) return;
+    return saveOrder(
+      section.id,
+      entry.id,
+      direction,
+      () =>
+        createApiClient(undefined, memberId).PUT(
+          '/api/v1/profile/sections/{section_id}/entry-order',
+          {
+            params: { path: { section_id: section.id } },
+            body: swapRequest(section.entries, entry.id, other.id)
+          }
+        ),
+      async ({ items }) => {
+        await invalidateAll();
+        historyRefresh++;
+        if (!data.profile && lastProfile) {
+          lastProfile = withEntryOrder(lastProfile, section.id, items);
+        }
+        const shown = profile?.sections.find((s) => s.id === section.id);
+        const rows = shown ? displayRows(shown) : [];
+        const position = rows.findIndex((row) => row.id === entry.id) + 1;
+        return `${entryHeading(entry.data)} moved ${direction}, now ${position} of ${rows.length}.`;
+      }
+    );
+  }
+
+  async function reloadAfterReorder() {
+    const notice = reorderNotice;
+    if (!notice) return;
+    await invalidateAll();
+    if (!data.profile) return;
+    reorderNotice = null;
+    dropOrphanedEditor();
+    await tick();
+    if (document.getElementById(`move-up-${notice.rowId}`)) {
+      focusMoveButton(notice.rowId, notice.direction);
+    } else {
+      addSectionButton?.focus();
+      sectionListStatus = 'That item was deleted elsewhere.';
+    }
   }
 
   let deleteDialog = $state<HTMLDialogElement | null>(null);
@@ -613,7 +763,11 @@
         {/if}
       </section>
 
-      {#each sections as section (section.id)}
+      <p class="visually-hidden" role="status" data-testid="reorder-status">
+        {reorderAnnouncement}
+      </p>
+
+      {#each sections as section, sectionIndex (section.id)}
         {@const definition = definitionFor(section.entry_type)}
         {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
         {@const isSkill = section.entry_type === 'skill'}
@@ -634,6 +788,14 @@
                 {section.entries.length}
                 {section.entries.length === 1 ? 'entry' : 'entries'}
               </span>
+              <ReorderButtons
+                rowId={section.id}
+                label={`section ${section.title}`}
+                canMoveUp={sectionIndex > 0}
+                canMoveDown={sectionIndex < sections.length - 1}
+                saving={reordering}
+                onMove={(direction) => moveSection(section, direction)}
+              />
               {#if definition && !addingHere}
                 <button
                   type="button"
@@ -671,6 +833,38 @@
           >
             {sectionStatus[section.id] ?? ''}
           </p>
+
+          {#if reorderNotice?.sectionId === section.id}
+            <div
+              class={`notice ${reorderNotice.kind === 'failed' ? 'notice--error' : 'notice--warning'} reorder-notice`}
+              role="alert"
+              tabindex="-1"
+              bind:this={reorderNoticeBox}
+              data-testid="reorder-problem"
+            >
+              <svg class="notice-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                <path d="M10 3.5 2.5 16.5h15L10 3.5Z" />
+                <path d="M10 8.5v3.5" />
+                <path d="M10 14.25v.01" />
+              </svg>
+              <div class="notice-body">
+                <p>{reorderNotice.message}</p>
+              </div>
+              {#if reorderNotice.kind === 'member'}
+                <button
+                  type="button"
+                  class="button notice-action"
+                  onclick={() => window.location.reload()}
+                >
+                  Reload
+                </button>
+              {:else if reorderNotice.kind === 'stale'}
+                <button type="button" class="button notice-action" onclick={reloadAfterReorder}>
+                  Reload Latest
+                </button>
+              {/if}
+            </div>
+          {/if}
 
           {#if addingHere && definition}
             <div class="entry-editor" data-editor={`new-${section.slug}`}>
@@ -751,6 +945,16 @@
                         <p class="entry-dates" data-testid="entry-dates">{dates}</p>
                       {/if}
                       <div class="entry-actions">
+                        <ReorderButtons
+                          rowId={entry.id}
+                          label={entryHeading(entry.data)}
+                          canMoveUp={entryEditor?.sectionId !== section.id &&
+                            entryNeighbour(section, entry, 'up') !== undefined}
+                          canMoveDown={entryEditor?.sectionId !== section.id &&
+                            entryNeighbour(section, entry, 'down') !== undefined}
+                          saving={reordering}
+                          onMove={(direction) => moveEntry(section, entry, direction)}
+                        />
                         {#if definition}
                           <button
                             type="button"
@@ -1267,6 +1471,10 @@
   }
 
   .entry-editor {
+    margin-bottom: var(--space-4);
+  }
+
+  .reorder-notice {
     margin-bottom: var(--space-4);
   }
 
