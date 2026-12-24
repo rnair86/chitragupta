@@ -296,6 +296,19 @@ test('a long unbroken section title stays inside a phone screen', async ({ page 
   const dialog = page.getByTestId('section-delete-dialog');
   await expect(dialog).toBeVisible();
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await page.keyboard.press('Escape');
+
+  // On the narrowest phones the long title must not squeeze the menu button.
+  await page.setViewportSize({ width: 320, height: 844 });
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  const trigger = long.getByRole('button', { name: `Actions for section ${title}` });
+  await expectTouchTarget(trigger);
+  expect((await trigger.locator('svg').boundingBox())!.width).toBeGreaterThanOrEqual(18);
+  const [cardBox, headingBox] = [
+    (await long.boundingBox())!,
+    (await long.getByRole('heading', { level: 2 }).boundingBox())!
+  ];
+  expect(headingBox.x + headingBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
   guards.assertClean();
 });
 
@@ -638,6 +651,26 @@ test('section actions sit in a menu beside the title, apart from entry actions',
   await expect(up).toBeHidden();
   await expect(trigger).toBeFocused();
 
+  // A click on another control closes the menu and leaves focus where the person put it.
+  const projects = page.locator('[data-section-slug="projects"]');
+  await openMenu(projects);
+  await projects.getByRole('button', { name: 'Rename section Projects' }).click();
+  const field = projects.getByLabel('Section title');
+  await openMenu(talks);
+  await field.click();
+  await expect(talks.getByRole('button', { name: 'Rename section Talks' })).toBeHidden();
+  await expect(field).toBeFocused();
+  await projects.getByRole('button', { name: 'Cancel' }).click();
+
+  // Shift+Tab from the first action back to the menu button leaves the menu open.
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(trigger).toBeFocused();
+  await expect(talks.getByRole('button', { name: 'Rename section Talks' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
   // Tabbing past the last action, or back past the menu button, closes the menu.
   const remove = talks.getByRole('button', { name: 'Delete section Talks' });
   await openMenu(talks);
@@ -649,6 +682,24 @@ test('section actions sit in a menu beside the title, apart from entry actions',
   await page.keyboard.press('Shift+Tab');
   await expect(remove).toBeHidden();
 
+  const down = talks.getByRole('button', { name: 'Move section Talks down' });
+  const moveWhileSaving = async (move: Locator, during: () => Promise<void>, moved: string) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/v1/profile/section-order', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openMenu(talks);
+    await move.click();
+    await during();
+    release();
+    await expect(page.getByTestId('reorder-status')).toHaveText(
+      `Talks section moved ${moved} of 11.`
+    );
+    await page.unroute('**/api/v1/profile/section-order');
+  };
+
   // A menu dismissed while its move is saving stays closed, however it was dismissed.
   const dismissals = [
     () => page.keyboard.press('Escape'),
@@ -656,53 +707,26 @@ test('section actions sit in a menu beside the title, apart from entry actions',
     () => trigger.click()
   ];
   for (const [index, dismiss] of dismissals.entries()) {
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route('**/api/v1/profile/section-order', async (route) => {
-      await held;
-      await route.continue();
-    });
-    await openMenu(talks);
-    await up.click();
-    await dismiss();
-    await expect(up).toBeHidden();
-    release();
-    await expect(page.getByTestId('reorder-status')).toHaveText(
-      `Talks section moved up, now ${8 - index} of 11.`
-    );
+    const dismissAndCheck = async () => {
+      await dismiss();
+      await expect(up).toBeHidden();
+    };
+    await moveWhileSaving(up, dismissAndCheck, `up, now ${8 - index}`);
     await expect(up).toBeHidden();
     await expect(trigger).toBeFocused();
-    await page.unroute('**/api/v1/profile/section-order');
   }
 
   // Moving down relocates the card itself, which takes focus off whatever is inside it.
-  const down = talks.getByRole('button', { name: 'Move section Talks down' });
-  const moveDownWhileSaving = async (during: () => Promise<void>, position: number) => {
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route('**/api/v1/profile/section-order', async (route) => {
-      await held;
-      await route.continue();
-    });
-    await openMenu(talks);
-    await down.click();
-    await during();
-    release();
-    await expect(page.getByTestId('reorder-status')).toHaveText(
-      `Talks section moved down, now ${position} of 11.`
-    );
-    await page.unroute('**/api/v1/profile/section-order');
-  };
-
-  await moveDownWhileSaving(() => page.keyboard.press('Escape'), 7);
+  await moveWhileSaving(down, () => page.keyboard.press('Escape'), 'down, now 7');
   await expect(down).toBeHidden();
   await expect(trigger).toBeFocused();
 
   // Opening the menu again during the same save keeps it open.
-  await moveDownWhileSaving(async () => {
+  const reopen = async () => {
     await page.keyboard.press('Escape');
     await openMenu(talks);
-  }, 8);
+  };
+  await moveWhileSaving(down, reopen, 'down, now 8');
   await expect(down).toBeVisible();
   await expect(down).toBeFocused();
   await page.keyboard.press('Escape');

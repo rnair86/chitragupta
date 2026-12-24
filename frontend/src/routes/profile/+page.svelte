@@ -45,6 +45,7 @@
     type Direction,
     type ReorderProblem
   } from '#lib/profile/reorder.ts';
+  import { watchMenuDismissal } from '#lib/profile/menu-dismissal.ts';
   import '#lib/profile/confirm-dialog.css';
   import type { PageData } from './$types';
 
@@ -334,18 +335,7 @@
     reordering = true;
     reorderNotice = null;
     reorderAnnouncement = '';
-    // A section menu dismissed while the move is saving stays closed, unless it is opened again.
-    // Every close and open fires this event except the silent close when its card moves in the DOM.
-    const menu = document
-      .getElementById(`move-${direction}-${rowId}`)
-      ?.closest<HTMLElement>('[popover]');
-    const watch = new AbortController();
-    let dismissed = false;
-    menu?.addEventListener(
-      'beforetoggle',
-      (event) => (dismissed = (event as ToggleEvent).newState === 'closed'),
-      { signal: watch.signal }
-    );
+    const menu = watchMenuDismissal(`move-${direction}-${rowId}`);
     try {
       const { data: saved, error, response } = await send();
       const problem = reorderProblem(response.status, error as ApiError | undefined);
@@ -357,20 +347,13 @@
         const announcement = await refresh(saved!);
         reorderAnnouncement = announcement;
         await tick();
-        if (!dismissed) {
-          focusMoveButton(rowId, direction);
-        } else if (document.activeElement === document.body) {
-          // The card moved after the menu closed, taking focus off its button.
-          document
-            .querySelector<HTMLElement>(`[popovertarget="${menu?.id}"]`)
-            ?.focus({ preventScroll: true });
-        }
+        menu.restoreFocus(() => focusMoveButton(rowId, direction));
       }
     } catch {
       const problem = { kind: 'failed', message: REORDER_UNREACHABLE_NOTICE } as const;
       await showReorderNotice(problem, sectionId, rowId, direction);
     } finally {
-      watch.abort();
+      menu.stop();
       reordering = false;
     }
   }
