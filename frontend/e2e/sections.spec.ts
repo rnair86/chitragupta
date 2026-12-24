@@ -509,3 +509,59 @@ test('reloading after the moved entry was deleted elsewhere keeps focus in its s
   await expect(talks.getByRole('button', { name: 'Add Talks entry' })).toBeFocused();
   guards.assertClean();
 });
+
+test('section actions sit in the heading row, apart from entry actions', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name);
+  const section = await apiAddSection(page, 'Talks');
+  await apiAddEntry(page, section.id, { title: 'One' });
+  await page.reload();
+  const talks = card(page, 'talks');
+  await expect(talks.getByTestId('entry-row')).toHaveCount(1);
+  const header = talks.locator('.card-header');
+
+  for (const name of ['Rename', 'Hide', 'Delete']) {
+    const button = header.getByRole('button', { name: `${name} section Talks` });
+    await expectTouchTarget(button);
+  }
+  await expect(talks.getByTestId('entry-row').getByRole('button', { name: /section/ })).toHaveCount(
+    0
+  );
+
+  // Keyboard order follows the reading order: section actions, then the entry's own.
+  const order = await talks
+    .getByRole('button')
+    .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+  expect(order).toEqual([
+    'Rename section Talks',
+    'Hide section Talks',
+    'Delete section Talks',
+    'Move section Talks up',
+    'Move section Talks down',
+    'Add Talks entry',
+    'Move One up',
+    'Move One down',
+    'Edit One',
+    'Delete One'
+  ]);
+
+  const centre = async (locator: Locator) => {
+    await waitForTransitions(locator);
+    const box = (await locator.boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  const heading = talks.getByRole('heading', { level: 2 });
+  const rename = talks.getByRole('button', { name: 'Rename section Talks' });
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(Math.abs((await centre(heading)) - (await centre(rename)))).toBeLessThan(4);
+  }
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  guards.assertClean();
+});

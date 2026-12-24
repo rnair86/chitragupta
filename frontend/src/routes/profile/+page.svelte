@@ -792,6 +792,16 @@
         >
           <div class="card-header">
             <h2 id={`heading-${section.slug}`}>{section.title}</h2>
+            {#key restoreEpoch}
+              <SectionControls
+                {section}
+                {memberId}
+                deleteDisabled={entryEditor?.sectionId === section.id}
+                onSaved={handleSectionSaved}
+                onDeleted={(status) => handleSectionDeleted(section, status)}
+                onReload={() => reloadSections(section)}
+              />
+            {/key}
             <div class="card-header-actions">
               {#if section.is_hidden}
                 <span class="meta-badge" data-testid="section-hidden">Hidden</span>
@@ -825,17 +835,6 @@
               {/if}
             </div>
           </div>
-
-          {#key restoreEpoch}
-            <SectionControls
-              {section}
-              {memberId}
-              deleteDisabled={entryEditor?.sectionId === section.id}
-              onSaved={handleSectionSaved}
-              onDeleted={(status) => handleSectionDeleted(section, status)}
-              onReload={() => reloadSections(section)}
-            />
-          {/key}
 
           <p
             class="save-status"
