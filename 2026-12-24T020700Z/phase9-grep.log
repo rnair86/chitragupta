@@ -1,0 +1,7 @@
+$ git grep -n 'Phase 9' 71939ca -- frontend/src
+(no matches, exit 1)
+
+$ git grep -n 'Phase 9' origin/main -- frontend/src
+origin/main:frontend/src/lib/tokens/token-form.ts:28:      'Read and update Master Profile entries. Agent profile editing arrives in Phase 9.',
+origin/main:frontend/src/lib/tokens/token-form.ts:51:    hint: 'Edit Master Profile entries (implies read; always expires automatically; agent editing arrives in Phase 9).'
+origin/main:frontend/src/routes/tokens/+page.svelte:489:          policy, 24 hours by default). Agent profile editing becomes available in Phase 9.
