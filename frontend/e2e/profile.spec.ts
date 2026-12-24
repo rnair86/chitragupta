@@ -443,19 +443,24 @@ async function addIntroduction(page: Page, name: string, summary: string, taglin
   await card.getByLabel('Summary').fill(summary);
 }
 
-test('introductions show errors on their card, then add, edit and remove keeping IDs', async ({
-  page
-}, testInfo) => {
+// Two tests rather than one: each journey is many clicks, and together they fill WebKit's whole
+// test timeout on a CI runner.
+async function openIntroductions(page: Page, projectName: string) {
   const baseURL = getBaseURL();
   const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
     allowedConsoleErrors: [/status of 401/, /status of 400/]
   });
-  await enrollActiveMember(page, baseURL, uniqueName(testInfo.project.name), 'intro-member-1');
+  await enrollActiveMember(page, baseURL, uniqueName(projectName), 'intro-member-1');
 
   const card = page.getByTestId('profile-basics');
   const edit = card.getByRole('button', { name: 'Edit Basics' });
   const save = page.getByRole('button', { name: 'Save Basics' });
   const intro = (n: number) => page.getByRole('group', { name: `Introduction ${n}`, exact: true });
+  return { guards, card, edit, save, intro };
+}
+
+test('introductions show errors on their card', async ({ page }, testInfo) => {
+  const { guards, edit, save, intro } = await openIntroductions(page, testInfo.project.name);
 
   await edit.click();
   await addIntroduction(page, 'Backend', 'Builds services.');
@@ -507,7 +512,11 @@ test('introductions show errors on their card, then add, edit and remove keeping
   await expect(alert).toBeVisible();
   await page.getByRole('button', { name: 'Remove introduction 4, Padded', exact: true }).click();
   await expect(alert).toHaveCount(0);
-  await page.getByRole('button', { name: 'Cancel' }).click();
+  guards.assertClean();
+});
+
+test('introductions are added, edited and removed keeping IDs', async ({ page }, testInfo) => {
+  const { guards, card, edit, save, intro } = await openIntroductions(page, testInfo.project.name);
 
   await edit.click();
   await addIntroduction(page, 'Backend', 'Builds services.', 'Services that stay up');
