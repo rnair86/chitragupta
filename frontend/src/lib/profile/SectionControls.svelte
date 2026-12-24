@@ -1,7 +1,8 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { tick } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { createApiClient, type ApiError, type ProfileSection } from '#lib/api/client.ts';
   import SectionTitleForm from './SectionTitleForm.svelte';
   import {
@@ -19,7 +20,9 @@
     deleteDisabled,
     onSaved,
     onDeleted,
-    onReload
+    onReload,
+    moves,
+    add
   }: {
     section: ProfileSection;
     memberId: string;
@@ -28,18 +31,44 @@
     onSaved: (saved: ProfileSection, status: string) => Promise<void>;
     onDeleted: (status: string) => Promise<void>;
     onReload: () => Promise<ReloadResult>;
+    // The page owns reordering and new entries; they render here so DOM order matches the layout.
+    moves: Snippet;
+    add: Snippet;
   } = $props();
+
+  // Phones show the menu button beside the title and Add Entry below it, the reverse of desktop.
+  const phone = new MediaQuery('max-width: 600px');
+  const menuId = $derived(`section-menu-${section.id}`);
+  let trigger = $state<HTMLButtonElement | null>(null);
+  let menu = $state<HTMLDivElement | null>(null);
+
+  // Safari does not focus buttons on click, so focus the trigger explicitly.
+  function closeMenu() {
+    menu?.hidePopover();
+    trigger?.focus();
+  }
+
+  function onMenuToggle(event: ToggleEvent) {
+    if (event.newState === 'closed' && document.activeElement === document.body) {
+      trigger?.focus({ preventScroll: true });
+    }
+  }
+
+  // Tabbing past the last action closes the menu instead of leaving it over the page.
+  function onMenuFocusOut(event: FocusEvent) {
+    const next = event.relatedTarget;
+    if (next instanceof Node && next !== trigger && !menu?.contains(next)) menu?.hidePopover();
+  }
 
   let renaming = $state(false);
   let toggling = $state(false);
   let toggleProblem = $state<SectionProblem | null>(null);
-  let renameButton = $state<HTMLButtonElement | null>(null);
   let toggleBox = $state<HTMLDivElement | null>(null);
 
   async function closeRename() {
     renaming = false;
     await tick();
-    renameButton?.focus();
+    trigger?.focus();
   }
 
   async function renamed(saved: ProfileSection) {
@@ -55,6 +84,7 @@
 
   async function toggleHidden() {
     if (toggling) return;
+    closeMenu();
     toggling = true;
     toggleProblem = null;
     const hide = !section.is_hidden;
@@ -97,6 +127,7 @@
   const bodyId = $derived(`delete-section-body-${section.id}`);
 
   async function askDelete() {
+    closeMenu();
     confirming = true;
     deleteProblem = null;
     toggleProblem = null;
@@ -153,6 +184,70 @@
   );
 </script>
 
+{#if !phone.current}
+  {@render add()}
+{/if}
+<button
+  type="button"
+  class="button button--quiet section-menu-trigger"
+  bind:this={trigger}
+  popovertarget={menuId}
+  style:anchor-name={`--${menuId}`}
+  aria-label={`Actions for section ${section.title}`}
+>
+  <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+    <path d="M10 4.5v.01M10 10v.01M10 15.5v.01" />
+  </svg>
+</button>
+<div
+  id={menuId}
+  class="section-menu"
+  popover="auto"
+  bind:this={menu}
+  style:position-anchor={`--${menuId}`}
+  ontoggle={onMenuToggle}
+  onfocusout={onMenuFocusOut}
+>
+  {#if !renaming}
+    <button
+      type="button"
+      class="button"
+      onclick={() => {
+        closeMenu();
+        toggleProblem = null;
+        renaming = true;
+      }}
+      aria-label={`Rename section ${section.title}`}
+    >
+      Rename
+    </button>
+    <button
+      type="button"
+      class="button"
+      onclick={toggleHidden}
+      aria-disabled={toggling}
+      aria-label={`${section.is_hidden ? 'Show' : 'Hide'} section ${section.title}`}
+    >
+      {section.is_hidden ? 'Show' : 'Hide'}
+    </button>
+  {/if}
+  {@render moves()}
+  {#if !renaming && section.is_custom}
+    <button
+      type="button"
+      class="button button--danger"
+      onclick={askDelete}
+      disabled={deleteDisabled}
+      aria-label={`Delete section ${section.title}`}
+    >
+      Delete
+    </button>
+  {/if}
+</div>
+{#if phone.current}
+  {@render add()}
+{/if}
+
 {#if renaming}
   <div class="section-rename">
     <SectionTitleForm
@@ -163,41 +258,6 @@
       onCancel={closeRename}
       onReloadLatest={onReload}
     />
-  </div>
-{:else}
-  <div class="section-controls">
-    <button
-      type="button"
-      class="button button--ghost"
-      bind:this={renameButton}
-      onclick={() => {
-        toggleProblem = null;
-        renaming = true;
-      }}
-      aria-label={`Rename section ${section.title}`}
-    >
-      Rename
-    </button>
-    <button
-      type="button"
-      class="button button--ghost"
-      onclick={toggleHidden}
-      aria-disabled={toggling}
-      aria-label={`${section.is_hidden ? 'Show' : 'Hide'} section ${section.title}`}
-    >
-      {section.is_hidden ? 'Show' : 'Hide'}
-    </button>
-    {#if section.is_custom}
-      <button
-        type="button"
-        class="button button--ghost button--danger"
-        onclick={askDelete}
-        disabled={deleteDisabled}
-        aria-label={`Delete section ${section.title}`}
-      >
-        Delete
-      </button>
-    {/if}
   </div>
 {/if}
 
@@ -300,37 +360,83 @@
 {/if}
 
 <style>
-  /* These sit in the card header beside the section title, so they read as acting on the section. */
-  .section-controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    /* Ghost buttons: keep the first label close to the title, or to the edge once wrapped. */
-    margin-inline-start: calc(-1 * var(--space-2));
-  }
-
   /* The rename form and the refusal notice take a full line of the header. */
   .section-rename,
   .section-notice {
     flex: 1 0 100%;
   }
 
-  .button--ghost {
-    min-inline-size: 44px;
-    padding-inline: var(--space-3);
-    border-color: transparent;
-    background-color: transparent;
-    color: var(--ink-secondary);
+  .section-menu-trigger {
+    padding: 0;
   }
 
-  .button--ghost:hover:not(:disabled) {
-    border-color: transparent;
-    background-color: var(--bg-subtle);
+  .section-menu-trigger svg {
+    inline-size: 20px;
+    block-size: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+  }
+
+  .section-menu {
+    margin: auto;
+    padding: var(--space-1) 0;
+    min-inline-size: 11rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-surface);
     color: var(--ink-primary);
+    box-shadow: var(--shadow-menu);
   }
 
-  .button--danger,
-  .button--danger:hover:not(:disabled) {
+  .section-menu:popover-open {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Covers the move actions too, which the page passes in. */
+  .section-menu :global(.button) {
+    justify-content: flex-start;
+    border: none;
+    border-radius: 0;
+    background-color: transparent;
+    font-weight: 500;
+  }
+
+  .section-menu :global(.button:hover:not(:disabled)),
+  .section-menu :global(.button:focus-visible) {
+    background-color: var(--bg-subtle);
+  }
+
+  .section-menu :global(.button:focus-visible) {
+    outline-offset: -2px;
+  }
+
+  .section-menu .button--danger {
+    border-block-start: 1px solid var(--header-border);
     color: var(--status-error);
+  }
+
+  @supports (position-area: block-end) {
+    .section-menu {
+      inset: auto;
+      margin: var(--space-1) 0;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block;
+    }
+  }
+
+  /* Without anchor positioning (iOS Safari before 26) the menu is a sheet at the bottom. */
+  @supports not (position-area: block-end) {
+    .section-menu {
+      inset: auto var(--space-3) var(--space-3);
+    }
+  }
+
+  @media (max-width: 600px) {
+    .section-menu-trigger {
+      border-color: transparent;
+    }
   }
 </style>

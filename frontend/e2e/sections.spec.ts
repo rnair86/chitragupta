@@ -23,6 +23,11 @@ async function openMember(page: Page, projectName: string, allowed: RegExp[] = [
 
 const card = (page: Page, slug: string) => page.locator(`[data-section-slug="${slug}"]`);
 
+// The section's actions sit in a popover, which stays open only across reorders.
+async function openMenu(section: Locator) {
+  await section.getByRole('button', { name: /^Actions for section / }).click();
+}
+
 async function addSection(page: Page, title: string) {
   await page.getByRole('button', { name: 'Add Section' }).click();
   await page.getByLabel('Section title').fill(title);
@@ -71,11 +76,16 @@ test('a member manages a custom section and its entries on a phone over plain HT
   await expect(talks.getByTestId('section-status')).toHaveText('Section added.');
   await expect(talks.getByRole('button', { name: 'Add Conference Talks entry' })).toBeFocused();
 
+  await expectTouchTarget(
+    talks.getByRole('button', { name: 'Actions for section Conference Talks' })
+  );
+  await openMenu(talks);
   for (const name of ['Rename', 'Hide', 'Delete']) {
     await expectTouchTarget(
       talks.getByRole('button', { name: `${name} section Conference Talks` })
     );
   }
+  await page.keyboard.press('Escape');
 
   // Add, edit and delete an entry, reloading after each write.
   await talks.getByRole('button', { name: 'Add Conference Talks entry' }).click();
@@ -96,6 +106,7 @@ test('a member manages a custom section and its entries on a phone over plain HT
 
   // A section with entries explains why it cannot be deleted yet.
   const dialog = page.getByTestId('section-delete-dialog');
+  await openMenu(talks);
   await talks.getByRole('button', { name: 'Delete section Conference Talks' }).click();
   await expect(dialog).toContainText('Remove the 1 entry in Conference Talks first');
   await expect(dialog.getByRole('button', { name: 'Delete Section' })).toHaveCount(0);
@@ -103,9 +114,10 @@ test('a member manages a custom section and its entries on a phone over plain HT
   await expect(dialog).toHaveCount(0);
 
   // A hidden section is labelled and still editable.
+  await openMenu(talks);
   await talks.getByRole('button', { name: 'Hide section Conference Talks' }).click();
   await expect(talks.getByTestId('section-hidden')).toHaveText('Hidden');
-  // The badges drop to their own line instead of squeezing the title into fragments.
+  // The title keeps one line beside the menu button.
   const titleLines = await talks
     .getByRole('heading', { level: 2 })
     .evaluate(
@@ -119,11 +131,13 @@ test('a member manages a custom section and its entries on a phone over plain HT
   await expect(talks.getByTestId('entry-row')).toHaveCount(0);
   await page.reload();
   await expect(talks.getByTestId('entry-row')).toHaveCount(0);
+  await openMenu(talks);
   await talks.getByRole('button', { name: 'Show section Conference Talks' }).click();
   await expect(talks.getByTestId('section-status')).toHaveText('Section shown.');
   await expect(talks.getByTestId('section-hidden')).toHaveCount(0);
 
   // Rename, then delete the empty section. The title is printed as text.
+  await openMenu(talks);
   await talks.getByRole('button', { name: 'Rename section Conference Talks' }).click();
   await expect(talks.getByLabel('Section title')).toBeFocused();
   await expect(talks.getByLabel('Section title')).toHaveValue('Conference Talks');
@@ -134,6 +148,7 @@ test('a member manages a custom section and its entries on a phone over plain HT
   await page.reload();
   await expect(talks.getByRole('heading', { level: 2 })).toHaveText('<b>Talks</b>');
 
+  await openMenu(talks);
   await talks.getByRole('button', { name: 'Delete section <b>Talks</b>' }).click();
   await expect(dialog.getByRole('button', { name: 'Keep Section' })).toBeFocused();
   await expectTouchTarget(dialog.getByRole('button', { name: 'Delete Section' }));
@@ -147,6 +162,7 @@ test('a member manages a custom section and its entries on a phone over plain HT
 
   // Standard sections offer rename and hide, never delete.
   const work = card(page, 'work');
+  await openMenu(work);
   await expect(work.getByRole('button', { name: 'Hide section Work' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Delete section / })).toHaveCount(0);
 
@@ -165,6 +181,7 @@ test('a stale section write keeps the typed title and offers a reload', async ({
   await page.reload();
   const talks = card(page, 'talks');
 
+  await openMenu(talks);
   await talks.getByRole('button', { name: 'Rename section Talks' }).click();
   await talks.getByLabel('Section title').fill('My typed title');
   await apiRenameSection(page, section, 'Renamed elsewhere');
@@ -180,6 +197,7 @@ test('a stale section write keeps the typed title and offers a reload', async ({
 
   // Hide and delete refuse a stale copy too.
   await apiRenameSection(page, { id: section.id, version: section.version + 1 }, 'Again');
+  await openMenu(talks);
   await talks.getByRole('button', { name: 'Hide section Renamed elsewhere' }).click();
   await expect(talks.getByTestId('section-problem')).toContainText('changed elsewhere');
   await talks.getByRole('button', { name: 'Reload Latest' }).click();
@@ -187,6 +205,7 @@ test('a stale section write keeps the typed title and offers a reload', async ({
 
   const dialog = page.getByTestId('section-delete-dialog');
   await apiRenameSection(page, { id: section.id, version: section.version + 2 }, 'Third');
+  await openMenu(talks);
   await talks.getByRole('button', { name: 'Delete section Again' }).click();
   await dialog.getByRole('button', { name: 'Delete Section' }).click();
   await expect(dialog.getByRole('alert')).toContainText('changed elsewhere');
@@ -196,6 +215,7 @@ test('a stale section write keeps the typed title and offers a reload', async ({
   await expect(talks.getByRole('heading', { level: 2 })).toHaveText('Third');
 
   // Deleted elsewhere while a new entry is open: the page recovers instead of staying locked.
+  await openMenu(talks);
   await talks.getByRole('button', { name: 'Rename section Third' }).click();
   await card(page, 'work').getByRole('button', { name: 'Add Work entry' }).click();
   const gone = await page.request.delete(
@@ -271,6 +291,7 @@ test('a long unbroken section title stays inside a phone screen', async ({ page 
   expect(await overflow()).toBeLessThanOrEqual(0);
   await long.getByRole('button', { name: 'Cancel' }).click();
 
+  await openMenu(long);
   await long.getByRole('button', { name: `Delete section ${title}` }).click();
   const dialog = page.getByTestId('section-delete-dialog');
   await expect(dialog).toBeVisible();
@@ -290,6 +311,7 @@ test('deleting a section that changed in another tab says what happened', async 
   // An open entry editor would be lost with its section.
   const talks = card(page, 'filled');
   await talks.getByRole('button', { name: 'Add Filled entry' }).click();
+  await openMenu(talks);
   await expect(talks.getByRole('button', { name: 'Delete section Filled' })).toBeDisabled();
   await talks.getByRole('button', { name: 'Cancel' }).click();
 
@@ -298,6 +320,7 @@ test('deleting a section that changed in another tab says what happened', async 
     { headers: await memberHeaders(page), data: { data: { title: 'Added elsewhere' } } }
   );
   expect(entry.status()).toBe(201);
+  await openMenu(talks);
   await talks.getByRole('button', { name: 'Delete section Filled' }).click();
   await dialog.getByRole('button', { name: 'Delete Section' }).click();
   await expect(dialog.getByRole('alert')).toContainText('This section still has entries.');
@@ -310,6 +333,7 @@ test('deleting a section that changed in another tab says what happened', async 
     { headers: await memberHeaders(page) }
   );
   expect(gone.status()).toBe(204);
+  await openMenu(card(page, 'removed'));
   await card(page, 'removed').getByRole('button', { name: 'Delete section Removed' }).click();
   await dialog.getByRole('button', { name: 'Delete Section' }).click();
   await expect(card(page, 'removed')).toHaveCount(0);
@@ -366,8 +390,10 @@ test('a member reorders sections and entries with the keyboard on a phone', asyn
   await expect(button('Move Four down')).toBeDisabled();
   await expectTouchTarget(button('Move Three up'));
   await expectTouchTarget(button('Move Three down'));
+  await openMenu(talks);
   await expectTouchTarget(button('Move section Talks up'));
   await expectTouchTarget(button('Move section Talks down'));
+  await page.keyboard.press('Escape');
 
   // Reaching the top disables the pressed button, so focus moves to the row's other one.
   await button('Move Three up').focus();
@@ -387,8 +413,11 @@ test('a member reorders sections and entries with the keyboard on a phone', asyn
 
   const before = await slugs(page);
   expect(before.at(-1)).toBe('talks');
-  await expect(button('Move section Talks down')).toBeDisabled();
+  await openMenu(card(page, 'work'));
   await expect(button(`Move section Work up`)).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await openMenu(talks);
+  await expect(button('Move section Talks down')).toBeDisabled();
   await button('Move section Talks up').focus();
   await page.keyboard.press('Enter');
   await expect(status).toHaveText('Talks section moved up, now 10 of 11.');
@@ -444,6 +473,7 @@ test('a reorder over a change made elsewhere moves nothing and offers a reload',
   const up = page.getByRole('button', { name: 'Move section Talks up', exact: true });
 
   await apiRenameSection(page, section, 'Renamed elsewhere');
+  await openMenu(card(page, 'talks'));
   await up.click();
   const problem = page.getByTestId('reorder-problem');
   await expect(problem).toContainText('nothing moved. Reload to continue.');
@@ -462,6 +492,8 @@ test('a reorder over a change made elsewhere moves nothing and offers a reload',
       json: { code: 'conflict', message: 'x', details: [{ field: 'member', message: 'x' }] }
     })
   );
+  await page.keyboard.press('Escape');
+  await openMenu(card(page, 'talks'));
   await page
     .getByRole('button', { name: 'Move section Renamed elsewhere up', exact: true })
     .click();
@@ -478,8 +510,10 @@ test('a section can be renamed after moving it with the rename form open', async
   await page.reload();
   const talks = card(page, 'talks');
 
+  await openMenu(talks);
   await talks.getByRole('button', { name: 'Rename section Talks' }).click();
   await talks.getByLabel('Section title').fill('Conference Talks');
+  await openMenu(talks);
   await page.getByRole('button', { name: 'Move section Talks up', exact: true }).click();
   await expect(page.getByTestId('reorder-status')).toContainText('moved up');
   await talks.getByRole('button', { name: 'Save Title' }).click();
@@ -510,7 +544,7 @@ test('reloading after the moved entry was deleted elsewhere keeps focus in its s
   guards.assertClean();
 });
 
-test('section actions sit in the heading row, apart from entry actions', async ({
+test('section actions sit in a menu beside the title, apart from entry actions', async ({
   page
 }, testInfo) => {
   const { guards } = await openMember(page, testInfo.project.name);
@@ -519,46 +553,87 @@ test('section actions sit in the heading row, apart from entry actions', async (
   await page.reload();
   const talks = card(page, 'talks');
   await expect(talks.getByTestId('entry-row')).toHaveCount(1);
-  const header = talks.locator('.card-header');
+  const trigger = talks.getByRole('button', { name: 'Actions for section Talks' });
+  const add = talks.getByRole('button', { name: 'Add Talks entry' });
+  const heading = talks.getByRole('heading', { level: 2 });
+  const box = async (locator: Locator) => {
+    await waitForTransitions(locator);
+    return (await locator.boundingBox())!;
+  };
+  const focusOrder = () =>
+    talks.getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+  const entryButtons = ['Move One up', 'Move One down', 'Edit One', 'Delete One'];
 
-  for (const name of ['Rename', 'Hide', 'Delete']) {
-    const button = header.getByRole('button', { name: `${name} section Talks` });
-    await expectTouchTarget(button);
-  }
+  await expectTouchTarget(trigger);
+  await expectTouchTarget(add);
+  await expect(talks.getByRole('button', { name: 'Rename section Talks' })).toBeHidden();
   await expect(talks.getByTestId('entry-row').getByRole('button', { name: /section/ })).toHaveCount(
     0
   );
 
-  // Keyboard order follows the reading order: section actions, then the entry's own.
-  const order = await talks
-    .getByRole('button')
-    .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
-  expect(order).toEqual([
+  // Phone: the menu button shares the title's row and Add Entry takes the line below.
+  await expect
+    .poll(focusOrder)
+    .toEqual(['Actions for section Talks', 'Add Talks entry', ...entryButtons]);
+  expect((await box(trigger)).x).toBeGreaterThan((await box(heading)).x);
+  expect((await box(add)).y).toBeGreaterThanOrEqual(
+    (await box(trigger)).y + (await box(trigger)).height
+  );
+  expect((await box(add)).width).toBeGreaterThan((await box(talks)).width / 2);
+
+  // Desktop: Add Entry then the menu button, on one row.
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect
+    .poll(focusOrder)
+    .toEqual(['Add Talks entry', 'Actions for section Talks', ...entryButtons]);
+  const [addBox, triggerBox] = [await box(add), await box(trigger)];
+  expect(addBox.x + addBox.width).toBeLessThanOrEqual(triggerBox.x);
+  expect(Math.abs(addBox.y - triggerBox.y)).toBeLessThan(4);
+
+  // Keyboard: open, Tab through the actions in order, Escape returns to the button.
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  for (const name of [
     'Rename section Talks',
     'Hide section Talks',
-    'Delete section Talks',
     'Move section Talks up',
-    'Move section Talks down',
-    'Add Talks entry',
-    'Move One up',
-    'Move One down',
-    'Edit One',
-    'Delete One'
-  ]);
-
-  const centre = async (locator: Locator) => {
-    await waitForTransitions(locator);
-    const box = (await locator.boundingBox())!;
-    return box.y + box.height / 2;
-  };
-  const heading = talks.getByRole('heading', { level: 2 });
-  const rename = talks.getByRole('button', { name: 'Rename section Talks' });
-  for (const width of [390, 1280]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(Math.abs((await centre(heading)) - (await centre(rename)))).toBeLessThan(4);
+    'Delete section Talks'
+  ]) {
+    await page.keyboard.press('Tab');
+    // Move down is disabled on the last section, so Tab skips it.
+    await expect(talks.getByRole('button', { name })).toBeFocused();
   }
+  await page.keyboard.press('Escape');
+  await expect(talks.getByRole('button', { name: 'Delete section Talks' })).toBeHidden();
+  await expect(trigger).toBeFocused();
 
+  // Clicking elsewhere closes the menu and returns focus to the button.
+  await openMenu(talks);
+  await page.locator('#profile-heading').click();
+  await expect(talks.getByRole('button', { name: 'Delete section Talks' })).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  // Repeated moves keep the menu open.
+  await openMenu(talks);
+  const up = talks.getByRole('button', { name: 'Move section Talks up' });
+  await up.click();
+  await expect(page.getByTestId('reorder-status')).toHaveText(
+    'Talks section moved up, now 10 of 11.'
+  );
+  await expect(up).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('reorder-status')).toHaveText(
+    'Talks section moved up, now 9 of 11.'
+  );
+  await expect(up).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  // Narrowest phones: the menu stays on screen and nothing is squeezed.
   await page.setViewportSize({ width: 320, height: 844 });
+  await openMenu(talks);
+  const menu = await box(talks.locator('.section-menu'));
+  expect(menu.x).toBeGreaterThanOrEqual(0);
+  expect(menu.x + menu.width).toBeLessThanOrEqual(320);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth
   );
