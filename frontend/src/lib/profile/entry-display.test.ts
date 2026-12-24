@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { entryLevel, featuredFirst } from './entry-display.ts';
+import { entryHeading, entryLevel, featuredFirst } from './entry-display.ts';
+
+describe('entryHeading', () => {
+  it('falls back when no heading field holds text', () => {
+    for (const data of [{}, { name: '  ' }, { position: 3, summary: 'Led the team.' }]) {
+      expect(entryHeading(data)).toBe('Untitled entry');
+    }
+  });
+});
 
 describe('entryLevel', () => {
   it('returns the level text', () => {

@@ -713,6 +713,9 @@ test('member adds a work entry, reorders and edits highlights, then deletes it',
   await reloaded.getByRole('button', { name: 'Delete Data Engineer' }).click();
   const dialog = page.getByTestId('delete-dialog');
   await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(
+    'Data Engineer will be removed from Work. Earlier profile revisions keep their copy.'
+  );
   await expect(dialog.getByRole('button', { name: 'Keep Entry' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
@@ -1310,7 +1313,11 @@ test('a skill group can be edited and deleted on a phone with 44px targets', asy
   await expect(languages.getByTestId('entry-level')).toHaveText('Fluent');
 
   await remove.click();
-  await page.getByTestId('delete-dialog').getByRole('button', { name: 'Delete Entry' }).click();
+  const dialog = page.getByTestId('delete-dialog');
+  await expect(dialog).toContainText(
+    'Languages will be removed from Skills. Earlier profile revisions keep their copy.'
+  );
+  await dialog.getByRole('button', { name: 'Delete Entry' }).click();
   await expect(skills.getByTestId('section-status')).toHaveText('Entry deleted.');
   await expect(groups).toHaveCount(1);
   await expect(groups.getByTestId('entry-featured')).toHaveText('Featured');

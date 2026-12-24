@@ -1084,7 +1084,7 @@
     {#if pendingDelete}
       <h2 id="delete-entry-title" class="confirm-title">Delete this entry?</h2>
       <p id="delete-entry-body" class="confirm-body">
-        {entryHeading(pendingDelete.entry)} will be removed from {pendingDelete.section.title}.
+        {entryHeading(pendingDelete.entry.data)} will be removed from {pendingDelete.section.title}.
         Earlier profile revisions keep their copy.
       </p>
       {#if deleteProblem === 'conflict'}
