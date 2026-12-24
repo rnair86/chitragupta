@@ -87,17 +87,17 @@ The server applies these inside the save transaction, against the member's live 
 
 MCP `save_resume` (create, append and copy) and browser create (`POST /api/v1/documents`) always resolve every selected item against the live profile. Browser append and browser copy (`rest-routes.md` section 10) instead carry frozen text forward from a stored `base_version` revision and pull live profile text only for newly added or explicitly refreshed units:
 
-* **Refresh units (C9):** (1) the basics contact block (`name`, `email`, `phone`, `location`, `links`, `custom`), (2) the Introduction (`summary_variant_id`, `headline`, `summary`), (3) each section's `title`, and (4) each entry (its `entry_version`, `display_style`, `is_featured`, `data` and `highlights`).
-* **Application order:** for each unit, start from the carried text in the stored base revision (never from client-submitted text), replace it with live profile text if the unit is newly added or marked for refresh, then apply the request's overrides and record `source` from the pre-override values.
+* **Refresh units:** (1) the basics contact block (`name`, `email`, `phone`, `location`, `links`, `custom`), (2) the Introduction (`summary_variant_id`, `headline`, `summary`), (3) each section's `title`, and (4) each entry (its `entry_version`, `display_style`, `is_featured`, `data` and `highlights`).
+* **Application order:** for each unit, start from the base revision's pre-override values (reconstructed from `source` where overridden in the base revision, else the frozen fields; never from client-submitted text), replace them with live profile text if the unit is newly added or marked for refresh, then apply the request's overrides and record `source` from those pre-override values.
 * **Reorder-only save:** when no unit is newly added or refreshed and no override changes, every carried unit's text, `source`, `overrides` and `entry_version` stay byte-identical to the base revision, even if the profile changed in the meantime.
 * **Clearing an override:** removing an override on a unit refreshes that unit from the live profile (so clearing a `headline_override` restores the current profile headline, not an older carried one). If the unit's profile source has been soft-deleted, the override may be edited to new text but cannot be cleared.
 * **Introduction inheriting `basics.title`:** when `summary_variant_id` is absent, or the selected variant has an empty `headline`, the Introduction unit's source headline comes from `basics.title`. Refreshing the Introduction reads `basics.title` alongside the variant.
-* **Deleted and moved sources:** a carried entry, section or summary variant that was soft-deleted from the profile remains valid as carried text; refreshing it is rejected (`not_found`). A carried entry whose live profile row moved to another section of the same `entry_type` stays in its current resume section and refreshes its data and highlights in place. When an entry is refreshed, any highlight deleted from the live profile entry is dropped along with its `highlight_overrides` item (the editor warns before confirming the refresh).
+* **Deleted and moved sources:** a carried entry, section or summary variant that was soft-deleted from the profile remains valid as carried text; attempting to refresh a soft-deleted source owned by the signed-in member is rejected with 409 `conflict` (`rest-routes.md` section 10.4), while unknown or foreign profile IDs always return 404 `not_found`. A carried entry whose live profile row moved to another section of the same `entry_type` stays in its current resume section and refreshes its data and highlights in place. When an entry is refreshed, any highlight deleted from the live profile entry is dropped along with its `highlight_overrides` item (the editor warns before confirming the refresh).
 * **`source_profile_revision_id`:** set to the member's latest profile revision (or `null` if they have none) only when every unit in the revision was resolved from the live profile during this save. Whenever any unit carries text from a base revision, `source_profile_revision_id` is `null`.
 
 ### 2.4 Detecting profile changes in the editor (Phase 10)
 
-To compute the "Profile changes" list (DU1) without false positives from a profile restore that bumped row versions without changing text, the editor reconstructs each unit's pre-override source values (from `source` where overridden, else from the frozen fields) and compares them canonically against the live profile:
+To compute the "Profile changes" list without false positives from a profile restore that bumped row versions without changing text, the editor reconstructs each unit's pre-override source values (from `source` where overridden, else from the frozen fields) and compares them canonically against the live profile:
 
 * **Contact block:** compare frozen `name`, `email`, `phone`, `location`, `links`, `custom` directly against live `profile_basics` (contact fields have no overrides).
 * **Introduction:** compare un-overridden `headline` and `summary` against what the live profile resolves for `summary_variant_id` (including `basics.title` when `summary_variant_id` is absent or the variant has no headline). If `summary_variant_id` was deleted from the profile, mark the Introduction source as removed.
@@ -106,10 +106,10 @@ To compute the "Profile changes" list (DU1) without false positives from a profi
 
 ### 2.5 What is not frozen
 
-* Unselected sections, entries and highlights, hidden-section flags, `sort_order`, entry `updated_at` and `version` fields other than `entry_version`, and every soft-deleted row.
+* Unselected sections, entries and highlights, hidden-section flags, `sort_order`, entry `updated_at`, `version` fields other than `basics_version`, `section_version` and `entry_version`, and every soft-deleted row.
 * `summary_variants` other than the selected one, and `basics.title` when a variant headline replaced it.
 * The job description (`jd_text`), which lives on the document head only.
-* The theme and template: the revision stores those in its own columns (`template_id`, `template_version`, `theme_snapshot_json`; `save_resume.v1.md` section 3).
+* The theme and template: the revision stores those in its own columns (`template_id`, `template_version`, `theme_overrides_json`, `theme_snapshot_json`; `save_resume.v1.md` section 3).
 
 ## 3. Storage
 
