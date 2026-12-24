@@ -1,0 +1,49 @@
+
+== AC1: compact work entry is stored, returned, in a new revision
+# db before: live entries=10 sum(version)=10 latest revision=12
+> POST /profile/sections/01a2a557-7e01-79f0-83dc-624877d47e94/entries {"data": {"name": "Proof Co", "position": "Engineer", "startDate": "2020"}, "display_style": "compact"}
+< 201 {"id":"01a2a557-8075-79e4-a81d-b2679f663147","data":{"name":"Proof Co","position":"Engineer","startDate":"2020"},"display_style":"compact","is_featured":false,"sort_order":1,"version":1,"updated_at":"2026-12-23T23:58:24Z"}
+# db row display_style=compact is_featured=0 version=1; newest revision display_style=compact is_featured=False
+# db after: live entries=11 sum(version)=11 latest revision=13
+
+== AC2: featured skill is stored
+> POST /profile/sections/01a2a557-7e01-79f3-b3a7-821a3b8c0f29/entries {"data": {"name": "Proofing"}, "is_featured": true}
+< 201 {"id":"01a2a557-808e-7fb0-8f46-a34b8f87153c","data":{"name":"Proofing"},"display_style":"full","is_featured":true,"sort_order":1,"version":1,"updated_at":"2026-12-23T23:58:24Z"}
+# db row display_style=full is_featured=1 version=1; newest revision display_style=full is_featured=True
+
+== AC4: update without flags keeps them; equal data writes nothing
+# db before: live entries=12 sum(version)=12 latest revision=14
+> PUT /profile/entries/01a2a557-8075-79e4-a81d-b2679f663147 {"expected_version": 1, "data": {"name": "Proof Co", "position": "Engineer", "startDate": "2020"}}
+< 200 {"id":"01a2a557-8075-79e4-a81d-b2679f663147","data":{"name":"Proof Co","position":"Engineer","startDate":"2020"},"display_style":"compact","is_featured":false,"sort_order":1,"version":1,"updated_at":"2026-12-23T23:58:24Z"}
+> PUT /profile/entries/01a2a557-808e-7fb0-8f46-a34b8f87153c {"expected_version": 1, "data": {"name": "Proofing"}}
+< 200 {"id":"01a2a557-808e-7fb0-8f46-a34b8f87153c","data":{"name":"Proofing"},"display_style":"full","is_featured":true,"sort_order":1,"version":1,"updated_at":"2026-12-23T23:58:24Z"}
+# db after: live entries=12 sum(version)=12 latest revision=14
+-- changed data, no flags
+> PUT /profile/entries/01a2a557-8075-79e4-a81d-b2679f663147 {"expected_version": 1, "data": {"name": "Proof Co", "position": "Lead", "startDate": "2020"}}
+< 200 {"id":"01a2a557-8075-79e4-a81d-b2679f663147","data":{"name":"Proof Co","position":"Lead","startDate":"2020"},"display_style":"compact","is_featured":false,"sort_order":1,"version":2,"updated_at":"2026-12-23T23:58:24Z"}
+# db row display_style=compact is_featured=0 version=2; newest revision display_style=compact is_featured=False
+
+== Flag-only change raises version and adds a revision
+> PUT /profile/entries/01a2a557-808e-7fb0-8f46-a34b8f87153c {"expected_version": 1, "data": {"name": "Proofing"}, "is_featured": false}
+< 200 {"id":"01a2a557-808e-7fb0-8f46-a34b8f87153c","data":{"name":"Proofing"},"display_style":"full","is_featured":false,"sort_order":1,"version":2,"updated_at":"2026-12-23T23:58:24Z"}
+# db row display_style=full is_featured=0 version=2; newest revision display_style=full is_featured=False
+
+== AC3: wrong type or bad value is 400 on the field, nothing written
+# db before: live entries=12 sum(version)=14 latest revision=16
+> POST /profile/sections/01a2a557-7e01-79f3-b3a7-821a3b8c0f29/entries {"data": {"name": "Proofing"}, "display_style": "compact"}
+< 400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"display_style","message":"is not allowed for this entry type"}]}
+> PUT /profile/entries/01a2a557-808e-7fb0-8f46-a34b8f87153c {"expected_version": 2, "data": {"name": "Proofing"}, "display_style": "compact"}
+< 400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"display_style","message":"is not allowed for this entry type"}]}
+> POST /profile/sections/01a2a557-7e01-79f0-83dc-624877d47e94/entries {"data": {"name": "Proof Co", "position": "Engineer", "startDate": "2020"}, "is_featured": true}
+< 400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"is_featured","message":"is not allowed for this entry type"}]}
+> PUT /profile/entries/01a2a557-8075-79e4-a81d-b2679f663147 {"expected_version": 2, "data": {"name": "Proof Co", "position": "Engineer", "startDate": "2020"}, "is_featured": true}
+< 400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"is_featured","message":"is not allowed for this entry type"}]}
+> POST /profile/sections/01a2a557-7e01-79f0-83dc-624877d47e94/entries {"data": {"name": "Proof Co", "position": "Engineer", "startDate": "2020"}, "display_style": "short"}
+< 400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"display_style","message":"expected value to be one of \"full, compact\""}]}
+> PUT /profile/entries/01a2a557-8075-79e4-a81d-b2679f663147 {"expected_version": 2, "data": {"name": "Proof Co", "position": "Engineer", "startDate": "2020"}, "display_style": "short"}
+< 400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"display_style","message":"expected value to be one of \"full, compact\""}]}
+> POST /profile/sections/01a2a557-7e01-79f3-b3a7-821a3b8c0f29/entries {"data": {"name": "Proofing"}, "is_featured": "yes"}
+< 400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"is_featured","message":"expected boolean"}]}
+> PUT /profile/entries/01a2a557-808e-7fb0-8f46-a34b8f87153c {"expected_version": 2, "data": {"name": "Proofing"}, "is_featured": "yes"}
+< 400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"is_featured","message":"expected boolean"}]}
+# db after: live entries=12 sum(version)=14 latest revision=16
