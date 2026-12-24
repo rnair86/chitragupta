@@ -1079,6 +1079,7 @@
 
   .card-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
@@ -1099,11 +1100,14 @@
 
   .card-header-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    margin-inline-start: auto;
     gap: var(--space-3);
   }
 
   .save-status {
+    overflow-wrap: anywhere;
     margin: 0;
     max-width: none;
     font-size: 0.875rem;
@@ -1126,6 +1130,7 @@
 
   .meta-badge {
     display: inline-flex;
+    white-space: nowrap;
     align-items: center;
     padding: 0.125rem var(--space-2);
     border-radius: var(--radius-sm);
@@ -1141,6 +1146,7 @@
   }
 
   .empty-copy {
+    overflow-wrap: anywhere;
     margin: 0;
     max-width: 62ch;
     font-size: 0.875rem;
@@ -1404,7 +1410,7 @@
 
   @media (max-width: 768px) {
     .profile-layout {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .section-index {

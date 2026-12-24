@@ -105,6 +105,13 @@ test('a member manages a custom section and its entries on a phone over plain HT
   // A hidden section is labelled and still editable.
   await talks.getByRole('button', { name: 'Hide section Conference Talks' }).click();
   await expect(talks.getByTestId('section-hidden')).toHaveText('Hidden');
+  // The badges drop to their own line instead of squeezing the title into fragments.
+  const titleLines = await talks
+    .getByRole('heading', { level: 2 })
+    .evaluate(
+      (el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)
+    );
+  expect(Math.round(titleLines)).toBe(1);
   await page.reload();
   await expect(talks.getByTestId('section-hidden')).toHaveText('Hidden');
   await talks.getByRole('button', { name: 'Delete Pipelines on a Shoestring' }).click();
@@ -245,5 +252,28 @@ test('a saved section stays on screen when the refresh after it fails', async ({
   await addSection(page, 'Talks');
   await expect(page.getByTestId('profile-refresh-error')).toBeVisible();
   await expect(card(page, 'talks')).toHaveCount(1);
+  guards.assertClean();
+});
+
+test('a long unbroken section title stays inside a phone screen', async ({ page }, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name);
+  const title = 'A'.repeat(200);
+  const section = await apiAddSection(page, title);
+  await page.reload();
+  const long = card(page, section.slug);
+  const overflow = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await expect(long).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
+  await long.getByRole('button', { name: `Add ${title} entry` }).click();
+  await expect(long.getByTestId('entry-form')).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await long.getByRole('button', { name: 'Cancel' }).click();
+
+  await long.getByRole('button', { name: `Delete section ${title}` }).click();
+  const dialog = page.getByTestId('section-delete-dialog');
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   guards.assertClean();
 });
