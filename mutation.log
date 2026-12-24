@@ -1,0 +1,29 @@
+Mutation check at 56bc5bbd3f3b685174a85fc94dae04127a573867: each edit to internal/app/profile_restore.go is temporary; tests must FAIL.
+== M1 newer sections not hidden
+--- FAIL: TestRestoreUndoesAOneCallImport (0.01s)
+--- FAIL: TestRestoreReturnsADeletedSectionWithItsIDsAndHidesItsReplacement (0.00s)
+FAIL
+FAIL	github.com/rnair86/chitragupta/backend/internal/app	1.822s
+--- FAIL: TestRestoreUndoesABatchImport (0.51s)
+--- FAIL: TestRestoreReturnsADeletedSectionPastTheCap (0.73s)
+FAIL
+FAIL	github.com/rnair86/chitragupta/backend/internal/transport/mcp	1.629s
+FAIL
+== M2 deleted section not revived
+--- FAIL: TestRestoreReturnsADeletedSectionWithItsIDsAndHidesItsReplacement (0.00s)
+--- FAIL: TestRestorePastTheSectionCapLeavesOtherWritesWorking (0.01s)
+FAIL
+FAIL	github.com/rnair86/chitragupta/backend/internal/app	1.818s
+--- FAIL: TestRestoreReturnsADeletedSectionPastTheCap (0.60s)
+FAIL
+FAIL	github.com/rnair86/chitragupta/backend/internal/transport/mcp	1.421s
+FAIL
+== M3 newer entries not soft-deleted
+--- FAIL: TestRestoreUndoesAOneCallImport (0.01s)
+--- FAIL: TestRestoreReturnsADeletedSectionWithItsIDsAndHidesItsReplacement (0.00s)
+FAIL
+FAIL	github.com/rnair86/chitragupta/backend/internal/app	1.729s
+--- FAIL: TestRestoreUndoesABatchImport (0.48s)
+FAIL
+FAIL	github.com/rnair86/chitragupta/backend/internal/transport/mcp	1.466s
+FAIL

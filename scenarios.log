@@ -1,0 +1,30 @@
+== AC1: one-call import on a fresh account, then restore to before it
+PASS fresh account has no revisions 
+import result: {"revision": {"id": "01a2a58d-cce9-79f3-ba1f-e309494fb9bd", "version": 2}, "basics": {"outcome": "created", "version": 1, "summary_variant_ids": []}, "sections": [{"index": 0, "ref": "talks", "section_id": "01a2a58d-cce4-703a-ac7b-0700026aa865", "slug": "conference-talks", "version": 1, "outcome": "created"}], "entries": [{"index": 0, "entry_id": "01a2a58d-cce7-75f6-aeb1-cb8a1e696eb3", "section_id": "01a2a58d-cbb8-75e2-98ce-32e8de069cdd", "version": 1, "outcome": "created", "highlight_ids": ["01a2a58d-cce4-792f-9072-518e2557f941"]}, {"index": 1, "entry_id": "01a2a58d-cce8-77d8-9097-4acab05c7814", "section_id": "01a2a58d-cbb8-75e5-b482-c1592b2d6370", "version": 1, "outcome": "created", "highlight_ids": []}, {"index": 2, "entry_id": "01a2a58d-cce8-77d9-887b-30fb99a309b8", "section_id": "01a2a58d-cce4-703a-ac7b-0700026aa865", "version": 1, "outcome": "created", "highlight_ids": []}, {"index": 3, "entry_id": "01a2a58d-cce9-70c5-ba34-d0b53d1636d7", "section_id": "01a2a58d-cce4-703a-ac7b-0700026aa865", "version": 1, "outcome": "created", "highlight_ids": []}]}
+revisions: [{"version": 2, "created_by": "agent", "token_name": "Profile import", "change_summary": ""}, {"version": 1, "created_by": "system", "token_name": null, "change_summary": "Starting profile"}]
+PASS Starting profile plus one agent revision 
+POST restore -> 200 {"restored": true, "revision": {"id": "01a2a58d-cd07-737c-b7cc-36c12a82a407", "version": 3, "created_at": "2026-12-24T00:57:43.431Z", "created_by": "user", "api_token_id": null, "token_name": null, "change_summary": "Restored from v1", "checkpoints": []}}
+PASS restored profile equals starting profile apart from the imported section 
+PASS get_profile omits it without include_hidden 
+imported section: {"id": "01a2a58d-cce4-703a-ac7b-0700026aa865", "slug": "conference-talks", "title": "Conference Talks", "entry_type": "generic", "sort_order": 10, "is_hidden": true, "is_custom": true, "version": 2, "entries": []}
+PASS imported section is live, hidden and empty 
+== AC4: saved documents
+get_document bytes before=1966 after=1966
+PASS saved document is byte-identical after restore 
+repeat import: [{"index": 0, "ref": "talks", "section_id": "01a2a58d-cd27-7ea2-8848-fc4ba530e194", "slug": "conference-talks-2", "version": 1, "outcome": "created"}]
+PASS repeat import gets slug -2 
+== AC2: delete, recreate with the same title, restore to before the deletion
+original: 01a2a58d-cd2f-7c5a-aa60-6c5dd5f3c728 talks entry 01a2a58d-cd36-7703-b559-2817cd8d950b | replacement: 01a2a58d-cf36-7155-8f25-2382108ee75f talks-2
+POST restore -> 200 {"restored": true, "revision": {"id": "01a2a58d-cf44-7e7a-bcad-c3ac24e7271b", "version": 47, "created_at": "2026-12-24T00:57:44.004Z", "created_by": "user", "api_token_id": null, "token_name": null, "change_summary": "Restored from v43", "checkpoints": []}}
+after restore original: {"id": "01a2a58d-cd2f-7c5a-aa60-6c5dd5f3c728", "slug": "talks", "is_hidden": false} entries ['01a2a58d-cd36-7703-b559-2817cd8d950b']
+PASS original section and entry IDs and slug return 
+PASS newer section is hidden and empty 
+== AC3: more than 50 live sections after restore
+live sections: 51
+PASS 51 live sections 
+PASS browser rename works -> 200
+PASS agent rename and entry create work 
+PASS reorder works -> 200
+PASS browser create is refused -> 400 {"code": "invalid_input", "message": "Some fields are not valid", "details": [{"field": "title", "message": "a profile holds at most 50 sections"}]}
+PASS agent create is refused {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"index":0,"field":"sections.title","message":"a profile holds at most 50 sections"}]}}
+RESULT: all passed
