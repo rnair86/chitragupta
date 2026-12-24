@@ -1,0 +1,45 @@
+== before fix, 4 workers: CHIT95 diagnostics
+CHIT95 login status=429 ms=66
+CHIT95 login status=429 ms=64
+CHIT95 login status=429 ms=96
+CHIT95 login status=429 ms=109
+CHIT95 login status=429 ms=65
+CHIT95 login status=429 ms=138
+CHIT95 login status=429 ms=127
+CHIT95 login status=429 ms=89
+CHIT95 login status=429 ms=85
+CHIT95 login status=429 ms=73
+CHIT95 login status=429 ms=117
+== before fix, 4 workers: failed attempts
+chromium profile.spec.ts:1006 try 0 | Error: expect(page).toHaveURL(expected) failed | Received: "http://chitragupta.test:8090/login" | at helpers.ts:207
+chromium profile.spec.ts:1006 try 1 | Error: expect(page).toHaveURL(expected) failed | Received: "http://chitragupta.test:8090/login" | at helpers.ts:194
+chromium profile.spec.ts:1006 try 2 | Error: expect(page).toHaveURL(expected) failed | Received: "http://chitragupta.test:8090/login" | at helpers.ts:207
+chromium history.spec.ts:578 try 0 | Error: expect(page).toHaveURL(expected) failed | Received: "http://chitragupta.test:8090/login" | at helpers.ts:207
+chromium profile.spec.ts:645 try 0 | Error: expect(page).toHaveURL(expected) failed | Received: "http://chitragupta.test:8090/login" | at helpers.ts:207
+chromium profile.spec.ts:725 try 0 | Error: expect(page).toHaveURL(expected) failed | Received: "http://chitragupta.test:8090/login" | at helpers.ts:194
+chromium profile.spec.ts:725 try 1 | Error: expect(page).toHaveURL(expected) failed | Received: "http://chitragupta.test:8090/login" | at helpers.ts:207
+chromium profile.spec.ts:968 try 0 | Error: expect(page).toHaveURL(expected) failed | Received: "http://chitragupta.test:8090/login" | at helpers.ts:207
+chromium profile.spec.ts:1124 try 0 | Error: expect(page).toHaveURL(expected) failed | Received: "http://chitragupta.test:8090/login" | at helpers.ts:207
+chromium profile.spec.ts:1268 try 0 | Error: expect(page).toHaveURL(expected) failed | Received: "http://chitragupta.test:8090/login" | at helpers.ts:194
+chromium profile.spec.ts:1400 try 0 | Error: expect(page).toHaveURL(expected) failed | Received: "http://chitragupta.test:8090/login" | at helpers.ts:194
+webkit member-enrollment.spec.ts:39 try 0 | Test timeout of 30000ms exceeded. |  | member-enrollment.spec.ts:13:37)
+webkit member-enrollment.spec.ts:39 try 1 | Test timeout of 30000ms exceeded. |  | member-enrollment.spec.ts:14:37)
+webkit profile.spec.ts:198 try 0 | Test timeout of 30000ms exceeded. | Received: "" | profile.spec.ts:227:51
+webkit profile.spec.ts:198 try 1 | Test timeout of 30000ms exceeded. |  | profile.spec.ts:225:59
+webkit profile.spec.ts:268 try 0 | Test timeout of 30000ms exceeded. |  | 
+webkit profile.spec.ts:325 try 0 | Test timeout of 30000ms exceeded. |  | profile.spec.ts:357:62
+== before, 2 workers summary
+  2 flaky
+  1 skipped
+  231 passed (8.5m)
+== before, 4 workers summary
+  1 failed
+  11 flaky
+  1 skipped
+  221 passed (7.5m)
+== after, 4 workers summary
+  1 skipped
+  233 passed (4.4m)
+== after, 2 workers summary
+  1 skipped
+  233 passed (6.5m)

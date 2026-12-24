@@ -1,0 +1,16 @@
+== before-2workers
+logins 282 {200: 278, 401: 4}
+span_s 491 peak_per_60s 95
+200 ms median 50.3 max 132.4
+401 ms median 51.0 max 80.3
+== before-4workers
+logins 323 {200: 308, 401: 4, 429: 11}
+span_s 438 peak_per_60s 127
+200 ms median 56.4 max 123.8
+401 ms median 50.2 max 65.0
+429 ms median 0.3 max 0.4
+== after-4workers
+logins 296 {200: 292, 401: 4}
+span_s 254 peak_per_60s 148
+200 ms median 52.3 max 162.4
+401 ms median 53.8 max 57.0

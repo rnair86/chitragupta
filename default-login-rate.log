@@ -1,0 +1,7 @@
+LOGIN_RATE entries in container env: 0
+attempt 1: 401 retry-after=
+attempt 2: 401 retry-after=
+attempt 3: 401 retry-after=
+attempt 4: 401 retry-after=
+attempt 5: 401 retry-after=
+attempt 6: 429 retry-after=12
