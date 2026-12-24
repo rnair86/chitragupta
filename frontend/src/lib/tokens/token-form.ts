@@ -24,8 +24,7 @@ export const TOKEN_PRESETS: readonly TokenPresetOption[] = [
   {
     id: 'profile-import',
     label: 'Profile import',
-    description:
-      'Read and update Master Profile entries. Agent profile editing arrives in Phase 9.',
+    description: 'Read and update Master Profile entries.',
     scopes: ['read', 'profile:write']
   }
 ];
@@ -48,7 +47,7 @@ export const ALL_SCOPES: readonly {
   {
     value: 'profile:write',
     label: 'profile:write',
-    hint: 'Edit Master Profile entries (implies read; always expires automatically; agent editing arrives in Phase 9).'
+    hint: 'Edit Master Profile entries (implies read; always expires automatically).'
   }
 ];
 

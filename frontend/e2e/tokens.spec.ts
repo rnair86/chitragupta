@@ -170,10 +170,10 @@ test('member creates a Tailoring token over plain HTTP, selects it without clipb
     page.getByTestId('tokens-table').getByRole('row', { name: /Claude Code - Workstation/ })
   ).toBeVisible();
 
-  // Selecting Profile import communicates the PROFILE_TOKEN_TTL policy and Phase 9 note.
+  // Selecting Profile import communicates the PROFILE_TOKEN_TTL policy.
   await page.getByRole('radio', { name: /Profile import/i }).check();
   await expect(page.getByTestId('profile-ttl-policy')).toContainText('24 hours');
-  await expect(page.getByTestId('profile-ttl-policy')).toContainText('Phase 9');
+  await expect(page.getByRole('main')).not.toContainText('Phase 9');
 
   await page.getByLabel('Token Name').fill('One-off Importer');
   await page.getByRole('button', { name: 'Create Token' }).click();
