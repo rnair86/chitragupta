@@ -469,3 +469,43 @@ test('a reorder over a change made elsewhere moves nothing and offers a reload',
   await expect(problem.getByRole('button', { name: 'Reload', exact: true })).toBeVisible();
   guards.assertClean();
 });
+
+test('a section can be renamed after moving it with the rename form open', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name);
+  await apiAddSection(page, 'Talks');
+  await page.reload();
+  const talks = card(page, 'talks');
+
+  await talks.getByRole('button', { name: 'Rename section Talks' }).click();
+  await talks.getByLabel('Section title').fill('Conference Talks');
+  await page.getByRole('button', { name: 'Move section Talks up', exact: true }).click();
+  await expect(page.getByTestId('reorder-status')).toContainText('moved up');
+  await talks.getByRole('button', { name: 'Save Title' }).click();
+  await expect(talks.getByTestId('section-status')).toHaveText('Section renamed.');
+  guards.assertClean();
+});
+
+test('reloading after the moved entry was deleted elsewhere keeps focus in its section', async ({
+  page
+}, testInfo) => {
+  const { guards } = await openMember(page, testInfo.project.name, [/status of (404|409)/]);
+  const section = await apiAddSection(page, 'Talks');
+  await apiAddEntry(page, section.id, { title: 'One' });
+  const two = await apiAddEntry(page, section.id, { title: 'Two' });
+  await page.reload();
+  const talks = card(page, 'talks');
+  await expect(talks.getByTestId('entry-row')).toHaveCount(2);
+  const gone = await page.request.delete(
+    `${getBaseURL()}/api/v1/profile/entries/${two.id}?expected_version=${two.version}`,
+    { headers: await memberHeaders(page) }
+  );
+  expect(gone.status()).toBe(204);
+
+  await page.getByRole('button', { name: 'Move Two up', exact: true }).click();
+  await page.getByTestId('reorder-problem').getByRole('button', { name: 'Reload Latest' }).click();
+  await expect(talks.getByTestId('section-status')).toHaveText('That entry was deleted elsewhere.');
+  await expect(talks.getByRole('button', { name: 'Add Talks entry' })).toBeFocused();
+  guards.assertClean();
+});

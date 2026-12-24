@@ -301,7 +301,11 @@
   function focusMoveButton(rowId: string, direction: Direction) {
     const opposite = direction === 'up' ? 'down' : 'up';
     const pressed = document.getElementById(`move-${direction}-${rowId}`) as HTMLButtonElement;
-    (pressed?.disabled ? document.getElementById(`move-${opposite}-${rowId}`) : pressed)?.focus();
+    const target = pressed?.disabled
+      ? (document.getElementById(`move-${opposite}-${rowId}`) as HTMLButtonElement)
+      : pressed;
+    target?.focus();
+    return Boolean(target && !target.disabled);
   }
 
   async function showReorderNotice(
@@ -405,12 +409,20 @@
     if (!data.profile) return;
     reorderNotice = null;
     dropOrphanedEditor();
-    await tick();
-    if (document.getElementById(`move-up-${notice.rowId}`)) {
-      focusMoveButton(notice.rowId, notice.direction);
-    } else {
+    const section = profile?.sections.find((s) => s.id === notice.sectionId);
+    if (!section) {
+      sectionListStatus = 'That section was deleted elsewhere.';
+      await tick();
       addSectionButton?.focus();
-      sectionListStatus = 'That item was deleted elsewhere.';
+      return;
+    }
+    const rowGone =
+      notice.rowId !== section.id && !section.entries.some((e) => e.id === notice.rowId);
+    if (rowGone) setStatus(section.id, 'That entry was deleted elsewhere.');
+    await tick();
+    // A row that is gone, or now alone, has no enabled button left to take focus.
+    if (!focusMoveButton(notice.rowId, notice.direction)) {
+      document.getElementById(`add-${section.slug}`)?.focus();
     }
   }
 
