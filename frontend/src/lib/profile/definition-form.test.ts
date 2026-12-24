@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EntryTypeDefinition, ProfileEntry } from '#lib/api/client.ts';
 import {
   addHighlight,
+  displayFlag,
   draftFromEntry,
   enumLabel,
   entryFieldMessage,
@@ -12,6 +13,7 @@ import {
   pruneBlankHighlights,
   removeHighlight,
   serializeEntryBody,
+  toDisplayFlags,
   toEntryData,
   validateEntryDraft
 } from './definition-form.ts';
@@ -255,5 +257,45 @@ describe('definition form state', () => {
   it('serializes strings, nulls and nesting like JSON.stringify', () => {
     const value = { a: 'quote " and \\ and \u2028', b: null, c: [true, false, { d: [] }] };
     expect(serializeEntryBody(value)).toBe(JSON.stringify(value));
+  });
+});
+
+describe('display flags', () => {
+  const of = (entry_type: EntryTypeDefinition['entry_type']): EntryTypeDefinition => ({
+    entry_type,
+    fields: [{ key: 'name', label: 'Name', kind: 'text', required: true }]
+  });
+
+  it('offers compact on work and volunteer, featured on skill, and nothing elsewhere', () => {
+    expect(displayFlag('work')).toBe('compact');
+    expect(displayFlag('volunteer')).toBe('compact');
+    expect(displayFlag('skill')).toBe('featured');
+    for (const type of ['education', 'project', 'language', 'interest', 'custom']) {
+      expect(displayFlag(type)).toBeUndefined();
+    }
+  });
+
+  it('starts from the saved flag and is off for a new entry', () => {
+    expect(draftFromEntry(work).flagged).toBe(false);
+    expect(draftFromEntry(work, saved).flagged).toBe(false);
+    expect(draftFromEntry(work, { ...saved, display_style: 'compact' }).flagged).toBe(true);
+    expect(draftFromEntry(of('skill'), { ...saved, is_featured: true }).flagged).toBe(true);
+  });
+
+  it('sends display_style for work and volunteer only, keeping every highlight', () => {
+    const draft = draftFromEntry(work, saved);
+    expect(toDisplayFlags('work', draft)).toEqual({ display_style: 'full' });
+    draft.flagged = true;
+    expect(toDisplayFlags('work', draft)).toEqual({ display_style: 'compact' });
+    expect(toDisplayFlags('volunteer', draft)).toEqual({ display_style: 'compact' });
+    expect(toEntryData(work, draft, saved)).toEqual(saved.data);
+  });
+
+  it('sends is_featured for skills and no flag for other types', () => {
+    const draft = draftFromEntry(of('skill'));
+    expect(toDisplayFlags('skill', draft)).toEqual({ is_featured: false });
+    draft.flagged = true;
+    expect(toDisplayFlags('skill', draft)).toEqual({ is_featured: true });
+    expect(toDisplayFlags('education', draft)).toEqual({});
   });
 });
