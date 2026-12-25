@@ -727,3 +727,34 @@ func TestParseBrowserDraftRejectsBadShapes(t *testing.T) {
 		})
 	}
 }
+
+// Stored content is decoded without UseNumber, so carried custom numbers arrive as float64.
+func TestResolveBrowserDraftCarriesCustomNumbers(t *testing.T) {
+	base := storedContent(t, "create")
+	base.Sections[work].Entries[robotics].Data["custom"] = map[string]any{"team_size": float64(5), "ratio": 0.5}
+	d := carried(base)
+
+	content, _ := resolve(t, domain.Profile{}, d, base)
+
+	if got := canonical(t, content); !strings.Contains(got, `"custom":{"ratio":0.5,"team_size":5}`) {
+		t.Errorf("content = %s", got)
+	}
+}
+
+func TestParseBrowserDraftRejectsNumbersItCannotCompare(t *testing.T) {
+	for field, raw := range map[string]string{
+		"content.basics.expected_contact": `{"basics":{"refresh_contact":true,"refresh_introduction":false,` +
+			`"expected_contact":{"custom":{"n":1e999}}},"sections":[]}`,
+		"content.sections[0].entries[0].expected_entry": `{"basics":{"refresh_contact":false,"refresh_introduction":false},` +
+			`"sections":[{"section_id":"` + sectionWork + `","refresh_title":false,"entries":[{"entry_id":"` + entryRobotics +
+			`","refresh":true,"expected_entry":{"display_style":"full","is_featured":false,"data":{"custom":{"n":1e999}}}}]}]}`,
+	} {
+		_, err := domain.ParseBrowserDraft([]byte(raw))
+		if !errors.Is(err, domain.ErrInvalidInput) {
+			t.Fatalf("%s: error = %v", field, err)
+		}
+		if got := domainError(t, err).Details[0].Field; got != field {
+			t.Errorf("field = %q, want %q", got, field)
+		}
+	}
+}

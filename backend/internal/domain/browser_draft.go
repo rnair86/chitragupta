@@ -244,12 +244,13 @@ func requiredBool(obj map[string]any, key, path string) (bool, error) {
 	return b, nil
 }
 
-// strictObject decodes a decoded JSON object into out, refusing unknown keys and wrong types.
+// strictObject decodes a decoded JSON object into out, refusing unknown keys, wrong types and
+// numbers that have no canonical form to compare with the profile.
 func strictObject(v any, out any) bool {
 	if _, ok := v.(map[string]any); !ok {
 		return false
 	}
-	raw, err := json.Marshal(v)
+	raw, err := canonicalJSON(v)
 	if err != nil {
 		return false
 	}
@@ -567,7 +568,7 @@ func (r *draftResolver) resolveSection(i int, d BrowserDraftSection) (*int, erro
 		}
 		// FreezeResume requires the entry to sit in the section that selects it.
 		entry.SectionID = d.SectionID
-		source.ID, source.Entries = cmp.Or(source.ID, d.SectionID), append(source.Entries, entry)
+		source.Entries = append(source.Entries, entry)
 		selection.Entries = append(selection.Entries, chosen)
 	}
 	r.source.Sections = append(r.source.Sections, source)
