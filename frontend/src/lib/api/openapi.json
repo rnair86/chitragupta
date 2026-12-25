@@ -213,7 +213,7 @@
             "$ref": "#/components/schemas/DocumentHead"
           },
           "outcome": {
-            "enum": ["created", "copied", "appended"],
+            "enum": ["created", "copied", "appended", "restored"],
             "type": "string"
           },
           "revision": {
@@ -995,6 +995,22 @@
           }
         },
         "required": ["order", "moved"],
+        "type": "object"
+      },
+      "RestoreDocumentInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "request_key": {
+            "description": "Retry key, new for each restore attempt",
+            "type": "string"
+          }
+        },
+        "required": ["request_key", "expected_version"],
         "type": "object"
       },
       "RestoreInputBody": {
@@ -2605,6 +2621,134 @@
           }
         },
         "summary": "Save the next revision of a resume",
+        "tags": ["documents"]
+      }
+    },
+    "/api/v1/documents/{document_id}/revisions/{version}/restore": {
+      "post": {
+        "operationId": "restore-document-revision",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Revision to restore",
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "description": "Revision to restore",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreDocumentInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserWriteOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Restore an older revision of a resume as its next revision",
         "tags": ["documents"]
       }
     },

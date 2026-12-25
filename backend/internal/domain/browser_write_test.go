@@ -98,3 +98,48 @@ func TestParseBrowserWriteNamesTheFirstBadField(t *testing.T) {
 		})
 	}
 }
+
+func TestParseBrowserRestore(t *testing.T) {
+	body := []byte(`{"request_key":"k","expected_version":3}`)
+	req, err := domain.ParseBrowserRestore(strings.ToUpper(browserDocID), "1", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Operation != domain.BrowserRestore || req.DocumentID != browserDocID || req.RequestKey != "k" ||
+		req.BaseVersion != 1 || req.ExpectedVersion != 3 {
+		t.Errorf("restore = %+v", req)
+	}
+	if want := sha256Hex("restore\n" + browserDocID + ":1\n" + `{"expected_version":3}`); req.RequestHash != want {
+		t.Errorf("hash = %s, want %s", req.RequestHash, want)
+	}
+}
+
+// A version that names no revision parses as 0, so the write reports it missing in its check order.
+func TestParseBrowserRestoreUnreadableVersion(t *testing.T) {
+	for _, version := range []string{"", "0", "-1", "one", "1.5", "99999999999999999999"} {
+		req, err := domain.ParseBrowserRestore(browserDocID, version, []byte(`{"request_key":"k","expected_version":1}`))
+		if err != nil || req.BaseVersion != 0 {
+			t.Errorf("%q = %d, %v", version, req.BaseVersion, err)
+		}
+	}
+}
+
+func TestParseBrowserRestoreNamesTheFirstBadField(t *testing.T) {
+	for name, tt := range map[string]struct{ body, field string }{
+		"not an object": {`null`, ""},
+		"unknown field": {`{"request_key":"k","expected_version":1,"title":"T"}`, "title"},
+		"no key":        {`{"expected_version":1}`, "request_key"},
+		"no expected":   {`{"request_key":"k"}`, "expected_version"},
+		"zero expected": {`{"request_key":"k","expected_version":0}`, "expected_version"},
+	} {
+		_, err := domain.ParseBrowserRestore(browserDocID, "1", []byte(tt.body))
+		var de *domain.Error
+		if !errors.As(err, &de) || de.Code != "invalid_input" {
+			t.Errorf("%s: err = %v", name, err)
+			continue
+		}
+		if tt.field != "" && (len(de.Details) != 1 || de.Details[0].Field != tt.field) {
+			t.Errorf("%s: details = %+v", name, de.Details)
+		}
+	}
+}

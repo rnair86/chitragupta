@@ -99,9 +99,21 @@ type appendDocumentInput struct {
 	}
 }
 
+type restoreDocumentInput struct {
+	MemberCheckHeader
+	DocumentID string `path:"document_id"`
+	// A string, so that a malformed version reads as a missing one (404) rather than 400.
+	Version string `path:"version" doc:"Revision to restore"`
+	RawBody []byte
+	Body    struct {
+		RequestKey      string `json:"request_key" doc:"Retry key, new for each restore attempt"`
+		ExpectedVersion int    `json:"expected_version" minimum:"1"`
+	}
+}
+
 type browserWriteOutput struct {
 	Body struct {
-		Outcome  domain.SaveOutcome  `json:"outcome" enum:"created,copied,appended"`
+		Outcome  domain.SaveOutcome  `json:"outcome" enum:"created,copied,appended,restored"`
 		Document domain.DocumentHead `json:"document"`
 		Revision domain.RevisionMeta `json:"revision"`
 	}
@@ -252,6 +264,16 @@ func registerDocumentRoutes(api huma.API, deps apiDeps) {
 				return nil, err
 			}
 			result, err := deps.cfg.App.AppendBrowserResume(ctx, auth.Session, in.DocumentID, in.RawBody)
+			return written(ctx, result, err)
+		})
+	huma.Register(api, write("restore-document-revision", "/documents/{document_id}/revisions/{version}/restore",
+		"Restore an older revision of a resume as its next revision", http.StatusOK),
+		func(ctx context.Context, in *restoreDocumentInput) (*browserWriteOutput, error) {
+			auth, err := requireAuthSession(ctx, deps.cfg.Logger)
+			if err != nil {
+				return nil, err
+			}
+			result, err := deps.cfg.App.RestoreBrowserResume(ctx, auth.Session, in.DocumentID, in.Version, in.RawBody)
 			return written(ctx, result, err)
 		})
 }
