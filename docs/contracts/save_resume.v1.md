@@ -1,6 +1,6 @@
 # save_resume.v1
 
-* **Status:** Proposed, awaiting maintainer approval (see Approval).
+* **Status:** Phase 10 additions approved; the Phase 6 baseline approval is still pending (see Approval).
 * **Binding source:** `docs/system_design.md` §5.3 (document tables), §6.4 (versions), §7.1 (documents and saving), §7.2 (templates), §9.1 to §9.3 (scopes, contract rules, contract files) and §11.5 (limits). If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** MCP `tools/call` for `save_resume`, `list_documents` and `get_document`, and the Phase 6 REST routes `GET /api/v1/documents` and `GET /api/v1/documents/{document_id}` (`rest-routes.md` section 6), from Phase 6 on.
 * **Related contracts:** `resume-content.v1.md` (what a revision freezes), `template-data.v1.md` (what a template reads), `mcp-tools.md` (transport, scopes, envelopes), `errors.v1.md` (error body).
@@ -452,4 +452,4 @@ Proposed together with `resume-content.v1.md`, `template-data.v1.md` and the Pha
 | Reviewer | Decision | Date |
 | --- | --- | --- |
 | rnair86 (maintainer) | pending (Phase 6 baseline) | |
-| rnair86 (maintainer) | pending (Phase 10 MCP content overrides activation) | |
+| rnair86 (maintainer) | approved (Phase 10 MCP content overrides activation) | 2026-12-24 |

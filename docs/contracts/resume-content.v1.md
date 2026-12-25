@@ -1,6 +1,6 @@
 # resume-content.v1
 
-* **Status:** Proposed, awaiting maintainer approval (see Approval).
+* **Status:** Phase 10 additions approved; the Phase 6 baseline approval is still pending (see Approval).
 * **Binding source:** `docs/system_design.md` §5.3 (`document_revisions`), §6.2 (entry types), §6.3 (snapshots), §7.1 (documents and saving) and §7.2 (templates). If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** `document_revisions.content_json` for `kind: "resume"`, written by `save_resume` (`save_resume.v1.md`) from Phase 6 and by the web editor from Phase 10; read by `get_document`, the document page and the template-data builder (`template-data.v1.md`).
 * **Machine-readable part:** `schemas/resume-content.v1.schema.json`, generated from the entry-type field definitions (design §6.2). Examples: `fixtures/resume-content.v1/`.
@@ -147,4 +147,4 @@ Proposed together with `save_resume.v1.md` and `template-data.v1.md`. Any later 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
 | rnair86 (maintainer) | pending (Phase 6 baseline) | |
-| rnair86 (maintainer) | pending (Phase 10 provenance, overrides and carry-forward rules) | |
+| rnair86 (maintainer) | approved (Phase 10 provenance, overrides and carry-forward rules) | 2026-12-24 |

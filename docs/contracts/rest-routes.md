@@ -1,9 +1,9 @@
 # rest-routes
 
-* **Status:** Approved through Phase 9; Phase 10 proposed, awaiting maintainer approval (see Approval).
+* **Status:** Approved through Phase 10 (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (core rules), §9.2 and §9.3 (contract rules and files), §10 (security), §11.5 (limits) and §11.6 (user lifecycle). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** every failure uses the body in `errors.v1.md`. This file says which status and code a route returns; that file defines the shape.
-* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8 and Phase 9 routes are binding detail. Phase 10 (section 10) is proposed and becomes binding once approved. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
+* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9 and Phase 10 (section 10) routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
 
 ## 1. Conventions
 
@@ -1129,4 +1129,4 @@ Approved together with `errors.v1.md`. Phase 3 implementation may begin. Any lat
 | rnair86 (maintainer) | pending (Phase 7 routes, together with `render_document.v1.md`) | |
 | rnair86 (maintainer) | pending (Phase 8 member check, starting profile revision and history routes) | |
 | rnair86 (maintainer) | approved (Phase 9 section, reorder and entry-flag routes, together with `profile-write.v1.md`) | 2026-12-22 |
-| rnair86 (maintainer) | pending (Phase 10 browser document save routes and local draft contract, together with `resume-content.v1.md` and `save_resume.v1.md`) | |
+| rnair86 (maintainer) | approved (Phase 10 browser document save routes and local draft contract, together with `resume-content.v1.md` and `save_resume.v1.md`) | 2026-12-24 |
