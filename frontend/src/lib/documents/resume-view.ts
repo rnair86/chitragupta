@@ -144,3 +144,14 @@ export function parseResumeContent(content: unknown): ResumeView | null {
     })
   };
 }
+
+export function savedBy(revision: { created_by: string; api_token_name: string | null }): string {
+  if (revision.created_by !== 'agent') return 'Saved by you';
+  return revision.api_token_name ? `Saved by ${revision.api_token_name}` : 'Saved by an agent';
+}
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+export function formatTime(value: string): string {
+  return timeFormat.format(new Date(value));
+}

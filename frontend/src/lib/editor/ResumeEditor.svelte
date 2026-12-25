@@ -120,6 +120,11 @@
   // A stored request is replayed as it is, whatever is on screen now.
   const canSave = $derived(!busy && !unread && (pending || (dirty && !invalid)));
 
+  // Edits or an unanswered save that leaving the page would lose.
+  export function hasUnsavedEdits(): boolean {
+    return dirty || pending;
+  }
+
   onMount(() => {
     const stop = watchSignOut(opened.memberId, () => {
       session.discard();

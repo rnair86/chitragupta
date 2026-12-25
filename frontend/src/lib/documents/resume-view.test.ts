@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../../../docs/contracts/fixtures/documents/get_document.result.json';
-import { parseResumeContent, safeHref } from './resume-view.ts';
+import { parseResumeContent, safeHref, savedBy, formatTime } from './resume-view.ts';
 
 describe('parseResumeContent', () => {
   const view = parseResumeContent(fixture.revision.content)!;
@@ -64,5 +64,21 @@ describe('safeHref', () => {
     expect(safeHref('data:text/html,<p>x</p>')).toBeNull();
     expect(safeHref('//evil.example')).toBeNull();
     expect(safeHref('example.com')).toBeNull();
+  });
+});
+
+describe('savedBy', () => {
+  it('names the member, the token, or an unnamed agent', () => {
+    expect(savedBy({ created_by: 'user', api_token_name: null })).toBe('Saved by you');
+    expect(savedBy({ created_by: 'agent', api_token_name: 'Tailoring' })).toBe(
+      'Saved by Tailoring'
+    );
+    expect(savedBy({ created_by: 'agent', api_token_name: null })).toBe('Saved by an agent');
+  });
+});
+
+describe('formatTime', () => {
+  it('writes a date and a time', () => {
+    expect(formatTime('2026-12-25T12:00:00Z')).toMatch(/2026/);
   });
 });

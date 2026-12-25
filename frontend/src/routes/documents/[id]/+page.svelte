@@ -4,10 +4,13 @@
   import { page } from '$app/state';
   import ResumeEditor from '#lib/editor/ResumeEditor.svelte';
   import {
+    formatTime,
     parseResumeContent,
+    savedBy,
     type CustomValue,
     type ViewLink
   } from '#lib/documents/resume-view.ts';
+  import DocumentHistoryPanel from '#lib/documents/DocumentHistoryPanel.svelte';
   import {
     MEMBER_CONFLICT_NOTICE,
     createApiClient,
@@ -65,8 +68,25 @@
     if (!keep) editing = null;
   }
 
+  let resumeEditor = $state<ReturnType<typeof ResumeEditor> | null>(null);
+  // Closed, the editor is only held when it has edits; open, it says for itself.
+  const unsavedEdits = () =>
+    editor !== null && (!editorOpen || (resumeEditor?.hasUnsavedEdits() ?? false));
+
   let navigations = 0;
-  beforeNavigate(() => {
+  beforeNavigate((navigation) => {
+    // Sign out asks about drafts itself, and another revision of this document keeps the editor.
+    const to = navigation.to;
+    const stays =
+      to?.route.id === '/login' ||
+      (to?.route.id === '/documents/[id]' && to.params?.id === page.params.id);
+    if (!stays && unsavedEdits()) {
+      // Leaving the app gets the browser's own prompt, which cancel() asks for.
+      if (navigation.willUnload || !window.confirm('Leave and lose your unsaved edits?')) {
+        navigation.cancel();
+        return;
+      }
+    }
     navigations += 1;
   });
 
@@ -90,11 +110,6 @@
     closeEditor(false);
     await goto(resolve('/documents/[id]', { id: page.params.id! }), { refreshAll: true });
   }
-
-  const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short'
-  });
 
   let exporting = $state(false);
   let exportError = $state<string | null>(null);
@@ -143,15 +158,6 @@
     } finally {
       if (mine === attempt) exporting = false;
     }
-  }
-
-  function formatTime(value: string): string {
-    return dateTimeFormat.format(new Date(value));
-  }
-
-  function savedBy(revision: { created_by: string; api_token_name: string | null }): string {
-    if (revision.created_by !== 'agent') return 'Saved by you';
-    return revision.api_token_name ? `Saved by ${revision.api_token_name}` : 'Saved by an agent';
   }
 </script>
 
@@ -335,30 +341,15 @@
     </article>
 
     <aside class="side">
-      <section class="panel" aria-labelledby="revisions-heading">
-        <h2 id="revisions-heading">Revisions</h2>
-        <ul class="revisions">
-          {#each view.revisions as revision (revision.id)}
-            <li>
-              <a
-                class="revision"
-                href="{resolve('/documents/[id]', {
-                  id: view.document.id
-                })}?version={revision.version}"
-                aria-current={revision.version === view.revision.version ? 'true' : undefined}
-              >
-                <span class="revision-title">
-                  Revision {revision.version}
-                  {#if revision.version === latest}<span class="latest">Latest</span>{/if}
-                </span>
-                <span>{savedBy(revision)}</span>
-                <time datetime={revision.created_at}>{formatTime(revision.created_at)}</time>
-              </a>
-            </li>
-          {/each}
-        </ul>
-        <p class="side-note">Saved revisions never change, even when your profile does.</p>
-      </section>
+      {#key view.document.id}
+        <DocumentHistoryPanel
+          memberId={data.memberId}
+          {view}
+          unsavedEdits={editor !== null}
+          onrestored={showSaved}
+          onrefresh={() => refreshAll()}
+        />
+      {/key}
 
       {#if view.document.jd_text}
         <details class="panel job">
@@ -375,6 +366,7 @@
   <div hidden={!editorOpen && view !== null}>
     {#key editor}
       <ResumeEditor
+        bind:this={resumeEditor}
         view={editor.view}
         profile={editor.profile}
         memberId={editor.memberId}
@@ -604,68 +596,10 @@
     margin: 0;
   }
 
-  .side h2,
   .job summary {
     font-family: var(--font-display);
     font-size: 1rem;
     font-weight: 600;
-  }
-
-  .revisions {
-    margin: var(--space-3) 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-
-  .revision {
-    display: flex;
-    flex-direction: column;
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    color: var(--ink-secondary);
-    font-size: 0.8125rem;
-    text-decoration: none;
-    overflow-wrap: anywhere;
-    transition:
-      background-color 120ms ease-out,
-      border-color 120ms ease-out;
-  }
-
-  .revision:hover {
-    background-color: var(--bg-subtle);
-    color: var(--ink-primary);
-  }
-
-  .revision[aria-current='true'] {
-    border-color: var(--accent);
-    background-color: var(--accent-soft);
-    color: var(--ink-primary);
-  }
-
-  .revision-title {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-2);
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--ink-primary);
-  }
-
-  .latest {
-    font-size: 0.75rem;
-    font-weight: 500;
-  }
-
-  .side-note {
-    font-size: 0.75rem;
-    color: var(--ink-secondary);
-  }
-
-  .job summary {
     min-height: 44px;
     padding-block: var(--space-3);
     cursor: pointer;
