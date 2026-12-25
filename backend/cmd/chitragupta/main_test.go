@@ -101,7 +101,7 @@ func TestServeAndHealthcheck(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if path == "/ready" && !strings.Contains(string(body), `"schema_version":9`) {
+		if path == "/ready" && !strings.Contains(string(body), `"schema_version":10`) {
 			t.Errorf("/ready body = %s", body)
 		}
 		if resp.StatusCode != want {
