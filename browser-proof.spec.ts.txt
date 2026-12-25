@@ -1,0 +1,189 @@
+import fs from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { attachBrowserGuards, getBaseURL, signIn } from './helpers.ts';
+
+const proof = process.env.PROOF!;
+
+const keys = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith('chitragupta.') && k !== 'chitragupta-theme')
+      .sort()
+  );
+
+async function member(page: Page) {
+  await signIn(page, getBaseURL(), 'demo', process.env.E2E_SEED_PASSWORD!);
+  await expect(page.getByTestId('signed-in-user')).toHaveText('demo');
+  return ((await (await page.request.get(`${getBaseURL()}/api/v1/auth/me`)).json()) as { id: string })
+    .id;
+}
+
+const drafts = async (page: Page) => (await keys(page)).filter((k) => k.includes('.draft.'));
+
+const seed = (page: Page, id: string) =>
+  page.evaluate((id) => {
+    localStorage.setItem(`chitragupta.draft.${id}.aaaa`, '{}');
+    localStorage.setItem('chitragupta.draft.other-member.bbbb', '{}');
+  }, id);
+
+async function clickSignOut(page: Page) {
+  await page.getByTestId('user-menu-button').click();
+  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
+}
+
+test('sign out in the app', async ({ page, context, browserName }) => {
+  const guards = await attachBrowserGuards(page, getBaseURL(), {
+    allowedConsoleErrors: [/status of 401/, /Failed to load resource/]
+  });
+  const dialog = page.getByTestId('signout-drafts-dialog');
+  const log = (line: string) => console.log(`[${browserName}] ${line}`);
+
+  let id = await member(page);
+  expect(await page.evaluate(() => [isSecureContext, location.origin])).toEqual([
+    false,
+    getBaseURL()
+  ]);
+  await clickSignOut(page);
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(dialog).toBeHidden();
+  log('no drafts: signed out with no dialog');
+
+  id = await member(page);
+  await seed(page, id);
+  await clickSignOut(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  for (const [name, width, height] of [
+    ['desktop', 1280, 800],
+    ['mobile', 390, 844]
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+      await page.screenshot({ path: `${proof}/${browserName}-dialog-${name}-${scheme}.png` });
+    }
+    for (const button of await dialog.getByRole('button').all()) {
+      const box = (await button.boundingBox())!;
+      log(`${name} button "${await button.innerText()}" ${box.width}x${box.height}`);
+    }
+  }
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('user-menu-button')).toBeFocused();
+  expect(await drafts(page)).toHaveLength(2);
+  log('Cancel: still signed in, both drafts kept, focus back on the user menu');
+
+  await clickSignOut(page);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect(await drafts(page)).toHaveLength(2);
+  log('Escape: same as Cancel');
+
+  await page.route('**/api/v1/auth/logout', (route) => route.abort());
+  await clickSignOut(page);
+  await dialog.getByRole('button', { name: 'Sign Out and Delete Drafts' }).click();
+  await expect(page.getByRole('alert')).toContainText('Could not reach the server');
+  expect(await drafts(page)).toHaveLength(2);
+  await page.unroute('**/api/v1/auth/logout');
+  log('logout request failed: error shown, drafts kept');
+
+  const other = await context.newPage();
+  await other.goto(`${getBaseURL()}/profile`);
+  await other.evaluate(() => {
+    const seen: unknown[] = [];
+    (window as unknown as { seen: unknown[] }).seen = seen;
+    new BroadcastChannel('chitragupta.auth').onmessage = (e) => seen.push(e.data);
+  });
+  await page.getByRole('button', { name: 'Try Again' }).click();
+  await dialog.getByRole('button', { name: 'Sign Out and Delete Drafts' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  const after = await keys(page);
+  log(`confirmed: keys left ${JSON.stringify(after).replaceAll(id, '<demo>')}`);
+  expect(after).toEqual(['chitragupta.draft.other-member.bbbb', `chitragupta.signout.${id}`]);
+  await expect
+    .poll(() => other.evaluate(() => (window as unknown as { seen: unknown[] }).seen))
+    .toEqual([{ type: 'signout', userId: id }]);
+  log('second tab received the sign-out broadcast');
+  await other.close();
+
+  id = await member(page);
+  await seed(page, id);
+  await context.clearCookies();
+  await page.reload();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await keys(page)).toContain(`chitragupta.draft.${id}.aaaa`);
+  log('session expiry: draft kept');
+
+  id = await member(page);
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  await clickSignOut(page);
+  await dialog.getByRole('button', { name: 'Sign Out and Delete Drafts' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect((await keys(page)).filter((k) => k.includes(`draft.${id}.`))).toEqual([]);
+  log('setItem throwing QuotaExceededError: member drafts still deleted');
+  guards.assertClean();
+});
+
+test('draft modules in two tabs', async ({ context, browserName }) => {
+  const source = fs.readFileSync(`${proof}/drafts.iife.js`, 'utf8') + ';window.drafts = drafts;';
+  const [a, b] = [await context.newPage(), await context.newPage()];
+  for (const page of [a, b]) {
+    await page.goto(`${getBaseURL()}/login`);
+    await page.evaluate(source);
+  }
+  const log = (line: string) => console.log(`[${browserName}] ${line}`);
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const first = await a.evaluate(() => {
+    const d = (window as any).drafts;
+    const w = window as any;
+    w.value = {
+      metadata: { title: 'A', company: '', role: '', jdText: '' },
+      content: { refreshContact: false, refreshIntroduction: false, sections: [] }
+    };
+    w.session = d.newDraft(
+      { storage: d.browserStorage(), userId: 'u1' },
+      { operation: 'append', document_id: 'doc', source_document_id: null, base_version: 1, expected_version: 1 },
+      w.value
+    );
+    w.session.edit(w.value);
+    d.watchSignOut('u1', () => w.session.discard());
+    return { id: w.session.record.draft_id, writer: w.session.record.writer_tab_id };
+  });
+  const read = () =>
+    b.evaluate((id) => localStorage.getItem(`chitragupta.draft.u1.${id}`) !== null, first.id);
+  log(`tab B sees tab A's write immediately: ${await read()}`);
+  await expect.poll(read).toBe(true);
+  log('tab B sees it after polling');
+  const fork = await b.evaluate((id) => {
+    const d = (window as any).drafts;
+    const s = d.openDraft({ storage: d.browserStorage(), userId: 'u1' }, id);
+    return { id: s.record.draft_id, writer: s.record.writer_tab_id };
+  }, first.id);
+  expect(fork.id).not.toBe(first.id);
+  expect(fork.writer).not.toBe(first.writer);
+  await expect.poll(() => drafts(a)).toHaveLength(2);
+  log('tab B forked on Open: two keys, two writer ids');
+
+  const other = await b.evaluate(() => {
+    const d = (window as any).drafts;
+    return d.scanDrafts(
+      { storage: d.browserStorage(), userId: 'u2' },
+      { operation: 'append', documentId: 'doc' }
+    ).length;
+  });
+  expect(other).toBe(0);
+  log('second member scan returned 0 drafts');
+
+  await b.evaluate(() => {
+    const d = (window as any).drafts;
+    d.signOutDrafts(d.browserStorage(), 'u1');
+  });
+  await expect.poll(() => a.evaluate(() => (window as any).session.record)).toBeNull();
+  await a.evaluate(() => (window as any).session.edit((window as any).value));
+  expect((await keys(a)).filter((k) => k.includes('draft.u1.'))).toEqual([]);
+  log('sign out in tab B: tab A cleared its in-memory draft, zero keys left after another edit');
+});

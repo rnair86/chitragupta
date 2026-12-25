@@ -1,0 +1,60 @@
+
+ RUN  v5.1.2 <repo>/frontend
+
+ ✓ src/lib/drafts/signout.test.ts > hasUnsavedDrafts > sees only this member’s draft keys 5ms
+ ✓ src/lib/drafts/signout.test.ts > signOutDrafts > removes this member’s drafts, leaves another’s and moves the marker forward 3ms
+ ✓ src/lib/drafts/signout.test.ts > signOutDrafts > clears a listening tab before touching storage 1ms
+ ✓ src/lib/drafts/signout.test.ts > signOutDrafts > still leaves no draft when writing the marker throws QuotaExceededError 1ms
+ ✓ src/lib/drafts/signout.test.ts > signOutDrafts > removes a key the sweep could not see yet, once the writing tab hears 1ms
+ ✓ src/lib/drafts/signout.test.ts > signOutDrafts > removes its own missed key when it notices the sign out itself 1ms
+ ✓ src/lib/drafts/signout.test.ts > signOutDrafts > stops a tab that missed the broadcast from writing afterwards 0ms
+ ✓ src/lib/drafts/signout.test.ts > signOutDrafts > undoes a write that a sign out overtook 0ms
+ ✓ src/lib/drafts/signout.test.ts > signOutDrafts > ignores a save response that arrives after sign out 1ms
+ ✓ src/lib/drafts/signout.test.ts > signOutDrafts > still signals other tabs when storage is blocked 1ms
+ ✓ src/lib/drafts/signout.test.ts > a broadcast that fails > createChannel does not stop the sweeps 2ms
+ ✓ src/lib/drafts/signout.test.ts > a broadcast that fails > postMessage does not stop the sweeps 0ms
+ ✓ src/lib/drafts/signout.test.ts > a draft that only memory holds > warns and is cleared when storage is blocked 1ms
+ ✓ src/lib/drafts/signout.test.ts > a draft that only memory holds > warns and is cleared when storage is full 0ms
+ ✓ src/lib/drafts/signout.test.ts > a draft that only memory holds > is found on the page without passing one in 0ms
+ ✓ src/lib/drafts/signout.test.ts > a draft that only memory holds > stops counting once saved or released 1ms
+ ✓ src/lib/drafts/signout.test.ts > asynchronous delivery > a listening tab removes a write made before the signal reached it 1ms
+ ✓ src/lib/drafts/signout.test.ts > watchSignOut > reacts to this member’s signal or marker only, until unsubscribed 1ms
+ ✓ src/lib/drafts/storage.test.ts > randomId > is 32 hex characters and never repeats 7ms
+ ✓ src/lib/drafts/storage.test.ts > writing > stores nothing until the first edit, then the whole 10.7 record 5ms
+ ✓ src/lib/drafts/storage.test.ts > writing > keeps two tabs on the same document on separate keys 2ms
+ ✓ src/lib/drafts/storage.test.ts > writing > forks when another tab owns the key it was about to write 1ms
+ ✓ src/lib/drafts/storage.test.ts > writing > forks on Open, copying the pending request and leaving the original 2ms
+ ✓ src/lib/drafts/storage.test.ts > recovery > returns only this member’s drafts that match, newest first 2ms
+ ✓ src/lib/drafts/storage.test.ts > recovery > keeps the epoch it checked, so a sign out during Open still wins 1ms
+ ✓ src/lib/drafts/storage.test.ts > recovery > deletes records from before the last sign out 0ms
+ ✓ src/lib/drafts/storage.test.ts > recovery > discards one record 1ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > is replayed exactly until it settles 2ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > survives a lost response 0ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > survives a server error 0ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > survives an ended session 0ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > survives the password gate 0ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > survives a member mismatch 1ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > is cleared by another 400, keeping the draft 0ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > is cleared by another 403, keeping the draft 0ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > is cleared by another 404, keeping the draft 0ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > is cleared by another 409, keeping the draft 0ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > removes a cleanly saved draft and moves to the revision that was created 1ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > keeps edits typed while the save was in flight 1ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > keeps a stale save’s unsaved job description 1ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > removes the recovered original after a clean save, unless its tab changed it 1ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > keeps the recovered original once its tab starts a save that is still pending 1ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > keeps the recovered original once its tab starts a save that was rejected 0ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > after a clean save, starts no draft until something changes 2ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > after a clean save, a second save cannot delete the original 1ms
+ ✓ src/lib/drafts/storage.test.ts > pending request > ignores a response that arrives after discard 0ms
+ ✓ src/lib/drafts/storage.test.ts > blocked or full storage > keeps the draft in memory and evicts nothing on QuotaExceededError 1ms
+ ✓ src/lib/drafts/storage.test.ts > blocked or full storage > keeps the draft in memory and evicts nothing on SecurityError 1ms
+ ✓ src/lib/drafts/storage.test.ts > blocked or full storage > works with no storage at all 1ms
+ ✓ src/lib/drafts/storage.test.ts > blocked or full storage > survives storage that refuses every read 1ms
+ ✓ src/lib/drafts/storage.test.ts > blocked or full storage > does not swallow other errors 1ms
+
+ Test Files  2 passed (2)
+      Tests  51 passed (51)
+   Start at  22:56:57
+   Duration  488ms (import 62%, tests 20%, transform 13%, worker 6%)
+

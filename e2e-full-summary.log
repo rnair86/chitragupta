@@ -1,0 +1,6 @@
+  3 failed
+    [chromium] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+    [chromium] › e2e\sections.spec.ts:266:1 › a saved section stays on screen when the refresh after it fails 
+    [webkit] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+  1 skipped
+  256 passed (5.8m)

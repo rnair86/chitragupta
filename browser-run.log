@@ -1,0 +1,35 @@
+[chromium] no drafts: signed out with no dialog
+[chromium] desktop button "Cancel" 79.90625x44
+[chromium] desktop button "Sign Out and Delete Drafts" 209.21875x44
+[chromium] mobile button "Cancel" 292x44
+[chromium] mobile button "Sign Out and Delete Drafts" 292x44
+[chromium] Cancel: still signed in, both drafts kept, focus back on the user menu
+[chromium] Escape: same as Cancel
+[chromium] logout request failed: error shown, drafts kept
+[chromium] confirmed: keys left ["chitragupta.draft.other-member.bbbb","chitragupta.signout.<demo>"]
+[chromium] second tab received the sign-out broadcast
+[chromium] session expiry: draft kept
+[chromium] setItem throwing QuotaExceededError: member drafts still deleted
+[chromium] tab B sees tab A's write immediately: false
+[chromium] tab B sees it after polling
+[chromium] tab B forked on Open: two keys, two writer ids
+[chromium] second member scan returned 0 drafts
+[chromium] sign out in tab B: tab A cleared its in-memory draft, zero keys left after another edit
+[webkit] no drafts: signed out with no dialog
+[webkit] desktop button "Cancel" 79.90625x44
+[webkit] desktop button "Sign Out and Delete Drafts" 209.21875x44
+[webkit] mobile button "Cancel" 292x44
+[webkit] mobile button "Sign Out and Delete Drafts" 292x44
+[webkit] Cancel: still signed in, both drafts kept, focus back on the user menu
+[webkit] Escape: same as Cancel
+[webkit] logout request failed: error shown, drafts kept
+[webkit] confirmed: keys left ["chitragupta.draft.other-member.bbbb","chitragupta.signout.<demo>"]
+[webkit] second tab received the sign-out broadcast
+[webkit] session expiry: draft kept
+[webkit] setItem throwing QuotaExceededError: member drafts still deleted
+[webkit] tab B sees tab A's write immediately: true
+[webkit] tab B sees it after polling
+[webkit] tab B forked on Open: two keys, two writer ids
+[webkit] second member scan returned 0 drafts
+[webkit] sign out in tab B: tab A cleared its in-memory draft, zero keys left after another edit
+  4 passed (28.6s)
