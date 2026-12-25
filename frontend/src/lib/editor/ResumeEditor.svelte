@@ -1,11 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import {
-    MEMBER_CONFLICT_NOTICE,
-    createApiClient,
-    type DocumentView,
-    type ProfileData
-  } from '#lib/api/client.ts';
+  import { createApiClient, type DocumentView, type ProfileData } from '#lib/api/client.ts';
   import {
     browserStorage,
     dropRequest,
@@ -37,7 +32,8 @@
     isStaleVersion,
     titleError
   } from './editor-view.ts';
-  import { refusal } from '../history/refusal.ts';
+  import { isRefused, leaveRefused } from '../api/refused.svelte.ts';
+  import { isAccountRefused } from '../history/refusal.ts';
   import { documentSender, SaveController, type SaveResult } from './save-controller.ts';
   import SectionEditor from './SectionEditor.svelte';
 
@@ -49,8 +45,7 @@
     onSave = () => () => {},
     onCreated,
     onReload,
-    onClose,
-    onRefused
+    onClose
   }: {
     // The revision opened. Null starts a new resume from the profile.
     view?: DocumentView | null;
@@ -65,8 +60,6 @@
     // Drops this editor and reads the document again.
     onReload: () => void;
     onClose: (keep: boolean) => void;
-    // The account or session was refused, so the page must stop showing this member's content.
-    onRefused: (kind: 'member' | 'session') => void;
   } = $props();
 
   type Message = {
@@ -180,36 +173,6 @@
     return (dirty || pending) && (!inMemory || session.unstored);
   }
 
-  // The same member is signed in again, so the refusal no longer says anything.
-  export function accountConfirmed() {
-    if (unread) message = readBackFailed(unread.version);
-    else {
-      message = pending
-        ? {
-            kind: 'warning',
-            title: 'Save not confirmed',
-            body: 'Save to send the same changes again.'
-          }
-        : null;
-    }
-  }
-
-  export function canDiscard(): boolean {
-    return Boolean(onCreated && pending && !busy);
-  }
-
-  export function discard() {
-    discardUnconfirmed.run();
-  }
-
-  function refuse(kind: 'member' | 'session') {
-    if (kind === 'member') message = memberMessage;
-    if (!destroyed) onRefused(kind);
-  }
-
-  // Unlike `left`, not set by Close: the editor stays mounted then, and a refusal still counts.
-  let destroyed = false;
-
   onMount(() => {
     const stop = watchSignOut(opened.memberId, () => {
       session.discard();
@@ -217,7 +180,6 @@
     });
     return () => {
       left = true;
-      destroyed = true;
       stop();
       controller.close();
     };
@@ -284,19 +246,12 @@
     }
   };
 
-  const memberMessage: Message = {
-    kind: 'error',
-    title: 'Not saved',
-    body: MEMBER_CONFLICT_NOTICE,
-    action: { label: 'Reload', run: () => window.location.reload() }
-  };
-
   async function reloadProfile(): Promise<'read' | 'refused' | 'failed'> {
     try {
       const { data, error, response } = await client.GET('/api/v1/profile');
-      const refused = refusal(response.status, error);
-      if (refused === 'member' || refused === 'session') {
-        refuse(refused);
+      if (isRefused()) return 'refused';
+      if (isAccountRefused(response.status, error)) {
+        leaveRefused();
         return 'refused';
       }
       if (data) live = data;
@@ -306,29 +261,21 @@
     }
   }
 
-  function readBackFailed(version: number): Message {
-    return {
-      kind: 'warning',
-      title: `Saved as revision ${version}`,
-      body: 'The saved revision could not be read back. Try again before saving more.',
-      action: { label: 'Try Again', run: () => void retryRead() }
-    };
-  }
-
   // Moves the editor onto the saved revision, which only the server has the content of.
   async function readSaved(saved: Saved) {
     unread = saved;
-    const failed = readBackFailed(saved.version);
+    const failed: Message = {
+      kind: 'warning',
+      title: `Saved as revision ${saved.version}`,
+      body: 'The saved revision could not be read back. Try again before saving more.',
+      action: { label: 'Try Again', run: () => void retryRead() }
+    };
     try {
       const { data, error, response } = await client.GET('/api/v1/documents/{document_id}', {
         params: { path: { document_id: saved.documentId }, query: { version: saved.version } }
       });
-      const refused = refusal(response.status, error);
-      if (refused === 'member' || refused === 'session') {
-        message = failed;
-        refuse(refused);
-        return;
-      }
+      if (isRefused()) return;
+      if (isAccountRefused(response.status, error)) return leaveRefused();
       if (!data) {
         message = failed;
         return;
@@ -378,15 +325,13 @@
           .join(', ')}. Change or uncheck them, then Save.`
       };
     } else if (result.kind === 'retained') {
-      if (result.reason === 'member') return refuse('member');
+      if (result.reason === 'member' || result.reason === 'signed_out') return leaveRefused();
       const body = {
         offline: 'Could not reach the server. Save again to send the same changes.',
         server: 'The server could not finish the save. Save again to send the same changes.',
-        signed_out: 'Your session has ended. Sign in again in another tab, then Save.',
         password: 'Change your password in another tab, then Save.'
       }[result.reason];
       message = { kind: 'warning', title: 'Save not confirmed', body };
-      if (result.reason === 'signed_out') refuse('session');
     } else if (result.kind === 'rejected') {
       const { status: code, error, body } = result;
       if (isStaleVersion(code, error)) {

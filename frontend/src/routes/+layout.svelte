@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isRefused } from '#lib/api/refused.svelte.ts';
   import { goto, invalidateAll } from '$app/navigation';
   import { asset, resolve } from '$app/paths';
   import { page } from '$app/state';
@@ -234,215 +235,220 @@
   </svg>
 {/snippet}
 
-<div class="app-shell">
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href={brandHref}>
-        <span class="brand-mark">
-          <img
-            src={asset('android-chrome-192x192.png')}
-            width="28"
-            height="28"
-            alt=""
-            data-testid="brand-logo"
-          />
-        </span>
-        <span>Chitragupta</span>
-      </a>
+<!-- A refused member's header and page go at once, ahead of the reload. -->
+{#if !isRefused()}
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href={brandHref}>
+          <span class="brand-mark">
+            <img
+              src={asset('android-chrome-192x192.png')}
+              width="28"
+              height="28"
+              alt=""
+              data-testid="brand-logo"
+            />
+          </span>
+          <span>Chitragupta</span>
+        </a>
 
-      {#if data.user?.role === 'admin' && !data.user.must_change_password}
-        <nav class="nav-links" aria-label="Primary">
-          <a
-            class="nav-link"
-            href={resolve('/admin')}
-            aria-current={page.url.pathname === '/admin' ? 'page' : undefined}
-          >
-            Users
-          </a>
-        </nav>
-      {:else if data.user?.role === 'user' && !data.user.must_change_password}
-        <nav class="nav-links" aria-label="Primary">
-          <a
-            class="nav-link"
-            href={resolve('/profile')}
-            aria-current={page.url.pathname === '/profile' ? 'page' : undefined}
-          >
-            Profile
-          </a>
-          <a
-            class="nav-link"
-            href={resolve('/documents')}
-            aria-current={page.url.pathname.startsWith('/documents') ? 'page' : undefined}
-          >
-            Documents
-          </a>
-          <a
-            class="nav-link"
-            href={resolve('/tokens')}
-            aria-current={page.url.pathname === '/tokens' ? 'page' : undefined}
-          >
-            API Tokens
-          </a>
-        </nav>
-      {/if}
-
-      <div class="topbar-controls">
-        <div class="theme-menu" bind:this={themeMenuEl} onfocusout={handleThemeFocusOut}>
-          <button
-            type="button"
-            class="theme-menu-btn"
-            data-testid="theme-menu-button"
-            data-theme-icon={theme}
-            aria-haspopup="menu"
-            aria-expanded={themeMenuOpen}
-            aria-label="Color theme: {themeLabel}"
-            title="Color theme"
-            bind:this={themeTriggerEl}
-            onclick={handleThemeTriggerClick}
-            onkeydown={handleThemeTriggerKeydown}
-          >
-            {@render themeIcon(theme)}
-          </button>
-
-          {#if themeMenuOpen}
-            <div
-              class="theme-menu-dropdown"
-              role="menu"
-              tabindex="-1"
-              aria-label="Color theme"
-              data-testid="theme-menu-dropdown"
-              bind:this={themeListEl}
-              onkeydown={handleThemeMenuKeydown}
+        {#if data.user?.role === 'admin' && !data.user.must_change_password}
+          <nav class="nav-links" aria-label="Primary">
+            <a
+              class="nav-link"
+              href={resolve('/admin')}
+              aria-current={page.url.pathname === '/admin' ? 'page' : undefined}
             >
-              {#each THEME_OPTIONS as option (option.value)}
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  class="theme-menu-item"
-                  tabindex="-1"
-                  aria-checked={theme === option.value}
-                  onclick={() => chooseTheme(option.value)}
-                  onpointermove={(event) => event.currentTarget.focus()}
-                >
-                  <span class="theme-menu-item-icon">{@render themeIcon(option.value)}</span>
-                  <span class="theme-menu-item-label">{option.label}</span>
-                  <svg
-                    class="theme-menu-check"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
+              Users
+            </a>
+          </nav>
+        {:else if data.user?.role === 'user' && !data.user.must_change_password}
+          <nav class="nav-links" aria-label="Primary">
+            <a
+              class="nav-link"
+              href={resolve('/profile')}
+              aria-current={page.url.pathname === '/profile' ? 'page' : undefined}
+            >
+              Profile
+            </a>
+            <a
+              class="nav-link"
+              href={resolve('/documents')}
+              aria-current={page.url.pathname.startsWith('/documents') ? 'page' : undefined}
+            >
+              Documents
+            </a>
+            <a
+              class="nav-link"
+              href={resolve('/tokens')}
+              aria-current={page.url.pathname === '/tokens' ? 'page' : undefined}
+            >
+              API Tokens
+            </a>
+          </nav>
+        {/if}
 
-        {#if data.user}
-          <div class="user-menu" bind:this={userMenuEl}>
+        <div class="topbar-controls">
+          <div class="theme-menu" bind:this={themeMenuEl} onfocusout={handleThemeFocusOut}>
             <button
               type="button"
-              class="user-menu-btn"
-              data-testid="user-menu-button"
-              bind:this={userMenuTriggerEl}
+              class="theme-menu-btn"
+              data-testid="theme-menu-button"
+              data-theme-icon={theme}
               aria-haspopup="menu"
-              aria-expanded={userMenuOpen}
-              onclick={toggleUserMenu}
+              aria-expanded={themeMenuOpen}
+              aria-label="Color theme: {themeLabel}"
+              title="Color theme"
+              bind:this={themeTriggerEl}
+              onclick={handleThemeTriggerClick}
+              onkeydown={handleThemeTriggerKeydown}
             >
-              <span class="user-menu-name" data-testid="signed-in-user">{data.user.username}</span>
-              <svg
-                class="user-menu-chevron"
-                class:user-menu-chevron--open={userMenuOpen}
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
+              {@render themeIcon(theme)}
             </button>
 
-            {#if userMenuOpen}
-              <div class="user-menu-dropdown" role="menu" data-testid="user-menu-dropdown">
-                {#if !data.user.must_change_password}
-                  <a
-                    class="user-menu-item"
-                    role="menuitem"
-                    href={resolve('/change-password')}
-                    aria-current={page.url.pathname === '/change-password' ? 'page' : undefined}
-                    onclick={() => (userMenuOpen = false)}
+            {#if themeMenuOpen}
+              <div
+                class="theme-menu-dropdown"
+                role="menu"
+                tabindex="-1"
+                aria-label="Color theme"
+                data-testid="theme-menu-dropdown"
+                bind:this={themeListEl}
+                onkeydown={handleThemeMenuKeydown}
+              >
+                {#each THEME_OPTIONS as option (option.value)}
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    class="theme-menu-item"
+                    tabindex="-1"
+                    aria-checked={theme === option.value}
+                    onclick={() => chooseTheme(option.value)}
+                    onpointermove={(event) => event.currentTarget.focus()}
                   >
-                    Change Password
-                  </a>
-                {/if}
-                <button
-                  type="button"
-                  role="menuitem"
-                  class="user-menu-item user-menu-item--danger"
-                  onclick={handleSignOut}
-                  disabled={signingOut}
-                >
-                  {signingOut ? 'Signing Out' : 'Sign Out'}
-                </button>
+                    <span class="theme-menu-item-icon">{@render themeIcon(option.value)}</span>
+                    <span class="theme-menu-item-label">{option.label}</span>
+                    <svg
+                      class="theme-menu-check"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                  </button>
+                {/each}
               </div>
             {/if}
           </div>
-        {/if}
-      </div>
-    </div>
-  </header>
 
-  <main class="content">
-    {#if signOutError}
-      <div class="error-box signout-error" role="alert">
-        <p>{signOutError}</p>
-        <button type="button" class="button" onclick={handleSignOut} disabled={signingOut}>
-          Try Again
+          {#if data.user}
+            <div class="user-menu" bind:this={userMenuEl}>
+              <button
+                type="button"
+                class="user-menu-btn"
+                data-testid="user-menu-button"
+                bind:this={userMenuTriggerEl}
+                aria-haspopup="menu"
+                aria-expanded={userMenuOpen}
+                onclick={toggleUserMenu}
+              >
+                <span class="user-menu-name" data-testid="signed-in-user">
+                  {data.user.username}
+                </span>
+                <svg
+                  class="user-menu-chevron"
+                  class:user-menu-chevron--open={userMenuOpen}
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+
+              {#if userMenuOpen}
+                <div class="user-menu-dropdown" role="menu" data-testid="user-menu-dropdown">
+                  {#if !data.user.must_change_password}
+                    <a
+                      class="user-menu-item"
+                      role="menuitem"
+                      href={resolve('/change-password')}
+                      aria-current={page.url.pathname === '/change-password' ? 'page' : undefined}
+                      onclick={() => (userMenuOpen = false)}
+                    >
+                      Change Password
+                    </a>
+                  {/if}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="user-menu-item user-menu-item--danger"
+                    onclick={handleSignOut}
+                    disabled={signingOut}
+                  >
+                    {signingOut ? 'Signing Out' : 'Sign Out'}
+                  </button>
+                </div>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      {#if signOutError}
+        <div class="error-box signout-error" role="alert">
+          <p>{signOutError}</p>
+          <button type="button" class="button" onclick={handleSignOut} disabled={signingOut}>
+            Try Again
+          </button>
+        </div>
+      {/if}
+      <!-- A different member must never inherit the previous page's state, drafts or one-time secrets. -->
+      {#key data.user?.id}
+        {@render children()}
+      {/key}
+    </main>
+
+    <dialog
+      class="confirm-dialog profile-confirm"
+      bind:this={draftDialog}
+      aria-labelledby="signout-drafts-title"
+      aria-describedby="signout-drafts-body"
+      oncancel={(event) => {
+        event.preventDefault();
+        cancelSignOut();
+      }}
+      data-testid="signout-drafts-dialog"
+    >
+      <h2 id="signout-drafts-title" class="confirm-title">Sign out and delete unsaved drafts?</h2>
+      <p id="signout-drafts-body" class="confirm-body">
+        You have resume edits that are not saved. They exist only in this browser, and signing out
+        deletes them.
+      </p>
+      <div class="confirm-actions">
+        <button type="button" class="button" bind:this={draftCancelEl} onclick={cancelSignOut}>
+          Cancel
+        </button>
+        <button type="button" class="button button--danger-solid" onclick={confirmSignOut}>
+          Sign Out and Delete Drafts
         </button>
       </div>
-    {/if}
-    <!-- A different member must never inherit the previous page's state, drafts or one-time secrets. -->
-    {#key data.user?.id}
-      {@render children()}
-    {/key}
-  </main>
-
-  <dialog
-    class="confirm-dialog profile-confirm"
-    bind:this={draftDialog}
-    aria-labelledby="signout-drafts-title"
-    aria-describedby="signout-drafts-body"
-    oncancel={(event) => {
-      event.preventDefault();
-      cancelSignOut();
-    }}
-    data-testid="signout-drafts-dialog"
-  >
-    <h2 id="signout-drafts-title" class="confirm-title">Sign out and delete unsaved drafts?</h2>
-    <p id="signout-drafts-body" class="confirm-body">
-      You have resume edits that are not saved. They exist only in this browser, and signing out
-      deletes them.
-    </p>
-    <div class="confirm-actions">
-      <button type="button" class="button" bind:this={draftCancelEl} onclick={cancelSignOut}>
-        Cancel
-      </button>
-      <button type="button" class="button button--danger-solid" onclick={confirmSignOut}>
-        Sign Out and Delete Drafts
-      </button>
-    </div>
-  </dialog>
-</div>
+    </dialog>
+  </div>
+{/if}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { onDestroy, tick } from 'svelte';
+  import { tick } from 'svelte';
   import { createApiClient, type DocumentView } from '#lib/api/client.ts';
   import { diffDocumentRevisions } from './diff.ts';
   import { formatTime, savedBy } from './resume-view.ts';
@@ -9,6 +9,7 @@
   import SnapshotDiffView from '../history/SnapshotDiffView.svelte';
   import type { SnapshotDiff } from '../history/diff.ts';
   import { refusal } from '../history/refusal.ts';
+  import { leaveRefused } from '../api/refused.svelte.ts';
   import Notice from '#lib/ui/Notice.svelte';
 
   let {
@@ -16,8 +17,7 @@
     view,
     unsavedEdits,
     onrestored,
-    onrefresh,
-    onrefused
+    onrefresh
   }: {
     memberId: string;
     view: DocumentView;
@@ -26,8 +26,6 @@
     onrestored: () => Promise<void>;
     // Reads the page again without changing which revision is shown.
     onrefresh: () => Promise<void>;
-    // The account or session was refused, so nothing read for this member may stay on screen.
-    onrefused: (kind: 'member' | 'session') => void;
   } = $props();
 
   type Compare =
@@ -52,12 +50,8 @@
   // Revisions never change, so one fetched for a comparison is kept while the drawer is open.
   let fetched: Record<number, Revision> = {};
   let sequence = 0;
-  let gone = false;
-  onDestroy(() => (gone = true));
 
-  async function revision(
-    version: number
-  ): Promise<Revision | Compare['status'] | 'member' | 'session'> {
+  async function revision(version: number): Promise<Revision | Compare['status']> {
     if (version === view.revision.version) return view.revision;
     const kept = fetched[version];
     if (kept) return kept;
@@ -73,11 +67,10 @@
         await goto(resolve('/change-password'));
         return 'loading';
       }
-      // Still true after the comparison that asked was closed or changed, so it is not left to
-      // runCompare. Once the panel is gone the page has been read again.
+      // Still true after the comparison that asked was closed or changed.
       if (refused) {
-        if (!gone) onrefused(refused);
-        return refused;
+        leaveRefused();
+        return 'loading';
       }
       if (!data) return 'error';
       if (asked === sequence) fetched[version] = data.revision;
@@ -275,7 +268,6 @@
     {latest}
     onrestored={restored}
     onstale={onrefresh}
-    {onrefused}
     ongate={() => {
       restoring = null;
       dialog?.close();

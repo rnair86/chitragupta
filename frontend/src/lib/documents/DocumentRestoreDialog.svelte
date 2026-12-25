@@ -9,6 +9,7 @@
   import { createApiClient } from '#lib/api/client.ts';
   import { randomId } from '../drafts/storage.ts';
   import { refusal } from '../history/refusal.ts';
+  import { leaveRefused } from '../api/refused.svelte.ts';
   import Notice from '#lib/ui/Notice.svelte';
 
   let {
@@ -18,7 +19,6 @@
     latest,
     onrestored,
     onstale,
-    onrefused,
     ongate,
     onclose
   }: {
@@ -33,7 +33,6 @@
     onstale: () => Promise<void>;
     ongate: () => void;
     // Another account or an ended session: whatever the caller holds must go.
-    onrefused: (kind: 'member' | 'session') => void;
     // `uncertain` when a reply was lost, so the restore may have been applied.
     onclose: (uncertain: boolean) => void;
   } = $props();
@@ -80,8 +79,7 @@
         return;
       }
       if (refused) {
-        // An earlier attempt may still have applied, so its request is kept.
-        onrefused(refused);
+        leaveRefused();
         return;
       } else if (response.ok && data) {
         delete unanswered[held];

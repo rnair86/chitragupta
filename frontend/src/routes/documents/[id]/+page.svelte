@@ -11,8 +11,8 @@
     type ViewLink
   } from '#lib/documents/resume-view.ts';
   import DocumentHistoryPanel from '#lib/documents/DocumentHistoryPanel.svelte';
-  import AccountLock from '#lib/documents/AccountLock.svelte';
-  import { refusal } from '#lib/history/refusal.ts';
+  import { isRefused, leaveRefused } from '#lib/api/refused.svelte.ts';
+  import { isAccountRefused } from '#lib/history/refusal.ts';
   import {
     createApiClient,
     isPasswordChangeGate,
@@ -51,14 +51,6 @@
   );
   const showEditor = $derived(editor !== null && editorOpen);
 
-  // Set when the server refuses the account or session; nothing of the member shows while it is.
-  let refused = $derived<'member' | 'session' | null>((void data, null));
-
-  function unlock() {
-    resumeEditor?.accountConfirmed();
-    refused = null;
-  }
-
   function openEditor() {
     if (!editor) {
       if (!view || !data.profile) return;
@@ -84,6 +76,8 @@
 
   let navigations = 0;
   beforeNavigate((navigation) => {
+    // A refused page is leaving, whatever it holds.
+    if (isRefused()) return;
     // Another revision of this document keeps the editor.
     const to = navigation.to;
     const stays = to?.route.id === '/documents/[id]' && to.params?.id === page.params.id;
@@ -91,8 +85,7 @@
     const forced = to?.route.id === '/login' || to?.route.id === '/change-password';
     // An ended session redirects to sign in from inside a load, where nothing can stop it, so
     // edits that exist only here are asked about before any load, another revision's included.
-    // The same goes for the Reload of a refused page.
-    if (unsavedEdits(stays || forced || refused !== null)) {
+    if (unsavedEdits(stays || forced)) {
       const question = stays
         ? 'Your edits are only in this tab and are lost if your session has ended. Continue?'
         : 'Leave and lose your unsaved edits?';
@@ -156,16 +149,13 @@
         params: { path: { document_id: view.document.id } },
         body: { version: view.revision.version }
       });
-      if (mine !== attempt) return;
+      // A link answered after a refusal is never redeemed.
+      if (mine !== attempt || isRefused()) return;
       if (isPasswordChangeGate(response.status, error)) {
         await goto(resolve('/change-password'));
         return;
       }
-      const refusedAs = refusal(response.status, error);
-      if (refusedAs === 'member' || refusedAs === 'session') {
-        refused = refusedAs;
-        return;
-      }
+      if (isAccountRefused(response.status, error)) return leaveRefused();
       if (!response.ok || !link) {
         exportError = formatExportError(response.status, error);
         return;
@@ -189,7 +179,7 @@
   }
 </script>
 
-<svelte:head><title>{refused ? 'Document' : title} · Chitragupta</title></svelte:head>
+<svelte:head><title>{title} · Chitragupta</title></svelte:head>
 
 {#snippet linkValue(link: ViewLink)}
   {#if link.href}
@@ -225,16 +215,6 @@
     <p class="lead">
       It does not exist, or it belongs to someone else. Go back to Documents to pick another.
     </p>
-  </section>
-{:else if refused}
-  <section class="panel">
-    <h1>Document</h1>
-    <AccountLock
-      kind={refused}
-      memberId={data.memberId}
-      holding={editor !== null}
-      onconfirmed={unlock}
-    />
   </section>
 {:else if !view && !editor}
   <section class="panel">
@@ -392,7 +372,6 @@
           unsavedEdits={editor !== null}
           onrestored={showSaved}
           onrefresh={() => refreshAll()}
-          onrefused={(kind) => (refused = kind)}
         />
       {/key}
 
@@ -408,7 +387,7 @@
 
 {#if editor}
   <!-- Stays mounted while closed or while the page cannot be read, so no edit is lost. -->
-  <div hidden={refused !== null || (!editorOpen && view !== null)}>
+  <div hidden={!editorOpen && view !== null}>
     {#key editor}
       <ResumeEditor
         bind:this={resumeEditor}
@@ -418,7 +397,6 @@
         {onSave}
         onReload={() => void reloadDocument()}
         onClose={closeEditor}
-        onRefused={(kind) => (refused = kind)}
       />
     {/key}
   </div>

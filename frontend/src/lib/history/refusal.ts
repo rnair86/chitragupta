@@ -9,3 +9,9 @@ export function refusal(status: number, error: ApiError | undefined): Refusal {
   if (isMemberConflict(status, error)) return 'member';
   return status === 401 ? 'session' : null;
 }
+
+// The member on the page can no longer be shown anything of theirs.
+export function isAccountRefused(status: number, error: ApiError | undefined): boolean {
+  const refused = refusal(status, error);
+  return refused === 'member' || refused === 'session';
+}
