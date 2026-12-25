@@ -114,13 +114,9 @@ func (a *App) appendResume(ctx context.Context, tx domain.Tx, token domain.APITo
 	if err != nil {
 		return none, fmt.Errorf("reading the document's template: %v", err)
 	}
-	version, err := tx.TemplateVersion(ctx, doc.TemplateID, doc.TemplateVersion)
+	theme, err := themeSnapshot(ctx, tx, doc)
 	if err != nil {
-		return none, fmt.Errorf("reading the document's template version: %v", err)
-	}
-	theme, err := domain.MergeTheme(version.DefaultThemeJSON, doc.ThemeOverridesJSON)
-	if err != nil {
-		return none, fmt.Errorf("merging the theme: %v", err)
+		return none, err
 	}
 
 	revision := domain.DocumentRevision{
@@ -166,17 +162,39 @@ func resumeTarget(ctx context.Context, tx domain.Tx, userID string, req domain.S
 		fresh.ThemeOverridesJSON = base.ThemeOverridesJSON
 		return fresh, domain.OutcomeCopied, nil
 	default:
-		template, err := tx.TemplateByBuiltinKey(ctx, domain.BuiltinResumeKey)
-		if err != nil {
-			return domain.Document{}, "", fmt.Errorf("reading the built-in resume template: %v", err)
+		var err error
+		if fresh.TemplateID, fresh.TemplateVersion, err = builtinResumeTemplate(ctx, tx); err != nil {
+			return domain.Document{}, "", err
 		}
-		latest, err := tx.LatestTemplateVersion(ctx, template.ID)
-		if err != nil {
-			return domain.Document{}, "", fmt.Errorf("reading the built-in resume template version: %v", err)
-		}
-		fresh.TemplateID, fresh.TemplateVersion = template.ID, latest.Version
 		return fresh, domain.OutcomeCreated, nil
 	}
+}
+
+// builtinResumeTemplate is the template and latest version a new resume starts on. A missing row
+// is a broken install, so its cause is not wrapped into a 404.
+func builtinResumeTemplate(ctx context.Context, tx domain.Tx) (string, int, error) {
+	template, err := tx.TemplateByBuiltinKey(ctx, domain.BuiltinResumeKey)
+	if err != nil {
+		return "", 0, fmt.Errorf("reading the built-in resume template: %v", err)
+	}
+	latest, err := tx.LatestTemplateVersion(ctx, template.ID)
+	if err != nil {
+		return "", 0, fmt.Errorf("reading the built-in resume template version: %v", err)
+	}
+	return template.ID, latest.Version, nil
+}
+
+// themeSnapshot is the default theme of the document's template version with its overrides applied.
+func themeSnapshot(ctx context.Context, tx domain.Tx, doc domain.Document) (string, error) {
+	version, err := tx.TemplateVersion(ctx, doc.TemplateID, doc.TemplateVersion)
+	if err != nil {
+		return "", fmt.Errorf("reading the document's template version: %v", err)
+	}
+	theme, err := domain.MergeTheme(version.DefaultThemeJSON, doc.ThemeOverridesJSON)
+	if err != nil {
+		return "", fmt.Errorf("merging the theme: %v", err)
+	}
+	return theme, nil
 }
 
 // staleDocument refuses a write made against an older head than the stored one.

@@ -145,27 +145,18 @@ func (a *App) writeBrowserResume(ctx context.Context, tx domain.Tx, userID strin
 		}
 	}
 	if req.Operation == domain.BrowserCreate {
-		builtin, err := tx.TemplateByBuiltinKey(ctx, domain.BuiltinResumeKey)
-		if err != nil {
-			return none, fmt.Errorf("reading the built-in resume template: %v", err)
+		if doc.TemplateID, doc.TemplateVersion, err = builtinResumeTemplate(ctx, tx); err != nil {
+			return none, err
 		}
-		latest, err := tx.LatestTemplateVersion(ctx, builtin.ID)
-		if err != nil {
-			return none, fmt.Errorf("reading the built-in resume template version: %v", err)
-		}
-		doc.TemplateID, doc.TemplateVersion, doc.ThemeOverridesJSON = builtin.ID, latest.Version, "{}"
+		doc.ThemeOverridesJSON = "{}"
 	}
 	template, err := tx.TemplateByID(ctx, doc.TemplateID)
 	if err != nil {
 		return none, fmt.Errorf("reading the document's template: %v", err)
 	}
 	if theme == "" {
-		version, err := tx.TemplateVersion(ctx, doc.TemplateID, doc.TemplateVersion)
-		if err != nil {
-			return none, fmt.Errorf("reading the document's template version: %v", err)
-		}
-		if theme, err = domain.MergeTheme(version.DefaultThemeJSON, doc.ThemeOverridesJSON); err != nil {
-			return none, fmt.Errorf("merging the theme: %v", err)
+		if theme, err = themeSnapshot(ctx, tx, doc); err != nil {
+			return none, err
 		}
 	}
 

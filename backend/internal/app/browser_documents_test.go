@@ -427,7 +427,10 @@ func TestBrowserSaveReportsStoreFailures(t *testing.T) {
 			_, err := env.copy(id, `{"request_key":"k9","base_version":1,"title":"Acme",`+keptContent()+`}`)
 			return err
 		},
-		"append": func(env *browserEnv, id string) error { _, err := env.append(id, appendBody("k9", 1, 1, "")); return err },
+		"append": func(env *browserEnv, id string) error {
+			_, err := env.append(id, appendBody("k9", 1, 1, ""))
+			return err
+		},
 		"replay": func(env *browserEnv, _ string) error { _, err := env.create(liveBody("k1", "")); return err },
 	} {
 		t.Run(name, func(t *testing.T) {
