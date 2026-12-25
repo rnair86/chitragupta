@@ -1,0 +1,6 @@
+  2) [webkit] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+  2 failed
+    [chromium] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+    [webkit] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+  1 skipped
+  291 passed (8.2m)

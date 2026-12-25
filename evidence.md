@@ -23,3 +23,21 @@
 | Layout | Documents list on desktop | New Resume visible, resumes listed | As expected | run1/list-desktop.png | pass |
 
 Verdict: Verified. Passed 8, failed 0, not run 0.
+
+## CR3 follow-up
+
+### Run 2026-12-25T18:25Z
+- Revision: `515fb3051ca3458dbcd22059f9e7aebd666b811c` (clean; `1a29435` cherry-picked onto `main` at `ba356e7`, same tree)
+- Environment: local throwaway instance over plain HTTP at `chitragupta.test`, fictional data only
+- Execution: Playwright MCP, Chromium, 390x844 and 1280x800, with the create request dropped or answered by a mocked 503 or member-mismatch 409. The instance binary was built from `1a29435` (identical tree)
+- Before the fix: `run2/cr3-red-before-fix.log` (Discard missing on the first lost reply and again on the retry)
+
+| Criterion | Scenario | Expected | Observed | Evidence | Status |
+|---|---|---|---|---|---|
+| CR3 | Resumed save is lost again | Discard still offered | Offered | run2/cr3-lost-again.png | pass |
+| CR3 | Resumed save gets a 503 | Discard still offered | Offered | run2/cr3-server-error.png | pass |
+| CR3 | Resumed save gets a member mismatch | Reload and Discard offered | Both, 44px high, no horizontal overflow | run2/cr3-member-mobile.png, run2/cr3-member-desktop.png | pass |
+| CR3 | Discard, then reopen New Resume | Blank form, no notice | Blank title, 0 notices | browser script result | pass |
+| Regression | Full Playwright suite | Only the known Windows-only failures | 291 passed, 1 skipped, 2 failed (`download.spec.ts`) | run2/e2e-full.log | pass |
+
+Verdict: Verified. Passed 5, failed 0, not run 0.

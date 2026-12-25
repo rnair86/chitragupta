@@ -1,0 +1,13 @@
+    Error: expect(locator).toBeVisible() failed
+    Error: element(s) not found
+    > 221 |   await expect.soft(discard).toBeVisible();
+    Error: expect(locator).toBeVisible() failed
+    Error: element(s) not found
+    > 228 |   await expect(discard).toBeVisible();
+    Error: expect(locator).toBeVisible() failed
+    Error: element(s) not found
+    > 221 |   await expect.soft(discard).toBeVisible();
+    Error: expect(locator).toBeVisible() failed
+    Error: element(s) not found
+    > 228 |   await expect(discard).toBeVisible();
+  2 failed
