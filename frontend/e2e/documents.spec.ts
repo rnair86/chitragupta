@@ -137,7 +137,9 @@ test('another member and the admin cannot read the saved resume', async ({ page 
 
   await page.getByRole('link', { name: 'Documents', exact: true }).click();
   await expect(page.getByTestId('documents-empty')).toContainText('No saved resumes yet.');
-  await expectHitArea(page.getByTestId('documents-empty').getByRole('link'));
+  for (const name of ['New Resume', 'Open API Tokens']) {
+    await expectHitArea(page.getByTestId('documents-empty').getByRole('link', { name }));
+  }
 
   const response = await page.request.get(`${baseURL}/api/v1/documents/${resume.id}`, {
     headers: await memberHeaders(page)

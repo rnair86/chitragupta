@@ -6,6 +6,7 @@ import {
   discardDraft,
   draftKeys,
   draftPrefix,
+  dropRequest,
   newDraft,
   openDraft,
   randomId,
@@ -430,5 +431,62 @@ describe('blocked or full storage', () => {
     const { storage, session } = setup();
     storage.fail('setItem', 'DataCloneError');
     expect(() => session.edit({ metadata, content })).toThrow();
+  });
+});
+
+describe('copies of one create or copy request', () => {
+  const copy: DraftSource = {
+    operation: 'copy',
+    document_id: null,
+    source_document_id: 'doc',
+    base_version: 1,
+    expected_version: null
+  };
+  const sent = { operation: 'copy', target: 'doc', body: body() } as const;
+  const created = { status: 201, data: { document: { id: 'new' }, revision: { version: 1 } } };
+
+  // A save that was never answered, resumed twice.
+  function resumedTwice(source = copy) {
+    const context = setup(source);
+    context.session.beginSave(sent);
+    const first = openDraft(context.tabB, context.session.record!.draft_id)!;
+    const second = openDraft(context.tabB, first.record!.draft_id)!;
+    expect(keys(context.tabA)).toHaveLength(3);
+    return { ...context, second };
+  }
+
+  it.each([
+    { name: 'saved', outcome: created, left: 0 },
+    { name: 'refused', outcome: { status: 400 }, left: 1 }
+  ])('are removed once the request is $name', ({ outcome, left }) => {
+    const { tabA, second } = resumedTwice();
+    const { attemptId } = second.beginSave(sent)!;
+    second.settle(attemptId, outcome);
+    expect(keys(tabA)).toHaveLength(left);
+  });
+
+  it('are kept while the reply is unknown', () => {
+    const { tabA, second } = resumedTwice();
+    const { attemptId } = second.beginSave(sent)!;
+    second.settle(attemptId, { status: null });
+    expect(keys(tabA)).toHaveLength(3);
+  });
+
+  it('keep the one edited since the request was built', () => {
+    const context = setup(copy);
+    context.session.beginSave(sent);
+    const resumed = openDraft(context.tabB, context.session.record!.draft_id)!;
+    context.session.edit({ metadata: { ...metadata, title: 'Newer' }, content });
+    const { attemptId } = resumed.beginSave(sent)!;
+    resumed.settle(attemptId, created);
+    expect(keys(context.tabA)).toEqual([draftPrefix('u1') + context.session.record!.draft_id]);
+  });
+
+  it('are all removed on Discard', () => {
+    const { tabA, tabB, session, second } = resumedTwice();
+    session.edit({ metadata: { ...metadata, title: 'Newer' }, content });
+    second.discard();
+    dropRequest(tabB, 'k1');
+    expect(keys(tabA)).toEqual([]);
   });
 });
