@@ -4,6 +4,8 @@
   import { page } from '$app/state';
   import { tick, type Snippet } from 'svelte';
   import { apiClient, resolvePostAuthPath } from '#lib/api/client.ts';
+  import { hasUnsavedDrafts, signOutDrafts } from '#lib/drafts/signout.ts';
+  import { browserStorage } from '#lib/drafts/storage.ts';
   import {
     THEME_OPTIONS,
     applyThemePreference,
@@ -16,6 +18,7 @@
   import '../lib/ui/notice.css';
   import '../lib/ui/option-card.css';
   import '../lib/history/diff-marks.css';
+  import '../lib/profile/confirm-dialog.css';
 
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
   let theme = $state<ThemePreference>(readThemePreference());
@@ -23,6 +26,9 @@
   let signOutError = $state<string | null>(null);
   let userMenuOpen = $state(false);
   let userMenuEl = $state<HTMLDivElement | null>(null);
+  let userMenuTriggerEl = $state<HTMLButtonElement | null>(null);
+  let draftDialog = $state<HTMLDialogElement | null>(null);
+  let draftCancelEl = $state<HTMLButtonElement | null>(null);
   let themeMenuOpen = $state(false);
   let themeMenuEl = $state<HTMLDivElement | null>(null);
   let themeTriggerEl = $state<HTMLButtonElement | null>(null);
@@ -154,13 +160,38 @@
     }
   }
 
-  async function handleSignOut() {
-    if (signingOut) return;
+  // Signing out deletes the member's local drafts, so ask first when there are any.
+  function handleSignOut() {
+    if (signingOut || !data.user) return;
+    if (!hasUnsavedDrafts(browserStorage(), data.user.id)) {
+      void signOut();
+      return;
+    }
+    userMenuOpen = false;
+    draftDialog?.showModal();
+    draftCancelEl?.focus();
+  }
+
+  function confirmSignOut() {
+    draftDialog?.close();
+    void signOut();
+  }
+
+  function cancelSignOut() {
+    draftDialog?.close();
+    userMenuTriggerEl?.focus();
+  }
+
+  async function signOut() {
+    const userId = data.user?.id;
+    if (signingOut || !userId) return;
     signingOut = true;
     signOutError = null;
     try {
       const { response } = await apiClient.POST('/api/v1/auth/logout');
       if (response.status === 204 || response.status === 401) {
+        // Only once the session is over: a failed sign out must not cost the member a draft.
+        signOutDrafts(browserStorage(), userId);
         userMenuOpen = false;
         await invalidateAll();
         await goto(resolve('/login'));
@@ -321,6 +352,7 @@
               type="button"
               class="user-menu-btn"
               data-testid="user-menu-button"
+              bind:this={userMenuTriggerEl}
               aria-haspopup="menu"
               aria-expanded={userMenuOpen}
               onclick={toggleUserMenu}
@@ -387,4 +419,30 @@
       {@render children()}
     {/key}
   </main>
+
+  <dialog
+    class="confirm-dialog profile-confirm"
+    bind:this={draftDialog}
+    aria-labelledby="signout-drafts-title"
+    aria-describedby="signout-drafts-body"
+    oncancel={(event) => {
+      event.preventDefault();
+      cancelSignOut();
+    }}
+    data-testid="signout-drafts-dialog"
+  >
+    <h2 id="signout-drafts-title" class="confirm-title">Sign out and delete unsaved drafts?</h2>
+    <p id="signout-drafts-body" class="confirm-body">
+      You have resume edits that are not saved. They exist only in this browser, and signing out
+      deletes them.
+    </p>
+    <div class="confirm-actions">
+      <button type="button" class="button" bind:this={draftCancelEl} onclick={cancelSignOut}>
+        Cancel
+      </button>
+      <button type="button" class="button button--danger-solid" onclick={confirmSignOut}>
+        Sign Out and Delete Drafts
+      </button>
+    </div>
+  </dialog>
 </div>
