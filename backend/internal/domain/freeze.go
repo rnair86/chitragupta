@@ -89,19 +89,28 @@ type ContentEntry struct {
 
 // CanonicalJSON returns the RFC 8785 bytes stored in document_revisions.content_json.
 func (c ResumeContent) CanonicalJSON() ([]byte, error) {
-	raw, err := json.Marshal(c)
+	out, err := canonicalJSON(c)
 	if err != nil {
 		return nil, fmt.Errorf("encoding resume content: %w", err)
+	}
+	return out, nil
+}
+
+// canonicalJSON returns the RFC 8785 form of anything encoding/json can marshal.
+func canonicalJSON(v any) ([]byte, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
 	}
 	var generic any
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	if err := dec.Decode(&generic); err != nil {
-		return nil, fmt.Errorf("decoding resume content: %w", err)
+		return nil, err
 	}
 	var b strings.Builder
 	if err := writeCanonical(&b, generic); err != nil {
-		return nil, fmt.Errorf("encoding resume content: %w", err)
+		return nil, err
 	}
 	return []byte(b.String()), nil
 }
