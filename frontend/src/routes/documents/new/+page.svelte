@@ -10,6 +10,7 @@
 
   const copying = $derived(data.copyFrom !== null);
   const source = $derived(data.source);
+  const content = $derived(source ? parseResumeContent(source.revision.content) : null);
   const heading = $derived(copying ? 'Copy Resume' : 'New Resume');
   const emptyProfile = $derived(!copying && data.profile !== null && isEmptyProfile(data.profile));
   // Bumped to drop the editor and open a new one on freshly read data.
@@ -47,8 +48,8 @@
   <h1>{heading}</h1>
   {#if source}
     <p class="lead">
-      Starts from revision {source.revision.version} of {source.document.title}. The original is not
-      changed.
+      Starts from revision {source.revision.version} of {content?.title || source.document.title}.
+      The original is not changed.
     </p>
   {:else if !copying && data.profile && !emptyProfile}
     <p class="lead">Name the resume and pick what to include from your profile.</p>
@@ -75,7 +76,7 @@
       {/if}
     </div>
   </section>
-{:else if source && !parseResumeContent(source.revision.content)}
+{:else if source && !content}
   <section class="panel">
     <p>This revision uses a newer format than this page can copy. Reload to get the latest page.</p>
   </section>
