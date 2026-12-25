@@ -1,0 +1,10 @@
+=== RUN   TestFreezeResumeMatchesTheOverrideFixtureByteForByte
+--- PASS: TestFreezeResumeMatchesTheOverrideFixtureByteForByte (0.01s)
+=== RUN   TestFreezeResumeMatchesTheContractFixtures
+=== RUN   TestFreezeResumeMatchesTheContractFixtures/create
+=== RUN   TestFreezeResumeMatchesTheContractFixtures/append
+--- PASS: TestFreezeResumeMatchesTheContractFixtures (0.00s)
+    --- PASS: TestFreezeResumeMatchesTheContractFixtures/create (0.00s)
+    --- PASS: TestFreezeResumeMatchesTheContractFixtures/append (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	1.362s

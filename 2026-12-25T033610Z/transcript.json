@@ -1,0 +1,607 @@
+[
+  {
+    "label": "all seven overrides",
+    "arguments": {
+      "schema_version": 1,
+      "title": "Live check",
+      "content": {
+        "headline_override": "Overridden Headline",
+        "summary_override": "Overridden summary.",
+        "sections": [
+          {
+            "section_id": "01a2ab45-4ad1-78aa-8c75-062b23b90f53",
+            "title_override": "Overridden Section",
+            "entries": [
+              {
+                "entry_id": "01a2ab45-4ad9-7f50-a355-c1c68565c2b8",
+                "highlight_ids": [
+                  "01a2ab45-4ad9-7f4f-b092-86808d5c1df3"
+                ],
+                "display_style": "compact",
+                "field_overrides": {
+                  "position": "Overridden Position",
+                  "location": "Remote"
+                },
+                "highlight_overrides": [
+                  {
+                    "id": "01a2ab45-4ad9-7f4f-b092-86808d5c1df3",
+                    "text": "Overridden highlight."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "section_id": "01a2ab45-4ad1-78ad-894c-50834cef1af3",
+            "entries": [
+              {
+                "entry_id": "01a2ab45-4ae7-76c2-9a7e-3e7058e3c081",
+                "is_featured": true
+              }
+            ]
+          },
+          {
+            "section_id": "01a2ab45-4ad1-78ab-aeb4-c841eb41ddd5",
+            "entries": [
+              {
+                "entry_id": "01a2ab45-4adf-78d1-be0c-d7c4caf30a6e",
+                "field_overrides": {
+                  "area": ""
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "isError": false,
+    "result": {
+      "outcome": "created",
+      "document": {
+        "id": "01a2ab45-4b5c-7e50-9429-46e9c3f6ec4c",
+        "kind": "resume",
+        "title": "Live check",
+        "company": "",
+        "role": "",
+        "template": {
+          "id": "01a2ab45-44c1-7233-bab7-e4d2c5889566",
+          "builtin_key": "resume-classic",
+          "name": "Classic",
+          "version": 1
+        },
+        "version": 1,
+        "updated_at": "2026-12-25T03:36:14Z"
+      },
+      "revision": {
+        "id": "01a2ab45-4b5f-7590-92db-5f457f4e857a",
+        "version": 1,
+        "content_schema_version": 1,
+        "template": {
+          "id": "01a2ab45-44c1-7233-bab7-e4d2c5889566",
+          "version": 1
+        },
+        "source_profile_revision_id": "01a2ab45-4afe-7ae4-8877-7e83e35e8dc4",
+        "created_by": "agent",
+        "api_token_id": "01a2ab45-4b41-75ad-ad7d-c769faae66c1",
+        "api_token_name": "cli",
+        "created_at": "2026-12-25T03:36:14Z"
+      }
+    }
+  },
+  {
+    "label": "get_document",
+    "content": {
+      "basics": {
+        "basics_version": 1,
+        "custom": {},
+        "email": "",
+        "headline": "Overridden Headline",
+        "links": [],
+        "location": {},
+        "name": "Alex Morgan",
+        "overrides": {
+          "headline": "Overridden Headline",
+          "summary": "Overridden summary."
+        },
+        "phone": "",
+        "source": {
+          "headline": "Software Engineer",
+          "summary": ""
+        },
+        "summary": "Overridden summary."
+      },
+      "content_schema_version": 1,
+      "document": {
+        "company": "",
+        "role": "",
+        "title": "Live check"
+      },
+      "sections": [
+        {
+          "entries": [
+            {
+              "data": {
+                "highlights": [
+                  {
+                    "id": "01a2ab45-4ad9-7f4f-b092-86808d5c1df3",
+                    "text": "Overridden highlight."
+                  }
+                ],
+                "location": "Remote",
+                "name": "Northstar Labs",
+                "position": "Overridden Position",
+                "startDate": "2020"
+              },
+              "display_style": "compact",
+              "entry_id": "01a2ab45-4ad9-7f50-a355-c1c68565c2b8",
+              "entry_version": 1,
+              "is_featured": false,
+              "overrides": {
+                "display_style": "compact",
+                "fields": {
+                  "location": "Remote",
+                  "position": "Overridden Position"
+                },
+                "highlights": [
+                  {
+                    "id": "01a2ab45-4ad9-7f4f-b092-86808d5c1df3",
+                    "text": "Overridden highlight."
+                  }
+                ]
+              },
+              "source": {
+                "display_style": "full",
+                "fields": {
+                  "location": "",
+                  "position": "Software Engineer"
+                },
+                "highlights": [
+                  {
+                    "id": "01a2ab45-4ad9-7f4f-b092-86808d5c1df3",
+                    "text": "Built reliable data tools."
+                  }
+                ]
+              }
+            }
+          ],
+          "entry_type": "work",
+          "overrides": {
+            "title": "Overridden Section"
+          },
+          "section_id": "01a2ab45-4ad1-78aa-8c75-062b23b90f53",
+          "section_version": 1,
+          "slug": "work",
+          "source": {
+            "title": "Work"
+          },
+          "title": "Overridden Section"
+        },
+        {
+          "entries": [
+            {
+              "data": {
+                "keywords": [
+                  "Go",
+                  "SQL"
+                ],
+                "name": "Engineering"
+              },
+              "display_style": "full",
+              "entry_id": "01a2ab45-4ae7-76c2-9a7e-3e7058e3c081",
+              "entry_version": 1,
+              "is_featured": true,
+              "overrides": {
+                "is_featured": true
+              },
+              "source": {
+                "is_featured": false
+              }
+            }
+          ],
+          "entry_type": "skill",
+          "section_id": "01a2ab45-4ad1-78ad-894c-50834cef1af3",
+          "section_version": 1,
+          "slug": "skills",
+          "title": "Skills"
+        },
+        {
+          "entries": [
+            {
+              "data": {
+                "institution": "Fictional State University"
+              },
+              "display_style": "full",
+              "entry_id": "01a2ab45-4adf-78d1-be0c-d7c4caf30a6e",
+              "entry_version": 1,
+              "is_featured": false,
+              "overrides": {
+                "fields": {
+                  "area": ""
+                }
+              },
+              "source": {
+                "fields": {
+                  "area": "Computer Science"
+                }
+              }
+            }
+          ],
+          "entry_type": "education",
+          "section_id": "01a2ab45-4ad1-78ab-aeb4-c841eb41ddd5",
+          "section_version": 1,
+          "slug": "education",
+          "title": "Education"
+        }
+      ]
+    }
+  },
+  {
+    "label": "empty headline and summary",
+    "arguments": {
+      "schema_version": 1,
+      "title": "Live check",
+      "content": {
+        "headline_override": "",
+        "summary_override": "",
+        "sections": [
+          {
+            "section_id": "01a2ab45-4ad1-78aa-8c75-062b23b90f53",
+            "entries": [
+              {
+                "entry_id": "01a2ab45-4ad9-7f50-a355-c1c68565c2b8"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "isError": false,
+    "result": {
+      "outcome": "created",
+      "document": {
+        "id": "01a2ab45-4b7e-7b68-86a1-7b1bf8e94abf",
+        "kind": "resume",
+        "title": "Live check",
+        "company": "",
+        "role": "",
+        "template": {
+          "id": "01a2ab45-44c1-7233-bab7-e4d2c5889566",
+          "builtin_key": "resume-classic",
+          "name": "Classic",
+          "version": 1
+        },
+        "version": 1,
+        "updated_at": "2026-12-25T03:36:14Z"
+      },
+      "revision": {
+        "id": "01a2ab45-4b80-75b4-b854-94d3d513e89d",
+        "version": 1,
+        "content_schema_version": 1,
+        "template": {
+          "id": "01a2ab45-44c1-7233-bab7-e4d2c5889566",
+          "version": 1
+        },
+        "source_profile_revision_id": "01a2ab45-4afe-7ae4-8877-7e83e35e8dc4",
+        "created_by": "agent",
+        "api_token_id": "01a2ab45-4b41-75ad-ad7d-c769faae66c1",
+        "api_token_name": "cli",
+        "created_at": "2026-12-25T03:36:14Z"
+      }
+    }
+  },
+  {
+    "label": "get_document",
+    "content": {
+      "basics": {
+        "basics_version": 1,
+        "custom": {},
+        "email": "",
+        "headline": "",
+        "links": [],
+        "location": {},
+        "name": "Alex Morgan",
+        "overrides": {
+          "headline": "",
+          "summary": ""
+        },
+        "phone": "",
+        "source": {
+          "headline": "Software Engineer",
+          "summary": ""
+        }
+      },
+      "content_schema_version": 1,
+      "document": {
+        "company": "",
+        "role": "",
+        "title": "Live check"
+      },
+      "sections": [
+        {
+          "entries": [
+            {
+              "data": {
+                "highlights": [
+                  {
+                    "id": "01a2ab45-4ad9-7f4f-b092-86808d5c1df3",
+                    "text": "Built reliable data tools."
+                  }
+                ],
+                "name": "Northstar Labs",
+                "position": "Software Engineer",
+                "startDate": "2020"
+              },
+              "display_style": "full",
+              "entry_id": "01a2ab45-4ad9-7f50-a355-c1c68565c2b8",
+              "entry_version": 1,
+              "is_featured": false
+            }
+          ],
+          "entry_type": "work",
+          "section_id": "01a2ab45-4ad1-78aa-8c75-062b23b90f53",
+          "section_version": 1,
+          "slug": "work",
+          "title": "Work"
+        }
+      ]
+    }
+  },
+  {
+    "label": "display_style on a skill entry",
+    "arguments": {
+      "schema_version": 1,
+      "title": "Live check",
+      "content": {
+        "sections": [
+          {
+            "section_id": "01a2ab45-4ad1-78ad-894c-50834cef1af3",
+            "entries": [
+              {
+                "entry_id": "01a2ab45-4ae7-76c2-9a7e-3e7058e3c081",
+                "display_style": "full"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "isError": true,
+    "result": {
+      "error": {
+        "code": "invalid_input",
+        "message": "Some fields are not valid",
+        "details": [
+          {
+            "field": "content.sections[0].entries[0].display_style",
+            "message": "is not allowed for this entry type"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "label": "is_featured on a work entry",
+    "arguments": {
+      "schema_version": 1,
+      "title": "Live check",
+      "content": {
+        "sections": [
+          {
+            "section_id": "01a2ab45-4ad1-78aa-8c75-062b23b90f53",
+            "entries": [
+              {
+                "entry_id": "01a2ab45-4ad9-7f50-a355-c1c68565c2b8",
+                "is_featured": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "isError": true,
+    "result": {
+      "error": {
+        "code": "invalid_input",
+        "message": "Some fields are not valid",
+        "details": [
+          {
+            "field": "content.sections[0].entries[0].is_featured",
+            "message": "is not allowed for this entry type"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "label": "empty value on a required field",
+    "arguments": {
+      "schema_version": 1,
+      "title": "Live check",
+      "content": {
+        "sections": [
+          {
+            "section_id": "01a2ab45-4ad1-78aa-8c75-062b23b90f53",
+            "entries": [
+              {
+                "entry_id": "01a2ab45-4ad9-7f50-a355-c1c68565c2b8",
+                "field_overrides": {
+                  "position": ""
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "isError": true,
+    "result": {
+      "error": {
+        "code": "invalid_input",
+        "message": "Some fields are not valid",
+        "details": [
+          {
+            "field": "content.sections[0].entries[0].field_overrides.position",
+            "message": "is required"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "label": "highlight override outside the selection",
+    "arguments": {
+      "schema_version": 1,
+      "title": "Live check",
+      "content": {
+        "sections": [
+          {
+            "section_id": "01a2ab45-4ad1-78aa-8c75-062b23b90f53",
+            "entries": [
+              {
+                "entry_id": "01a2ab45-4ad9-7f50-a355-c1c68565c2b8",
+                "highlight_ids": [],
+                "highlight_overrides": [
+                  {
+                    "id": "01a2ab45-4ad9-7f4f-b092-86808d5c1df3",
+                    "text": "x"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "isError": true,
+    "result": {
+      "error": {
+        "code": "invalid_input",
+        "message": "Some fields are not valid",
+        "details": [
+          {
+            "field": "content.sections[0].entries[0].highlight_overrides[0].id",
+            "message": "must be a selected highlight of this entry"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "label": "theme_overrides",
+    "arguments": {
+      "schema_version": 1,
+      "title": "Live check",
+      "theme_overrides": {},
+      "content": {
+        "sections": [
+          {
+            "section_id": "01a2ab45-4ad1-78aa-8c75-062b23b90f53",
+            "entries": [
+              {
+                "entry_id": "01a2ab45-4ad9-7f50-a355-c1c68565c2b8"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "isError": true,
+    "result": {
+      "error": {
+        "code": "unsupported_field",
+        "message": "Some fields are not supported yet",
+        "details": [
+          {
+            "field": "theme_overrides",
+            "message": "This field is not supported yet"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "label": "duplicate highlight_overrides id",
+    "arguments": {
+      "schema_version": 1,
+      "title": "Live check",
+      "content": {
+        "sections": [
+          {
+            "section_id": "01a2ab45-4ad1-78aa-8c75-062b23b90f53",
+            "entries": [
+              {
+                "entry_id": "01a2ab45-4ad9-7f50-a355-c1c68565c2b8",
+                "highlight_overrides": [
+                  {
+                    "id": "01a2ab45-4ad9-7f4f-b092-86808d5c1df3",
+                    "text": "a"
+                  },
+                  {
+                    "id": "01a2ab45-4ad9-7f4f-b092-86808d5c1df3",
+                    "text": "b"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "isError": true,
+    "result": {
+      "error": {
+        "code": "invalid_input",
+        "message": "Some fields are not valid",
+        "details": [
+          {
+            "field": "content.sections[0].entries[0].highlight_overrides[1].id",
+            "message": "repeats an earlier ID"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "label": "duplicate id is reported before the target lookup",
+    "arguments": {
+      "schema_version": 1,
+      "title": "Live check",
+      "base_document_id": "01a2ab45-4ad9-7f50-a355-c1c68565c2b8",
+      "content": {
+        "sections": [
+          {
+            "section_id": "01a2ab45-4ad1-78aa-8c75-062b23b90f53",
+            "entries": [
+              {
+                "entry_id": "01a2ab45-4ad9-7f50-a355-c1c68565c2b8",
+                "highlight_overrides": [
+                  {
+                    "id": "01a2ab45-4ad9-7f4f-b092-86808d5c1df3",
+                    "text": "a"
+                  },
+                  {
+                    "id": "01a2ab45-4ad9-7f4f-b092-86808d5c1df3",
+                    "text": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "isError": true,
+    "result": {
+      "error": {
+        "code": "invalid_input",
+        "message": "Some fields are not valid",
+        "details": [
+          {
+            "field": "content.sections[0].entries[0].highlight_overrides[1].id",
+            "message": "repeats an earlier ID"
+          }
+        ]
+      }
+    }
+  }
+]
