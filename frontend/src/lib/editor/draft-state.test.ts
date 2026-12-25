@@ -66,6 +66,15 @@ describe('createDraft', () => {
     expect(isDirty(state)).toBe(false);
   });
 
+  it('leaves a section with no entries off, so no bare heading is printed by default', () => {
+    const live = profile();
+    live.sections[0].entries = [];
+    const state = createDraft(live);
+
+    expect(section(state, WORK).included).toBe(false);
+    expect(section(state, SKILLS).included).toBe(true);
+  });
+
   it('needs every unit resolved from the live profile', () => {
     const state = createDraft(profile());
 

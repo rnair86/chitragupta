@@ -301,7 +301,10 @@ export function createDraft(profile: ProfileData, metadata: Partial<Metadata> = 
       metadata: { title: '', company: '', role: '', jdText: '', ...metadata },
       refreshContact: false,
       refreshIntroduction: false,
-      sections: profile.sections.filter((s) => !s.is_hidden).map((s) => freshSection(s, s.entries))
+      // An included section prints its heading even with no entries, so an empty one starts off.
+      sections: profile.sections
+        .filter((s) => !s.is_hidden)
+        .map((s) => ({ ...freshSection(s, s.entries), included: s.entries.length > 0 }))
     }
   );
 }

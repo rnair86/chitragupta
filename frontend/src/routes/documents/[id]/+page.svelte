@@ -224,6 +224,16 @@
           {editor ? 'Continue Editing' : 'Edit Resume'}
         </button>
       {/if}
+      {#if resume && !showEditor}
+        <a
+          class="button edit"
+          data-testid="copy-resume"
+          href="{resolve('/documents/new')}?copyFrom={view.document.id}&version={view.revision
+            .version}"
+        >
+          Copy Resume
+        </a>
+      {/if}
       <button
         type="button"
         class="button button--primary download"

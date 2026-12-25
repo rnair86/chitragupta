@@ -9,7 +9,7 @@ import {
   type PendingRequest,
   type SaveOutcome
 } from '../drafts/storage.ts';
-import { applyEdit, openRevision, type DraftState, type Edit } from './draft-state.ts';
+import { applyEdit, createDraft, openRevision, type DraftState, type Edit } from './draft-state.ts';
 import { created, profile, ROBOTICS, WORK } from './fixtures.ts';
 import { documentSender, SaveController, type Send } from './save-controller.ts';
 
@@ -226,5 +226,109 @@ describe('documentSender', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('SaveController for a new or copied resume', () => {
+  const NEW = 'doc-2';
+  const createdReply: SaveOutcome = {
+    status: 201,
+    data: { document: { id: NEW }, revision: { version: 1 } }
+  };
+
+  function start(initial: DraftState, send: Send) {
+    const storage = fakeStorage();
+    let state = initial;
+    const content = () => {
+      const { metadata, ...rest } = state.draft;
+      return { metadata, content: rest };
+    };
+    const session = newDraft(
+      { storage, userId: 'u1', writerTabId: 'tab', page: new Set() },
+      {
+        operation: state.operation,
+        document_id: state.documentId,
+        source_document_id: state.sourceDocumentId,
+        base_version: state.baseVersion,
+        expected_version: state.expectedVersion
+      },
+      content()
+    );
+    const controller = new SaveController(session, send);
+    return {
+      session,
+      storage,
+      edit(change: Edit) {
+        state = applyEdit(state, change, profile());
+        session.edit(content());
+      },
+      save: () => controller.save(state, profile())
+    };
+  }
+
+  const copying = () =>
+    openRevision({ operation: 'copy', documentId: DOC, version: 1, content: created() });
+
+  it.each([
+    { operation: 'create', initial: () => createDraft(profile()), target: '', base: undefined },
+    { operation: 'copy', initial: copying, target: DOC, base: 1 }
+  ])('sends a $operation and clears the draft', async ({ operation, initial, target, base }) => {
+    const send = vi.fn<Send>(async () => createdReply);
+    const editor = start(initial(), send);
+    editor.edit(retitle('Another role'));
+
+    expect(await editor.save()).toEqual({
+      kind: 'saved',
+      version: 1,
+      documentId: NEW,
+      unchanged: true
+    });
+    const request = send.mock.calls[0][0];
+    expect(request).toMatchObject({ operation, target });
+    expect(request.body.base_version).toBe(base);
+    expect(request.body.expected_version).toBeUndefined();
+    expect(draftKeys(editor.storage, 'u1')).toEqual([]);
+  });
+
+  it('saves a copy that was not edited', async () => {
+    const send = vi.fn<Send>(async () => createdReply);
+    expect(await start(copying(), send).save()).toMatchObject({ kind: 'saved', documentId: NEW });
+    expect(send.mock.calls[0][0].body.content.basics.refresh_contact).toBe(false);
+  });
+
+  it('moves newer edits onto the new document, never back onto the source', async () => {
+    let reply!: (outcome: SaveOutcome) => void;
+    const editor = start(copying(), () => new Promise((resolve) => (reply = resolve)));
+    const saving = editor.save();
+    editor.edit(retitle('Typed while saving'));
+    reply(createdReply);
+
+    expect(await saving).toMatchObject({ kind: 'saved', unchanged: false });
+    expect(editor.session.record).toMatchObject({
+      operation: 'append',
+      document_id: NEW,
+      source_document_id: null,
+      base_version: 1,
+      expected_version: 1,
+      pending_request: null,
+      metadata: { title: 'Typed while saving' }
+    });
+  });
+
+  it('keeps the entered fields when the server refuses them', async () => {
+    const error: ApiError = {
+      code: 'invalid_input',
+      message: 'Some fields are not valid',
+      details: [{ field: 'title', message: 'is required' }]
+    };
+    const editor = start(createDraft(profile()), async () => ({ status: 400, error }));
+    editor.edit({ type: 'metadata', changes: { company: 'Acme Corp' } });
+
+    expect(await editor.save()).toMatchObject({ kind: 'rejected', status: 400, error });
+    expect(editor.session.record).toMatchObject({
+      operation: 'create',
+      document_id: null,
+      metadata: { company: 'Acme Corp' }
+    });
   });
 });

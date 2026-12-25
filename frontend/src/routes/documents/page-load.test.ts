@@ -12,6 +12,7 @@ vi.mock('#lib/api/client.ts', async (importOriginal) => ({
 
 const list = await import('./+page.ts');
 const detail = await import('./[id]/+page.ts');
+const fresh = await import('./new/+page.ts');
 
 function reply(status: number, body: { data?: unknown; error?: ApiError }) {
   get.mockResolvedValue({ ...body, response: { status, ok: status >= 200 && status < 300 } });
@@ -220,5 +221,91 @@ describe('documents member conflict', () => {
   it('does not treat other 409s as a member conflict', async () => {
     reply(409, { error: staleVersion });
     expect(await list.load(listEvent)).toMatchObject({ memberConflict: false });
+  });
+});
+
+const newEvent = (query = '') =>
+  ({
+    ...base,
+    url: new URL(`http://app.test/documents/new${query}`)
+  }) as unknown as Parameters<typeof fresh.load>[0];
+
+const ok = (data: unknown) => ({ data, response: { status: 200, ok: true } });
+const refused = (status: number, error?: ApiError) => ({
+  error,
+  response: { status, ok: false }
+});
+
+function replies(profile: unknown, source?: unknown) {
+  get.mockImplementation((path: string) =>
+    Promise.resolve(path === '/api/v1/profile' ? profile : source)
+  );
+}
+
+describe('/documents/new page load', () => {
+  it('reads only the profile for a new resume', async () => {
+    replies(ok({ sections: [] }));
+    expect(await fresh.load(newEvent())).toMatchObject({
+      memberId,
+      copyFrom: null,
+      source: null,
+      profile: { sections: [] },
+      error: null
+    });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(createApiClient).toHaveBeenCalledWith(base.fetch, memberId);
+  });
+
+  it('reads the asked revision of the resume to copy', async () => {
+    replies(ok({ sections: [] }), ok({ document: { id: 'doc-1' } }));
+    expect(await fresh.load(newEvent('?copyFrom=doc-1&version=2'))).toMatchObject({
+      copyFrom: 'doc-1',
+      source: { document: { id: 'doc-1' } }
+    });
+    expect(get).toHaveBeenCalledWith('/api/v1/documents/{document_id}', {
+      params: { path: { document_id: 'doc-1' }, query: { version: 2 } }
+    });
+  });
+
+  it('treats a missing source or a malformed address as not found', async () => {
+    replies(ok({ sections: [] }), refused(404));
+    expect(await fresh.load(newEvent('?copyFrom=gone'))).toMatchObject({
+      notFound: true,
+      profile: null
+    });
+    get.mockClear();
+    for (const query of ['?copyFrom=', '?copyFrom=doc-1&version=0']) {
+      expect(await fresh.load(newEvent(query))).toMatchObject({ notFound: true });
+    }
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('keeps nothing when either read is refused for the member', async () => {
+    replies(ok({ sections: [] }), refused(409, memberConflict));
+    expect(await fresh.load(newEvent('?copyFrom=doc-1'))).toMatchObject({
+      memberConflict: true,
+      profile: null,
+      source: null
+    });
+  });
+
+  it('redirects on the password change gate', async () => {
+    replies(refused(403, gate));
+    await expect(fresh.load(newEvent())).rejects.toMatchObject({ location: '/change-password' });
+  });
+
+  it('names the read that failed, or says the server is unreachable', async () => {
+    replies(refused(500));
+    expect(await fresh.load(newEvent())).toMatchObject({
+      error: 'Could not load your profile (HTTP 500).'
+    });
+    replies(ok({ sections: [] }), refused(500));
+    expect(await fresh.load(newEvent('?copyFrom=doc-1'))).toMatchObject({
+      error: 'Could not load the resume to copy (HTTP 500).'
+    });
+    get.mockRejectedValue(new TypeError('offline'));
+    expect(await fresh.load(newEvent())).toMatchObject({
+      error: 'Could not reach the server. Verify the service is running and try again.'
+    });
   });
 });

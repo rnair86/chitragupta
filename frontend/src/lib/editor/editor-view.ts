@@ -351,6 +351,15 @@ export function introductionValues(state: DraftState, profile: ProfileData) {
   };
 }
 
+// Nothing to build a resume from: no name, no headline and no entries.
+export function isEmptyProfile({ basics, sections }: ProfileData): boolean {
+  return (
+    basics.name.trim() === '' &&
+    basics.title.trim() === '' &&
+    sections.every((s) => s.entries.length === 0)
+  );
+}
+
 export function titleError(title: string): string | undefined {
   return title.trim() === '' ? 'Title is required.' : undefined;
 }
