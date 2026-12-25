@@ -195,3 +195,51 @@ test('a reply arriving while Cancel is loading does not pull the member back', a
   await expect(page.getByRole('link', { name: title })).toBeVisible();
   await expect(page).toHaveURL(`${getBaseURL()}/documents`);
 });
+
+test('Discard stays offered while a resumed save goes unanswered again', async ({ page }) => {
+  await signInDemo(page);
+  await openNew(page);
+  await titleInput(page).fill(unique('Lost twice'));
+  let answer: 'lost' | 'server' | 'member' = 'lost';
+  await page.route('**/api/v1/documents', (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    if (answer === 'lost') return route.abort();
+    const member = answer === 'member';
+    return route.fulfill({
+      status: member ? 409 : 503,
+      json: member
+        ? {
+            code: 'conflict',
+            message: 'mismatch',
+            details: [{ field: 'member', message: 'mismatch' }]
+          }
+        : { code: 'unavailable', message: 'unavailable' }
+    });
+  });
+  const notice = page.getByTestId('save-notice');
+  const discard = notice.getByRole('button', { name: 'Discard', exact: true });
+  await save(page).click();
+  await expect(notice).toContainText('Save not confirmed');
+  await expect(discard).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  await openNew(page);
+  await expect(notice).toContainText('An earlier save was not confirmed');
+  await save(page).click();
+  await expect(notice).toContainText('Could not reach the server');
+  await expect(discard).toBeVisible();
+
+  answer = 'server';
+  await save(page).click();
+  await expect(notice).toContainText('The server could not finish the save');
+  await expect(discard).toBeVisible();
+
+  answer = 'member';
+  await save(page).click();
+  await expect(notice).toContainText('The active account could not be confirmed');
+  await expect(notice.getByRole('button', { name: 'Reload' })).toBeVisible();
+  await discard.click();
+  await expect(titleInput(page)).toHaveValue('');
+  await openNew(page);
+  await expect(titleInput(page)).toHaveValue('');
+});
