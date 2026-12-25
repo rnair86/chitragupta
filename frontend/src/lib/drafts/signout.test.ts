@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeStorage } from './fake-storage.ts';
 import { hasUnsavedDrafts, signOutDrafts, watchSignOut, type AuthEnvironment } from './signout.ts';
 import {
@@ -6,7 +6,8 @@ import {
   newDraft,
   signOutKey,
   type StoredContent,
-  type DraftSource
+  type DraftSource,
+  type DraftSession
 } from './storage.ts';
 
 const metadata = { title: 'T', company: '', role: '', jdText: '' };
@@ -23,16 +24,22 @@ const source: DraftSource = {
   expected_version: null
 };
 
-// Channels deliver to every other open channel, synchronously.
-function fakeEnvironment() {
+// Channels deliver to every other open channel. A deferred environment holds messages until
+// flush(), as a browser does.
+function fakeEnvironment({ deferred = false } = {}) {
   const channels = new Set<(data: unknown) => void>();
+  const queue: (() => void)[] = [];
   const events = new EventTarget();
   const environment: AuthEnvironment = {
     events,
     createChannel: () => {
       let listener: ((data: unknown) => void) | null = null;
       return {
-        postMessage: (data) => [...channels].forEach((deliver) => deliver(data)),
+        postMessage: (data) =>
+          [...channels].forEach((deliver) => {
+            if (deferred) queue.push(() => deliver(data));
+            else deliver(data);
+          }),
         addEventListener: (_, handler) => {
           listener = (data) => handler({ data });
           channels.add(listener);
@@ -45,12 +52,13 @@ function fakeEnvironment() {
   };
   const storageEvent = (key: string) =>
     events.dispatchEvent(Object.assign(new Event('storage'), { key }));
-  return { environment, storageEvent };
+  const flush = () => queue.splice(0).forEach((deliver) => deliver());
+  return { environment, storageEvent, flush };
 }
 
 function setup() {
   const storage = fakeStorage();
-  const tab = { storage, userId: 'u1', writerTabId: 'tab-a' };
+  const tab = { storage, userId: 'u1', writerTabId: 'tab-a', page: new Set<DraftSession>() };
   const session = newDraft(tab, source, { metadata, content });
   session.edit({ metadata, content });
   const other = newDraft({ ...tab, userId: 'u11' }, source, { metadata, content });
@@ -174,6 +182,90 @@ describe('signOutDrafts', () => {
     storage.fail('getItem', 'SecurityError');
     storage.fail('removeItem', 'SecurityError');
     expect(() => signOutDrafts(storage, 'u1', environment)).not.toThrow();
+  });
+});
+
+describe('a broadcast that fails', () => {
+  it.each(['createChannel', 'postMessage'])('%s does not stop the sweeps', (step) => {
+    const { storage, environment } = setup();
+    const fail = () => {
+      throw new TypeError(step);
+    };
+    const broken: AuthEnvironment = {
+      ...environment,
+      createChannel:
+        step === 'createChannel'
+          ? fail
+          : () => ({ ...environment.createChannel(), postMessage: fail })
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    signOutDrafts(storage, 'u1', broken);
+    expect(draftKeys(storage, 'u1')).toEqual([]);
+    expect(storage.getItem(signOutKey('u1'))).not.toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+});
+
+describe('a draft that only memory holds', () => {
+  const unstored = (storage: ReturnType<typeof fakeStorage> | null, page: Set<DraftSession>) => {
+    storage?.fail('setItem', 'QuotaExceededError');
+    const session = newDraft({ storage, userId: 'm1', page }, source, { metadata, content });
+    session.edit({ metadata, content });
+    return session;
+  };
+
+  it.each(['blocked', 'full'])('warns and is cleared when storage is %s', (kind) => {
+    const { environment } = fakeEnvironment();
+    const storage = kind === 'full' ? fakeStorage() : null;
+    const page = new Set<DraftSession>();
+    const session = unstored(storage, page);
+    expect(hasUnsavedDrafts(storage, 'm1', page)).toBe(true);
+    expect(hasUnsavedDrafts(storage, 'm2', page)).toBe(false);
+    signOutDrafts(storage, 'm1', environment, page);
+    expect(session.record).toBeNull();
+    expect(hasUnsavedDrafts(storage, 'm1', page)).toBe(false);
+  });
+
+  it('is found on the page without passing one in', () => {
+    const { environment } = fakeEnvironment();
+    const session = newDraft({ storage: null, userId: 'm3' }, source, { metadata, content });
+    expect(hasUnsavedDrafts(null, 'm3')).toBe(false);
+    session.edit({ metadata, content });
+    expect(hasUnsavedDrafts(null, 'm3')).toBe(true);
+    signOutDrafts(null, 'm3', environment);
+    expect(session.record).toBeNull();
+  });
+
+  it('stops counting once saved or released', () => {
+    const page = new Set<DraftSession>();
+    const saved = unstored(null, page);
+    const { attemptId } = saved.beginSave({ operation: 'create', target: '', body: {} as never })!;
+    saved.settle(attemptId, {
+      status: 201,
+      data: { document: { id: 'd' }, revision: { version: 1 } }
+    });
+    expect(hasUnsavedDrafts(null, 'm1', page)).toBe(false);
+    const left = unstored(null, page);
+    left.release();
+    expect(hasUnsavedDrafts(null, 'm1', page)).toBe(false);
+  });
+});
+
+describe('asynchronous delivery', () => {
+  it('a listening tab removes a write made before the signal reached it', () => {
+    const { storage, session } = setup();
+    const { environment, flush } = fakeEnvironment({ deferred: true });
+    watchSignOut('u1', () => session.discard(), environment);
+    // The marker cannot be written, so only the signal can stop the tab.
+    storage.fail('setItem', 'QuotaExceededError');
+    signOutDrafts(storage, 'u1', environment);
+    storage.fail('setItem', null);
+    session.edit({ metadata, content });
+    expect(draftKeys(storage, 'u1')).toHaveLength(1);
+    flush();
+    expect(session.record).toBeNull();
+    expect(draftKeys(storage, 'u1')).toEqual([]);
   });
 });
 

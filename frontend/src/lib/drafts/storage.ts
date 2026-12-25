@@ -3,6 +3,7 @@
 import { isMemberConflict, isPasswordChangeGate, type ApiError } from '#lib/api/client.ts';
 import type { Draft, Metadata, Operation } from '../editor/draft-state.ts';
 import type { SaveBody } from '../editor/request-builder.ts';
+import { canonical } from '../history/diff.ts';
 
 export type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 
@@ -26,7 +27,12 @@ export type DraftSource = {
   expected_version: number | null;
 };
 
-type RecoveredFrom = { draft_id: string; writer_tab_id: string; draft_generation: number };
+// The original as it was at Open. updated_at moves on every write by its tab, so a save started
+// there since shows even after it has settled and left no pending_request.
+type RecoveredFrom = Pick<
+  DraftRecord,
+  'draft_id' | 'writer_tab_id' | 'draft_generation' | 'updated_at'
+>;
 
 export type DraftRecord = DraftSource & {
   schema_version: 1;
@@ -47,7 +53,12 @@ export type TabContext = {
   storage: DraftStorage | null;
   userId: string;
   writerTabId?: string;
+  page?: PageDrafts;
 };
+
+// The sessions this page holds. Storage cannot show a draft it refused, so sign out looks here too.
+export type PageDrafts = Set<DraftSession>;
+export const pageDrafts: PageDrafts = new Set();
 
 export type SaveOutcome = {
   // null when no response arrived.
@@ -165,10 +176,25 @@ export class DraftSession {
   #storage: DraftStorage | null;
   #record: DraftRecord | null;
   #attempt = 0;
+  // Set by a clean save: nothing is unsaved until something changes.
+  #clean = false;
+  #page: PageDrafts;
 
-  constructor(storage: DraftStorage | null, record: DraftRecord) {
+  constructor(storage: DraftStorage | null, record: DraftRecord, page: PageDrafts = pageDrafts) {
     this.#storage = storage;
     this.#record = record;
+    this.#page = page;
+    page.add(this);
+  }
+
+  // Unsaved work that may exist in memory alone.
+  get unstored(): boolean {
+    return this.#record !== null && !this.#clean && this.autosaveUnavailable;
+  }
+
+  // The editor calls this when it closes: the stored draft stays, the in-memory one is gone.
+  release(): void {
+    this.#page.delete(this);
   }
 
   // Null once the draft was discarded, by the member or by a sign out.
@@ -179,6 +205,8 @@ export class DraftSession {
   // Every local edit, including undo and redo.
   edit(changes: { metadata: Metadata; content: StoredContent; expected_version?: number }): void {
     if (!this.#record) return;
+    if (this.#clean && sameAsSaved(this.#record, changes)) return;
+    this.#clean = false;
     this.#record = {
       ...this.#record,
       ...changes,
@@ -198,6 +226,7 @@ export class DraftSession {
       draft_generation: this.#record.draft_generation
     };
     this.#record = { ...this.#record, pending_request: pending };
+    this.#clean = false;
     this.write();
     return this.#record ? { attemptId: ++this.#attempt, request: pending } : null;
   }
@@ -241,6 +270,11 @@ export class DraftSession {
     if (unchanged && !pending.unsaved_jd_text) {
       this.#remove();
       this.#removeOriginal();
+      // That draft is finished. A later edit starts another, tied to no earlier one.
+      const { draft_id, claimed_at } = fresh();
+      this.#record = { ...this.#record, draft_id, claimed_at };
+      delete this.#record.recovered_from;
+      this.#clean = true;
       return;
     }
     // Only the job description is left over, so nothing else may ask to be refreshed again.
@@ -261,7 +295,9 @@ export class DraftSession {
       if (this.#signedOut()) return;
       let record = this.#record;
       const stored = readRecord(storage, userId, record.draft_id);
-      const now = new Date().toISOString();
+      // Strictly later than the last write, even within one millisecond or after a clock step.
+      const later = Math.max(Date.now(), Date.parse(record.updated_at) + 1);
+      const now = new Date(later).toISOString();
       if (stored && stored.writer_tab_id !== record.writer_tab_id) {
         record = { ...record, draft_id: randomId(), claimed_at: now };
       }
@@ -272,7 +308,7 @@ export class DraftSession {
       // A sign out that ran between the check and the write must not leave this key behind.
       if (storage.getItem(marker) !== record.signout_epoch) {
         storage.removeItem(key);
-        this.#record = null;
+        this.#drop();
         return;
       }
       this.autosaveUnavailable = false;
@@ -287,7 +323,12 @@ export class DraftSession {
   // when it returns.
   discard(): void {
     this.#remove();
+    this.#drop();
+  }
+
+  #drop(): void {
     this.#record = null;
+    this.#page.delete(this);
   }
 
   // Drops the draft if a sign out happened since this session began.
@@ -307,31 +348,45 @@ export class DraftSession {
 
   #remove(): void {
     const record = this.#record;
-    if (record) this.#removeIfOwned(record.draft_id, record.writer_tab_id);
+    if (!record) return;
+    this.#removeIf(record.draft_id, (stored) => stored.writer_tab_id === record.writer_tab_id);
   }
 
-  // The draft this one was recovered from, unless its tab has touched it since.
+  // The draft this one was recovered from, unless its tab has written it since.
   #removeOriginal(): void {
     const from = this.#record?.recovered_from;
-    if (from) this.#removeIfOwned(from.draft_id, from.writer_tab_id, from.draft_generation);
+    if (!from) return;
+    this.#removeIf(
+      from.draft_id,
+      (stored) =>
+        stored.writer_tab_id === from.writer_tab_id &&
+        stored.draft_generation === from.draft_generation &&
+        stored.updated_at === from.updated_at
+    );
   }
 
-  #removeIfOwned(draftId: string, writer: string, generation?: number): void {
+  #removeIf(draftId: string, unchanged: (stored: DraftRecord) => boolean): void {
     const storage = this.#storage;
     const userId = this.#record?.user_id;
     if (!storage || !userId) return;
     try {
       const stored = readRecord(storage, userId, draftId);
-      if (
-        stored?.writer_tab_id === writer &&
-        (generation === undefined || stored.draft_generation === generation)
-      ) {
-        storage.removeItem(draftPrefix(userId) + draftId);
-      }
+      if (stored && unchanged(stored)) storage.removeItem(draftPrefix(userId) + draftId);
     } catch (error) {
       ignoreBlocked(error);
     }
   }
+}
+
+function sameAsSaved(
+  record: DraftRecord,
+  changes: { metadata: Metadata; content: StoredContent; expected_version?: number }
+): boolean {
+  const { metadata, content, expected_version } = record;
+  return (
+    canonical({ expected_version, ...changes }) ===
+    canonical({ expected_version, metadata, content })
+  );
 }
 
 function withoutRefresh(content: StoredContent): StoredContent {
@@ -356,13 +411,26 @@ function currentEpoch(context: TabContext): string | null {
   }
 }
 
+function fresh() {
+  return { draft_id: randomId(), claimed_at: new Date().toISOString() };
+}
+
 function claim(context: TabContext) {
   return {
-    draft_id: randomId(),
+    ...fresh(),
     writer_tab_id: context.writerTabId ?? pageWriterTabId,
-    claimed_at: new Date().toISOString(),
     signout_epoch: currentEpoch(context)
   };
+}
+
+export function hasUnstoredDraft(userId: string, page: PageDrafts = pageDrafts): boolean {
+  return [...page].some((session) => session.unstored && session.record?.user_id === userId);
+}
+
+export function discardPageDrafts(userId: string, page: PageDrafts = pageDrafts): void {
+  for (const session of [...page]) {
+    if (session.record?.user_id === userId) session.discard();
+  }
 }
 
 // A new editing session. Nothing is stored until the first edit or save.
@@ -371,7 +439,7 @@ export function newDraft(
   source: DraftSource,
   draft: { metadata: Metadata; content: StoredContent }
 ): DraftSession {
-  return new DraftSession(context.storage, {
+  const record: DraftRecord = {
     ...source,
     ...draft,
     ...claim(context),
@@ -380,7 +448,8 @@ export function newDraft(
     draft_generation: 0,
     updated_at: new Date().toISOString(),
     pending_request: null
-  });
+  };
+  return new DraftSession(context.storage, record, context.page);
 }
 
 // Open in the recovery picker: fork at once, so two tabs never share a key.
@@ -395,7 +464,7 @@ export function openDraft(context: TabContext, draftId: string): DraftSession | 
     return null;
   }
   if (!source || source.signout_epoch !== currentEpoch(context)) return null;
-  const session = new DraftSession(storage, {
+  const record: DraftRecord = {
     ...source,
     ...claim(context),
     // The epoch just checked: reading it again could adopt a sign out that landed in between.
@@ -403,9 +472,11 @@ export function openDraft(context: TabContext, draftId: string): DraftSession | 
     recovered_from: {
       draft_id: source.draft_id,
       writer_tab_id: source.writer_tab_id,
-      draft_generation: source.draft_generation
+      draft_generation: source.draft_generation,
+      updated_at: source.updated_at
     }
-  });
+  };
+  const session = new DraftSession(storage, record, context.page);
   session.write();
   return session;
 }

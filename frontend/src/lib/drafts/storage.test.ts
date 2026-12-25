@@ -314,6 +314,58 @@ describe('pending request', () => {
     }
   });
 
+  it.each(['is still pending', 'was rejected'])(
+    'keeps the recovered original once its tab starts a save that %s',
+    (state) => {
+      const { tabA, tabB, session } = setup();
+      session.edit({ metadata, content });
+      const fork = openDraft(tabB, session.record!.draft_id)!;
+      const theirs = session.beginSave(request)!;
+      if (state === 'was rejected') session.settle(theirs.attemptId, { status: 400 });
+      const { attemptId } = fork.beginSave(request)!;
+      fork.settle(attemptId, saved);
+      expect(keys(tabA)).toEqual([draftPrefix('u1') + session.record!.draft_id]);
+    }
+  );
+
+  it('after a clean save, starts no draft until something changes', () => {
+    const { tabA, tabB, session } = setup();
+    session.edit({ metadata, content });
+    const originalId = session.record!.draft_id;
+    const fork = openDraft(tabB, originalId)!;
+    const forkId = fork.record!.draft_id;
+    const { attemptId } = fork.beginSave(request)!;
+    fork.settle(attemptId, saved);
+    expect(fork.record!.recovered_from).toBeUndefined();
+
+    fork.edit({ metadata, content });
+    expect(keys(tabA)).toEqual([]);
+
+    fork.edit({ metadata: { ...metadata, title: 'next' }, content });
+    expect(fork.record!.draft_id).not.toBe(forkId);
+    expect(keys(tabA)).toHaveLength(1);
+    expect(stored(tabA, fork).recovered_from).toBeUndefined();
+    // Edits made after that keep the same draft.
+    const nextId = fork.record!.draft_id;
+    fork.edit({ metadata, content });
+    expect(fork.record!.draft_id).toBe(nextId);
+    expect(keys(tabA)).toHaveLength(1);
+  });
+
+  it('after a clean save, a second save cannot delete the original', () => {
+    const { tabA, tabB, session } = setup();
+    session.edit({ metadata, content });
+    const original = stored(tabA, session);
+    const fork = openDraft(tabB, session.record!.draft_id)!;
+    const first = fork.beginSave(request)!;
+    fork.settle(first.attemptId, saved);
+    const key = draftPrefix('u1') + original.draft_id;
+    tabA.storage!.setItem(key, JSON.stringify(original));
+    const second = fork.beginSave(request)!;
+    fork.settle(second.attemptId, saved);
+    expect(keys(tabA)).toEqual([key]);
+  });
+
   it('ignores a response that arrives after discard', () => {
     const { tabA, session } = setup();
     const { attemptId } = session.beginSave(request)!;

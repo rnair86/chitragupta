@@ -1,6 +1,15 @@
 // Explicit sign out and the draft tabs that must hear about it (rest-routes.md 10.7). An expired
 // session never comes here, so its drafts stay for the next sign in.
-import { draftKeys, ignoreBlocked, signOutKey, type DraftStorage } from './storage.ts';
+import {
+  discardPageDrafts,
+  draftKeys,
+  hasUnstoredDraft,
+  ignoreBlocked,
+  pageDrafts,
+  signOutKey,
+  type DraftStorage,
+  type PageDrafts
+} from './storage.ts';
 
 export type AuthChannel = {
   postMessage(message: unknown): void;
@@ -41,13 +50,29 @@ export function watchSignOut(
   };
 }
 
-export function hasUnsavedDrafts(storage: DraftStorage | null, userId: string): boolean {
+export function hasUnsavedDrafts(
+  storage: DraftStorage | null,
+  userId: string,
+  page: PageDrafts = pageDrafts
+): boolean {
+  if (hasUnstoredDraft(userId, page)) return true;
   if (!storage) return false;
   try {
     return draftKeys(storage, userId).length > 0;
   } catch (error) {
     ignoreBlocked(error);
     return false;
+  }
+}
+
+// The broadcast only reaches open tabs sooner. The sweeps and the marker must run without it.
+function broadcast(userId: string, environment: AuthEnvironment): void {
+  try {
+    const channel = environment.createChannel();
+    channel.postMessage({ type: 'signout', userId });
+    channel.close();
+  } catch (error) {
+    console.warn('Could not tell other tabs about the sign out', error);
   }
 }
 
@@ -64,11 +89,11 @@ function attempt(action: () => void): void {
 export function signOutDrafts(
   storage: DraftStorage | null,
   userId: string,
-  environment: AuthEnvironment = browserEnvironment()
+  environment: AuthEnvironment = browserEnvironment(),
+  page: PageDrafts = pageDrafts
 ): void {
-  const channel = environment.createChannel();
-  channel.postMessage({ type: 'signout', userId });
-  channel.close();
+  broadcast(userId, environment);
+  discardPageDrafts(userId, page);
   if (!storage) return;
   const sweep = () =>
     attempt(() => draftKeys(storage, userId).forEach((key) => storage.removeItem(key)));

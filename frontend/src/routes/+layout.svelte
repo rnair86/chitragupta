@@ -433,8 +433,8 @@
   >
     <h2 id="signout-drafts-title" class="confirm-title">Sign out and delete unsaved drafts?</h2>
     <p id="signout-drafts-body" class="confirm-body">
-      You have resume edits that are not saved. They are stored only in this browser, and signing
-      out deletes them.
+      You have resume edits that are not saved. They exist only in this browser, and signing out
+      deletes them.
     </p>
     <div class="confirm-actions">
       <button type="button" class="button" bind:this={draftCancelEl} onclick={cancelSignOut}>
