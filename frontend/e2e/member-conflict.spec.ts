@@ -490,7 +490,9 @@ test.describe('member-mismatch refusals on writes', () => {
     );
     const guards = await open(page, '/documents/doc-1');
     await page.getByTestId('download-pdf').click();
-    await expectReload(page.getByTestId('export-error'));
+    await expectReload(page.getByTestId('document-refused'));
+    // Nothing of the member stays beside the notice.
+    await expect(page.getByTestId('document-provenance')).toHaveCount(0);
     guards.assertClean();
   });
 });
