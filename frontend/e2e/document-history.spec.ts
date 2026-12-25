@@ -556,9 +556,13 @@ test('an export answered after a refusal redeems nothing', async ({ page }) => {
   await openTwoRevisions(page, `Late export ${test.info().project.name}`);
   let answer = () => {};
   const held = new Promise<void>((resolve) => (answer = resolve));
+  let answered = () => {};
+  const handled = new Promise<void>((resolve) => (answered = resolve));
   await page.route('**/api/v1/documents/*/export', async (route) => {
     await held;
-    await route.fulfill({ json: { download_url: '/dl/e2e-fictional' } });
+    // WebKit on Linux cancels the request when the reload starts, leaving nothing to answer.
+    await route.fulfill({ json: { download_url: '/dl/e2e-fictional' } }).catch(() => {});
+    answered();
   });
   await page.route('**/api/v1/documents/*?version=1', (route) => route.fulfill(memberRefusal));
   const redeemed: string[] = [];
@@ -570,9 +574,8 @@ test('an export answered after a refusal redeems nothing', async ({ page }) => {
   await page.getByTestId('document-compare-open').click();
   await expectNothingLeft(page, ['Late export']);
 
-  const answered = page.waitForResponse('**/api/v1/documents/*/export');
   answer();
-  await answered;
+  await handled;
   // Long enough for the page to have acted on the answer.
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
   expect(redeemed).toEqual([]);
