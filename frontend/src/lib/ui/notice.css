@@ -71,6 +71,13 @@
   font-weight: 600;
 }
 
+/* A second action stacks under the first. */
+@media (min-width: 601px) {
+  .notice-action + .notice-action {
+    grid-column: 3;
+  }
+}
+
 /* Phones: the action drops beneath the text instead of squeezing it into a third column. */
 @media (max-width: 600px) {
   .notice {
