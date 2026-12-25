@@ -431,3 +431,30 @@ test('discarding after a stale save removes the stored draft', async ({ page }, 
   expect((await read(page, before.document.id)).document.version).toBe(1);
   guards.assertClean();
 });
+
+test('edits made through a version address stay reachable after a save', async ({
+  page
+}, testInfo) => {
+  const before = await openCopy(page, `Versioned ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  const title = editor.getByLabel('Title', { exact: true });
+  await page.goto(`${getBaseURL()}/documents/${before.document.id}?version=1`);
+  await page.getByRole('button', { name: 'Edit Resume' }).click();
+
+  await title.fill('Saved title');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('save-status')).toHaveText('Saved as revision 2.');
+  await expect(page.getByTestId('document-provenance')).toContainText('Revision 2');
+
+  await title.fill('Still unsaved');
+  await editor.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Continue Editing' }).click();
+  await expect(title).toHaveValue('Still unsaved');
+
+  // An older revision shown behind kept edits must not hide the way back to them.
+  await editor.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('link', { name: /^Revision 1\b/ }).click();
+  await expect(page.getByTestId('document-provenance')).toContainText('Revision 1');
+  await page.getByRole('button', { name: 'Continue Editing' }).click();
+  await expect(title).toHaveValue('Still unsaved');
+});

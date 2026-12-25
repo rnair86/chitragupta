@@ -41,6 +41,8 @@ export type FieldRow = Value & Pick<FieldDefinition, 'key' | 'label' | 'kind' | 
 export type HighlightRow = Value & {
   id: string;
   selected: boolean;
+  // A save would drop it: the entry is read from the profile, which no longer has it.
+  removed: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
 };
@@ -124,7 +126,8 @@ type EntrySource = {
 };
 
 // The values before any override: live when a save would read the profile, else as the base took
-// them. An entry the profile no longer has falls back to the base.
+// them. An entry the profile no longer has falls back to the base, and to nothing when a save since
+// has left it out of the base too.
 function entrySource(
   state: DraftState,
   draft: DraftEntry | undefined,
@@ -132,15 +135,16 @@ function entrySource(
   live: ProfileEntry | undefined
 ): EntrySource {
   if (live && (!draft || !base || entryNeedsRefresh(state, draft))) return live;
-  const taken = new Map(base!.source?.highlights?.map((h) => [h.id, h.text]));
+  if (!base) return { data: {}, display_style: 'full', is_featured: false };
+  const taken = new Map(base.source?.highlights?.map((h) => [h.id, h.text]));
   return {
     data: {
-      ...base!.data,
-      ...base!.source?.fields,
-      highlights: highlightsOf(base!.data).map((h) => ({ ...h, text: taken.get(h.id) ?? h.text }))
+      ...base.data,
+      ...base.source?.fields,
+      highlights: highlightsOf(base.data).map((h) => ({ ...h, text: taken.get(h.id) ?? h.text }))
     },
-    display_style: base!.source?.display_style ?? base!.display_style,
-    is_featured: base!.source?.is_featured ?? base!.is_featured
+    display_style: base.source?.display_style ?? base.display_style,
+    is_featured: base.source?.is_featured ?? base.is_featured
   };
 }
 
@@ -160,9 +164,14 @@ function highlightRows(
     ].map((h) => [h.id, h.text])
   );
   const off = [...known.keys()].filter((id) => !draft.highlightIds.includes(id));
+  const kept =
+    live && entryNeedsRefresh(state, draft)
+      ? new Set(highlightsOf(live.data).map((h) => h.id))
+      : null;
   const last = draft.highlightIds.length - 1;
   return [...draft.highlightIds, ...off].map((id, i) => {
-    const selected = i <= last;
+    const removed = kept !== null && !kept.has(id);
+    const selected = i <= last && !removed;
     const row = valueOf(
       state,
       profile,
@@ -175,6 +184,7 @@ function highlightRows(
       ...(selected && row.value.trim() === '' && { error: 'A highlight cannot be empty.' }),
       id,
       selected,
+      removed,
       canMoveUp: selected && i > 0,
       canMoveDown: selected && i < last
     };
@@ -265,6 +275,7 @@ function sectionRow(
   const frozen = base?.source?.title ?? base?.title;
   const source =
     draft && base && !titleNeedsRefresh(state, draft) ? frozen : (live?.title ?? frozen);
+  const gone = !live && !base;
   const title = valueOf(
     state,
     profile,
@@ -273,16 +284,20 @@ function sectionRow(
     source ?? ''
   );
   const included = draft?.included ?? false;
+  // An unchecked row that neither side has any more has nothing to show or send.
+  const drafted = (draft?.entries ?? []).filter(
+    (e) => e.included || baseEntry(state, e.id) || liveEntry(profile, e.id)
+  );
   const extras = (live?.entries ?? []).filter((e) => !held.has(e.id));
   const entries = !included
     ? []
     : [
-        ...draft!.entries.map((e) => entryRow(state, profile, entryType, e.id, e)),
+        ...drafted.map((e) => entryRow(state, profile, entryType, e.id, e)),
         ...extras.map((e) => entryRow(state, profile, entryType, e.id, undefined))
       ];
   return {
     id,
-    name: title.value,
+    name: title.value || (gone ? 'removed section' : ''),
     title: {
       ...title,
       ...(title.value.trim() === '' && { error: 'A section title cannot be empty.' })
@@ -298,8 +313,11 @@ export function editorRows(state: DraftState, profile: ProfileData): SectionRow[
   const { sections } = state.draft;
   const drafted = new Set(sections.map((s) => s.id));
   const held = new Set(sections.flatMap((s) => s.entries.map((e) => e.id)));
+  const shown = sections.filter(
+    (s) => s.included || baseSection(state, s.id) || liveSection(profile, s.id)
+  );
   return moves([
-    ...sections.map((s) => sectionRow(state, profile, s.id, s, held)),
+    ...shown.map((s) => sectionRow(state, profile, s.id, s, held)),
     ...profile.sections
       .filter((s) => !drafted.has(s.id))
       .map((s) => sectionRow(state, profile, s.id, undefined, held))

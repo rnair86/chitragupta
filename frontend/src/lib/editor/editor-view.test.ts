@@ -244,3 +244,81 @@ describe('describeUnit', () => {
     expect(isStaleVersion(409, conflict('expected_version'))).toBe(true);
   });
 });
+
+describe('profile rows that have gone', () => {
+  const holderOf = (highlightId: string) => {
+    for (const s of created().sections) {
+      const e = s.entries.find((e) =>
+        (e.data.highlights as { id: string }[] | undefined)?.some((h) => h.id === highlightId)
+      );
+      if (e) return { sectionId: s.section_id, entryId: e.entry_id };
+    }
+    throw new Error('highlight not carried');
+  };
+
+  // A save without the entry, with newer metadata typed before the revision was read back.
+  function readBackWithout(state: DraftState, entryId: string) {
+    const newer = run(state, { type: 'metadata', changes: { title: 'Newer' } });
+    const content = created();
+    for (const s of content.sections) s.entries = s.entries.filter((e) => e.entry_id !== entryId);
+    return afterSave(newer, { documentId: 'doc', version: 2, content, jdText: '' }, false);
+  }
+
+  it('leaves out an unchecked entry that neither the base nor the profile has', () => {
+    const { sectionId, entryId } = holderOf(BATCH);
+    const off = run(open(), { type: 'toggle', sectionId, entryId, on: false });
+    const gone = deleteEntry(profile(), entryId);
+    const rows = section(readBackWithout(off, entryId), sectionId, gone).entries;
+    expect(rows.map((e) => e.id)).not.toContain(entryId);
+  });
+
+  it('keeps a checked one so that it can be unchecked', () => {
+    const { sectionId, entryId } = holderOf(BATCH);
+    const gone = deleteEntry(profile(), entryId);
+    const row = entry(readBackWithout(open(), entryId), sectionId, entryId, gone);
+    expect(row).toMatchObject({ included: true, removed: true });
+  });
+
+  it('shows a carried highlight the refreshed request drops as off and removed', () => {
+    const { sectionId, entryId } = holderOf(BATCH);
+    const fresh = '01960a3e-a000-7c00-8000-000000000399';
+    const data = profile();
+    liveEntry(data, entryId).data.highlights = [{ id: fresh, text: 'Added later' }];
+    const state = editDraft(
+      open(),
+      { type: 'toggle', sectionId, entryId, highlightId: fresh, on: true },
+      data
+    );
+
+    const rows = entry(state, sectionId, entryId, data).highlights;
+    expect(rows.find((h) => h.id === BATCH)).toMatchObject({ selected: false, removed: true });
+    expect(rows.find((h) => h.id === fresh)).toMatchObject({ selected: true, removed: false });
+
+    const built = buildSaveRequest(state, data, 'key');
+    if (!built.ok) throw new Error('not built');
+    const sent = built.body.content.sections
+      .flatMap((s) => s.entries)
+      .find((e) => e.entry_id === entryId);
+    expect(sent?.highlight_ids).toEqual(rows.filter((h) => h.selected).map((h) => h.id));
+  });
+
+  it('sends a toggle alone as carried, with nothing to refresh', () => {
+    const { sectionId, entryId } = holderOf(BATCH);
+    const state = run(open(), { type: 'toggle', sectionId, entryId, on: false });
+    const built = buildSaveRequest(state, profile(), 'key');
+    if (!built.ok) throw new Error('not built');
+    const { basics, sections } = built.body.content;
+    expect(basics).toMatchObject({ refresh_contact: false, refresh_introduction: false });
+    expect(basics.expected_contact).toBeUndefined();
+    expect(basics.expected_introduction).toBeUndefined();
+    for (const s of sections) {
+      expect(s.refresh_title).toBe(false);
+      expect(s.expected_section_title).toBeUndefined();
+      for (const e of s.entries) {
+        expect(e.refresh).toBe(false);
+        expect(e.expected_entry).toBeUndefined();
+      }
+    }
+    expect(sections.flatMap((s) => s.entries).map((e) => e.entry_id)).not.toContain(entryId);
+  });
+});

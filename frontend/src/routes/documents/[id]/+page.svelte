@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { goto, invalidateAll } from '$app/navigation';
+  import { goto, invalidateAll, refreshAll } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import ResumeEditor from '#lib/editor/ResumeEditor.svelte';
@@ -65,9 +65,19 @@
     if (!keep) editing = null;
   }
 
+  // A version address would now name an older revision than the one just saved.
+  async function showSaved() {
+    if (!page.url.searchParams.has('version')) return refreshAll();
+    await goto(resolve('/documents/[id]', { id: page.params.id! }), {
+      refreshAll: true,
+      replace: true,
+      reset: false
+    });
+  }
+
   async function reloadDocument() {
     closeEditor(false);
-    await goto(resolve('/documents/[id]', { id: page.params.id! }), { invalidateAll: true });
+    await goto(resolve('/documents/[id]', { id: page.params.id! }), { refreshAll: true });
   }
 
   const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
@@ -198,7 +208,7 @@
           <time datetime={view.revision.created_at}>{formatTime(view.revision.created_at)}</time>
         </p>
       </div>
-      {#if canEdit && !showEditor && (data.profile || editor)}
+      {#if !showEditor && (editor || (canEdit && data.profile))}
         <button type="button" class="button edit" data-testid="edit-resume" onclick={openEditor}>
           {editor ? 'Continue Editing' : 'Edit Resume'}
         </button>
@@ -357,7 +367,7 @@
         view={editor.view}
         profile={editor.profile}
         memberId={editor.memberId}
-        onSaved={() => void invalidateAll()}
+        onSaved={() => void showSaved()}
         onReload={() => void reloadDocument()}
         onClose={closeEditor}
       />

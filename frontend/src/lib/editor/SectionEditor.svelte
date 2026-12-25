@@ -255,6 +255,7 @@
                         type="checkbox"
                         aria-label="Include highlight {i + 1}"
                         checked={highlight.selected}
+                        disabled={highlight.removed}
                         onchange={(event) =>
                           toggle(event, { entryId: entry.id, highlightId: highlight.id })}
                       />
@@ -286,6 +287,11 @@
                         {/if}
                       {:else}
                         <p class="left-off">{highlight.value}</p>
+                        {#if highlight.removed}
+                          <p class="field-hint">
+                            No longer in your profile, so saving leaves it off.
+                          </p>
+                        {/if}
                       {/if}
                     </div>
                     {#if highlight.selected}
