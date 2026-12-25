@@ -69,9 +69,8 @@
   }
 
   let resumeEditor = $state<ReturnType<typeof ResumeEditor> | null>(null);
-  // Closed, the editor is only held when it has edits; open, it says for itself.
-  const unsavedEdits = () =>
-    editor !== null && (!editorOpen || (resumeEditor?.hasUnsavedEdits() ?? false));
+  // The editor stays mounted while closed, so it answers for both.
+  const unsavedEdits = () => editor !== null && (resumeEditor?.hasUnsavedEdits() ?? false);
 
   let navigations = 0;
   beforeNavigate((navigation) => {
