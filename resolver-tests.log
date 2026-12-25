@@ -1,0 +1,160 @@
+=== RUN   TestResolveBrowserDraftReorderOnlyKeepsCarriedTextByteForByte
+--- PASS: TestResolveBrowserDraftReorderOnlyKeepsCarriedTextByteForByte (0.01s)
+=== RUN   TestResolveBrowserDraftCarriesOverriddenContentAfterSourcesAreDeleted
+--- PASS: TestResolveBrowserDraftCarriesOverriddenContentAfterSourcesAreDeleted (0.00s)
+=== RUN   TestResolveBrowserDraftCreateMatchesFreezeResume
+--- PASS: TestResolveBrowserDraftCreateMatchesFreezeResume (0.00s)
+=== RUN   TestResolveBrowserDraftRefreshTakesLiveTextAndKeepsOverrides
+--- PASS: TestResolveBrowserDraftRefreshTakesLiveTextAndKeepsOverrides (0.00s)
+=== RUN   TestResolveBrowserDraftRefreshesOneUnitAtATime
+--- PASS: TestResolveBrowserDraftRefreshesOneUnitAtATime (0.00s)
+=== RUN   TestResolveBrowserDraftCarriedHighlightSelection
+--- PASS: TestResolveBrowserDraftCarriedHighlightSelection (0.00s)
+=== RUN   TestResolveBrowserDraftDropsDeletedHighlightsOnRefresh
+--- PASS: TestResolveBrowserDraftDropsDeletedHighlightsOnRefresh (0.00s)
+=== RUN   TestResolveBrowserDraftProfileReorderDoesNotConflict
+--- PASS: TestResolveBrowserDraftProfileReorderDoesNotConflict (0.00s)
+=== RUN   TestResolveBrowserDraftRefreshesAMovedEntryInPlace
+--- PASS: TestResolveBrowserDraftRefreshesAMovedEntryInPlace (0.00s)
+=== RUN   TestResolveBrowserDraftCollectsEverySourceConflict
+--- PASS: TestResolveBrowserDraftCollectsEverySourceConflict (0.00s)
+=== RUN   TestResolveBrowserDraftConflictsMatchTheContractExample
+--- PASS: TestResolveBrowserDraftConflictsMatchTheContractExample (0.00s)
+=== RUN   TestResolveBrowserDraftConflictsOnRemovedSourcesProvenByTheBase
+--- PASS: TestResolveBrowserDraftConflictsOnRemovedSourcesProvenByTheBase (0.00s)
+=== RUN   TestResolveBrowserDraftExpectedCustomFieldsCompareCanonically
+--- PASS: TestResolveBrowserDraftExpectedCustomFieldsCompareCanonically (0.00s)
+=== RUN   TestResolveBrowserDraftUnknownIDs
+--- PASS: TestResolveBrowserDraftUnknownIDs (0.00s)
+=== RUN   TestResolveBrowserDraftPlacement
+--- PASS: TestResolveBrowserDraftPlacement (0.00s)
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/variant_changed
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/variant_removed
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/headline_override_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/contact_expectation
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/introduction_expectation
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/title_override_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/title_expectation
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/new_section
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/new_entry
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/new_highlight
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/display_style_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/field_override_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/highlight_override_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/entry_expectation
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/featured_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/summary_override_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/create
+--- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/variant_changed (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/variant_removed (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/headline_override_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/contact_expectation (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/introduction_expectation (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/title_override_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/title_expectation (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/new_section (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/new_entry (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/new_highlight (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/display_style_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/field_override_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/highlight_override_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/entry_expectation (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/featured_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/summary_override_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/create (0.00s)
+=== RUN   TestResolveBrowserDraftValidatesOverridesOnCarriedEntries
+--- PASS: TestResolveBrowserDraftValidatesOverridesOnCarriedEntries (0.00s)
+=== RUN   TestResolveBrowserDraftRejectsAnOverrideOfAnUnselectedHighlightOnRefresh
+--- PASS: TestResolveBrowserDraftRejectsAnOverrideOfAnUnselectedHighlightOnRefresh (0.00s)
+=== RUN   TestParseBrowserDraftReadsEveryField
+--- PASS: TestParseBrowserDraftReadsEveryField (0.00s)
+=== RUN   TestParseBrowserDraftRejectsBadShapes
+=== RUN   TestParseBrowserDraftRejectsBadShapes/not_JSON
+=== RUN   TestParseBrowserDraftRejectsBadShapes/not_an_object
+=== RUN   TestParseBrowserDraftRejectsBadShapes/duplicate_name
+=== RUN   TestParseBrowserDraftRejectsBadShapes/unknown_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/basics_missing
+=== RUN   TestParseBrowserDraftRejectsBadShapes/basics_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/unknown_basics_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/refresh_contact_missing
+=== RUN   TestParseBrowserDraftRejectsBadShapes/refresh_introduction_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/variant
+=== RUN   TestParseBrowserDraftRejectsBadShapes/headline
+=== RUN   TestParseBrowserDraftRejectsBadShapes/summary
+=== RUN   TestParseBrowserDraftRejectsBadShapes/contact_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/contact_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/introduction_headline
+=== RUN   TestParseBrowserDraftRejectsBadShapes/sections_missing
+=== RUN   TestParseBrowserDraftRejectsBadShapes/section_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/unknown_section_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/section_id
+=== RUN   TestParseBrowserDraftRejectsBadShapes/section_repeated
+=== RUN   TestParseBrowserDraftRejectsBadShapes/refresh_title
+=== RUN   TestParseBrowserDraftRejectsBadShapes/expected_title
+=== RUN   TestParseBrowserDraftRejectsBadShapes/title_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/title_empty
+=== RUN   TestParseBrowserDraftRejectsBadShapes/entries_missing
+=== RUN   TestParseBrowserDraftRejectsBadShapes/entry_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/unknown_entry_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/unknown_highlight_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/entry_id
+=== RUN   TestParseBrowserDraftRejectsBadShapes/refresh
+=== RUN   TestParseBrowserDraftRejectsBadShapes/expected_entry_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/expected_entry_parts
+=== RUN   TestParseBrowserDraftRejectsBadShapes/expected_entry_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/too_many_sections
+--- PASS: TestParseBrowserDraftRejectsBadShapes (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/not_JSON (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/not_an_object (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/duplicate_name (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/unknown_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/basics_missing (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/basics_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/unknown_basics_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/refresh_contact_missing (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/refresh_introduction_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/variant (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/headline (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/summary (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/contact_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/contact_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/introduction_headline (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/sections_missing (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/section_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/unknown_section_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/section_id (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/section_repeated (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/refresh_title (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/expected_title (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/title_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/title_empty (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/entries_missing (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/entry_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/unknown_entry_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/unknown_highlight_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/entry_id (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/refresh (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/expected_entry_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/expected_entry_parts (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/expected_entry_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/too_many_sections (0.00s)
+=== RUN   TestResolveBrowserDraftCarriesCustomNumbers
+--- PASS: TestResolveBrowserDraftCarriesCustomNumbers (0.00s)
+=== RUN   TestParseBrowserDraftRejectsNumbersItCannotCompare
+--- PASS: TestParseBrowserDraftRejectsNumbersItCannotCompare (0.00s)
+=== RUN   TestResolveBrowserDraftReportsEachKindOfCarriedUnit
+=== RUN   TestResolveBrowserDraftReportsEachKindOfCarriedUnit/contact
+=== RUN   TestResolveBrowserDraftReportsEachKindOfCarriedUnit/introduction
+=== RUN   TestResolveBrowserDraftReportsEachKindOfCarriedUnit/title
+=== RUN   TestResolveBrowserDraftReportsEachKindOfCarriedUnit/entry
+--- PASS: TestResolveBrowserDraftReportsEachKindOfCarriedUnit (0.00s)
+    --- PASS: TestResolveBrowserDraftReportsEachKindOfCarriedUnit/contact (0.00s)
+    --- PASS: TestResolveBrowserDraftReportsEachKindOfCarriedUnit/introduction (0.00s)
+    --- PASS: TestResolveBrowserDraftReportsEachKindOfCarriedUnit/title (0.00s)
+    --- PASS: TestResolveBrowserDraftReportsEachKindOfCarriedUnit/entry (0.00s)
+=== RUN   TestResolveBrowserDraftDeselectsAnOverriddenHighlightOfADeletedEntry
+--- PASS: TestResolveBrowserDraftDeselectsAnOverriddenHighlightOfADeletedEntry (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	1.094s

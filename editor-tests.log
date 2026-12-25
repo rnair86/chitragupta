@@ -1,0 +1,59 @@
+$ vitest run draft-state request-builder --reporter=verbose
+
+ RUN  v5.1.2 <repo>/frontend
+
+ ✓ src/lib/editor/request-builder.test.ts > append > sends a reorder-only save exactly as the contract fixture does 6ms
+ ✓ src/lib/editor/request-builder.test.ts > append > sends jd_text only when it changed 2ms
+ ✓ src/lib/editor/request-builder.test.ts > append > omits jd_text from a stale save and reports the unsaved change 2ms
+ ✓ src/lib/editor/request-builder.test.ts > append > expects the live values of every unit marked for refresh 2ms
+ ✓ src/lib/editor/request-builder.test.ts > append > refreshes a unit whose override was cleared and keeps the other overrides 3ms
+ ✓ src/lib/editor/request-builder.test.ts > append > carries overrides without asking for a refresh 1ms
+ ✓ src/lib/editor/request-builder.test.ts > append > lists carried highlights once their selection or order changes 1ms
+ ✓ src/lib/editor/request-builder.test.ts > append > deselects an overridden highlight of a deleted entry without a refresh 1ms
+ ✓ src/lib/editor/request-builder.test.ts > append > leaves out rows toggled off 1ms
+ ✓ src/lib/editor/request-builder.test.ts > append > drops highlights deleted from a refreshed entry 1ms
+ ✓ src/lib/editor/request-builder.test.ts > append > refreshes the Introduction for another variant 0ms
+ ✓ src/lib/editor/request-builder.test.ts > append > names the units whose source is gone instead of building a request 1ms
+ ✓ src/lib/editor/request-builder.test.ts > append > keeps carried units whose source is gone 0ms
+ ✓ src/lib/editor/request-builder.test.ts > create and copy > resolves every unit of a new resume from the live profile 1ms
+ ✓ src/lib/editor/request-builder.test.ts > create and copy > leaves an empty jd_text out of a new resume 0ms
+ ✓ src/lib/editor/request-builder.test.ts > create and copy > copies from the base version of the source document 0ms
+ ✓ src/lib/editor/request-builder.test.ts > create and copy > sends is_featured and field overrides of a new entry 1ms
+ ✓ src/lib/editor/draft-state.test.ts > createDraft > selects every visible section, entry and highlight of the live profile 4ms
+ ✓ src/lib/editor/draft-state.test.ts > createDraft > needs every unit resolved from the live profile 1ms
+ ✓ src/lib/editor/draft-state.test.ts > openRevision > carries the frozen selection, overrides and versions 2ms
+ ✓ src/lib/editor/draft-state.test.ts > openRevision > keeps the source document of a copy apart from the target 0ms
+ ✓ src/lib/editor/draft-state.test.ts > openRevision > needs no refresh until something asks for one 0ms
+ ✓ src/lib/editor/draft-state.test.ts > toggles > keeps a toggled-off entry, with its edits, for toggling back on 1ms
+ ✓ src/lib/editor/draft-state.test.ts > toggles > adds a section and its entries from the live profile as new units 1ms
+ ✓ src/lib/editor/draft-state.test.ts > toggles > adds an entry only to the section that holds it in the live profile 1ms
+ ✓ src/lib/editor/draft-state.test.ts > toggles > marks an entry for refresh when a highlight the base does not carry is added 1ms
+ ✓ src/lib/editor/draft-state.test.ts > toggles > refuses a highlight the live entry does not have 0ms
+ ✓ src/lib/editor/draft-state.test.ts > toggles > deselects an overridden highlight of a deleted entry without a refresh 1ms
+ ✓ src/lib/editor/draft-state.test.ts > toggles > keeps the override of a highlight that is deselected and selected again 0ms
+ ✓ src/lib/editor/draft-state.test.ts > reordering > moves sections, entries and highlights up and down 1ms
+ ✓ src/lib/editor/draft-state.test.ts > reordering > skips rows that are toggled off 1ms
+ ✓ src/lib/editor/draft-state.test.ts > reordering > does nothing past either end or for an unknown row 0ms
+ ✓ src/lib/editor/draft-state.test.ts > metadata and overrides > edits metadata 0ms
+ ✓ src/lib/editor/draft-state.test.ts > metadata and overrides > sets every kind of override without asking for a refresh 1ms
+ ✓ src/lib/editor/draft-state.test.ts > metadata and overrides > clears an override and marks its unit for refresh 1ms
+ ✓ src/lib/editor/draft-state.test.ts > metadata and overrides > refreshes for a cleared summary, highlight or featured override 1ms
+ ✓ src/lib/editor/draft-state.test.ts > metadata and overrides > refuses to clear an override on a deleted entry but lets the text change 1ms
+ ✓ src/lib/editor/draft-state.test.ts > metadata and overrides > refuses to clear overrides of a deleted section or summary variant 0ms
+ ✓ src/lib/editor/draft-state.test.ts > metadata and overrides > lets an override the base never had be removed from a deleted entry 1ms
+ ✓ src/lib/editor/draft-state.test.ts > summary variant > refreshes the Introduction when it differs from the base 1ms
+ ✓ src/lib/editor/draft-state.test.ts > whole-unit refresh > marks the unit and keeps active overrides 1ms
+ ✓ src/lib/editor/draft-state.test.ts > whole-unit refresh > drops highlights deleted from the live entry, with their overrides 0ms
+ ✓ src/lib/editor/draft-state.test.ts > whole-unit refresh > refuses a deleted source 1ms
+ ✓ src/lib/editor/draft-state.test.ts > history > undoes and redoes edits, counting each one in draft_generation 1ms
+ ✓ src/lib/editor/draft-state.test.ts > history > drops the redo stack on a new edit and ignores empty stacks 1ms
+ ✓ src/lib/editor/draft-state.test.ts > history > records nothing for an edit that changes nothing 1ms
+ ✓ src/lib/editor/draft-state.test.ts > history > keeps the latest 100 steps 12ms
+ ✓ src/lib/editor/draft-state.test.ts > history > never changes the state it was given 1ms
+ ✓ src/lib/editor/draft-state.test.ts > stale saves > is stale once the head moved past the base 1ms
+
+ Test Files  2 passed (2)
+      Tests  49 passed (49)
+   Start at  23:50:56
+   Duration  358ms (import 43%, tests 31%, transform 19%, worker 7%)
+

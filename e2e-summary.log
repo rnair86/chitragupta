@@ -1,0 +1,6 @@
+    [chromium] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+    [chromium] › e2e\profile.spec.ts:1344:1 › a compact role stays compact with every highlight after a reload 
+    [webkit] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+  1 skipped
+  256 passed (6.4m)
+[ELIFECYCLE] Command failed with exit code 1.

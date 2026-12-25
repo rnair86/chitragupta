@@ -1,0 +1,14 @@
+ok  	github.com/rnair86/chitragupta/backend/cmd/chitragupta	12.823s	coverage: 87.9% of statements
+	github.com/rnair86/chitragupta/backend/cmd/gen-openapi		coverage: 0.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/argon2	1.144s	coverage: 92.7% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	21.684s	coverage: 85.4% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	13.821s	coverage: 87.3% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/app	1.790s	coverage: 97.5% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	1.189s	coverage: 98.9% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	2.866s	coverage: 19.6% of statements
+	github.com/rnair86/chitragupta/backend/internal/sandbox/testhelper		coverage: 0.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	53.830s	coverage: 88.1% of statements
+?   	github.com/rnair86/chitragupta/backend/internal/transport/http/web	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	24.529s	coverage: 87.3% of statements
+?   	github.com/rnair86/chitragupta/backend/seeddata	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/templates	5.525s	coverage: 100.0% of statements
