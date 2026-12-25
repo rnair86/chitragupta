@@ -173,6 +173,28 @@ func TestSaveResumeCreateAppendAndCopy(t *testing.T) {
 	}
 }
 
+// The new revision keeps the overrides it was themed with, which a later head change cannot alter.
+func TestSaveResumeStoresTheHeadsThemeOverridesOnTheRevision(t *testing.T) {
+	env := newSaveEnv(t, Options{})
+	created, _ := env.mustSave(createInput(""))
+	id := created.Document.ID
+	first := env.store.revisions[documentVersionKey{id, 1}]
+	if first.ThemeOverridesJSON != "{}" || first.RequestKey != "" || first.RequestHash != "" {
+		t.Errorf("new revision = %+v, want empty overrides and no retry key", first)
+	}
+
+	head := env.store.documents[id]
+	head.ThemeOverridesJSON = `{"colors":{"accent":"#123456"}}`
+	env.store.documents[id] = head
+	env.mustSave(`{"schema_version":1,"document_id":"` + id + `","expected_version":1,` + selectWork("") + `}`)
+	copied, _ := env.mustSave(`{"schema_version":1,"base_document_id":"` + id + `","title":"Globex",` + selectWork("") + `}`)
+	for name, key := range map[string]documentVersionKey{"append": {id, 2}, "copy": {copied.Document.ID, 1}} {
+		if got := env.store.revisions[key].ThemeOverridesJSON; got != head.ThemeOverridesJSON {
+			t.Errorf("%s overrides = %q, want the head's", name, got)
+		}
+	}
+}
+
 func TestSaveResumeTargetErrors(t *testing.T) {
 	env := newSaveEnv(t, Options{})
 	created, _ := env.mustSave(createInput(""))

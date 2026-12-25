@@ -75,6 +75,7 @@ func TestDocumentRepository(t *testing.T) {
 		ID: domain.NewID(), DocumentID: doc.ID, Version: 1, ContentJSON: `{"a":1}`, ContentSchemaVersion: 1,
 		TemplateID: f.template.ID, TemplateVersion: 1, ThemeSnapshotJSON: `{"b":2}`, CreatedBy: domain.CreatedByAgent,
 		APITokenID: f.tokenID, CreatedAt: at,
+		RequestKey: "req-1", RequestHash: "h1", ThemeOverridesJSON: `{"c":3}`,
 	}
 	err := f.store.InTx(ctx, func(tx domain.Tx) error {
 		if err := tx.CreateDocument(ctx, doc); err != nil {
@@ -107,6 +108,16 @@ func TestDocumentRepository(t *testing.T) {
 
 	next := doc
 	next.Version, next.Title, next.JDText, next.UpdatedAt = 2, "T2", "", at.Add(time.Minute)
+	other := domain.Template{ID: domain.NewID(), Kind: domain.DocumentResume, Name: "Other", Visibility: domain.TemplateShared}
+	next.TemplateID, next.TemplateVersion, next.ThemeOverridesJSON = other.ID, 2, `{"d":4}`
+	if err := f.store.InTx(ctx, func(tx domain.Tx) error {
+		if err := tx.CreateTemplate(ctx, other); err != nil {
+			return err
+		}
+		return tx.CreateTemplateVersion(ctx, domain.TemplateVersion{TemplateID: other.ID, Version: 2, SourceHash: strings.Repeat("a", 64), DefaultThemeJSON: `{}`, CreatedAt: at})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.store.InTx(ctx, func(tx domain.Tx) error { return tx.UpdateDocument(ctx, next) }); err != nil {
 		t.Fatal(err)
 	}
@@ -124,6 +135,58 @@ func TestDocumentRepository(t *testing.T) {
 	err = f.store.InTx(ctx, func(tx domain.Tx) error { return tx.CreateDocumentRevision(ctx, clash) })
 	if !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("repeated version = %v, want ErrConflict", err)
+	}
+}
+
+func TestDocumentRevisionByRequestKey(t *testing.T) {
+	ctx := t.Context()
+	f := newDocumentFixture(t)
+	at := time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC)
+	other := domain.NewID()
+	doc := domain.Document{
+		ID: domain.NewID(), UserID: f.userID, Kind: domain.DocumentResume, Title: "T",
+		TemplateID: f.template.ID, TemplateVersion: 1, ThemeOverridesJSON: `{}`, Version: 2, UpdatedAt: at,
+	}
+	keyed := domain.DocumentRevision{
+		ID: domain.NewID(), DocumentID: doc.ID, Version: 1, ContentJSON: `{"a":1}`, ContentSchemaVersion: 1,
+		TemplateID: f.template.ID, TemplateVersion: 1, ThemeSnapshotJSON: `{"b":2}`, CreatedBy: domain.CreatedByUser,
+		CreatedAt: at, RequestKey: "req-1", RequestHash: "h1", ThemeOverridesJSON: `{"c":3}`,
+	}
+	plain := keyed
+	plain.ID, plain.Version, plain.RequestKey, plain.RequestHash, plain.ThemeOverridesJSON = domain.NewID(), 2, "", "", ""
+	err := f.store.InTx(ctx, func(tx domain.Tx) error {
+		if err := tx.CreateUser(ctx, domain.User{ID: other, Username: "other", PasswordHash: "x", Role: domain.RoleUser, CreatedAt: at}); err != nil {
+			return err
+		}
+		if err := tx.CreateDocument(ctx, doc); err != nil {
+			return err
+		}
+		if err := tx.CreateDocumentRevision(ctx, keyed); err != nil {
+			return err
+		}
+		return tx.CreateDocumentRevision(ctx, plain)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := f.store.DocumentRevisionByRequestKey(ctx, f.userID, "req-1")
+	if err != nil || !reflect.DeepEqual(got, keyed) {
+		t.Errorf("by key = %+v, %v\nwant %+v", got, err, keyed)
+	}
+	if got, err := f.store.DocumentRevision(ctx, f.userID, doc.ID, 2); err != nil || !reflect.DeepEqual(got, plain) {
+		t.Errorf("revision without metadata = %+v, %v\nwant %+v", got, err, plain)
+	}
+	list, err := f.store.ListDocumentRevisions(ctx, f.userID, doc.ID)
+	if err != nil || len(list) != 2 || list[1].RequestKey != "req-1" || list[1].RequestHash != "h1" || list[1].ThemeOverridesJSON != "" {
+		t.Errorf("list = %+v, %v, want the retry key and no theme", list, err)
+	}
+	for name, lookup := range map[string]struct{ userID, key string }{
+		"another member": {other, "req-1"}, "unknown key": {f.userID, "req-2"}, "empty key": {f.userID, ""},
+	} {
+		if _, err := f.store.DocumentRevisionByRequestKey(ctx, lookup.userID, lookup.key); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("%s = %v, want ErrNotFound", name, err)
+		}
 	}
 }
 

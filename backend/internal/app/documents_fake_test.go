@@ -46,6 +46,19 @@ func (s *fakeStore) DocumentRevision(ctx context.Context, userID, documentID str
 	return rev, nil
 }
 
+func (s *fakeStore) DocumentRevisionByRequestKey(_ context.Context, userID, requestKey string) (domain.DocumentRevision, error) {
+	if err := s.faults.hit("DocumentRevisionByRequestKey"); err != nil {
+		return domain.DocumentRevision{}, err
+	}
+	for key, rev := range s.revisions {
+		if _, err := s.ownDocument(userID, key.documentID); err == nil && requestKey != "" && rev.RequestKey == requestKey {
+			rev.APITokenName = s.apiTokens[rev.APITokenID].Name
+			return rev, nil
+		}
+	}
+	return domain.DocumentRevision{}, domain.ErrNotFound
+}
+
 func (s *fakeStore) CreateDocument(_ context.Context, d domain.Document) error {
 	if err := s.faults.hit("CreateDocument"); err != nil {
 		return err
@@ -161,7 +174,7 @@ func (s *fakeStore) ListDocumentRevisions(ctx context.Context, userID, documentI
 	var out []domain.DocumentRevision
 	for key, rev := range s.revisions {
 		if key.documentID == documentID {
-			rev.ContentJSON, rev.ThemeSnapshotJSON = "", ""
+			rev.ContentJSON, rev.ThemeSnapshotJSON, rev.ThemeOverridesJSON = "", "", ""
 			rev.APITokenName = s.apiTokens[rev.APITokenID].Name
 			out = append(out, rev)
 		}

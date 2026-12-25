@@ -97,6 +97,9 @@ type DocumentReader interface {
 	// without content or theme. It is empty when the document is not userID's.
 	ListDocumentRevisions(ctx context.Context, userID, documentID string) ([]DocumentRevision, error)
 	DocumentRevision(ctx context.Context, userID, documentID string, version int) (DocumentRevision, error)
+	// DocumentRevisionByRequestKey returns the revision a browser save attempt created in any of
+	// the user's documents.
+	DocumentRevisionByRequestKey(ctx context.Context, userID, requestKey string) (DocumentRevision, error)
 }
 
 // IdempotencyReader returns ErrNotFound when the token never used the key. Expiry is the caller's rule.
