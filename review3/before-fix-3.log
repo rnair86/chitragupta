@@ -1,0 +1,16 @@
+Sources at 274dcc7, tests from the fix commit
+  x   2 [chromium] › e2e\document-history.spec.ts:538:3 › another account at save hides everything until the member is back (6.2s)
+  x   3 [chromium] › e2e\document-history.spec.ts:538:3 › another account at export hides everything until the member is back (6.0s)
+  x   1 [chromium] › e2e\document-history.spec.ts:538:3 › another account at compare hides everything until the member is back (30.1s)
+  x   5 [chromium] › e2e\document-history.spec.ts:538:3 › an ended session at save hides everything until the member is back (5.9s)
+  x   6 [chromium] › e2e\document-history.spec.ts:538:3 › an ended session at export hides everything until the member is back (5.9s)
+  x   4 [chromium] › e2e\document-history.spec.ts:538:3 › an ended session at compare hides everything until the member is back (30.1s)
+  x   7 [chromium] › e2e\document-history.spec.ts:576:1 › another account sees nothing of a new resume until the member is back (6.1s)
+  x   9 [webkit] › e2e\document-history.spec.ts:538:3 › another account at save hides everything until the member is back (7.1s)
+  x  10 [webkit] › e2e\document-history.spec.ts:538:3 › another account at export hides everything until the member is back (7.3s)
+  x   8 [webkit] › e2e\document-history.spec.ts:538:3 › another account at compare hides everything until the member is back (30.2s)
+  x  12 [webkit] › e2e\document-history.spec.ts:538:3 › an ended session at save hides everything until the member is back (7.2s)
+  x  13 [webkit] › e2e\document-history.spec.ts:538:3 › an ended session at export hides everything until the member is back (7.3s)
+  x  11 [webkit] › e2e\document-history.spec.ts:538:3 › an ended session at compare hides everything until the member is back (30.3s)
+  x  14 [webkit] › e2e\document-history.spec.ts:576:1 › another account sees nothing of a new resume until the member is back (7.3s)
+  14 failed
