@@ -49,7 +49,7 @@ function prune(v: Json): Json {
 }
 
 // `basics` and an entry's `data` are pruned, except the values inside their `custom` map.
-function pruneWithCustom(v: Obj | undefined): Obj {
+export function pruneWithCustom(v: Obj | undefined): Obj {
   if (!v) return {};
   const { custom, ...rest } = v;
   const out = prune(rest) as Obj;

@@ -97,12 +97,13 @@ MCP `save_resume` (create, append and copy) and browser create (`POST /api/v1/do
 
 ### 2.4 Detecting profile changes in the editor (Phase 10)
 
-To compute the "Profile changes" list without false positives from a profile restore that bumped row versions without changing text, the editor reconstructs each unit's pre-override source values (from `source` where overridden, else from the frozen fields) and compares them canonically against the live profile:
+To compute the "Profile changes" list without false positives from a profile restore that bumped row versions without changing text (the one exception is under Entry below), the editor reconstructs each unit's pre-override source values (from `source` where overridden, else from the frozen fields) and compares them canonically against the live profile:
 
 * **Contact block:** compare frozen `name`, `email`, `phone`, `location`, `links`, `custom` directly against live `profile_basics` (contact fields have no overrides).
 * **Introduction:** compare un-overridden `headline` and `summary` against what the live profile resolves for `summary_variant_id` (including `basics.title` when `summary_variant_id` is absent or the variant has no headline). If `summary_variant_id` was deleted from the profile, mark the Introduction source as removed.
 * **Section title:** compare un-overridden `title` against the live section's `title` (or mark removed if the section was soft-deleted).
-* **Entry:** compare un-overridden `display_style`, `is_featured`, `data` fields and selected highlights (plus any highlights added to or removed from the live entry) against the live profile entry (or mark removed if soft-deleted).
+* **Entry:** compare un-overridden `display_style`, `is_featured`, `data` fields and selected highlights (including selected highlights deleted from the live entry) against the live profile entry (or mark removed if soft-deleted).
+* **Highlights not in this resume:** when the live entry's `version` differs from `entry_version`, the editor also lists the live highlights that the saved revision does not hold, described as "not in this resume" and never as newly added. A revision does not record the highlights left off it, so two limits are accepted: a new highlight cannot be told from one left off at save time, and the same highlights are listed again after every later change to the entry, even one that changed no text. While `version` equals `entry_version`, none are listed.
 
 ### 2.5 What is not frozen
 
