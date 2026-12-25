@@ -1,0 +1,16 @@
+old.exe /ready {"status":"ok","schema_version":9,"build_version":"dev"}
+
+old.exe /ready {"status":"ok","schema_version":9,"build_version":"dev"}
+
+old save: version 1
+new.exe /ready {"status":"ok","schema_version":10,"build_version":"dev"}
+
+new append: appended version 2
+get_document revisions: [2, 1]
+user_version 10
+columns ['request_key', 'request_hash', 'theme_overrides_json']
+index CREATE INDEX document_revisions_request_key ON document_revisions(request_key) WHERE request_key IS NOT NULL
+rows (version, request_key, request_hash, theme_overrides_json) [(1, None, None, None), (2, None, None, '{}')]
+invalid JSON rejected: CHECK constraint failed: theme_overrides_json IS NULL OR json_valid(theme_overrides_json)
+integrity ok fk []
+upgrade backups ['pre-upgrade-dev-to-dev-20261225T023034.136Z.db']
