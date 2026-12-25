@@ -97,18 +97,28 @@ func TestFreezeResumeMatchesTheContractFixtures(t *testing.T) {
 			}
 			want := fixture(t, "resume-content.v1/"+name+".json")
 			// These two fixtures are Phase 6 revisions, which predate the source version keys.
-			if !reflect.DeepEqual(withoutSourceVersions(decoded(t, got)), decoded(t, want)) {
+			if !reflect.DeepEqual(withoutSourceVersions(t, decoded(t, got)), decoded(t, want)) {
 				t.Errorf("content = %s\nwant %s", got, want)
 			}
 		})
 	}
 }
 
-func withoutSourceVersions(content any) any {
+// withoutSourceVersions removes the two version keys, failing when current output lacks one.
+func withoutSourceVersions(t *testing.T, content any) any {
+	t.Helper()
+	remove := func(obj any, key string) {
+		t.Helper()
+		m := obj.(map[string]any)
+		if _, ok := m[key]; !ok {
+			t.Errorf("content has no %s", key)
+		}
+		delete(m, key)
+	}
 	c := content.(map[string]any)
-	delete(c["basics"].(map[string]any), "basics_version")
+	remove(c["basics"], "basics_version")
 	for _, s := range c["sections"].([]any) {
-		delete(s.(map[string]any), "section_version")
+		remove(s, "section_version")
 	}
 	return c
 }
