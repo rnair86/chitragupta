@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -20,11 +21,13 @@ const (
 	BrowserCreate BrowserOperation = "create"
 	BrowserCopy   BrowserOperation = "copy"
 	BrowserAppend BrowserOperation = "append"
+	// BrowserRestore is parsed by ParseBrowserRestore.
+	BrowserRestore BrowserOperation = "restore"
 )
 
-// BrowserWrite is a validated browser create, copy or append. DocumentID is "" on create,
-// BaseVersion is 0 on create and ExpectedVersion is set on append only. JDText is nil when
-// the request left it out.
+// BrowserWrite is a validated browser document write. DocumentID is "" on create. BaseVersion is
+// the revision the write reads from, 0 on create. ExpectedVersion is set on append and restore only.
+// JDText is nil when the request left it out. A restore carries no title, company, role or content.
 type BrowserWrite struct {
 	Operation       BrowserOperation
 	DocumentID      string
@@ -48,13 +51,9 @@ func (w BrowserWrite) Stale() bool {
 // reports the first failure. The request hash covers the body as sent, before any trimming.
 func ParseBrowserWrite(op BrowserOperation, documentID string, raw []byte) (BrowserWrite, error) {
 	w := BrowserWrite{Operation: op, DocumentID: strings.ToLower(documentID)}
-	// IsValid also refuses duplicate names and invalid UTF-8, which decoding would paper over.
-	var args map[string]any
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	if !jsontext.Value(raw).IsValid() || dec.Decode(&args) != nil || args == nil {
-		return w, fmt.Errorf("decoding the request: %w %w", ErrInvalidInput,
-			&Error{Code: "invalid_input", Message: "The request body must be a JSON object"})
+	args, err := browserBody(raw)
+	if err != nil {
+		return w, err
 	}
 
 	allowed := []string{"request_key", "title", "company", "role", "jd_text", "content"}
@@ -64,17 +63,9 @@ func ParseBrowserWrite(op BrowserOperation, documentID string, raw []byte) (Brow
 	if op == BrowserAppend {
 		allowed = append(allowed, "expected_version")
 	}
-	for _, key := range slices.Sorted(maps.Keys(args)) {
-		if !slices.Contains(allowed, key) {
-			return w, InvalidField(cmp.Or(key, `""`), nil, "Unknown field")
-		}
+	if w.RequestKey, err = browserRequestKey(args, allowed); err != nil {
+		return w, err
 	}
-
-	var ok bool
-	if w.RequestKey, ok = args["request_key"].(string); !ok || !idempotencyKeyPattern.MatchString(w.RequestKey) {
-		return w, InvalidField("request_key", nil, "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -")
-	}
-	var err error
 	if op != BrowserCreate {
 		if w.BaseVersion, err = positiveInt("base_version", args["base_version"]); err != nil {
 			return w, err
@@ -121,6 +112,55 @@ func ParseBrowserWrite(op BrowserOperation, documentID string, raw []byte) (Brow
 
 	w.RequestHash, err = browserRequestHash(op, w.DocumentID, args)
 	return w, err
+}
+
+// ParseBrowserRestore validates the body of a restore of revision version of documentID. A version
+// that is not a positive whole number parses as 0, which names no revision, so it is reported
+// missing in the order of rest-routes.md section 10.2.
+func ParseBrowserRestore(documentID, version string, raw []byte) (BrowserWrite, error) {
+	w := BrowserWrite{Operation: BrowserRestore, DocumentID: strings.ToLower(documentID)}
+	if n, err := strconv.Atoi(version); err == nil && n > 0 {
+		w.BaseVersion = n
+	}
+	args, err := browserBody(raw)
+	if err != nil {
+		return w, err
+	}
+	if w.RequestKey, err = browserRequestKey(args, []string{"request_key", "expected_version"}); err != nil {
+		return w, err
+	}
+	if w.ExpectedVersion, err = positiveInt("expected_version", args["expected_version"]); err != nil {
+		return w, err
+	}
+	w.RequestHash, err = browserRequestHash(w.Operation, w.DocumentID+":"+strconv.Itoa(w.BaseVersion), args)
+	return w, err
+}
+
+// browserBody decodes a browser write body, which must be a JSON object.
+func browserBody(raw []byte) (map[string]any, error) {
+	// IsValid also refuses duplicate names and invalid UTF-8, which decoding would paper over.
+	var args map[string]any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if !jsontext.Value(raw).IsValid() || dec.Decode(&args) != nil || args == nil {
+		return nil, fmt.Errorf("decoding the request: %w %w", ErrInvalidInput,
+			&Error{Code: "invalid_input", Message: "The request body must be a JSON object"})
+	}
+	return args, nil
+}
+
+// browserRequestKey refuses fields outside allowed and returns the retry key.
+func browserRequestKey(args map[string]any, allowed []string) (string, error) {
+	for _, key := range slices.Sorted(maps.Keys(args)) {
+		if !slices.Contains(allowed, key) {
+			return "", InvalidField(cmp.Or(key, `""`), nil, "Unknown field")
+		}
+	}
+	key, ok := args["request_key"].(string)
+	if !ok || !idempotencyKeyPattern.MatchString(key) {
+		return "", InvalidField("request_key", nil, "must be 1 to 128 characters from A-Z a-z 0-9 . _ : -")
+	}
+	return key, nil
 }
 
 // browserRequestHash is rest-routes.md section 10.2: the operation, the target and the canonical

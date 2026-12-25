@@ -28,13 +28,30 @@ func (a *App) AppendBrowserResume(ctx context.Context, session domain.Session, d
 	return a.saveBrowserResume(ctx, session, domain.BrowserAppend, documentID, body)
 }
 
+// RestoreBrowserResume appends a copy of revision version of documentID as its next revision.
+func (a *App) RestoreBrowserResume(ctx context.Context, session domain.Session, documentID, version string, body []byte) (domain.SaveResumeResult, error) {
+	req, err := domain.ParseBrowserRestore(documentID, version, body)
+	if err != nil {
+		return domain.SaveResumeResult{}, err
+	}
+	return a.commitBrowserWrite(ctx, session, req, a.restoreBrowserRevision)
+}
+
 func (a *App) saveBrowserResume(ctx context.Context, session domain.Session, op domain.BrowserOperation, documentID string, body []byte) (domain.SaveResumeResult, error) {
-	var result domain.SaveResumeResult
 	req, err := domain.ParseBrowserWrite(op, documentID, body)
 	if err != nil {
-		return result, err
+		return domain.SaveResumeResult{}, err
 	}
-	err = a.store.InTx(ctx, func(tx domain.Tx) error {
+	return a.commitBrowserWrite(ctx, session, req, a.writeBrowserResume)
+}
+
+// commitBrowserWrite runs one browser write in a transaction, replaying it if its retry key was
+// already used.
+func (a *App) commitBrowserWrite(ctx context.Context, session domain.Session, req domain.BrowserWrite,
+	write func(context.Context, domain.Tx, string, domain.BrowserWrite) (domain.SaveResumeResult, error),
+) (domain.SaveResumeResult, error) {
+	var result domain.SaveResumeResult
+	err := a.store.InTx(ctx, func(tx domain.Tx) error {
 		// The order of these checks is rest-routes.md section 10.2.
 		user, err := a.checkSessionInTx(ctx, tx, session)
 		if err != nil {
@@ -45,7 +62,7 @@ func (a *App) saveBrowserResume(ctx context.Context, session domain.Session, op 
 		case err == nil:
 			result, err = replayBrowserSave(ctx, tx, user.ID, req, revision)
 		case errors.Is(err, domain.ErrNotFound):
-			result, err = a.writeBrowserResume(ctx, tx, user.ID, req)
+			result, err = write(ctx, tx, user.ID, req)
 		default:
 			err = fmt.Errorf("looking up the request key: %w", err)
 		}
@@ -80,6 +97,8 @@ func browserOutcome(op domain.BrowserOperation) domain.SaveOutcome {
 		return domain.OutcomeCreated
 	case domain.BrowserCopy:
 		return domain.OutcomeCopied
+	case domain.BrowserRestore:
+		return domain.OutcomeRestored
 	default:
 		return domain.OutcomeAppended
 	}
@@ -176,6 +195,54 @@ func (a *App) writeBrowserResume(ctx context.Context, tx domain.Tx, userID strin
 		write = tx.UpdateDocument
 	}
 	if err := write(ctx, doc); err != nil {
+		return none, fmt.Errorf("writing the document: %w", err)
+	}
+	if err := tx.CreateDocumentRevision(ctx, revision); err != nil {
+		return none, fmt.Errorf("writing the revision: %w", err)
+	}
+	return domain.SaveResumeResult{Outcome: browserOutcome(req.Operation), Document: documentHead(doc, template), Revision: revisionMeta(revision)}, nil
+}
+
+// restoreBrowserRevision copies the frozen content and look of an older revision onto the head as
+// the next revision. The head keeps its job description.
+func (a *App) restoreBrowserRevision(ctx context.Context, tx domain.Tx, userID string, req domain.BrowserWrite) (domain.SaveResumeResult, error) {
+	var none domain.SaveResumeResult
+	doc, err := ownedResume(ctx, tx, userID, "document_id", req.DocumentID)
+	if err != nil {
+		return none, err
+	}
+	if doc.Version != req.ExpectedVersion {
+		return none, staleDocument(doc.Version)
+	}
+	source, err := tx.DocumentRevision(ctx, userID, doc.ID, req.BaseVersion)
+	if err != nil {
+		return none, fmt.Errorf("reading the restored revision: %w", err)
+	}
+	if source.ContentSchemaVersion != domain.ContentSchemaVersion {
+		return none, fmt.Errorf("restoring content_schema_version %d", source.ContentSchemaVersion)
+	}
+	var content domain.ResumeContent
+	if err := json.Unmarshal([]byte(source.ContentJSON), &content); err != nil {
+		return none, fmt.Errorf("decoding the restored revision: %w", err)
+	}
+
+	doc.Title, doc.Company, doc.Role = content.Document.Title, content.Document.Company, content.Document.Role
+	doc.TemplateID, doc.TemplateVersion = source.TemplateID, source.TemplateVersion
+	doc.ThemeOverridesJSON = cmp.Or(source.ThemeOverridesJSON, doc.ThemeOverridesJSON)
+	doc.Version++
+	doc.UpdatedAt = a.now().UTC().Truncate(time.Millisecond)
+	template, err := tx.TemplateByID(ctx, doc.TemplateID)
+	if err != nil {
+		return none, fmt.Errorf("reading the document's template: %v", err)
+	}
+	revision := domain.DocumentRevision{
+		ID: domain.NewID(), DocumentID: doc.ID, Version: doc.Version,
+		ContentJSON: source.ContentJSON, ContentSchemaVersion: source.ContentSchemaVersion,
+		TemplateID: doc.TemplateID, TemplateVersion: doc.TemplateVersion, ThemeSnapshotJSON: source.ThemeSnapshotJSON,
+		SourceProfileRevisionID: source.SourceProfileRevisionID, CreatedBy: domain.CreatedByUser, CreatedAt: doc.UpdatedAt,
+		RequestKey: req.RequestKey, RequestHash: req.RequestHash, ThemeOverridesJSON: doc.ThemeOverridesJSON,
+	}
+	if err := tx.UpdateDocument(ctx, doc); err != nil {
 		return none, fmt.Errorf("writing the document: %w", err)
 	}
 	if err := tx.CreateDocumentRevision(ctx, revision); err != nil {
