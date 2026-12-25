@@ -233,7 +233,7 @@
       onAction={() => window.location.reload()}
     />
     {#if refused.unstored && !showEditor}
-      <button type="button" class="button" onclick={openEditor}>Continue Editing</button>
+      <button type="button" class="button recover" onclick={openEditor}>Continue Editing</button>
     {/if}
   </section>
 {:else if !view && !editor}
@@ -429,6 +429,10 @@
 {/if}
 
 <style>
+  .recover {
+    margin-top: var(--space-3);
+  }
+
   .back-link {
     display: inline-flex;
     align-items: center;
