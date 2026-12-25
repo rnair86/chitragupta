@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { goto, invalidateAll } from '$app/navigation';
+  import { beforeNavigate, goto, invalidateAll, refreshAll } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { page } from '$app/state';
+  import ResumeEditor from '#lib/editor/ResumeEditor.svelte';
   import {
     parseResumeContent,
     type CustomValue,
@@ -9,7 +11,9 @@
   import {
     MEMBER_CONFLICT_NOTICE,
     createApiClient,
-    isPasswordChangeGate
+    isPasswordChangeGate,
+    type DocumentView,
+    type ProfileData
   } from '#lib/api/client.ts';
   import { formatExportError } from '#lib/documents/export.ts';
   import type { PageData } from './$types';
@@ -21,6 +25,71 @@
   const title = $derived(resume?.title || view?.document.title || 'Document');
   const target = $derived(resume ? [resume.role, resume.company].filter(Boolean).join(' · ') : '');
   const latest = $derived(view?.document.version ?? 0);
+  const canEdit = $derived(resume !== null && view?.revision.version === latest);
+
+  type Editing = {
+    documentId: string;
+    memberId: string;
+    view: DocumentView;
+    profile: ProfileData;
+  };
+  // Held apart from the page data, so a later load cannot replace edits in progress.
+  let editing = $state.raw<Editing | null>(null);
+  let editorOpen = $state(false);
+  // Another document, another member or a refused account check drops the editor and its data.
+  const editor = $derived(
+    editing &&
+      !data.memberConflict &&
+      editing.memberId === data.memberId &&
+      editing.documentId === page.params.id
+      ? editing
+      : null
+  );
+  const showEditor = $derived(editor !== null && editorOpen);
+
+  function openEditor() {
+    if (!editor) {
+      if (!view || !data.profile) return;
+      editing = {
+        documentId: view.document.id,
+        memberId: data.memberId,
+        view,
+        profile: data.profile
+      };
+    }
+    editorOpen = true;
+  }
+
+  function closeEditor(keep: boolean) {
+    editorOpen = false;
+    if (!keep) editing = null;
+  }
+
+  let navigations = 0;
+  beforeNavigate(() => {
+    navigations += 1;
+  });
+
+  // An address chosen since the save was asked for is the member's, and is left alone.
+  function onSave() {
+    const asked = navigations;
+    return () => void (navigations === asked ? showSaved() : refreshAll());
+  }
+
+  // A version address would now name an older revision than the one just saved.
+  async function showSaved() {
+    if (!page.url.searchParams.has('version')) return refreshAll();
+    await goto(resolve('/documents/[id]', { id: page.params.id! }), {
+      refreshAll: true,
+      replace: true,
+      reset: false
+    });
+  }
+
+  async function reloadDocument() {
+    closeEditor(false);
+    await goto(resolve('/documents/[id]', { id: page.params.id! }), { refreshAll: true });
+  }
 
   const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
@@ -123,7 +192,7 @@
       It does not exist, or it belongs to someone else. Go back to Documents to pick another.
     </p>
   </section>
-{:else if !view}
+{:else if !view && !editor}
   <section class="panel">
     <h1>Document</h1>
     <div class="error-box" role="alert">
@@ -137,7 +206,7 @@
       {/if}
     </div>
   </section>
-{:else}
+{:else if view}
   <header class="page-header">
     <div class="header-main">
       <div class="header-text">
@@ -150,6 +219,11 @@
           <time datetime={view.revision.created_at}>{formatTime(view.revision.created_at)}</time>
         </p>
       </div>
+      {#if !showEditor && (editor || (canEdit && data.profile))}
+        <button type="button" class="button edit" data-testid="edit-resume" onclick={openEditor}>
+          {editor ? 'Continue Editing' : 'Edit Resume'}
+        </button>
+      {/if}
       <button
         type="button"
         class="button button--primary download"
@@ -161,6 +235,9 @@
         {exporting ? 'Preparing PDF…' : 'Download PDF'}
       </button>
     </div>
+    {#if canEdit && !data.profile && !editor}
+      <p class="field-hint">Editing is unavailable because your profile could not be loaded.</p>
+    {/if}
     {#if exportError}
       <div class="error-box export-error" role="alert" data-testid="export-error">
         <svg class="export-error-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -190,7 +267,7 @@
     </p>
   {/if}
 
-  <div class="document-layout">
+  <div class="document-layout" hidden={showEditor}>
     <article class="panel sheet" aria-label="Saved resume content">
       {#if !resume}
         <p>
@@ -293,6 +370,22 @@
   </div>
 {/if}
 
+{#if editor}
+  <!-- Stays mounted while closed or while the page cannot be read, so no edit is lost. -->
+  <div hidden={!editorOpen && view !== null}>
+    {#key editor}
+      <ResumeEditor
+        view={editor.view}
+        profile={editor.profile}
+        memberId={editor.memberId}
+        {onSave}
+        onReload={() => void reloadDocument()}
+        onClose={closeEditor}
+      />
+    {/key}
+  </div>
+{/if}
+
 <style>
   .back-link {
     display: inline-flex;
@@ -326,7 +419,8 @@
     min-width: 0;
   }
 
-  .download {
+  .download,
+  .edit {
     flex: 0 0 auto;
   }
 
@@ -398,6 +492,10 @@
     grid-template-columns: minmax(0, 1fr) 17rem;
     align-items: start;
     gap: 0 var(--space-6);
+  }
+
+  .document-layout[hidden] {
+    display: none;
   }
 
   .sheet {
@@ -580,7 +678,8 @@
   }
 
   @media (max-width: 768px) {
-    .download {
+    .download,
+    .edit {
       flex: 1 1 100%;
     }
 

@@ -480,6 +480,9 @@ test.describe('member-mismatch refusals on writes', () => {
       () => user(A, 'alice'),
       (route, path, method) => {
         if (path.endsWith('/export') && method === 'POST') return json(route, 409, memberErr);
+        if (path.endsWith('/profile') && method === 'GET') {
+          return json(route, 200, profileFor('Alice'));
+        }
         if (path.includes('/documents/doc-1') && method === 'GET') {
           return json(route, 200, documentView);
         }

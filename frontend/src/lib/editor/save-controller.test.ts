@@ -1,0 +1,230 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createApiClient, type ApiError } from '#lib/api/client.ts';
+import { fakeStorage } from '../drafts/fake-storage.ts';
+import {
+  draftKeys,
+  newDraft,
+  signOutKey,
+  type DraftStorage,
+  type PendingRequest,
+  type SaveOutcome
+} from '../drafts/storage.ts';
+import { applyEdit, openRevision, type DraftState, type Edit } from './draft-state.ts';
+import { created, profile, ROBOTICS, WORK } from './fixtures.ts';
+import { documentSender, SaveController, type Send } from './save-controller.ts';
+
+const DOC = 'doc-1';
+
+const saved = (version = 2): SaveOutcome => ({
+  status: 200,
+  data: { document: { id: DOC }, revision: { version } }
+});
+
+function setup(send: Send, storage: DraftStorage | null = fakeStorage()) {
+  let state: DraftState = openRevision({
+    operation: 'append',
+    documentId: DOC,
+    version: 1,
+    content: created()
+  });
+  const content = () => {
+    const { metadata, ...rest } = state.draft;
+    return { metadata, content: rest };
+  };
+  const session = newDraft(
+    { storage, userId: 'u1', writerTabId: 'tab', page: new Set() },
+    {
+      operation: 'append',
+      document_id: DOC,
+      source_document_id: null,
+      base_version: 1,
+      expected_version: 1
+    },
+    content()
+  );
+  const controller = new SaveController(session, send);
+  return {
+    session,
+    controller,
+    storage,
+    state: () => state,
+    edit(change: Edit) {
+      state = applyEdit(state, change, profile());
+      session.edit(content());
+    },
+    save: () => controller.save(state, profile())
+  };
+}
+
+const retitle = (title: string): Edit => ({ type: 'metadata', changes: { title } });
+
+describe('SaveController', () => {
+  it('stores the request before sending a reorder with nothing refreshed', async () => {
+    const storage = fakeStorage();
+    let atSend: PendingRequest | undefined;
+    const send = vi.fn<Send>(async () => {
+      atSend = JSON.parse(storage.getItem(draftKeys(storage, 'u1')[0])!).pending_request;
+      return saved();
+    });
+    const editor = setup(send, storage);
+    editor.edit({ type: 'move', sectionId: WORK, entryId: ROBOTICS, direction: 'down' });
+
+    expect(await editor.save()).toEqual({
+      kind: 'saved',
+      version: 2,
+      documentId: DOC,
+      unchanged: true
+    });
+    const request = send.mock.calls[0][0];
+    expect(atSend).toEqual(request);
+    expect(request.operation).toBe('append');
+    expect(request.target).toBe(DOC);
+    expect(request.body.request_key).toMatch(/^[0-9a-f]{32}$/);
+    const { basics, sections } = request.body.content;
+    expect(basics.refresh_contact || basics.refresh_introduction).toBe(false);
+    expect(sections.some((s) => s.refresh_title || s.entries.some((e) => e.refresh))).toBe(false);
+    expect(draftKeys(storage, 'u1')).toEqual([]);
+    expect(editor.controller.pending).toBe(false);
+  });
+
+  it('replays the stored request first and leaves newer text unsaved', async () => {
+    const send = vi.fn<Send>().mockRejectedValueOnce(new TypeError('offline'));
+    send.mockResolvedValue(saved());
+    const editor = setup(send);
+    editor.edit(retitle('First'));
+    expect(await editor.save()).toEqual({ kind: 'retained', reason: 'offline' });
+    expect(editor.controller.pending).toBe(true);
+
+    editor.edit(retitle('Second'));
+    expect(await editor.save()).toMatchObject({ kind: 'saved', version: 2, unchanged: false });
+    expect(send.mock.calls[1][0]).toEqual(send.mock.calls[0][0]);
+    expect(editor.session.record).toMatchObject({
+      base_version: 2,
+      expected_version: 2,
+      pending_request: null,
+      metadata: { title: 'Second' }
+    });
+  });
+
+  const gate: ApiError = {
+    code: 'forbidden',
+    message: 'Change your password',
+    details: [{ field: 'must_change_password', message: 'required' }]
+  };
+  const member: ApiError = {
+    code: 'conflict',
+    message: 'Active account mismatch',
+    details: [{ field: 'member', message: 'mismatch' }]
+  };
+
+  it.each([
+    ['signed_out', { status: 401 }],
+    ['password', { status: 403, error: gate }],
+    ['member', { status: 409, error: member }],
+    ['server', { status: 503 }]
+  ] as const)('keeps the pending request on %s', async (reason, outcome) => {
+    const editor = setup(async () => outcome);
+    editor.edit(retitle('Kept'));
+    expect(await editor.save()).toEqual({ kind: 'retained', reason });
+    expect(editor.session.record?.pending_request?.body.title).toBe('Kept');
+    expect(editor.session.record?.base_version).toBe(1);
+  });
+
+  it('clears the pending request on any other 4xx and keeps the draft', async () => {
+    const error: ApiError = { code: 'invalid_input', message: 'Bad title' };
+    const editor = setup(async () => ({ status: 400, error }));
+    editor.edit(retitle('Bad'));
+    expect(await editor.save()).toMatchObject({ kind: 'rejected', status: 400, error });
+    expect(editor.controller.pending).toBe(false);
+    expect(draftKeys(editor.storage!, 'u1')).toHaveLength(1);
+  });
+
+  it('sends nothing when a unit to refresh has no profile source', async () => {
+    const send = vi.fn<Send>();
+    const editor = setup(send);
+    editor.edit({ type: 'summaryVariant', id: 'gone' });
+    expect(await editor.save()).toEqual({
+      kind: 'missing',
+      units: ['content.basics.introduction']
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('runs one save at a time', async () => {
+    let finish: (outcome: SaveOutcome) => void = () => {};
+    const send = vi.fn<Send>(() => new Promise((resolve) => (finish = resolve)));
+    const editor = setup(send);
+    editor.edit(retitle('Once'));
+    const first = editor.save();
+    expect(await editor.save()).toEqual({ kind: 'ignored' });
+    finish(saved());
+    expect(await first).toMatchObject({ kind: 'saved' });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the editor closed', (editor: ReturnType<typeof setup>) => editor.controller.close()],
+    ['the draft was discarded', (editor: ReturnType<typeof setup>) => editor.session.discard()],
+    [
+      'the member signed out',
+      (editor: ReturnType<typeof setup>) => editor.storage!.setItem(signOutKey('u1'), '1')
+    ]
+  ])('ignores a late reply after %s', async (_name, leave) => {
+    let finish: (outcome: SaveOutcome) => void = () => {};
+    const editor = setup(() => new Promise((resolve) => (finish = resolve)));
+    editor.edit(retitle('Late'));
+    const save = editor.save();
+    leave(editor);
+    finish(saved());
+    expect(await save).toEqual({ kind: 'ignored' });
+    expect(editor.session.record?.base_version ?? 1).toBe(1);
+    expect(await editor.save()).toEqual({ kind: 'ignored' });
+  });
+
+  it('keeps the pending request in memory when storage is blocked', async () => {
+    const send = vi.fn<Send>().mockResolvedValueOnce({ status: null });
+    send.mockResolvedValue(saved());
+    const editor = setup(send, null);
+    editor.edit(retitle('Memory'));
+    await editor.save();
+    expect(editor.session.autosaveUnavailable).toBe(true);
+    await editor.save();
+    expect(send.mock.calls[1][0]).toEqual(send.mock.calls[0][0]);
+  });
+});
+
+describe('documentSender', () => {
+  it.each([
+    ['create', '/api/v1/documents'],
+    ['copy', '/api/v1/documents/doc-1/copy'],
+    ['append', '/api/v1/documents/doc-1/revisions']
+  ] as const)('posts a %s to its route with the member header', async (operation, path) => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ document: { id: DOC }, revision: { version: 2 } })
+    );
+    const base = 'http://app.test';
+    vi.stubGlobal(
+      'Request',
+      class extends Request {
+        constructor(input: string, init?: RequestInit) {
+          super(new URL(input, base), init);
+        }
+      }
+    );
+    const client = createApiClient((input) => fetch(input), 'u1');
+    try {
+      const outcome = await documentSender(client)({
+        operation,
+        target: DOC,
+        body: { request_key: 'k' } as PendingRequest['body'],
+        draft_generation: 1
+      });
+      expect(outcome).toMatchObject({ status: 200, data: { revision: { version: 2 } } });
+      const request = fetch.mock.calls[0][0] as Request;
+      expect(new URL(request.url).pathname).toBe(path);
+      expect(request.headers.get('X-Chitragupta-Member')).toBe('u1');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

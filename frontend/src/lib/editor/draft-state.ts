@@ -195,6 +195,19 @@ export function entryNeedsRefresh(state: DraftState, entry: DraftEntry): boolean
   );
 }
 
+// Which highlights a save keeps. A refreshed entry is read from the profile, so one the profile
+// no longer has is left off.
+export function keptHighlights(
+  state: DraftState,
+  profile: ProfileData,
+  entry: DraftEntry
+): (id: string) => boolean {
+  const live = liveEntry(profile, entry.id)?.entry;
+  if (!live || !entryNeedsRefresh(state, entry)) return () => true;
+  const ids = new Set(highlightsOf(live.data).map((h) => h.id));
+  return (id) => ids.has(id);
+}
+
 export function canRefresh(state: DraftState, profile: ProfileData, unit: Unit): boolean {
   switch (unit.unit) {
     case 'contact':
@@ -516,7 +529,8 @@ function swap<T>(
   return next;
 }
 
-function move(draft: Draft, row: Row, direction: 'up' | 'down'): Draft {
+function move(state: DraftState, profile: ProfileData, row: Row, direction: 'up' | 'down'): Draft {
+  const { draft } = state;
   const { sectionId, entryId, highlightId } = row;
   const included = (item: { included: boolean }) => item.included;
   if (entryId === undefined) {
@@ -536,7 +550,12 @@ function move(draft: Draft, row: Row, direction: 'up' | 'down'): Draft {
   }
   return withEntry(draft, entryId, (e) => ({
     ...e,
-    highlightIds: swap(e.highlightIds, e.highlightIds.indexOf(highlightId), direction, () => true)
+    highlightIds: swap(
+      e.highlightIds,
+      e.highlightIds.indexOf(highlightId),
+      direction,
+      keptHighlights(state, profile, e)
+    )
   }));
 }
 
@@ -555,7 +574,7 @@ function reduce(state: DraftState, edit: Edit, profile: ProfileData): Draft {
     case 'toggle':
       return toggle(state, profile, edit, edit.on);
     case 'move':
-      return move(draft, edit, edit.direction);
+      return move(state, profile, edit, edit.direction);
   }
 }
 
