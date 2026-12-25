@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import {
   attachBrowserGuards,
   getBaseURL,
@@ -434,17 +435,81 @@ test('the required password change does not ask about stored edits', async ({ pa
   expect(asked).toEqual([]);
 });
 
+// The real export: the server sends the file inline, so only the page can make it a download.
 test('a PDF export with unsaved edits downloads and keeps the page', async ({ page }) => {
   const id = await openTwoRevisions(page, `Export ${test.info().project.name}`);
   await typeEdit(page);
   await closeEditorDrawer(page);
-  await page.route('**/api/v1/documents/*/export', (route) =>
-    route.fulfill({ json: { download_url: '/dl/e2e-fictional' } })
-  );
   const asked = recordDialogs(page);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download PDF' }).click();
-  await download;
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.pdf$/);
+  expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe('%PDF-');
   expect(asked).toEqual([]);
   await expect(page).toHaveURL(`${getBaseURL()}/documents/${id}`);
+  await expect(page.getByRole('button', { name: 'Continue Editing' })).toBeVisible();
+});
+
+// A reply held back until the test has moved on to something else.
+async function holdRevision(page: Page, reply: { status: number; json: object }) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/documents/*?version=1', async (route) => {
+    await held;
+    await route.fulfill(reply);
+  });
+  return () => release();
+}
+
+for (const move of ['closing', 'changing']) {
+  test(`a refusal that arrives after ${move} the comparison still counts`, async ({ page }) => {
+    await openTwoRevisions(page, `Late ${move} ${test.info().project.name}`);
+    const release = await holdRevision(page, memberRefusal);
+    await page.getByTestId('document-compare-open').click();
+    const drawer = page.getByTestId('document-compare');
+    if (move === 'closing') await drawer.getByRole('button', { name: 'Close' }).click();
+    else await drawer.getByLabel('Older').selectOption('2');
+    release();
+
+    await expect(page.getByTestId('document-refused')).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Revision 1\b/ })).toHaveCount(0);
+    await expect(page).toHaveTitle('Document · Chitragupta');
+  });
+}
+
+for (const refused of [
+  { name: 'another account', reply: memberRefusal },
+  { name: 'an ended session', reply: signedOut }
+]) {
+  test(`${refused.name} at compare keeps unstored edits reachable`, async ({ page }) => {
+    await typeWithoutAutosave(page, `Kept ${refused.reply.status} ${test.info().project.name}`);
+    await closeEditorDrawer(page);
+    await page.route('**/api/v1/documents/*?version=1', (route) => route.fulfill(refused.reply));
+    await page.getByTestId('document-compare-open').click();
+    await expect(page.getByTestId('document-refused')).toBeVisible();
+
+    const asked = recordDialogs(page);
+    await page.getByRole('button', { name: 'Reload' }).click();
+    await expect.poll(() => asked).toHaveLength(1);
+    await page.getByRole('button', { name: 'Continue Editing' }).click();
+    await expect(
+      page.getByTestId('resume-editor').getByLabel('Title', { exact: true }).first()
+    ).toHaveValue('Only in memory');
+  });
+}
+
+test('a refused page reloads without asking when the edits are stored', async ({ page }) => {
+  await openTwoRevisions(page, `Stored ${test.info().project.name}`);
+  await typeEdit(page);
+  await closeEditorDrawer(page);
+  await page.route('**/api/v1/documents/*?version=1', (route) => route.fulfill(memberRefusal));
+  await page.getByTestId('document-compare-open').click();
+  await expect(page.getByTestId('document-refused')).toBeVisible();
+
+  const asked = recordDialogs(page);
+  await expect(page.getByRole('button', { name: 'Continue Editing' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reload' }).click();
+  await expect(page.getByTestId('document-provenance')).toBeVisible();
+  expect(asked).toEqual([]);
 });

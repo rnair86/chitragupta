@@ -51,8 +51,11 @@
   );
   const showEditor = $derived(editor !== null && editorOpen);
 
-  // Set when the history panel is refused; the next load of the page clears it.
-  let refused = $derived<'member' | 'session' | null>((void data, null));
+  // Set when the history panel is refused; the next load of the page clears it. `unstored` edits
+  // would not survive the Reload, so the editor that holds them stays within reach.
+  let refused = $derived<{ kind: 'member' | 'session'; unstored: boolean } | null>(
+    (void data, null)
+  );
 
   function openEditor() {
     if (!editor) {
@@ -86,7 +89,8 @@
     const forced = to?.route.id === '/login' || to?.route.id === '/change-password';
     // An ended session redirects to sign in from inside a load, where nothing can stop it, so
     // edits that exist only here are asked about before any load, another revision's included.
-    if (unsavedEdits(stays || forced)) {
+    // The same goes for the Reload of a refused page.
+    if (unsavedEdits(stays || forced || refused !== null)) {
       const question = stays
         ? 'Your edits are only in this tab and are lost if your session has ended. Continue?'
         : 'Leave and lose your unsaved edits?';
@@ -178,7 +182,7 @@
   }
 </script>
 
-<svelte:head><title>{title} · Chitragupta</title></svelte:head>
+<svelte:head><title>{refused ? 'Document' : title} · Chitragupta</title></svelte:head>
 
 {#snippet linkValue(link: ViewLink)}
   {#if link.href}
@@ -221,13 +225,16 @@
     <Notice
       kind="warning"
       testId="document-refused"
-      title={refused === 'member' ? 'Account not confirmed' : 'Signed out'}
-      body={refused === 'member'
+      title={refused.kind === 'member' ? 'Account not confirmed' : 'Signed out'}
+      body={refused.kind === 'member'
         ? MEMBER_CONFLICT_NOTICE
         : 'Your session has ended. Reload to sign in again.'}
       actionLabel="Reload"
       onAction={() => window.location.reload()}
     />
+    {#if refused.unstored && !showEditor}
+      <button type="button" class="button" onclick={openEditor}>Continue Editing</button>
+    {/if}
   </section>
 {:else if !view && !editor}
   <section class="panel">
@@ -390,7 +397,7 @@
           unsavedEdits={editor !== null}
           onrestored={showSaved}
           onrefresh={() => refreshAll()}
-          onrefused={(kind) => (refused = kind)}
+          onrefused={(kind) => (refused = { kind, unstored: unsavedEdits(true) })}
         />
       {/key}
 

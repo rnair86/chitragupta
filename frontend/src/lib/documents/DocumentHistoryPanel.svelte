@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { createApiClient, type DocumentView } from '#lib/api/client.ts';
   import { diffDocumentRevisions } from './diff.ts';
   import { formatTime, savedBy } from './resume-view.ts';
@@ -52,6 +52,8 @@
   // Revisions never change, so one fetched for a comparison is kept while the drawer is open.
   let fetched: Record<number, Revision> = {};
   let sequence = 0;
+  let gone = false;
+  onDestroy(() => (gone = true));
 
   async function revision(
     version: number
@@ -71,7 +73,12 @@
         await goto(resolve('/change-password'));
         return 'loading';
       }
-      if (refused) return refused;
+      // Still true after the comparison that asked was closed or changed, so it is not left to
+      // runCompare. Once the panel is gone the page has been read again.
+      if (refused) {
+        if (!gone) onrefused(refused);
+        return refused;
+      }
       if (!data) return 'error';
       if (asked === sequence) fetched[version] = data.revision;
       return data.revision;
@@ -87,10 +94,7 @@
     if (mine !== sequence) return;
     const failed = sides.filter((side) => typeof side === 'string');
     if (failed.length) {
-      // A refused account outranks a plain failure.
-      const refused = failed.find((side) => side === 'member' || side === 'session');
-      if (refused) onrefused(refused);
-      else compare = { status: failed[0] === 'loading' ? 'loading' : 'error' };
+      compare = { status: failed[0] === 'loading' ? 'loading' : 'error' };
       return;
     }
     const [older, newer] = sides as Revision[];
