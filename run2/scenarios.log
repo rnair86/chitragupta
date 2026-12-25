@@ -1,0 +1,25 @@
+== AC1 and AC2 (desktop)
+focused after move: Move Engineer · Contoso Works up; button 44x44 CSS px
+POST body: {"request_key":"7593702d...","title":"Reorder desktop","refresh_contact":false,"refresh_introduction":false,"sections":[{"refresh_title":false,"entries":[{"refresh":false}]},{"refresh_title":false,"entries":[{"refresh":false},{"refresh":false}]}]}
+POST status: 200
+persisted: version 2, sections Education > Work, entries Fictional State University > Northstar Labs > Contoso Works
+== AC1 and AC2 (mobile)
+focused after move: Move Engineer · Contoso Works up; button 44x44 CSS px
+POST body: {"request_key":"f932ad7b...","title":"Reorder mobile","refresh_contact":false,"refresh_introduction":false,"sections":[{"refresh_title":false,"entries":[{"refresh":false}]},{"refresh_title":false,"entries":[{"refresh":false},{"refresh":false}]}]}
+POST status: 200
+persisted: version 2, sections Education > Work, entries Fictional State University > Northstar Labs > Contoso Works
+== AC3 lost reply
+replayed body identical: true; stored version 2 title "First title"; box shows "Second title"
+== AC4 account switch
+other account signed in (same cookie jar): 200
+POST status: 409
+stored drafts with a pending request: [true]
+after page load under other account: url path /admin, editor count 0
+owner reads version 1
+== Review fixes: version address, removed highlight
+after save from ?version=1: query "", Continue Editing visible true
+removed highlight row: checked false, disabled true
+POST body: {"request_key":"11cf15a6...","title":"Removed highlight","refresh_contact":false,"refresh_introduction":false,"sections":[{"refresh_title":false,"entries":[{"refresh":false},{"refresh":true,"highlights":2},{"refresh":false}]},{"refresh_title":false,"entries":[{"refresh":false}]}]}
+persisted highlights: Added later | Northwind Labs first
+== Review fix: late read-back
+after the late read-back: query "?version=1", shown: You are viewing revision 1
