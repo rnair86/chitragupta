@@ -332,7 +332,8 @@ func checkRefreshRules(draft BrowserDraftContent, base *ResumeContent, index bas
 	return nil
 }
 
-// needsRefresh reports whether a carried entry adds a highlight or clears an override.
+// needsRefresh reports whether a carried entry adds a highlight or clears an override. Leaving an
+// overridden highlight off the resume clears nothing, because no live text is needed.
 func needsRefresh(carried ContentEntry, e EntrySelection) bool {
 	held := highlightSet(carried.Data)
 	if slices.ContainsFunc(e.HighlightIDs, func(id string) bool { return !held[strings.ToLower(id)] }) {
@@ -351,7 +352,10 @@ func needsRefresh(carried ContentEntry, e EntrySelection) bool {
 		}
 	}
 	return slices.ContainsFunc(o.Highlights, func(was HighlightOverride) bool {
-		return !slices.ContainsFunc(e.HighlightOverrides, func(h HighlightOverride) bool { return strings.EqualFold(h.ID, was.ID) })
+		selected := e.HighlightIDs == nil ||
+			slices.ContainsFunc(e.HighlightIDs, func(id string) bool { return strings.EqualFold(id, was.ID) })
+		return selected &&
+			!slices.ContainsFunc(e.HighlightOverrides, func(h HighlightOverride) bool { return strings.EqualFold(h.ID, was.ID) })
 	})
 }
 

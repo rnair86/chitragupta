@@ -188,8 +188,9 @@ export function entryNeedsRefresh(state: DraftState, entry: DraftEntry): boolean
     (overrides?.display_style !== undefined && entry.displayStyle === undefined) ||
     (overrides?.is_featured !== undefined && entry.isFeatured === undefined) ||
     Object.keys(overrides?.fields ?? {}).some((key) => !(key in entry.fields)) ||
+    // A deselected highlight needs no live text, so only a selected one can be missing its override.
     (overrides?.highlights ?? []).some(
-      (h) => !(h.id in entry.highlights) || !entry.highlightIds.includes(h.id)
+      (h) => entry.highlightIds.includes(h.id) && !(h.id in entry.highlights)
     )
   );
 }
@@ -489,11 +490,6 @@ function toggle(state: DraftState, profile: ProfileData, row: Row, on: boolean):
       ...highlightsOf(liveEntry(profile, entry.id)?.entry.data ?? {})
     ];
     if (!known.some((h) => h.id === highlightId)) return draft;
-  } else if (
-    // Leaving out an overridden highlight clears its override.
-    !canClearOverride(state, profile, { kind: 'highlight', entryId: entry.id, highlightId })
-  ) {
-    return draft;
   }
   return withEntry(draft, entry.id, (e) => ({
     ...e,

@@ -779,3 +779,27 @@ func TestResolveBrowserDraftReportsEachKindOfCarriedUnit(t *testing.T) {
 		})
 	}
 }
+
+// Deselecting an overridden highlight needs no live text, so it works after the source is deleted.
+func TestResolveBrowserDraftDeselectsAnOverriddenHighlightOfADeletedEntry(t *testing.T) {
+	base := storedContent(t, "override")
+	p := fixtureProfile(t)
+	liveEntry(t, p, entryRobotics).DeletedAt = new(time.Now())
+	d := carried(base)
+	e := &d.Sections[work].Entries[robotics]
+	e.HighlightIDs, e.HighlightOverrides = []string{hl3}, nil
+
+	content, anyCarried := resolve(t, p, d, base)
+
+	got := content.Sections[work].Entries[robotics]
+	highlights := got.Data["highlights"].([]any)
+	if !anyCarried || len(highlights) != 1 || highlights[0].(map[string]any)["id"] != hl3 {
+		t.Errorf("highlights = %v", highlights)
+	}
+	if len(got.Overrides.Highlights) != 0 || len(got.Source.Highlights) != 0 {
+		t.Errorf("overrides = %+v source %+v", got.Overrides, got.Source)
+	}
+
+	e.HighlightIDs = []string{hl3, hl1}
+	resolveFails(t, p, d, base, domain.ErrInvalidInput, "content.sections[0].entries[0].refresh")
+}
