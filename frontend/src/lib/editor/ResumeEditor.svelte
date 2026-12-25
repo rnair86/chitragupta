@@ -120,10 +120,13 @@
   // A stored request is replayed as it is, whatever is on screen now.
   const canSave = $derived(!busy && !unread && (pending || (dirty && !invalid)));
 
-  // Edits or an unanswered save that leaving the page would lose. Once another account is signed
-  // in, leaving must go ahead and take this member's resume off the screen.
-  export function hasUnsavedEdits(): boolean {
-    return message !== memberMessage && (dirty || pending);
+  // Edits or an unanswered save that leaving the page would lose. `inMemory` asks only about
+  // those that never reached storage.
+  export function hasUnsavedEdits(inMemory = false): boolean {
+    if (!dirty && !pending) return false;
+    // Once another account is signed in, leaving must take this member's resume off the screen,
+    // unless the draft exists nowhere else.
+    return session.unstored || (!inMemory && message !== memberMessage);
   }
 
   onMount(() => {

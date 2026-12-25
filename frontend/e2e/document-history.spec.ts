@@ -221,19 +221,6 @@ test('an unknown content format shows an error instead of a comparison', async (
   await expect(page.getByTestId('document-compare-restore')).toHaveCount(0);
 });
 
-test('a refused account check during compare shows the account notice', async ({ page }) => {
-  await openTwoRevisions(page, `Member ${test.info().project.name}`);
-  await page.route('**/api/v1/documents/*?version=1', (route) =>
-    route.fulfill({
-      status: 409,
-      json: { code: 'conflict', message: 'no', details: [{ field: 'member', message: 'no' }] }
-    })
-  );
-  await page.getByTestId('document-compare-open').click();
-  await expect(page.getByTestId('document-compare-member')).toBeVisible();
-  await expect(page.getByTestId('compare-result')).toHaveCount(0);
-});
-
 test('unsaved edits block restore and survive navigation', async ({ page }) => {
   const id = await openTwoRevisions(page, `Edits ${test.info().project.name}`);
   const url = `${getBaseURL()}/documents/${id}`;
@@ -275,22 +262,6 @@ test('an untouched editor leaves without asking', async ({ page }) => {
   expect(asked).toBe(false);
 });
 
-test('a refused account check during restore drops the comparison behind it', async ({ page }) => {
-  await openTwoRevisions(page, `Refused ${test.info().project.name}`);
-  await page.route(restoreRoute, (route) =>
-    route.fulfill({
-      status: 409,
-      json: { code: 'conflict', message: 'no', details: [{ field: 'member', message: 'no' }] }
-    })
-  );
-  await page.getByTestId('document-compare-open').click();
-  await page.getByTestId('document-compare-restore').click();
-  await page.getByTestId('document-restore-confirm').click();
-  await expect(page.getByTestId('document-restore-member')).toBeVisible();
-  await expect(page.getByTestId('compare-result')).toHaveCount(0);
-  await expect(page.getByTestId('document-compare-member')).toBeAttached();
-});
-
 test('signing out with unsaved edits asks once and leaves', async ({ page }) => {
   await openTwoRevisions(page, `Sign out ${test.info().project.name}`);
   const nativeDialogs: string[] = [];
@@ -310,4 +281,170 @@ test('signing out with unsaved edits asks once and leaves', async ({ page }) => 
   await page.getByRole('button', { name: 'Sign Out and Delete Drafts' }).click();
   await expect(page).toHaveURL(`${getBaseURL()}/login`);
   expect(nativeDialogs).toEqual([]);
+});
+
+const memberRefusal = {
+  status: 409,
+  json: { code: 'conflict', message: 'no', details: [{ field: 'member', message: 'no' }] }
+};
+const signedOut = { status: 401, json: { code: 'unauthorized', message: 'no' } };
+
+for (const refused of [
+  { name: 'another account', reply: memberRefusal, notice: 'Account not confirmed' },
+  { name: 'an ended session', reply: signedOut, notice: 'Signed out' }
+]) {
+  for (const from of ['compare', 'restore']) {
+    test(`${refused.name} at ${from} takes the resume off the screen`, async ({ page }) => {
+      const title = `Refused ${from} ${refused.reply.status} ${test.info().project.name}`;
+      await openTwoRevisions(page, title);
+      if (from === 'compare') {
+        await page.route('**/api/v1/documents/*?version=1', (route) =>
+          route.fulfill(refused.reply)
+        );
+        await page.getByTestId('document-compare-open').click();
+      } else {
+        await page.route(restoreRoute, (route) => route.fulfill(refused.reply));
+        await page.getByTestId('document-compare-open').click();
+        await page.getByTestId('document-compare-restore').click();
+        await page.getByTestId('document-restore-confirm').click();
+      }
+
+      await expect(page.getByTestId('document-refused')).toContainText(refused.notice);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByRole('link', { name: /^Revision 1\b/ })).toHaveCount(0);
+      await expect(page.getByTestId('document-provenance')).toHaveCount(0);
+      await expect(page.getByText(`${title} final`)).toHaveCount(0);
+    });
+  }
+}
+
+test('closing an unanswered restore cannot make it run twice', async ({ page }) => {
+  const id = await openTwoRevisions(page, `Reopen ${test.info().project.name}`);
+  const sent: string[] = [];
+  await page.route(restoreRoute, async (route) => {
+    sent.push(route.request().postData()!);
+    if (sent.length > 1) return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole('link', { name: /^Revision 1\b/ }).click();
+  await page.getByTestId('document-restore').click();
+  await page.getByTestId('document-restore-confirm').click();
+  await expect(page.getByTestId('document-restore-error')).toBeVisible();
+
+  // The page cannot be read again either, so it is rebuilt from scratch afterwards.
+  await page.route('**/api/v1/documents/*?version=1', (route) => route.abort());
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+  await page.unroute('**/api/v1/documents/*?version=1');
+  await page.getByRole('button', { name: 'Try Again' }).click();
+
+  await page.getByTestId('document-restore').click();
+  await expect(page.getByTestId('document-restore-error')).toContainText(
+    'may already have applied'
+  );
+  await page.getByTestId('document-restore-confirm').click();
+  await expect(page.getByTestId('document-restored')).toHaveText('Restored v1 as revision 3.');
+  expect(sent[1]).toBe(sent[0]);
+  expect((await read(page, id)).revisions).toHaveLength(3);
+});
+
+// Draft writes are refused, so the edits exist in this page alone.
+async function typeWithoutAutosave(page: Page, title: string) {
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith('chitragupta.draft.'))
+        throw new DOMException('full', 'QuotaExceededError');
+      write.call(this, key, value);
+    };
+  });
+  const id = await openTwoRevisions(page, title);
+  await typeEdit(page);
+  return id;
+}
+
+async function typeEdit(page: Page) {
+  await page.getByRole('button', { name: 'Edit Resume' }).click();
+  const field = page.getByTestId('resume-editor').getByLabel('Title', { exact: true }).first();
+  await field.fill('Only in memory');
+}
+
+async function closeEditorDrawer(page: Page) {
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+}
+
+function recordDialogs(page: Page): string[] {
+  const asked: string[] = [];
+  page.on('dialog', (dialog) => {
+    asked.push(dialog.message());
+    void dialog.dismiss();
+  });
+  return asked;
+}
+
+test('an ended session asks before unstored edits are lost', async ({ page }) => {
+  const id = await typeWithoutAutosave(page, `Expired ${test.info().project.name}`);
+  await closeEditorDrawer(page);
+  const asked = recordDialogs(page);
+  await page.context().clearCookies();
+  await page.getByRole('link', { name: /^Revision 1\b/ }).click();
+
+  await expect
+    .poll(() => asked)
+    .toEqual(['Your edits are only in this tab and are lost if your session has ended. Continue?']);
+  await expect(page).toHaveURL(new RegExp(`/documents/${id}`));
+  await page.getByRole('button', { name: 'Continue Editing' }).click();
+  await expect(
+    page.getByTestId('resume-editor').getByLabel('Title', { exact: true }).first()
+  ).toHaveValue('Only in memory');
+});
+
+test('an account switch asks before unstored edits are lost', async ({ page }) => {
+  await typeWithoutAutosave(page, `Switched ${test.info().project.name}`);
+  await page.route('**/api/v1/documents/*/revisions', (route) => route.fulfill(memberRefusal));
+  await page.getByTestId('resume-editor').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('save-notice')).toContainText('Not saved');
+  await closeEditorDrawer(page);
+  const asked = recordDialogs(page);
+  await page.getByRole('link', { name: 'Back to Documents' }).click();
+  await expect.poll(() => asked).toHaveLength(1);
+  await expect(page).toHaveURL(/\/documents\/[^/]+$/);
+});
+
+test('the required password change does not ask about stored edits', async ({ page }) => {
+  await openTwoRevisions(page, `Gate ${test.info().project.name}`);
+  await typeEdit(page);
+  await closeEditorDrawer(page);
+  await page.route('**/api/v1/documents/*/export', (route) =>
+    route.fulfill({
+      status: 403,
+      json: {
+        code: 'forbidden',
+        message: 'no',
+        details: [{ field: 'must_change_password', message: 'no' }]
+      }
+    })
+  );
+  const asked = recordDialogs(page);
+  const left = page.waitForRequest((request) => request.url().endsWith('/api/v1/auth/me'));
+  await page.getByRole('button', { name: 'Download PDF' }).click();
+  await left;
+  await expect(page.getByTestId('document-provenance')).toHaveCount(0);
+  expect(asked).toEqual([]);
+});
+
+test('a PDF export with unsaved edits downloads and keeps the page', async ({ page }) => {
+  const id = await openTwoRevisions(page, `Export ${test.info().project.name}`);
+  await typeEdit(page);
+  await closeEditorDrawer(page);
+  await page.route('**/api/v1/documents/*/export', (route) =>
+    route.fulfill({ json: { download_url: '/dl/e2e-fictional' } })
+  );
+  const asked = recordDialogs(page);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download PDF' }).click();
+  await download;
+  expect(asked).toEqual([]);
+  await expect(page).toHaveURL(`${getBaseURL()}/documents/${id}`);
 });

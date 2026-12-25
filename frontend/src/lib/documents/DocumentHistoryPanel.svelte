@@ -2,7 +2,7 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { tick } from 'svelte';
-  import { MEMBER_CONFLICT_NOTICE, createApiClient, type DocumentView } from '#lib/api/client.ts';
+  import { createApiClient, type DocumentView } from '#lib/api/client.ts';
   import { diffDocumentRevisions } from './diff.ts';
   import { formatTime, savedBy } from './resume-view.ts';
   import DocumentRestoreDialog from './DocumentRestoreDialog.svelte';
@@ -16,7 +16,8 @@
     view,
     unsavedEdits,
     onrestored,
-    onrefresh
+    onrefresh,
+    onrefused
   }: {
     memberId: string;
     view: DocumentView;
@@ -25,11 +26,13 @@
     onrestored: () => Promise<void>;
     // Reads the page again without changing which revision is shown.
     onrefresh: () => Promise<void>;
+    // The account or session was refused, so nothing read for this member may stay on screen.
+    onrefused: (kind: 'member' | 'session') => void;
   } = $props();
 
   type Compare =
     | { status: 'loading' }
-    | { status: 'error' | 'unsupported' | 'member' | 'session' }
+    | { status: 'error' | 'unsupported' }
     | { status: 'ready'; diff: SnapshotDiff };
 
   type Revision = DocumentView['revision'];
@@ -50,10 +53,13 @@
   let fetched: Record<number, Revision> = {};
   let sequence = 0;
 
-  async function revision(version: number): Promise<Revision | Compare['status']> {
+  async function revision(
+    version: number
+  ): Promise<Revision | Compare['status'] | 'member' | 'session'> {
     if (version === view.revision.version) return view.revision;
     const kept = fetched[version];
     if (kept) return kept;
+    const asked = sequence;
     try {
       const { data, error, response } = await createApiClient(undefined, memberId).GET(
         '/api/v1/documents/{document_id}',
@@ -67,7 +73,7 @@
       }
       if (refused) return refused;
       if (!data) return 'error';
-      fetched[version] = data.revision;
+      if (asked === sequence) fetched[version] = data.revision;
       return data.revision;
     } catch {
       return 'error';
@@ -81,10 +87,10 @@
     if (mine !== sequence) return;
     const failed = sides.filter((side) => typeof side === 'string');
     if (failed.length) {
-      // A refused account outranks a plain failure, and nothing held from before is kept.
+      // A refused account outranks a plain failure.
       const refused = failed.find((side) => side === 'member' || side === 'session');
-      if (refused) fetched = {};
-      compare = { status: refused ?? (failed[0] === 'loading' ? 'loading' : 'error') };
+      if (refused) onrefused(refused);
+      else compare = { status: failed[0] === 'loading' ? 'loading' : 'error' };
       return;
     }
     const [older, newer] = sides as Revision[];
@@ -116,12 +122,6 @@
     sequence++;
     fetched = {};
     trigger?.focus();
-  }
-
-  function discardHeld(kind: 'member' | 'session') {
-    sequence++;
-    fetched = {};
-    compare = { status: kind };
   }
 
   async function restored(version: number) {
@@ -233,24 +233,6 @@
         actionLabel="Reload"
         onAction={() => window.location.reload()}
       />
-    {:else if compare.status === 'member'}
-      <Notice
-        kind="warning"
-        testId="document-compare-member"
-        title="Account not confirmed"
-        body={MEMBER_CONFLICT_NOTICE}
-        actionLabel="Reload"
-        onAction={() => window.location.reload()}
-      />
-    {:else if compare.status === 'session'}
-      <Notice
-        kind="warning"
-        testId="document-compare-session"
-        title="Signed out"
-        body="Your session has ended. Reload to sign in again."
-        actionLabel="Reload"
-        onAction={() => window.location.reload()}
-      />
     {:else}
       <Notice
         kind="error"
@@ -289,7 +271,7 @@
     {latest}
     onrestored={restored}
     onstale={onrefresh}
-    onrefused={discardHeld}
+    {onrefused}
     ongate={() => {
       restoring = null;
       dialog?.close();

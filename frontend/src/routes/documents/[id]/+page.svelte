@@ -11,6 +11,7 @@
     type ViewLink
   } from '#lib/documents/resume-view.ts';
   import DocumentHistoryPanel from '#lib/documents/DocumentHistoryPanel.svelte';
+  import Notice from '#lib/ui/Notice.svelte';
   import {
     MEMBER_CONFLICT_NOTICE,
     createApiClient,
@@ -50,6 +51,9 @@
   );
   const showEditor = $derived(editor !== null && editorOpen);
 
+  // Set when the history panel is refused; the next load of the page clears it.
+  let refused = $derived<'member' | 'session' | null>((void data, null));
+
   function openEditor() {
     if (!editor) {
       if (!view || !data.profile) return;
@@ -70,18 +74,24 @@
 
   let resumeEditor = $state<ReturnType<typeof ResumeEditor> | null>(null);
   // The editor stays mounted while closed, so it answers for both.
-  const unsavedEdits = () => editor !== null && (resumeEditor?.hasUnsavedEdits() ?? false);
+  const unsavedEdits = (inMemory = false) =>
+    editor !== null && (resumeEditor?.hasUnsavedEdits(inMemory) ?? false);
 
   let navigations = 0;
   beforeNavigate((navigation) => {
-    // Sign out asks about drafts itself, and another revision of this document keeps the editor.
+    // Another revision of this document keeps the editor.
     const to = navigation.to;
-    const stays =
-      to?.route.id === '/login' ||
-      (to?.route.id === '/documents/[id]' && to.params?.id === page.params.id);
-    if (!stays && unsavedEdits()) {
+    const stays = to?.route.id === '/documents/[id]' && to.params?.id === page.params.id;
+    // Sign in and a required password change must not stop for drafts that are stored.
+    const forced = to?.route.id === '/login' || to?.route.id === '/change-password';
+    // An ended session redirects to sign in from inside a load, where nothing can stop it, so
+    // edits that exist only here are asked about before any load, another revision's included.
+    if (unsavedEdits(stays || forced)) {
+      const question = stays
+        ? 'Your edits are only in this tab and are lost if your session has ended. Continue?'
+        : 'Leave and lose your unsaved edits?';
       // Leaving the app gets the browser's own prompt, which cancel() asks for.
-      if (navigation.willUnload || !window.confirm('Leave and lose your unsaved edits?')) {
+      if (navigation.willUnload || !window.confirm(question)) {
         navigation.cancel();
         return;
       }
@@ -149,7 +159,15 @@
         exportError = formatExportError(response.status, error);
         return;
       }
-      window.location.assign(link.download_url);
+      if (!unsavedEdits()) {
+        window.location.assign(link.download_url);
+        return;
+      }
+      // Opening the PDF here would leave the page, so it is saved as a file instead.
+      const file = document.createElement('a');
+      file.href = link.download_url;
+      file.download = '';
+      file.click();
     } catch {
       if (mine === attempt) {
         exportError = 'Could not reach the server. Verify the service is running and try again.';
@@ -196,6 +214,20 @@
     <p class="lead">
       It does not exist, or it belongs to someone else. Go back to Documents to pick another.
     </p>
+  </section>
+{:else if refused}
+  <section class="panel">
+    <h1>Document</h1>
+    <Notice
+      kind="warning"
+      testId="document-refused"
+      title={refused === 'member' ? 'Account not confirmed' : 'Signed out'}
+      body={refused === 'member'
+        ? MEMBER_CONFLICT_NOTICE
+        : 'Your session has ended. Reload to sign in again.'}
+      actionLabel="Reload"
+      onAction={() => window.location.reload()}
+    />
   </section>
 {:else if !view && !editor}
   <section class="panel">
@@ -347,6 +379,7 @@
           unsavedEdits={editor !== null}
           onrestored={showSaved}
           onrefresh={() => refreshAll()}
+          onrefused={(kind) => (refused = kind)}
         />
       {/key}
 

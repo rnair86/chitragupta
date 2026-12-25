@@ -1,6 +1,12 @@
+<script module lang="ts">
+  // Restores with no answer yet. Kept outside the dialog, so closing it, or the page failing to
+  // reload, cannot turn a second try into a second restore.
+  const unanswered: Record<string, { request_key: string; expected_version: number }> = {};
+</script>
+
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { MEMBER_CONFLICT_NOTICE, createApiClient } from '#lib/api/client.ts';
+  import { onMount, untrack } from 'svelte';
+  import { createApiClient } from '#lib/api/client.ts';
   import { randomId } from '../drafts/storage.ts';
   import { refusal } from '../history/refusal.ts';
   import Notice from '#lib/ui/Notice.svelte';
@@ -32,19 +38,18 @@
     onclose: (uncertain: boolean) => void;
   } = $props();
 
-  type Problem =
-    { kind: 'stale' | 'member' | 'session' | 'lost' } | { kind: 'rejected'; status: number };
+  type Problem = { kind: 'stale' | 'lost' } | { kind: 'rejected'; status: number };
 
   let dialog = $state<HTMLDialogElement | null>(null);
   let cancelButton = $state<HTMLButtonElement | null>(null);
   let submitting = $state(false);
-  let problem = $state.raw<Problem | null>(null);
-  // One per attempt. A lost reply keeps it, so Retry replays the request and cannot restore twice.
-  let attempt: { request_key: string; expected_version: number } | null = null;
-  let uncertain = false;
+  const held = $derived(`${memberId}/${documentId}/${version}`);
+  // Reopened after an unanswered attempt, the dialog says so before anything is sent.
+  let problem = $state.raw<Problem | null>(
+    untrack(() => (unanswered[held] ? { kind: 'lost' } : null))
+  );
+  let uncertain = untrack(() => unanswered[held] !== undefined);
   let gone = false;
-
-  const signedOut = $derived(problem?.kind === 'member' || problem?.kind === 'session');
 
   onMount(() => {
     dialog?.showModal();
@@ -55,10 +60,10 @@
   });
 
   async function confirm() {
-    if (submitting || signedOut) return;
+    if (submitting) return;
     submitting = true;
     problem = null;
-    attempt ??= { request_key: randomId(), expected_version: latest };
+    const attempt = (unanswered[held] ??= { request_key: randomId(), expected_version: latest });
     try {
       const { data, error, response } = await createApiClient(undefined, memberId).POST(
         '/api/v1/documents/{document_id}/revisions/{version}/restore',
@@ -75,14 +80,16 @@
         return;
       }
       if (refused) {
-        problem = { kind: refused };
+        // An earlier attempt may still have applied, so its request is kept.
         onrefused(refused);
+        return;
       } else if (response.ok && data) {
+        delete unanswered[held];
         uncertain = false;
         onrestored(data.revision.version);
         return;
       } else if (response.status === 409 && error?.details?.[0]?.field === 'expected_version') {
-        attempt = null;
+        delete unanswered[held];
         uncertain = false;
         await onstale();
         problem = { kind: 'stale' };
@@ -91,7 +98,7 @@
         uncertain = true;
         problem = { kind: 'lost' };
       } else {
-        attempt = null;
+        delete unanswered[held];
         problem = { kind: 'rejected', status: response.status };
       }
     } catch {
@@ -128,24 +135,6 @@
         title="This resume changed elsewhere"
         body="Nothing was restored. Revision {latest} is now the latest. Confirm again to restore v{version} on top of it."
       />
-    {:else if problem?.kind === 'member'}
-      <Notice
-        kind="warning"
-        testId="document-restore-member"
-        title="Account not confirmed"
-        body={MEMBER_CONFLICT_NOTICE}
-        actionLabel="Reload"
-        onAction={() => window.location.reload()}
-      />
-    {:else if problem?.kind === 'session'}
-      <Notice
-        kind="warning"
-        testId="document-restore-session"
-        title="Signed out"
-        body="Your session has ended. Reload to sign in again."
-        actionLabel="Reload"
-        onAction={() => window.location.reload()}
-      />
     {:else if problem?.kind === 'lost'}
       <Notice
         kind="error"
@@ -173,19 +162,17 @@
       onclick={() => dialog?.close()}
       disabled={submitting}
     >
-      {signedOut ? 'Close' : 'Cancel'}
+      Cancel
     </button>
-    {#if !signedOut}
-      <button
-        type="button"
-        class="button button--primary"
-        onclick={confirm}
-        disabled={submitting}
-        data-testid="document-restore-confirm"
-      >
-        {submitting ? 'Restoring' : `Restore v${version}`}
-      </button>
-    {/if}
+    <button
+      type="button"
+      class="button button--primary"
+      onclick={confirm}
+      disabled={submitting}
+      data-testid="document-restore-confirm"
+    >
+      {submitting ? 'Restoring' : `Restore v${version}`}
+    </button>
   </div>
 </dialog>
 
