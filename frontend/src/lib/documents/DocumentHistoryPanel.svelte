@@ -298,7 +298,10 @@
     <span class="field-label">{label}</span>
     <select class="input compare-select" {value} onchange={(event) => pick(side, event)}>
       {#each view.revisions as item (item.id)}
-        <option value={item.version}>v{item.version} · {savedBy(item)}</option>
+        <!-- Short, so the choice is not cut off on a phone. -->
+        <option value={item.version}>
+          v{item.version} · {item.created_by === 'agent' ? (item.api_token_name ?? 'Agent') : 'You'}
+        </option>
       {/each}
     </select>
   </label>
