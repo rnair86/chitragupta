@@ -287,6 +287,28 @@ func TestBrowserDocumentRoutesRecheckTheSessionInTheWrite(t *testing.T) {
 	}
 }
 
+// A retry of a restore that succeeded is re-checked too, before its key can replay it.
+func TestBrowserDocumentRoutesRecheckTheSessionOnARestoreReplay(t *testing.T) {
+	hook := &hookStore{}
+	env := newBrowserEnv(t, func(s domain.Store) domain.Store { hook.Store = s; return hook })
+	owner := newBrowserMember(t, env, "owner")
+	id := owner.save(t, "", owner.live("k1"), http.StatusCreated).Document.ID
+	path := "/" + id + "/revisions/1/restore"
+	owner.save(t, path, restoreRevisionBody("k2", 1), http.StatusOK)
+
+	hook.arm(func(s domain.Store) {
+		ctx := t.Context()
+		if err := s.InTx(ctx, func(tx domain.Tx) error { return tx.DeleteUserSessions(ctx, owner.id) }); err != nil {
+			t.Fatal(err)
+		}
+	}, nil)
+	status, got := owner.post(path, restoreRevisionBody("k2", 1))
+	wantError(t, "signed out mid-replay", status, got, http.StatusUnauthorized, "unauthorized", "")
+	if n := owner.revisionCount(t); n != 2 {
+		t.Errorf("revisions = %d, want 2", n)
+	}
+}
+
 func restoreRevisionBody(key string, expected int) string {
 	return fmt.Sprintf(`{"request_key":%q,"expected_version":%d}`, key, expected)
 }
