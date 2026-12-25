@@ -39,7 +39,7 @@ describe('resolveIntroduction', () => {
 });
 
 describe('detectProfileChanges', () => {
-  it('reports only the highlight left off a revision whose entry version moved', () => {
+  it('lists a highlight left off the revision only once the entry version moves', () => {
     expect(unchanged()).toEqual([]);
 
     const live = profile();
@@ -52,10 +52,23 @@ describe('detectProfileChanges', () => {
         removed: false,
         fields: [],
         changedHighlights: [],
-        addedHighlights: [MENTOR],
+        highlightsNotInResume: [MENTOR],
         removedHighlights: []
       }
     ]);
+  });
+
+  it('lists a new highlight and a left-off one alike, again after later edits', () => {
+    const fresh = '01960a3e-a000-7c00-8000-000000000399';
+    const live = profile();
+    const entry = liveEntry(live, ROBOTICS);
+    (entry.data.highlights as object[]).push({ id: fresh, text: 'Written since the save' });
+    entry.version += 1;
+    const listed = [{ entryId: ROBOTICS, highlightsNotInResume: [MENTOR, fresh] }];
+    expect(detectProfileChanges(open(), live)).toMatchObject(listed);
+
+    entry.version += 1;
+    expect(detectProfileChanges(open(), live)).toMatchObject(listed);
   });
 
   it('reports profile text that changed under an override', () => {

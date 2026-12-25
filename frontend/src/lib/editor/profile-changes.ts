@@ -1,6 +1,7 @@
 // The editor's "Profile changes" list (resume-content.v1.md 2.4). It compares what the base
 // revision took from the profile, before any override, with the live profile, using the server's
-// canonical equality so a version bump with identical text is never a change.
+// canonical equality so a version bump with identical text is not a change. The one exception is
+// highlightsNotInResume below.
 import type { ProfileData, ProfileEntry } from '#lib/api/client.ts';
 import { canonical, pruneWithCustom } from '../history/diff.ts';
 import {
@@ -27,7 +28,9 @@ export type EntryChange = {
   removed: boolean;
   fields: string[];
   changedHighlights: string[];
-  addedHighlights: string[];
+  // Live highlights the saved revision does not hold. New or left off cannot be told apart, so
+  // the editor says "not in this resume", never "added".
+  highlightsNotInResume: string[];
   removedHighlights: string[];
 };
 
@@ -94,9 +97,8 @@ function entryChange(
     changedHighlights: selected
       .filter((h) => liveText.has(h.id) && liveText.get(h.id) !== (sourceText.get(h.id) ?? h.text))
       .map((h) => h.id),
-    // A revision does not record the highlights left off it, so an unchanged entry version is
-    // the only proof that none of them is new.
-    addedHighlights:
+    // Listed only once the entry has changed, and then again after every later change.
+    highlightsNotInResume:
       live.version === base.entry_version
         ? []
         : [...liveText.keys()].filter((id) => !carriedIds.has(id)),
@@ -147,7 +149,7 @@ export function detectProfileChanges(state: DraftState, profile: ProfileData): P
           removed: true,
           fields: [],
           changedHighlights: [],
-          addedHighlights: [],
+          highlightsNotInResume: [],
           removedHighlights: []
         });
       } else if (!entryNeedsRefresh(state, entry)) {
