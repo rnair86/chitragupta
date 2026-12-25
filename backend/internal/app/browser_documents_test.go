@@ -422,6 +422,10 @@ func TestBrowserSaveFindsUppercaseIDs(t *testing.T) {
 
 func TestBrowserSaveReportsStoreFailures(t *testing.T) {
 	for name, call := range map[string]func(env *browserEnv, id string) error{
+		"restore": func(env *browserEnv, id string) error {
+			_, err := env.restore(id, "1", restoreBody("k9", 1))
+			return err
+		},
 		"create": func(env *browserEnv, _ string) error { _, err := env.create(liveBody("k9", "")); return err },
 		"copy": func(env *browserEnv, id string) error {
 			_, err := env.copy(id, `{"request_key":"k9","base_version":1,"title":"Acme",`+keptContent()+`}`)
@@ -510,5 +514,153 @@ func TestAppendBrowserResumeReorderOnly(t *testing.T) {
 	}
 	if saved := env.revision(id, 2).ContentJSON; saved != string(wantJSON) {
 		t.Errorf("content =\n%s\nwant\n%s", saved, wantJSON)
+	}
+}
+
+func restoreBody(key string, expected int) string {
+	return fmt.Sprintf(`{"request_key":%q,"expected_version":%d}`, key, expected)
+}
+
+func (e *browserEnv) restore(documentID, version, body string) (domain.SaveResumeResult, error) {
+	return e.app.RestoreBrowserResume(e.t.Context(), e.session, documentID, version, []byte(body))
+}
+
+// threeVersions saves a resume whose later versions differ from version 1 in head metadata,
+// selection, template version, theme and job description.
+func (e *browserEnv) threeVersions() string {
+	e.t.Helper()
+	id := must(e.t)(e.create(liveBody("k1", `"company":"First Co","role":"First Role","jd_text":"Old.",`))).Document.ID
+	e.restyle(id)
+	must(e.t)(e.append(id, appendBody("k2", 1, 1, `"jd_text":"Head.",`)))
+	must(e.t)(e.append(id, `{"request_key":"k3","base_version":2,"expected_version":2,"title":"Third",`+
+		`"content":{"basics":{"refresh_contact":false,"refresh_introduction":false},"sections":[]}}`))
+	return id
+}
+
+func TestRestoreBrowserResume(t *testing.T) {
+	env := newBrowserEnv(t)
+	id := env.threeVersions()
+	first := env.revision(id, 1)
+
+	got := must(t)(env.restore(id, "1", restoreBody("k4", 3)))
+	doc, rev := env.store.documents[id], env.revision(id, 4)
+
+	if got.Outcome != domain.OutcomeRestored || got.Document.Version != 4 || got.Revision.Version != 4 ||
+		got.Revision.CreatedBy != domain.CreatedByUser || got.Revision.APITokenID != nil {
+		t.Errorf("result = %+v", got)
+	}
+	if rev.ContentJSON != first.ContentJSON || rev.ContentSchemaVersion != first.ContentSchemaVersion ||
+		rev.TemplateID != first.TemplateID || rev.TemplateVersion != 1 || rev.ThemeSnapshotJSON != first.ThemeSnapshotJSON ||
+		rev.ThemeOverridesJSON != "{}" || rev.SourceProfileRevisionID != first.SourceProfileRevisionID ||
+		rev.RequestKey != "k4" || len(rev.RequestHash) != 64 {
+		t.Errorf("revision = %+v\nwant a copy of %+v", rev, first)
+	}
+	if doc.Title != "Acme" || doc.Company != "First Co" || doc.Role != "First Role" || doc.TemplateVersion != 1 ||
+		doc.ThemeOverridesJSON != "{}" || doc.JDText != "Head." || got.Document.Template.Version != 1 {
+		t.Errorf("head = %+v", doc)
+	}
+}
+
+func TestRestoreBrowserResumeThemeOverridesFallBackToHead(t *testing.T) {
+	env := newBrowserEnv(t)
+	id := env.threeVersions()
+	legacy := env.revision(id, 1)
+	legacy.ThemeOverridesJSON = ""
+	env.store.revisions[documentVersionKey{id, 1}] = legacy
+	head := env.store.documents[id].ThemeOverridesJSON
+
+	must(t)(env.restore(id, "1", restoreBody("k4", 3)))
+	if doc, rev := env.store.documents[id], env.revision(id, 4); head == "{}" || doc.ThemeOverridesJSON != head ||
+		rev.ThemeOverridesJSON != head || rev.ThemeSnapshotJSON != legacy.ThemeSnapshotJSON {
+		t.Errorf("head = %+v\nrevision = %+v", doc, rev)
+	}
+}
+
+func TestRestoreBrowserResumeReplaysItsRequestKey(t *testing.T) {
+	env := newBrowserEnv(t)
+	id := env.threeVersions()
+	first := must(t)(env.restore(id, "1", restoreBody("k4", 3)))
+	must(t)(env.append(id, appendBody("k5", 4, 4, "")))
+
+	before := env.store.storedState()
+	again := must(t)(env.restore(id, "1", restoreBody("k4", 3)))
+	if again.Outcome != domain.OutcomeRestored || again.Document.Version != 5 || !reflect.DeepEqual(again.Revision, first.Revision) {
+		t.Errorf("replay = %+v, first = %+v", again, first)
+	}
+	for name, call := range map[string]func() (domain.SaveResumeResult, error){
+		"other version": func() (domain.SaveResumeResult, error) { return env.restore(id, "2", restoreBody("k4", 3)) },
+		"changed body":  func() (domain.SaveResumeResult, error) { return env.restore(id, "1", restoreBody("k4", 5)) },
+		"save key":      func() (domain.SaveResumeResult, error) { return env.restore(id, "1", restoreBody("k1", 5)) },
+	} {
+		_, err := call()
+		var de *domain.Error
+		if !errors.As(err, &de) || de.Code != "idempotency_key_reused" {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	if !reflect.DeepEqual(env.store.storedState(), before) {
+		t.Error("a replay or reused key wrote rows")
+	}
+}
+
+func TestRestoreBrowserResumeRefusals(t *testing.T) {
+	env := newBrowserEnv(t)
+	id := env.threeVersions()
+	letter := domain.NewID()
+	env.store.documents[letter] = domain.Document{ID: letter, UserID: env.auth.User.ID, Kind: domain.DocumentCoverLetter, Version: 1}
+	foreign := domain.NewID()
+	env.store.documents[foreign] = domain.Document{ID: foreign, UserID: domain.NewID(), Kind: domain.DocumentResume, Version: 1}
+
+	before := env.store.storedState()
+	for name, tt := range map[string]struct {
+		id, version, body string
+		want              error
+		field             string
+	}{
+		"bad body":        {id, "1", `{}`, domain.ErrInvalidInput, "request_key"},
+		"foreign":         {foreign, "9", restoreBody("k9", 9), domain.ErrNotFound, "document_id"},
+		"unknown":         {"nope", "1", restoreBody("k9", 3), domain.ErrNotFound, "document_id"},
+		"cover letter":    {letter, "9", restoreBody("k9", 9), domain.ErrInvalidInput, "document_id"},
+		"stale head":      {id, "9", restoreBody("k9", 2), domain.ErrConflict, "expected_version"},
+		"missing version": {id, "9", restoreBody("k9", 3), domain.ErrNotFound, ""},
+		"not a version":   {id, "one", restoreBody("k9", 3), domain.ErrNotFound, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := env.restore(tt.id, tt.version, tt.body)
+			env.t = t
+			env.refused(before, err, tt.want, tt.field)
+		})
+	}
+
+	env.t = t
+	delete(env.store.sessions, env.session.ID)
+	before = env.store.storedState()
+	_, err := env.restore(id, "1", restoreBody("k9", 3))
+	env.refused(before, err, domain.ErrUnauthorized, "")
+}
+
+func TestRestoreBrowserResumeRejectsAnUnusableRevision(t *testing.T) {
+	for name, change := range map[string]func(*domain.DocumentRevision){
+		"unknown content schema": func(r *domain.DocumentRevision) { r.ContentSchemaVersion = 2 },
+		"unreadable content":     func(r *domain.DocumentRevision) { r.ContentJSON = "not json" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newBrowserEnv(t)
+			id := env.threeVersions()
+			rev := env.revision(id, 1)
+			change(&rev)
+			env.store.revisions[documentVersionKey{id, 1}] = rev
+			before := env.store.storedState()
+
+			_, err := env.restore(id, "1", restoreBody("k4", 3))
+			// A broken stored row is an internal error, never a client one.
+			var de *domain.Error
+			if err == nil || errors.As(err, &de) || errors.Is(err, domain.ErrNotFound) {
+				t.Errorf("err = %v", err)
+			}
+			if !reflect.DeepEqual(env.store.storedState(), before) {
+				t.Error("a refused restore wrote rows")
+			}
+		})
 	}
 }

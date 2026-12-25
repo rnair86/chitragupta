@@ -176,6 +176,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/documents/{document_id}/revisions/{version}/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Restore an older revision of a resume as its next revision */
+    post: operations['restore-document-revision'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/profile': {
     parameters: {
       query?: never;
@@ -495,7 +512,7 @@ export interface components {
     BrowserWriteOutputBody: {
       document: components['schemas']['DocumentHead'];
       /** @enum {string} */
-      outcome: 'created' | 'copied' | 'appended';
+      outcome: 'created' | 'copied' | 'appended' | 'restored';
       revision: components['schemas']['RevisionMeta'];
     };
     ChangePasswordInputBody: {
@@ -744,6 +761,12 @@ export interface components {
     ReorderRequest: {
       moved: components['schemas']['MovedRowRequest'][];
       order: string[];
+    };
+    RestoreDocumentInputBody: {
+      /** Format: int64 */
+      expected_version: number;
+      /** @description Retry key, new for each restore attempt */
+      request_key: string;
     };
     RestoreInputBody: {
       /** @description The latest revision the member previewed against */
@@ -1742,6 +1765,100 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['AppendDocumentInputBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BrowserWriteOutputBody'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+    };
+  };
+  'restore-document-revision': {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
+      path: {
+        document_id: string;
+        /** @description Revision to restore */
+        version: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RestoreDocumentInputBody'];
       };
     };
     responses: {

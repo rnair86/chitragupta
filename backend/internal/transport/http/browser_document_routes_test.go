@@ -205,9 +205,10 @@ func TestBrowserDocumentRoutesRefuse(t *testing.T) {
 		path func(id string) string
 		body string
 	}{
-		"create": {func(string) string { return "" }, owner.live("k9")},
-		"copy":   {func(id string) string { return "/" + id + "/copy" }, owner.copyBody("k9")},
-		"append": {func(id string) string { return "/" + id + "/revisions" }, owner.appendBody("k9", 1, 1)},
+		"create":  {func(string) string { return "" }, owner.live("k9")},
+		"copy":    {func(id string) string { return "/" + id + "/copy" }, owner.copyBody("k9")},
+		"append":  {func(id string) string { return "/" + id + "/revisions" }, owner.appendBody("k9", 1, 1)},
+		"restore": {func(id string) string { return "/" + id + "/revisions/1/restore" }, restoreRevisionBody("k9", 1)},
 	}
 	for name, route := range routes {
 		send := func(label, path, body string, headers map[string]string, status int, code, field string, cookies ...*http.Cookie) {
@@ -236,8 +237,11 @@ func TestBrowserDocumentRoutesRefuse(t *testing.T) {
 		send("unknown", route.path(domain.NewID()), route.body, sameOrigin, http.StatusNotFound, "not_found", "", owner.cookie)
 		send("malformed", route.path("nope"), route.body, sameOrigin, http.StatusNotFound, "not_found", "", owner.cookie)
 		send("cover letter", route.path(letter), route.body, sameOrigin, http.StatusBadRequest, "invalid_input", "document_id", owner.cookie)
-		send("missing base", path, strings.Replace(route.body, `"base_version":1`, `"base_version":9`, 1), sameOrigin,
-			http.StatusNotFound, "not_found", "", owner.cookie)
+		missing, body := path, strings.Replace(route.body, `"base_version":1`, `"base_version":9`, 1)
+		if name == "restore" {
+			missing = strings.Replace(path, "/revisions/1/", "/revisions/9/", 1)
+		}
+		send("missing base", missing, body, sameOrigin, http.StatusNotFound, "not_found", "", owner.cookie)
 	}
 
 	status, got := owner.post("", strings.Replace(owner.live("k9"), owner.entryID, other.entryID, 1))
@@ -281,4 +285,51 @@ func TestBrowserDocumentRoutesRecheckTheSessionInTheWrite(t *testing.T) {
 	if n := owner.revisionCount(t); n != 0 {
 		t.Errorf("revisions = %d", n)
 	}
+}
+
+func restoreRevisionBody(key string, expected int) string {
+	return fmt.Sprintf(`{"request_key":%q,"expected_version":%d}`, key, expected)
+}
+
+func TestBrowserDocumentRoutesRestore(t *testing.T) {
+	env := newBrowserEnv(t, nil)
+	owner := newBrowserMember(t, env, "owner")
+	other := newBrowserMember(t, env, "other")
+	created := owner.save(t, "", owner.live("k1"), http.StatusCreated)
+	id := created.Document.ID
+	owner.save(t, "/"+id+"/revisions", strings.Replace(owner.appendBody("k2", 1, 1), `"title":"Private Title"`,
+		`"title":"Second Title","jd_text":"Head JD"`, 1), http.StatusOK)
+
+	path := "/" + id + "/revisions/1/restore"
+	restored := owner.save(t, path, restoreRevisionBody("k3", 2), http.StatusOK)
+	if restored.Outcome != domain.OutcomeRestored || restored.Revision.Version != 3 || restored.Document.Title != "Private Title" {
+		t.Fatalf("restored = %+v", restored)
+	}
+	head, err := env.store.DocumentByID(t.Context(), owner.id, id)
+	if err != nil || head.JDText != "Head JD" || head.Version != 3 {
+		t.Errorf("head = %+v, %v", head, err)
+	}
+
+	before := owner.revisionCount(t)
+	if again := owner.save(t, path, restoreRevisionBody("k3", 2), http.StatusOK); again.Revision.ID != restored.Revision.ID {
+		t.Errorf("replayed = %+v", again)
+	}
+	status, got := owner.post(path, restoreRevisionBody("k3", 3))
+	wantError(t, "reused key", status, got, http.StatusConflict, "idempotency_key_reused", "")
+	status, got = owner.post(path, restoreRevisionBody("k4", 2))
+	wantError(t, "stale head", status, got, http.StatusConflict, "conflict", "expected_version")
+	for _, version := range []string{"9", "0", "one"} {
+		status, got = owner.post("/"+id+"/revisions/"+version+"/restore", restoreRevisionBody("k4", 3))
+		wantError(t, "version "+version, status, got, http.StatusNotFound, "not_found", "")
+		if strings.Contains(got, "details") {
+			t.Errorf("version %s has details: %s", version, got)
+		}
+	}
+	if after := owner.revisionCount(t); after != before {
+		t.Errorf("revisions = %d, want %d", after, before)
+	}
+
+	// Another member cannot restore it, even with the owner's key.
+	status, got = other.post(path, restoreRevisionBody("k3", 2))
+	wantError(t, "foreign replay", status, got, http.StatusNotFound, "not_found", "")
 }
