@@ -221,6 +221,8 @@
     {:else if compare.status === 'loading'}
       <p class="side-note" role="status">Comparing revisions</p>
     {:else if compare.status === 'ready'}
+      <!-- The change groups are level 4 headings, so the drawer needs the level between. -->
+      <h3 class="visually-hidden">Changes</h3>
       <SnapshotDiffView diff={compare.diff} />
     {:else if compare.status === 'unsupported'}
       <Notice
@@ -303,7 +305,12 @@
 {#snippet picker(side: 'older' | 'newer', label: string, value: number)}
   <label class="field">
     <span class="field-label">{label}</span>
-    <select class="input compare-select" {value} onchange={(event) => pick(side, event)}>
+    <select
+      name={side}
+      class="input compare-select"
+      {value}
+      onchange={(event) => pick(side, event)}
+    >
       {#each view.revisions as item (item.id)}
         <!-- Short, so the choice is not cut off on a phone. -->
         <option value={item.version}>
@@ -392,6 +399,16 @@
 
   .restored:not(:empty) {
     margin-bottom: var(--space-2);
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .compare-drawer {
