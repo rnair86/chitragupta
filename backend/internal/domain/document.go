@@ -16,8 +16,11 @@ const (
 // BuiltinResumeKey is the built-in template new resumes use in 1.0 (design 7.1).
 const BuiltinResumeKey = "resume-classic"
 
-// CreatedByAgent marks revisions written through an API token.
-const CreatedByAgent = "agent"
+// CreatedByAgent marks revisions written through an API token, CreatedByUser those saved in the browser.
+const (
+	CreatedByAgent = "agent"
+	CreatedByUser  = "user"
+)
 
 // Document is the head of a saved document. It changes only when a revision is appended.
 type Document struct {
@@ -37,6 +40,8 @@ type Document struct {
 
 // DocumentRevision is one immutable save of a document. APITokenID and
 // SourceProfileRevisionID are "" when there is none. APITokenName is filled by reads only.
+// RequestKey and RequestHash identify a browser save attempt and are "" for other revisions.
+// ThemeOverridesJSON is "" on revisions saved before it was stored, which use the head's.
 type DocumentRevision struct {
 	ID                      string
 	DocumentID              string
@@ -51,6 +56,9 @@ type DocumentRevision struct {
 	APITokenID              string
 	APITokenName            string
 	CreatedAt               time.Time
+	RequestKey              string
+	RequestHash             string
+	ThemeOverridesJSON      string
 }
 
 // IdempotencyRecord is the stored answer to one write call, keyed by token and key.
@@ -70,6 +78,8 @@ const (
 	OutcomeCreated  SaveOutcome = "created"
 	OutcomeAppended SaveOutcome = "appended"
 	OutcomeCopied   SaveOutcome = "copied"
+	// OutcomeRestored is answered by browser restore only (rest-routes.md section 10.5).
+	OutcomeRestored SaveOutcome = "restored"
 )
 
 // DocumentList is the list_documents answer (save_resume.v1 section 5).

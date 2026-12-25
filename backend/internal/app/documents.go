@@ -129,6 +129,7 @@ func (a *App) appendResume(ctx context.Context, tx domain.Tx, token domain.APITo
 		TemplateID: doc.TemplateID, TemplateVersion: doc.TemplateVersion, ThemeSnapshotJSON: theme,
 		SourceProfileRevisionID: sourceRevision, CreatedBy: domain.CreatedByAgent,
 		APITokenID: token.ID, CreatedAt: doc.UpdatedAt,
+		ThemeOverridesJSON: doc.ThemeOverridesJSON,
 	}
 	write := tx.CreateDocument
 	if outcome == domain.OutcomeAppended {
