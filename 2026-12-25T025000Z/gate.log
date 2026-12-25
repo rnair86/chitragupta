@@ -1,0 +1,16 @@
+$ pnpm check
+1798166701035 COMPLETED 312 FILES 0 ERRORS 37 WARNINGS 10 FILES_WITH_PROBLEMS
+$ pnpm lint
+$ prettier --check . && eslint .
+Checking formatting...
+All matched files use Prettier code style!
+$ pnpm test --coverage
+ RUN  v5.1.2 frontend
+ Test Files  23 passed (23)
+      Tests  280 passed (280)
+All files          |   95.03 |    88.76 |   98.19 |   95.42 |                   
+ lib/editor        |   98.95 |     97.2 |   99.21 |   99.65 |                   
+  draft-state.ts   |      98 |    95.26 |   98.83 |   99.32 | 465               
+$ pnpm build
+Wrote site to "../backend/internal/transport/http/web/dist"
+✔ done

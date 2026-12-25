@@ -1,0 +1,6 @@
+  3 failed
+    [chromium] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+    [chromium] › e2e\history.spec.ts:1111:1 › a list refresh that already carries the write is not doubled when the answer lands 
+    [webkit] › e2e\download.spec.ts:34:1 › Download PDF exports the displayed revision through a main-frame navigation 
+  1 skipped
+  256 passed (6.7m)
