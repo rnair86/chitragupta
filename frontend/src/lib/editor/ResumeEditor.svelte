@@ -98,8 +98,11 @@
   let autosaveOff = $state(false);
   let status = $state('');
   let message = $state.raw<Message | null>(null);
-  // Set when a save succeeded but the revision it made could not be read back.
-  let unread = $state.raw<{ documentId: string; version: number; unchanged: boolean } | null>(null);
+  // A save that succeeded. `generation` is the draft's when the reply arrived, so anything typed
+  // while reading the revision back, or before trying again, counts as newer.
+  type Saved = { documentId: string; version: number; unchanged: boolean; generation: number };
+  // Set when that revision could not be read back.
+  let unread = $state.raw<Saved | null>(null);
   let typingKey: string | undefined;
 
   const rows = $derived(editorRows(draft, live));
@@ -142,7 +145,13 @@
     commit(move(draft));
   }
 
-  const reload = (label: string) => ({ label, run: onReload });
+  const discardAndReload = {
+    label: 'Discard Edits And Reload',
+    run: () => {
+      session.discard();
+      onReload();
+    }
+  };
 
   const memberMessage: Message = {
     kind: 'error',
@@ -151,23 +160,22 @@
     action: { label: 'Reload', run: () => window.location.reload() }
   };
 
-  async function reloadProfile(): Promise<boolean> {
+  async function reloadProfile(): Promise<'read' | 'member' | 'failed'> {
     try {
       const { data, error, response } = await client.GET('/api/v1/profile');
       if (isMemberConflict(response.status, error)) {
         message = memberMessage;
-        return false;
+        return 'member';
       }
       if (data) live = data;
-      return Boolean(data);
+      return data ? 'read' : 'failed';
     } catch {
-      return false;
+      return 'failed';
     }
   }
 
   // Moves the editor onto the saved revision, which only the server has the content of.
-  async function readSaved(saved: NonNullable<typeof unread>) {
-    const generation = draft.draftGeneration;
+  async function readSaved(saved: Saved) {
     unread = saved;
     const failed: Message = {
       kind: 'warning',
@@ -195,7 +203,7 @@
           content: data.revision.content as ResumeContent,
           jdText: data.document.jd_text
         },
-        saved.unchanged && draft.draftGeneration === generation
+        saved.unchanged && draft.draftGeneration === saved.generation
       );
       unread = null;
       message = null;
@@ -217,7 +225,7 @@
 
   async function explain(result: SaveResult) {
     if (result.kind === 'saved') {
-      await readSaved(result);
+      await readSaved({ ...result, generation: draft.draftGeneration });
     } else if (result.kind === 'missing') {
       message = {
         kind: 'warning',
@@ -245,17 +253,21 @@
           kind: 'warning',
           title: 'This resume changed elsewhere',
           body: 'A newer revision exists, so nothing was saved. Reloading drops the edits shown here.',
-          action: reload('Discard Edits And Reload')
+          action: discardAndReload
         };
       } else if (isSourceConflict(code, error)) {
         const units = (error?.details ?? [])
           .map((d) => describeUnit(d.field ?? '', body, rows))
           .join(', ');
-        if (!(await reloadProfile())) return;
+        const profileRead = await reloadProfile();
+        if (profileRead === 'member') return;
         message = {
           kind: 'warning',
           title: 'Your profile changed',
-          body: `Nothing was saved. Review ${units}, then Save again.`
+          body:
+            profileRead === 'read'
+              ? `Nothing was saved. Review ${units}, then Save again.`
+              : 'Nothing was saved, and your profile could not be reread. Save again to retry.'
         };
       } else {
         const details = (error?.details ?? [])

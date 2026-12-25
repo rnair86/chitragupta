@@ -356,3 +356,78 @@ test('edit, undo and close leave the saved resume unchanged', async ({ page }, t
   await page.getByRole('button', { name: 'Continue Editing' }).click();
   await expect(title).toHaveValue(`${before.document.title} x`);
 });
+
+test('text typed after a failed read-back survives Try Again', async ({ page }, testInfo) => {
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+    allowedConsoleErrors: expectedErrors
+  });
+  const before = await openCopy(page, `Read back ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  const title = editor.getByLabel('Title', { exact: true });
+  await page.route('**/api/v1/documents/*?version=2', (route) => route.abort(), { times: 1 });
+
+  await title.fill('Saved title');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('save-notice')).toContainText('Saved as revision 2');
+
+  await title.fill('Typed afterwards');
+  await page.getByRole('button', { name: 'Try Again' }).click();
+  await expect(page.getByTestId('save-status')).toHaveText(
+    'Saved as revision 2. Your newer edits are not saved yet.'
+  );
+  await expect(title).toHaveValue('Typed afterwards');
+  expect((await read(page, before.document.id)).document.title).toBe('Saved title');
+  guards.assertClean();
+});
+
+// The server's refusals are stubbed: making real ones needs a second writer.
+async function refuseSave(page: Page, field: string) {
+  await page.route(revisionsRoute, (route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: 'conflict', message: 'changed', details: [{ field, message: 'changed' }] }
+    })
+  );
+}
+
+test('a profile conflict is reported even if the profile cannot be reread', async ({
+  page
+}, testInfo) => {
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+    allowedConsoleErrors: expectedErrors
+  });
+  await openCopy(page, `Conflict ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  await refuseSave(page, 'content.sections[0].title');
+  await page.route('**/api/v1/profile', (route) => route.abort());
+
+  await editor.getByLabel('Title', { exact: true }).fill('Refused');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('save-notice')).toContainText('Your profile changed');
+  await expect(page.getByTestId('save-notice')).toContainText('could not be reread');
+  guards.assertClean();
+});
+
+test('discarding after a stale save removes the stored draft', async ({ page }, testInfo) => {
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+    allowedConsoleErrors: expectedErrors
+  });
+  const before = await openCopy(page, `Stale ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  const drafts = () =>
+    page.evaluate(
+      () => Object.keys(localStorage).filter((key) => key.startsWith('chitragupta.draft.')).length
+    );
+  await refuseSave(page, 'expected_version');
+
+  await editor.getByLabel('Title', { exact: true }).fill('Stale');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  expect(await drafts()).toBe(1);
+  await page.getByRole('button', { name: 'Discard Edits And Reload' }).click();
+
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit Resume' })).toBeVisible();
+  expect(await drafts()).toBe(0);
+  expect((await read(page, before.document.id)).document.version).toBe(1);
+  guards.assertClean();
+});
