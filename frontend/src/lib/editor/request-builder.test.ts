@@ -181,6 +181,21 @@ describe('append', () => {
     });
   });
 
+  it('deselects an overridden highlight of a deleted entry without a refresh', () => {
+    const live = deleteEntry(profile(), ROBOTICS);
+    const state = run(
+      open(overridden()),
+      [{ type: 'toggle', sectionId: WORK, entryId: ROBOTICS, highlightId: BATCH, on: false }],
+      live
+    );
+
+    const sent = firstEntry(save(state, live));
+
+    expect(sent).toMatchObject({ refresh: false, highlight_ids: [STREAMING] });
+    expect(sent).not.toHaveProperty('highlight_overrides');
+    expect(sent).not.toHaveProperty('expected_entry');
+  });
+
   it('leaves out rows toggled off', () => {
     const state = run(open(), [{ type: 'toggle', sectionId: WORK, entryId: ROBOTICS, on: false }]);
 
