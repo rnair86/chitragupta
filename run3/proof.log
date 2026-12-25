@@ -1,0 +1,38 @@
+[PASS] create POST /documents
+    201 {"outcome":"created","document":{"id":"01a2abaf-7a8a-7d4a-808a-6c0a15c9d449","kind":"resume","title":"Proof resume","company":"","role":"","template":{"id":"01a2abaf-74dd-7163-b40a-2ef6467894ea","builtin_key":"resume-classic","name":"Classic","version":1},"version":1,"updated_at":"2026-12-25T05:32:13Z"},"revision":{"id":"01a2abaf-7a8b-77f9-a252-1f9243ae02ac","version":1,"content_schema_version":1,"template":{"id":"01a2abaf-74dd-7163-b40a-2ef6467894ea","version":1},"source_profile_revision_id":"01a2abaf-77f8-714a-804a-3a3ae2962639","created_by":"user","api_token_id":null,"api_token_name":null,"created_at":"2026-12-25T05:32:13Z"}}
+[PASS] AC1 reorder-only append of the fixture request
+    200 {"outcome":"appended","document":{"id":"01960a40-2000-7000-8000-000000000801","kind":"resume","title":"Acme Corp - Senior Data Engineer","company":"Acme Corp","role":"Senior Data Engineer","template":{"id":"01a2abaf-74dd-7163-b40a-2ef6467894ea","builtin_key":"resume-classic","name":"Classic","version":1},"version":2,"updated_at":"2026-12-25T05:32:13Z"},"revision":{"id":"01a2abaf-7aad-7b08-9006-911a52ed7579","version":2,"content_schema_version":1,"template":{"id":"01a2abaf-74dd-7163-b40a-2ef6467894ea","version":1},"source_profile_revision_id":null,"created_by":"user","api_token_id":null,"api_token_name":null,"created_at":"2026-12-25T05:32:13Z"}}
+[PASS] AC1 stored content equals reorder-only.content.json
+    stored 1805 bytes, expected 1805 bytes, identical=True
+[PASS] AC2 agent appends version 3 over MCP
+    200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"outcome\":\"appended\",\"document\":{\"id\":\"01960a40-2000-7000-8000-000000000801\",\"kind\":\"resume\",\"title\":\"Acme Corp - 
+[PASS] AC2 lost-response retry
+    200 {"outcome":"appended","document":{"id":"01960a40-2000-7000-8000-000000000801","kind":"resume","title":"Acme Corp - Senior Data Engineer","company":"Acme Corp","role":"Senior Data Engineer","template":{"id":"01a2abaf-74dd-7163-b40a-2ef6467894ea","builtin_key":"resume-classic","name":"Classic","version":1},"version":3,"updated_at":"2026-12-25T05:32:13Z"},"revision":{"id":"01a2abaf-7aad-7b08-9006-911a52ed7579","version":2,"content_schema_version":1,"template":{"id":"01a2abaf-74dd-7163-b40a-2ef6467894ea","version":1},"source_profile_revision_id":null,"created_by":"user","api_token_id":null,"api_token_name":null,"created_at":"2026-12-25T05:32:13Z"}} revisions=4->4
+[PASS] AC2 same key, different body
+    409 {"code":"idempotency_key_reused","message":"This request key was already used with a different request"}
+[PASS] AC3 stale append with jd_text
+    400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"jd_text","message":"must be left out when saving over a newer version"}]}
+[PASS] stale save same stale append without jd_text
+    200 {"outcome":"appended","document":{"id":"01960a40-2000-7000-8000-000000000801","kind":"resume","title":"Acme Corp - Senior Data Engineer","company":"Acme Corp","role":"Senior Data Engineer","template":{"id":"01a2abaf-74dd-7163-b40a-2ef6467894ea","builtin_key":"resume-classic","name":"Classic","version":1},"version":4,"updated_at":"2026-12-25T05:32:13Z"},"revision":{"id":"01a2abaf-7b05-7cc6-89e8-ddee771f1566","version":4,"content_schema_version":1,"template":{"id":"01a2abaf-74dd-7163-b40a-2ef6467894ea","version":1},"source_profile_revision_id":null,"created_by":"user","api_token_id":null,"api_token_name":null,"created_at":"2026-12-25T05:32:13Z"}}
+[PASS] copy POST /copy
+    201 {"outcome":"copied","document":{"id":"01a2abaf-7b0b-7104-be8a-abc5ee4f15ae","kind":"resume","title":"Acme Corp - Senior Data Engineer","company":"Acme Corp","role":"Senior Data Engineer","template":{"id":"01a2abaf-74dd-7163-b40a-2ef6467894ea","builtin_key":"resume-classic","name":"Classic","version":1},"version":1,"updated_at":"2026-12-25T05:32:13Z"},"revision":{"id":"01a2abaf-7b0b-79c2-960e-4411413ea304","version":1,"content_schema_version":1,"template":{"id":"01a2abaf-74dd-7163-b40a-2ef6467894ea","version":1},"source_profile_revision_id":null,"created_by":"user","api_token_id":null,"api_token_name":null,"created_at":"2026-12-25T05:32:13Z"}}
+[PASS] AC4 anonymous
+    401 {"code":"unauthorized","message":"Sign in to continue"}
+[PASS] AC4 cross-origin
+    403 {"code":"forbidden","message":"Cross-origin request blocked"}
+[PASS] AC4 missing member header
+    409 {"code":"conflict","message":"The active account could not be confirmed. Reload and try again.","details":[{"field":"member","message":"request member does not match the signed-in session"}]}
+[PASS] AC4 wrong member header
+    409 {"code":"conflict","message":"The active account could not be confirmed. Reload and try again.","details":[{"field":"member","message":"request member does not match the signed-in session"}]}
+[PASS] AC4 unknown document
+    404 {"code":"not_found","message":"Not found"}
+[PASS] AC4 stale head
+    409 {"code":"conflict","message":"The document changed since you loaded it","details":[{"field":"expected_version","message":"document changed since you loaded it"}]}
+[PASS] AC4 non-resume document
+    400 {"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"document_id","message":"is not a resume"}]}
+[PASS] AC4 admin role
+    403 {"code":"forbidden","message":"You do not have access to this"}
+[PASS] AC4 password-gated account
+    403 {"code":"forbidden","message":"Change your password to continue","details":[{"field":"must_change_password","message":"A new password is required"}]}
+
+18/18 passed
