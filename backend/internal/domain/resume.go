@@ -407,15 +407,8 @@ func parseSelection(args map[string]any) (ResumeSelection, error) {
 		if section.SectionID, err = uniqueID(path+".section_id", obj["section_id"], seenSections); err != nil {
 			return sel, err
 		}
-		title, err := optionalText(obj, "title_override", path+".title_override", maxDocumentLineLen, true)
-		if err != nil {
+		if section.TitleOverride, err = titleOverride(obj, path); err != nil {
 			return sel, err
-		}
-		if title != nil {
-			if *title == "" {
-				return sel, InvalidField(path+".title_override", nil, "must not be empty")
-			}
-			section.TitleOverride = *title
 		}
 		entries, err := requiredList(obj, "entries", path+".entries", maxResumeEntries)
 		if err != nil {
@@ -432,6 +425,19 @@ func parseSelection(args map[string]any) (ResumeSelection, error) {
 		sel.Sections = append(sel.Sections, section)
 	}
 	return sel, nil
+}
+
+// titleOverride reads a section's optional title_override, "" when left out.
+func titleOverride(obj map[string]any, sectionPath string) (string, error) {
+	path := sectionPath + ".title_override"
+	title, err := optionalText(obj, "title_override", path, maxDocumentLineLen, true)
+	if err != nil || title == nil {
+		return "", err
+	}
+	if *title == "" {
+		return "", InvalidField(path, nil, "must not be empty")
+	}
+	return *title, nil
 }
 
 func parseEntrySelection(path string, v any, seenEntries map[string]bool) (EntrySelection, error) {

@@ -180,24 +180,25 @@ describe('toggles', () => {
     ).toBe(state);
   });
 
-  it('refuses to deselect an overridden highlight of a deleted entry', () => {
-    const state = open(overridden());
-    const live = deleteEntry(profile(), ROBOTICS);
-    const toggled = run(
-      state,
+  it('deselects an overridden highlight of a deleted entry without a refresh', () => {
+    const state = run(
+      open(overridden()),
       [{ type: 'toggle', sectionId: WORK, entryId: ROBOTICS, highlightId: BATCH, on: false }],
-      live
+      deleteEntry(profile(), ROBOTICS)
     );
 
-    expect(toggled).toBe(state);
+    expect(entry(state, ROBOTICS).highlightIds).not.toContain(BATCH);
+    expect(entryNeedsRefresh(state, entry(state, ROBOTICS))).toBe(false);
   });
 
-  it('refreshes the entry when an overridden highlight of a live entry is deselected', () => {
+  it('keeps the override of a highlight that is deselected and selected again', () => {
+    const row = { type: 'toggle', sectionId: WORK, entryId: ROBOTICS, highlightId: BATCH } as const;
     const state = run(open(overridden()), [
-      { type: 'toggle', sectionId: WORK, entryId: ROBOTICS, highlightId: BATCH, on: false }
+      { ...row, on: false },
+      { ...row, on: true }
     ]);
 
-    expect(entryNeedsRefresh(state, entry(state, ROBOTICS))).toBe(true);
+    expect(entryNeedsRefresh(state, entry(state, ROBOTICS))).toBe(false);
   });
 });
 
