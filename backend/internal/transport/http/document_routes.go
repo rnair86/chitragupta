@@ -60,6 +60,53 @@ type exportDocumentOutput struct {
 	}
 }
 
+// BrowserWriteFields is the part of a browser document write that every operation sends. It is
+// exported because Huma skips the fields of an unexported embedded struct.
+// (rest-routes.md section 10.5). Value rules and the content shape are checked by the app.
+type BrowserWriteFields struct {
+	RequestKey string        `json:"request_key" doc:"Retry key, new for each save attempt"`
+	Title      string        `json:"title"`
+	Company    string        `json:"company,omitempty"`
+	Role       string        `json:"role,omitempty"`
+	JDText     string        `json:"jd_text,omitempty"`
+	Content    rawJSONObject `json:"content" doc:"Browser draft (rest-routes.md section 10.3)"`
+}
+
+type createDocumentInput struct {
+	MemberCheckHeader
+	RawBody []byte
+	Body    BrowserWriteFields
+}
+
+type copyDocumentInput struct {
+	MemberCheckHeader
+	DocumentID string `path:"document_id"`
+	RawBody    []byte
+	Body       struct {
+		BaseVersion int `json:"base_version" minimum:"1"`
+		BrowserWriteFields
+	}
+}
+
+type appendDocumentInput struct {
+	MemberCheckHeader
+	DocumentID string `path:"document_id"`
+	RawBody    []byte
+	Body       struct {
+		BaseVersion     int `json:"base_version" minimum:"1"`
+		ExpectedVersion int `json:"expected_version" minimum:"1"`
+		BrowserWriteFields
+	}
+}
+
+type browserWriteOutput struct {
+	Body struct {
+		Outcome  domain.SaveOutcome  `json:"outcome" enum:"created,copied,appended"`
+		Document domain.DocumentHead `json:"document"`
+		Revision domain.RevisionMeta `json:"revision"`
+	}
+}
+
 func registerDocumentRoutes(api huma.API, deps apiDeps) {
 	memberOnly := huma.Middlewares{deps.guards.requireSession(false, false, domain.RoleUser)}
 	member := func(ctx context.Context) (string, error) {
@@ -153,4 +200,58 @@ func registerDocumentRoutes(api huma.API, deps apiDeps) {
 		out.Body.ExpiresAt = result.ExpiresAt.UTC().Format(time.RFC3339)
 		return out, nil
 	})
+
+	// written maps a browser write's result, with bare 404s as for reads.
+	written := func(ctx context.Context, result domain.SaveResumeResult, err error) (*browserWriteOutput, error) {
+		if errors.Is(err, domain.ErrNotFound) {
+			err = domain.ErrNotFound
+		}
+		if err != nil {
+			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
+		}
+		out := &browserWriteOutput{}
+		out.Body.Outcome, out.Body.Document, out.Body.Revision = result.Outcome, result.Document, result.Revision
+		return out, nil
+	}
+	write := func(operationID, path, summary string, status int) huma.Operation {
+		return huma.Operation{
+			OperationID:   operationID,
+			Method:        http.MethodPost,
+			Path:          apiBasePath + path,
+			Summary:       summary,
+			Tags:          []string{"documents"},
+			DefaultStatus: status,
+			Errors: []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
+				http.StatusNotFound, http.StatusConflict},
+			Middlewares: memberOnly,
+		}
+	}
+
+	huma.Register(api, write("create-document", "/documents", "Save a new resume from the browser editor", http.StatusCreated),
+		func(ctx context.Context, in *createDocumentInput) (*browserWriteOutput, error) {
+			auth, err := requireAuthSession(ctx, deps.cfg.Logger)
+			if err != nil {
+				return nil, err
+			}
+			result, err := deps.cfg.App.CreateBrowserResume(ctx, auth.Session, in.RawBody)
+			return written(ctx, result, err)
+		})
+	huma.Register(api, write("copy-document", "/documents/{document_id}/copy", "Save a new resume copied from a revision", http.StatusCreated),
+		func(ctx context.Context, in *copyDocumentInput) (*browserWriteOutput, error) {
+			auth, err := requireAuthSession(ctx, deps.cfg.Logger)
+			if err != nil {
+				return nil, err
+			}
+			result, err := deps.cfg.App.CopyBrowserResume(ctx, auth.Session, in.DocumentID, in.RawBody)
+			return written(ctx, result, err)
+		})
+	huma.Register(api, write("append-document-revision", "/documents/{document_id}/revisions", "Save the next revision of a resume", http.StatusOK),
+		func(ctx context.Context, in *appendDocumentInput) (*browserWriteOutput, error) {
+			auth, err := requireAuthSession(ctx, deps.cfg.Logger)
+			if err != nil {
+				return nil, err
+			}
+			result, err := deps.cfg.App.AppendBrowserResume(ctx, auth.Session, in.DocumentID, in.RawBody)
+			return written(ctx, result, err)
+		})
 }

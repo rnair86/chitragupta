@@ -1,0 +1,100 @@
+package domain_test
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/rnair86/chitragupta/backend/internal/domain"
+)
+
+const (
+	browserDocID   = "01960a40-2000-7000-8000-000000000801"
+	browserContent = `"content":{"basics":{"refresh_contact":false,"refresh_introduction":false},"sections":[]}`
+)
+
+func sha256Hex(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
+
+func TestParseBrowserWriteReadsEachOperation(t *testing.T) {
+	create, err := domain.ParseBrowserWrite(domain.BrowserCreate, "",
+		[]byte(`{"request_key":"k1","title":"  Acme  ","jd_text":" a\r\nb ",`+browserContent+`}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if create.RequestKey != "k1" || create.Title != "Acme" || create.Company != "" || create.Role != "" ||
+		create.JDText == nil || *create.JDText != "a\nb" || create.BaseVersion != 0 {
+		t.Errorf("create = %+v", create)
+	}
+
+	appended, err := domain.ParseBrowserWrite(domain.BrowserAppend, strings.ToUpper(browserDocID),
+		[]byte(`{"request_key":"k2","base_version":1,"expected_version":2,"title":"T","company":"C","role":"R",`+browserContent+`}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if appended.DocumentID != browserDocID || appended.BaseVersion != 1 || appended.ExpectedVersion != 2 ||
+		appended.Company != "C" || appended.Role != "R" || appended.JDText != nil || !appended.Stale() {
+		t.Errorf("append = %+v", appended)
+	}
+}
+
+func TestParseBrowserWriteHashesTheCanonicalUntrimmedBody(t *testing.T) {
+	req, err := domain.ParseBrowserWrite(domain.BrowserCopy, browserDocID,
+		[]byte(`{"title":" T ","request_key":"k","base_version":1.0,`+browserContent+`}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := sha256Hex("copy\n" + browserDocID + "\n" +
+		`{"base_version":1,"content":{"basics":{"refresh_contact":false,"refresh_introduction":false},"sections":[]},"title":" T "}`)
+	if req.RequestHash != want {
+		t.Errorf("hash = %s, want %s", req.RequestHash, want)
+	}
+}
+
+func TestParseBrowserWriteNamesTheFirstBadField(t *testing.T) {
+	const appendHead = `"request_key":"k","base_version":2,"expected_version":2,"title":"T",`
+	tests := []struct {
+		name  string
+		op    domain.BrowserOperation
+		body  string
+		field string
+	}{
+		{"not an object", domain.BrowserCreate, `[]`, ""},
+		{"repeated name", domain.BrowserCreate, `{"title":"a","title":"b"}`, ""},
+		{"unknown field", domain.BrowserCreate, `{"request_key":"k","title":"T","base_version":1,` + browserContent + `}`, "base_version"},
+		{"no key", domain.BrowserCreate, `{"title":"T",` + browserContent + `}`, "request_key"},
+		{"bad key", domain.BrowserCreate, `{"request_key":"a b","title":"T",` + browserContent + `}`, "request_key"},
+		{"long key", domain.BrowserCreate, `{"request_key":"` + strings.Repeat("k", 129) + `","title":"T",` + browserContent + `}`, "request_key"},
+		{"no base", domain.BrowserCopy, `{"request_key":"k","title":"T",` + browserContent + `}`, "base_version"},
+		{"no expected", domain.BrowserAppend, `{"request_key":"k","base_version":1,"title":"T",` + browserContent + `}`, "expected_version"},
+		{"zero expected", domain.BrowserAppend, `{"request_key":"k","base_version":1,"expected_version":0,"title":"T",` + browserContent + `}`, "expected_version"},
+		{"no title", domain.BrowserCreate, `{"request_key":"k",` + browserContent + `}`, "title"},
+		{"blank title", domain.BrowserCreate, `{"request_key":"k","title":"  ",` + browserContent + `}`, "title"},
+		{"company lines", domain.BrowserCreate, `{"request_key":"k","title":"T","company":"a\nb",` + browserContent + `}`, "company"},
+		{"long role", domain.BrowserCreate, `{"request_key":"k","title":"T","role":"` + strings.Repeat("r", 201) + `",` + browserContent + `}`, "role"},
+		{"jd type", domain.BrowserCreate, `{"request_key":"k","title":"T","jd_text":1,` + browserContent + `}`, "jd_text"},
+		{"jd size", domain.BrowserCreate, `{"request_key":"k","title":"T","jd_text":"` + strings.Repeat("j", 65537) + `",` + browserContent + `}`, "jd_text"},
+		{"stale jd", domain.BrowserAppend, `{"request_key":"k","base_version":1,"expected_version":2,"title":"T","jd_text":"",` + browserContent + `}`, "jd_text"},
+		{"no content", domain.BrowserAppend, `{` + appendHead + `"jd_text":"x"}`, "content"},
+		{"bad content", domain.BrowserAppend, `{` + appendHead + `"content":{"sections":[]}}`, "content.basics"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := domain.ParseBrowserWrite(tt.op, browserDocID, []byte(tt.body))
+			var de *domain.Error
+			if !errors.As(err, &de) || de.Code != "invalid_input" {
+				t.Fatalf("err = %v, want invalid_input", err)
+			}
+			if tt.field == "" {
+				return
+			}
+			if len(de.Details) != 1 || de.Details[0].Field != tt.field {
+				t.Errorf("details = %+v, want field %s", de.Details, tt.field)
+			}
+		})
+	}
+}

@@ -89,6 +89,44 @@
         "required": ["id", "name", "scopes", "expires_at", "last_used_at", "created_at"],
         "type": "object"
       },
+      "AppendDocumentInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "base_version": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "company": {
+            "type": "string"
+          },
+          "content": {
+            "additionalProperties": true,
+            "description": "Browser draft (rest-routes.md section 10.3)",
+            "type": "object"
+          },
+          "expected_version": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "jd_text": {
+            "type": "string"
+          },
+          "request_key": {
+            "description": "Retry key, new for each save attempt",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["base_version", "expected_version", "request_key", "title", "content"],
+        "type": "object"
+      },
       "AuthUserResponse": {
         "additionalProperties": false,
         "properties": {
@@ -140,6 +178,51 @@
         "required": ["name", "summary"],
         "type": "object"
       },
+      "BrowserWriteFields": {
+        "additionalProperties": false,
+        "properties": {
+          "company": {
+            "type": "string"
+          },
+          "content": {
+            "additionalProperties": true,
+            "description": "Browser draft (rest-routes.md section 10.3)",
+            "type": "object"
+          },
+          "jd_text": {
+            "type": "string"
+          },
+          "request_key": {
+            "description": "Retry key, new for each save attempt",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["request_key", "title", "content"],
+        "type": "object"
+      },
+      "BrowserWriteOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/DocumentHead"
+          },
+          "outcome": {
+            "enum": ["created", "copied", "appended"],
+            "type": "string"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/RevisionMeta"
+          }
+        },
+        "required": ["outcome", "document", "revision"],
+        "type": "object"
+      },
       "ChangePasswordInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -151,6 +234,39 @@
           }
         },
         "required": ["current_password", "new_password"],
+        "type": "object"
+      },
+      "CopyDocumentInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "base_version": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "company": {
+            "type": "string"
+          },
+          "content": {
+            "additionalProperties": true,
+            "description": "Browser draft (rest-routes.md section 10.3)",
+            "type": "object"
+          },
+          "jd_text": {
+            "type": "string"
+          },
+          "request_key": {
+            "description": "Retry key, new for each save attempt",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["base_version", "request_key", "title", "content"],
         "type": "object"
       },
       "CreateAPITokenInputBody": {
@@ -1882,6 +1998,114 @@
         },
         "summary": "List the signed-in member's saved documents",
         "tags": ["documents"]
+      },
+      "post": {
+        "operationId": "create-document",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserWriteFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserWriteOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Save a new resume from the browser editor",
+        "tags": ["documents"]
       }
     },
     "/api/v1/documents/{document_id}": {
@@ -2001,6 +2225,124 @@
           }
         },
         "summary": "Read a saved document, one revision's frozen content and its revision list",
+        "tags": ["documents"]
+      }
+    },
+    "/api/v1/documents/{document_id}/copy": {
+      "post": {
+        "operationId": "copy-document",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyDocumentInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserWriteOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Save a new resume copied from a revision",
         "tags": ["documents"]
       }
     },
@@ -2145,6 +2487,124 @@
           }
         },
         "summary": "Render a saved revision to a PDF and return a signed download link",
+        "tags": ["documents"]
+      }
+    },
+    "/api/v1/documents/{document_id}/revisions": {
+      "post": {
+        "operationId": "append-document-revision",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppendDocumentInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserWriteOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Save the next revision of a resume",
         "tags": ["documents"]
       }
     },

@@ -148,4 +148,4 @@ Proposed together with `save_resume.v1.md` and `template-data.v1.md`. Any later 
 | --- | --- | --- |
 | rnair86 (maintainer) | pending (Phase 6 baseline) | |
 | rnair86 (maintainer) | approved (Phase 10 provenance, overrides and carry-forward rules) | 2026-12-24 |
-| rnair86 (maintainer) | pending (deselecting an overridden highlight needs no refresh; approved by merging the CHIT-101 pull request) | |
+| rnair86 (maintainer) | approved (deselecting an overridden highlight needs no refresh; by merging https://github.com/rnair86/chitragupta/pull/116) | 2026-12-25 |

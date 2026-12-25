@@ -154,11 +154,7 @@ func resumeTarget(ctx context.Context, tx domain.Tx, userID string, req domain.S
 			return domain.Document{}, "", err
 		}
 		if doc.Version != req.ExpectedVersion {
-			return domain.Document{}, "", fmt.Errorf("document is at version %d: %w %w", doc.Version, domain.ErrConflict, &domain.Error{
-				Code:    "conflict",
-				Message: "The document changed since you loaded it",
-				Details: []domain.Detail{{Field: "expected_version", Message: "document changed since you loaded it"}},
-			})
+			return domain.Document{}, "", staleDocument(doc.Version)
 		}
 		return doc, domain.OutcomeAppended, nil
 	case req.BaseDocumentID != "":
@@ -181,6 +177,15 @@ func resumeTarget(ctx context.Context, tx domain.Tx, userID string, req domain.S
 		fresh.TemplateID, fresh.TemplateVersion = template.ID, latest.Version
 		return fresh, domain.OutcomeCreated, nil
 	}
+}
+
+// staleDocument refuses a write made against an older head than the stored one.
+func staleDocument(version int) error {
+	return fmt.Errorf("document is at version %d: %w %w", version, domain.ErrConflict, &domain.Error{
+		Code:    "conflict",
+		Message: "The document changed since you loaded it",
+		Details: []domain.Detail{{Field: "expected_version", Message: "document changed since you loaded it"}},
+	})
 }
 
 func replace(field, value *string) {

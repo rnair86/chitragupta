@@ -281,19 +281,28 @@ func parseResumeValues(args map[string]any) (SaveResumeRequest, error) {
 	if req.Role, err = documentLine(args, "role"); err != nil {
 		return req, err
 	}
-	if v, present := args["jd_text"]; present {
-		s, ok := v.(string)
-		if !ok {
-			return req, InvalidField("jd_text", nil, "must be text")
-		}
-		s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
-		if len(s) > maxJDTextBytes {
-			return req, InvalidField("jd_text", nil, "must be at most %d bytes", maxJDTextBytes)
-		}
-		req.JDText = &s
+	if req.JDText, err = jdText(args); err != nil {
+		return req, err
 	}
 	req.Content, err = parseSelection(args)
 	return req, err
+}
+
+// jdText reads the job description with CRLF stored as LF, nil when the key is left out.
+func jdText(args map[string]any) (*string, error) {
+	v, present := args["jd_text"]
+	if !present {
+		return nil, nil
+	}
+	s, ok := v.(string)
+	if !ok {
+		return nil, InvalidField("jd_text", nil, "must be text")
+	}
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
+	if len(s) > maxJDTextBytes {
+		return nil, InvalidField("jd_text", nil, "must be at most %d bytes", maxJDTextBytes)
+	}
+	return &s, nil
 }
 
 func documentLine(args map[string]any, field string) (*string, error) {

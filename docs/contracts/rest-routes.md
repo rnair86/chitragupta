@@ -1134,4 +1134,4 @@ Approved together with `errors.v1.md`. Phase 3 implementation may begin. Any lat
 | rnair86 (maintainer) | pending (Phase 8 member check, starting profile revision and history routes) | |
 | rnair86 (maintainer) | approved (Phase 9 section, reorder and entry-flag routes, together with `profile-write.v1.md`) | 2026-12-22 |
 | rnair86 (maintainer) | approved (Phase 10 browser document save routes and local draft contract, together with `resume-content.v1.md` and `save_resume.v1.md`) | 2026-12-24 |
-| rnair86 (maintainer) | pending (deselecting an overridden highlight needs no refresh, together with `resume-content.v1.md`; approved by merging the CHIT-101 pull request) | |
+| rnair86 (maintainer) | approved (deselecting an overridden highlight needs no refresh, together with `resume-content.v1.md`; by merging https://github.com/rnair86/chitragupta/pull/116) | 2026-12-25 |
