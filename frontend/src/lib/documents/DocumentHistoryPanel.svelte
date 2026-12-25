@@ -118,6 +118,12 @@
     trigger?.focus();
   }
 
+  function discardHeld(kind: 'member' | 'session') {
+    sequence++;
+    fetched = {};
+    compare = { status: kind };
+  }
+
   async function restored(version: number) {
     const from = restoring;
     restoring = null;
@@ -255,7 +261,7 @@
     {/if}
   </div>
 
-  {#if olderVersion !== latest && compare.status === 'ready'}
+  {#if olderVersion !== newerVersion && compare.status === 'ready'}
     <footer class="compare-footer">
       {#if unsavedEdits}
         <p class="side-note">Restoring is off while you have unsaved edits.</p>
@@ -281,6 +287,7 @@
     {latest}
     onrestored={restored}
     onstale={onrefresh}
+    onrefused={discardHeld}
     ongate={() => {
       restoring = null;
       dialog?.close();

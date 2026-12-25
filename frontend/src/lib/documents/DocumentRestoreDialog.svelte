@@ -12,6 +12,7 @@
     latest,
     onrestored,
     onstale,
+    onrefused,
     ongate,
     onclose
   }: {
@@ -25,6 +26,8 @@
     // The head moved: the caller reads the page again, which updates `latest`.
     onstale: () => Promise<void>;
     ongate: () => void;
+    // Another account or an ended session: whatever the caller holds must go.
+    onrefused: (kind: 'member' | 'session') => void;
     // `uncertain` when a reply was lost, so the restore may have been applied.
     onclose: (uncertain: boolean) => void;
   } = $props();
@@ -73,6 +76,7 @@
       }
       if (refused) {
         problem = { kind: refused };
+        onrefused(refused);
       } else if (response.ok && data) {
         uncertain = false;
         onrestored(data.revision.version);

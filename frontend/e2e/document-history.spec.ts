@@ -274,3 +274,40 @@ test('an untouched editor leaves without asking', async ({ page }) => {
   await expect(page).toHaveURL(`${getBaseURL()}/documents`);
   expect(asked).toBe(false);
 });
+
+test('a refused account check during restore drops the comparison behind it', async ({ page }) => {
+  await openTwoRevisions(page, `Refused ${test.info().project.name}`);
+  await page.route(restoreRoute, (route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: 'conflict', message: 'no', details: [{ field: 'member', message: 'no' }] }
+    })
+  );
+  await page.getByTestId('document-compare-open').click();
+  await page.getByTestId('document-compare-restore').click();
+  await page.getByTestId('document-restore-confirm').click();
+  await expect(page.getByTestId('document-restore-member')).toBeVisible();
+  await expect(page.getByTestId('compare-result')).toHaveCount(0);
+  await expect(page.getByTestId('document-compare-member')).toBeAttached();
+});
+
+test('signing out with unsaved edits asks once and leaves', async ({ page }) => {
+  await openTwoRevisions(page, `Sign out ${test.info().project.name}`);
+  const nativeDialogs: string[] = [];
+  page.on('dialog', (dialog) => {
+    nativeDialogs.push(dialog.message());
+    void dialog.dismiss();
+  });
+  await page.getByRole('button', { name: 'Edit Resume' }).click();
+  await page
+    .getByTestId('resume-editor')
+    .getByLabel('Title', { exact: true })
+    .first()
+    .fill('Typed');
+  await page.getByTestId('user-menu-button').click();
+  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
+  // The app's own draft warning, not the leave prompt.
+  await page.getByRole('button', { name: 'Sign Out and Delete Drafts' }).click();
+  await expect(page).toHaveURL(`${getBaseURL()}/login`);
+  expect(nativeDialogs).toEqual([]);
+});
