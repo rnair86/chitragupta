@@ -7,11 +7,18 @@
     type DocumentView,
     type ProfileData
   } from '#lib/api/client.ts';
-  import { browserStorage, newDraft } from '../drafts/storage.ts';
+  import {
+    browserStorage,
+    dropRequest,
+    newDraft,
+    openDraft,
+    scanDrafts
+  } from '../drafts/storage.ts';
   import { watchSignOut } from '../drafts/signout.ts';
   import '../ui/notice.css';
   import Notice from '../ui/Notice.svelte';
   import {
+    createDraft,
     isDirty,
     openRevision,
     redo,
@@ -35,18 +42,25 @@
   import SectionEditor from './SectionEditor.svelte';
 
   let {
-    view,
+    view = null,
+    copy = false,
     profile,
     memberId,
-    onSave,
+    onSave = () => () => {},
+    onCreated,
     onReload,
     onClose
   }: {
-    view: DocumentView;
+    // The revision opened. Null starts a new resume from the profile.
+    view?: DocumentView | null;
+    // Saves `view` as another resume, leaving it unchanged.
+    copy?: boolean;
     profile: ProfileData;
     memberId: string;
     // Called as the member asks to save or to read back; returns what to run once that is done.
-    onSave: () => () => void;
+    onSave?: () => () => void;
+    // Given for a new or copied resume: leaves for the saved document once nothing is unsaved.
+    onCreated?: (documentId: string) => void;
     // Drops this editor and reads the document again.
     onReload: () => void;
     onClose: (keep: boolean) => void;
@@ -60,17 +74,43 @@
   };
 
   // The editor keeps the revision it was opened on; later page data does not replace it.
-  const opened = untrack(() => ({ view, memberId, profile }));
+  const opened = untrack(() => ({ view, copy, memberId, profile }));
   const client = createApiClient(undefined, opened.memberId);
 
+  function open(): DraftState {
+    const { view, copy, profile } = opened;
+    if (!view) return createDraft(profile);
+    return openRevision({
+      operation: copy ? 'copy' : 'append',
+      documentId: view.document.id,
+      version: view.revision.version,
+      content: view.revision.content as ResumeContent,
+      // A copy is for another role, so it starts without the source's job description.
+      jdText: copy ? '' : view.document.jd_text
+    });
+  }
+
+  const initial = open();
+  const context = { storage: browserStorage(), userId: opened.memberId };
+
+  // A new or copied resume whose earlier save was never answered. Saving it again under another
+  // request key could create it twice, so that request is resumed instead.
+  function unconfirmed() {
+    if (!onCreated) return null;
+    const source = initial.sourceDocumentId;
+    const filter = source
+      ? ({ operation: 'copy', sourceDocumentId: source } as const)
+      : ({ operation: 'create' } as const);
+    const found = scanDrafts(context, filter).find(
+      (record) => record.pending_request && record.base_version === initial.baseVersion
+    );
+    return found ? openDraft(context, found.draft_id) : null;
+  }
+
+  const resumed = untrack(unconfirmed);
+  const record = resumed?.record;
   let draft = $state.raw<DraftState>(
-    openRevision({
-      operation: 'append',
-      documentId: opened.view.document.id,
-      version: opened.view.revision.version,
-      content: opened.view.revision.content as ResumeContent,
-      jdText: opened.view.document.jd_text
-    })
+    record ? { ...initial, draft: { ...record.content, metadata: record.metadata } } : initial
   );
   let live = $state.raw(opened.profile);
 
@@ -79,23 +119,23 @@
     return { metadata, content };
   }
 
-  const session = untrack(() =>
+  const session =
+    resumed ??
     newDraft(
-      { storage: browserStorage(), userId: opened.memberId },
+      context,
       {
-        operation: 'append',
-        document_id: opened.view.document.id,
-        source_document_id: null,
-        base_version: opened.view.revision.version,
-        expected_version: opened.view.revision.version
+        operation: initial.operation,
+        document_id: initial.documentId,
+        source_document_id: initial.sourceDocumentId,
+        base_version: initial.baseVersion,
+        expected_version: initial.expectedVersion
       },
-      stored(draft)
-    )
-  );
+      stored(initial)
+    );
   const controller = new SaveController(session, documentSender(client));
 
   let busy = $state(false);
-  let pending = $state(false);
+  let pending = $state(controller.pending);
   let autosaveOff = $state(false);
   let status = $state('');
   let message = $state.raw<Message | null>(null);
@@ -116,9 +156,20 @@
   const introduction = $derived(introductionValues(draft, live));
   const dirty = $derived(isDirty(draft));
   const invalid = $derived(hasErrors(draft, rows));
-  const titleMessage = $derived(titleError(draft.draft.metadata.title));
+  // A new or copied resume can be saved as it stands.
+  const unsaved = $derived(dirty || draft.operation !== 'append');
+  // A new form is not marked as wrong before the member has touched it or pressed Save.
+  let attempted = $state(false);
+  const showErrors = $derived(draft.operation === 'append' || dirty || attempted);
+  const titleMessage = $derived(showErrors ? titleError(draft.draft.metadata.title) : undefined);
+  // Set on leaving for the saved document. The new page is still loading, and the draft here
+  // would create a second resume if it were sent again.
+  let leftFor = $state<string | null>(null);
   // A stored request is replayed as it is, whatever is on screen now.
-  const canSave = $derived(!busy && !unread && (pending || (dirty && !invalid)));
+  const canSave = $derived(!busy && !unread && !leftFor && (pending || (unsaved && !invalid)));
+  let titleInput: HTMLInputElement;
+  // Set once the member has left, so a late reply cannot move them.
+  let left = false;
 
   onMount(() => {
     const stop = watchSignOut(opened.memberId, () => {
@@ -126,6 +177,7 @@
       onClose(false);
     });
     return () => {
+      left = true;
       stop();
       controller.close();
     };
@@ -152,11 +204,31 @@
     commit(move(draft));
   }
 
+  // The document this new or copied resume was saved as, if it was.
+  const createdId = () =>
+    onCreated
+      ? (leftFor ?? unread?.documentId ?? (draft.operation === 'append' ? draft.documentId : null))
+      : null;
+
+  function leaveFor(documentId: string) {
+    leftFor = documentId;
+    onCreated?.(documentId);
+  }
+
+  function close() {
+    const id = createdId();
+    if (id) return leaveFor(id);
+    left = true;
+    onClose(dirty || pending);
+  }
+
   const discardAndReload = {
     label: 'Discard Edits And Reload',
     run: () => {
+      const id = createdId();
       session.discard();
-      onReload();
+      if (id) leaveFor(id);
+      else onReload();
     }
   };
 
@@ -218,6 +290,7 @@
         ? `Saved as revision ${saved.version}. Your newer edits are not saved yet.`
         : `Saved as revision ${saved.version}.`;
       saved.shown();
+      if (onCreated && !left && !isDirty(draft)) leaveFor(saved.documentId);
     } catch {
       message = failed;
     }
@@ -232,6 +305,10 @@
 
   async function explain(result: SaveResult, shown: () => void) {
     if (result.kind === 'saved') {
+      // A save answered after Cancel is settled, and leaves the member where they chose to go.
+      if (onCreated && left) return;
+      // Nothing was typed since, so the new document's own page can show what was saved.
+      if (onCreated && result.unchanged) return leaveFor(result.documentId);
       await readSaved({ ...result, generation: draft.draftGeneration, shown });
     } else if (result.kind === 'missing') {
       message = {
@@ -290,7 +367,11 @@
   }
 
   async function save() {
-    if (!canSave) return;
+    attempted = true;
+    if (!canSave) {
+      if (titleError(draft.draft.metadata.title)) titleInput.focus();
+      return;
+    }
     busy = true;
     typingKey = undefined;
     message = null;
@@ -306,6 +387,23 @@
     busy = false;
   }
 
+  if (resumed) {
+    message = {
+      kind: 'warning',
+      title: 'An earlier save was not confirmed',
+      body: 'It may already be in Documents. Save to send the same changes again, or discard them.',
+      action: {
+        label: 'Discard',
+        run: () => {
+          const key = session.record?.pending_request?.body.request_key;
+          session.discard();
+          if (key) dropRequest(context, key);
+          onReload();
+        }
+      }
+    };
+  }
+
   const value = (event: Event) =>
     (event.currentTarget as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
 
@@ -313,12 +411,14 @@
     type(key, { type: 'metadata', changes: { [key]: value(event) } });
 </script>
 
-<div class="editor" data-testid="resume-editor">
+<!-- Inert once left: the next page is loading, and anything typed here would be lost with it. -->
+<div class="editor" data-testid="resume-editor" inert={leftFor !== null}>
   <section class="panel group" aria-labelledby="details-heading">
     <h2 id="details-heading">Details</h2>
     <label class="field">
       <span class="field-label">Title</span>
       <input
+        bind:this={titleInput}
         class="input"
         name="title"
         autocomplete="off"
@@ -449,7 +549,9 @@
         Redo
       </button>
       <span class="spacer"></span>
-      <button type="button" class="button" onclick={() => onClose(dirty || pending)}>Close</button>
+      <button type="button" class="button" onclick={close}>
+        {onCreated ? 'Cancel' : 'Close'}
+      </button>
       <button
         type="button"
         class="button button--primary"
@@ -462,7 +564,11 @@
     </div>
     <p class="field-hint" role="status" data-testid="save-status">
       {status ||
-        (invalid ? 'Fix the marked fields to save.' : dirty ? 'You have unsaved changes.' : '')}
+        (invalid && showErrors
+          ? 'Fix the marked fields to save.'
+          : dirty
+            ? 'You have unsaved changes.'
+            : '')}
     </p>
     {#if message}
       <Notice

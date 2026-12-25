@@ -169,6 +169,26 @@ export function discardDraft(context: TabContext, draftId: string): void {
   }
 }
 
+// Removes the stored copies of one request, which resuming it leaves behind. `keep` spares a copy.
+export function dropRequest(
+  context: TabContext,
+  requestKey: string,
+  keep: (record: DraftRecord) => boolean = () => false
+): void {
+  const { storage, userId } = context;
+  if (!storage) return;
+  try {
+    for (const key of draftKeys(storage, userId)) {
+      const record = readRecord(storage, userId, key.slice(draftPrefix(userId).length));
+      if (record?.pending_request?.body.request_key === requestKey && !keep(record)) {
+        storage.removeItem(key);
+      }
+    }
+  } catch (error) {
+    ignoreBlocked(error);
+  }
+}
+
 // One tab's editing session on one draft. The record in memory is the truth; storage is a copy of
 // it that can be refused at any time.
 export class DraftSession {
@@ -238,6 +258,7 @@ export class DraftSession {
     }
     const { status, error, data } = outcome;
     if ((status === 200 || status === 201) && data) {
+      this.#dropCopies(pending);
       this.#saved(pending, data);
       return 'saved';
     }
@@ -249,9 +270,23 @@ export class DraftSession {
       !isPasswordChangeGate(status, error) &&
       !isMemberConflict(status, error);
     if (!rejected) return 'retained';
+    this.#dropCopies(pending);
     this.#record = { ...this.#record, pending_request: null };
     this.write();
     return 'rejected';
+  }
+
+  // An answered create or copy needs no other copy asking to send it again. A copy edited since the
+  // request was built holds work of its own, and this session's record is handled by its caller.
+  #dropCopies(pending: PendingRequest): void {
+    const record = this.#record!;
+    if (pending.operation === 'append') return;
+    dropRequest(
+      { storage: this.#storage, userId: record.user_id },
+      pending.body.request_key,
+      (other) =>
+        other.draft_id === record.draft_id || other.draft_generation !== pending.draft_generation
+    );
   }
 
   #saved(pending: PendingRequest, data: NonNullable<SaveOutcome['data']>): void {

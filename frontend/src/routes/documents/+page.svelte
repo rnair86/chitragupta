@@ -10,9 +10,29 @@
 
 <svelte:head><title>Documents · Chitragupta</title></svelte:head>
 
+{#snippet newResume()}
+  <!-- No preload: it would read the profile before the click, maybe as another account. -->
+  <a
+    class="button button--primary"
+    data-sveltekit-preload-data="false"
+    href={resolve('/documents/new')}
+  >
+    New Resume
+  </a>
+{/snippet}
+
 <header class="page-header">
-  <h1 id="documents-heading">Documents</h1>
-  <p class="lead">Resumes your agents saved for you. Each one keeps the text it was saved with.</p>
+  <div class="header-main">
+    <div>
+      <h1 id="documents-heading">Documents</h1>
+      <p class="lead">
+        Resumes saved by you or your agents. Each one keeps the text it was saved with.
+      </p>
+    </div>
+    {#if !data.error && data.documents.length > 0}
+      {@render newResume()}
+    {/if}
+  </div>
 </header>
 
 <section class="panel" aria-labelledby="documents-heading">
@@ -31,10 +51,13 @@
     <div class="empty" data-testid="documents-empty">
       <p>No saved resumes yet.</p>
       <p class="lead">
-        Connect an agent with an API token and ask it to tailor a resume. It appears here once the
-        agent saves it.
+        Start one from your profile, or connect an agent with an API token and ask it to tailor a
+        resume.
       </p>
-      <a class="button" href={resolve('/tokens')}>Open API Tokens</a>
+      <div class="empty-actions">
+        {@render newResume()}
+        <a class="button" href={resolve('/tokens')}>Open API Tokens</a>
+      </div>
     </div>
   {:else}
     <ul class="document-list">
@@ -66,9 +89,18 @@
     gap: var(--space-2);
   }
 
-  .empty .button {
-    align-self: flex-start;
-    text-decoration: none;
+  .header-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
 
   .document-list {

@@ -14,6 +14,7 @@ import {
   editorRows,
   hasErrors,
   introductionValues,
+  isEmptyProfile,
   isSourceConflict,
   isStaleVersion,
   titleError
@@ -376,5 +377,21 @@ describe('moving past a highlight the save drops', () => {
     const selected = rows(state).filter((h) => h.selected);
     expect(selected[0]).toMatchObject({ id: order[0], canMoveUp: false, canMoveDown: true });
     expect(selected.at(-1)).toMatchObject({ canMoveUp: true, canMoveDown: false });
+  });
+});
+
+describe('isEmptyProfile', () => {
+  it('needs no name, no headline and no entries', () => {
+    const blank = profile();
+    blank.basics.name = ' ';
+    blank.basics.title = '';
+    for (const section of blank.sections) section.entries = [];
+    expect(isEmptyProfile(blank)).toBe(true);
+
+    expect(isEmptyProfile({ ...blank, basics: { ...blank.basics, name: 'Maya' } })).toBe(false);
+    expect(isEmptyProfile({ ...blank, basics: { ...blank.basics, title: 'Engineer' } })).toBe(
+      false
+    );
+    expect(isEmptyProfile({ ...blank, sections: profile().sections })).toBe(false);
   });
 });
