@@ -758,3 +758,24 @@ func TestParseBrowserDraftRejectsNumbersItCannotCompare(t *testing.T) {
 		}
 	}
 }
+
+// One carried unit is enough to leave source_profile_revision_id null.
+func TestResolveBrowserDraftReportsEachKindOfCarriedUnit(t *testing.T) {
+	base := storedContent(t, "create")
+	p := fixtureProfile(t)
+	for name, carry := range map[string]func(*domain.BrowserDraftContent){
+		"contact":      func(d *domain.BrowserDraftContent) { d.Basics.RefreshContact = false },
+		"introduction": func(d *domain.BrowserDraftContent) { d.Basics.RefreshIntroduction = false },
+		"title":        func(d *domain.BrowserDraftContent) { d.Sections[work].RefreshTitle = false },
+		"entry":        func(d *domain.BrowserDraftContent) { d.Sections[work].Entries[robotics].Refresh = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := carried(base)
+			refreshAll(t, p, &d)
+			carry(&d)
+			if _, anyCarried := resolve(t, p, d, base); !anyCarried {
+				t.Error("anyCarried = false")
+			}
+		})
+	}
+}
