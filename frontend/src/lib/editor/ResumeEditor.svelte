@@ -222,6 +222,18 @@
     onClose(dirty || pending);
   }
 
+  // Offered for as long as the request for a new or copied resume is unanswered, whatever the last
+  // reply said.
+  const discardUnconfirmed = {
+    label: 'Discard',
+    run: () => {
+      const key = session.record?.pending_request?.body.request_key;
+      session.discard();
+      if (key) dropRequest(context, key);
+      onReload();
+    }
+  };
+
   const discardAndReload = {
     label: 'Discard Edits And Reload',
     run: () => {
@@ -391,16 +403,7 @@
     message = {
       kind: 'warning',
       title: 'An earlier save was not confirmed',
-      body: 'It may already be in Documents. Save to send the same changes again, or discard them.',
-      action: {
-        label: 'Discard',
-        run: () => {
-          const key = session.record?.pending_request?.body.request_key;
-          session.discard();
-          if (key) dropRequest(context, key);
-          onReload();
-        }
-      }
+      body: 'It may already be in Documents. Save to send the same changes again, or discard them.'
     };
   }
 
@@ -578,6 +581,8 @@
         body={message.body}
         actionLabel={message.action?.label}
         onAction={message.action?.run}
+        secondaryLabel={onCreated && pending && !busy ? discardUnconfirmed.label : undefined}
+        onSecondary={discardUnconfirmed.run}
       />
     {/if}
     {#if autosaveOff}
