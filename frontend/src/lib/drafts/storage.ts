@@ -6,7 +6,7 @@ import type { SaveBody } from '../editor/request-builder.ts';
 
 export type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 
-export type DraftContent = Omit<Draft, 'metadata'>;
+export type StoredContent = Omit<Draft, 'metadata'>;
 
 export type PendingRequest = {
   operation: Operation;
@@ -38,7 +38,7 @@ export type DraftRecord = DraftSource & {
   draft_generation: number;
   updated_at: string;
   metadata: Metadata;
-  content: DraftContent;
+  content: StoredContent;
   pending_request: PendingRequest | null;
   recovered_from?: RecoveredFrom;
 };
@@ -105,6 +105,7 @@ function readRecord(storage: DraftStorage, userId: string, draftId: string): Dra
       record.user_id === userId &&
       record.draft_id === draftId &&
       typeof record.metadata?.title === 'string' &&
+      typeof record.updated_at === 'string' &&
       Array.isArray(record.content?.sections);
     return valid ? record : null;
   } catch {
@@ -176,7 +177,7 @@ export class DraftSession {
   }
 
   // Every local edit, including undo and redo.
-  edit(changes: { metadata: Metadata; content: DraftContent; expected_version?: number }): void {
+  edit(changes: { metadata: Metadata; content: StoredContent; expected_version?: number }): void {
     if (!this.#record) return;
     this.#record = {
       ...this.#record,
@@ -333,7 +334,7 @@ export class DraftSession {
   }
 }
 
-function withoutRefresh(content: DraftContent): DraftContent {
+function withoutRefresh(content: StoredContent): StoredContent {
   return {
     ...content,
     refreshContact: false,
@@ -368,7 +369,7 @@ function claim(context: TabContext) {
 export function newDraft(
   context: TabContext,
   source: DraftSource,
-  draft: { metadata: Metadata; content: DraftContent }
+  draft: { metadata: Metadata; content: StoredContent }
 ): DraftSession {
   return new DraftSession(context.storage, {
     ...source,
@@ -397,6 +398,8 @@ export function openDraft(context: TabContext, draftId: string): DraftSession | 
   const session = new DraftSession(storage, {
     ...source,
     ...claim(context),
+    // The epoch just checked: reading it again could adopt a sign out that landed in between.
+    signout_epoch: source.signout_epoch,
     recovered_from: {
       draft_id: source.draft_id,
       writer_tab_id: source.writer_tab_id,

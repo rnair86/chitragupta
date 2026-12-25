@@ -11,13 +11,13 @@ import {
   randomId,
   scanDrafts,
   signOutKey,
-  type DraftContent,
+  type StoredContent,
   type DraftSource,
   type TabContext
 } from './storage.ts';
 
 const metadata = { title: 'T', company: 'C', role: 'R', jdText: '' };
-const content: DraftContent = {
+const content: StoredContent = {
   refreshContact: true,
   refreshIntroduction: true,
   sections: [
@@ -153,6 +153,8 @@ describe('recovery', () => {
     create.edit({ metadata, content });
     storage.setItem(draftPrefix('u1') + 'junk', '{');
     storage.setItem(draftPrefix('u1') + 'empty', 'null');
+    const undated = { ...session.record!, draft_id: 'undated', updated_at: undefined };
+    storage.setItem(draftPrefix('u1') + 'undated', JSON.stringify(undated));
 
     expect(scanDrafts(tabA, filter).map((r) => r.draft_id)).toEqual([session.record!.draft_id]);
     expect(scanDrafts(tabA, { operation: 'copy' })).toHaveLength(1);
@@ -161,6 +163,21 @@ describe('recovery', () => {
     expect(scanDrafts({ ...tabA, userId: 'u2' }, filter)).toEqual([]);
     expect(openDraft({ ...tabA, userId: 'u2' }, session.record!.draft_id)).toBeNull();
     expect(scanDrafts({ ...tabA, storage: null }, filter)).toEqual([]);
+  });
+
+  it('keeps the epoch it checked, so a sign out during Open still wins', () => {
+    const { storage, tabA, session } = setup();
+    session.edit({ metadata, content });
+    let reads = 0;
+    const read = storage.getItem;
+    storage.getItem = (key) => {
+      const value = read(key);
+      // The sign out lands right after Open has checked the marker.
+      if (key === signOutKey('u1') && ++reads === 1) storage.setItem(key, '2');
+      return value;
+    };
+    expect(openDraft(tabA, session.record!.draft_id)!.record).toBeNull();
+    expect(keys(tabA)).toHaveLength(1);
   });
 
   it('deletes records from before the last sign out', () => {

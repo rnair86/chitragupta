@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { fakeStorage } from './fake-storage.ts';
 import { hasUnsavedDrafts, signOutDrafts, watchSignOut, type AuthEnvironment } from './signout.ts';
-import { draftKeys, newDraft, signOutKey, type DraftContent, type DraftSource } from './storage.ts';
+import {
+  draftKeys,
+  newDraft,
+  signOutKey,
+  type StoredContent,
+  type DraftSource
+} from './storage.ts';
 
 const metadata = { title: 'T', company: '', role: '', jdText: '' };
-const content: DraftContent = {
+const content: StoredContent = {
   refreshContact: false,
   refreshIntroduction: false,
   sections: []
