@@ -236,9 +236,11 @@ test('Discard stays offered while a resumed save goes unanswered again', async (
 
   answer = 'member';
   await save(page).click();
-  await expect(notice).toContainText('The active account could not be confirmed');
-  await expect(notice.getByRole('button', { name: 'Reload' })).toBeVisible();
-  await discard.click();
+  // The refused account takes the resume off the screen; Discard stays on the notice that replaces it.
+  const locked = page.getByTestId('document-refused');
+  await expect(locked).toContainText('The active account could not be confirmed');
+  await expect(locked.getByRole('button', { name: 'Reload' })).toBeVisible();
+  await locked.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(titleInput(page)).toHaveValue('');
   await openNew(page);
   await expect(titleInput(page)).toHaveValue('');

@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import {
+  adminPassword,
+  adminUsername,
   attachBrowserGuards,
   getBaseURL,
   memberHeaders,
@@ -405,8 +407,7 @@ test('an account switch asks before unstored edits are lost', async ({ page }) =
   await typeWithoutAutosave(page, `Switched ${test.info().project.name}`);
   await page.route('**/api/v1/documents/*/revisions', (route) => route.fulfill(memberRefusal));
   await page.getByTestId('resume-editor').getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByTestId('save-notice')).toContainText('Not saved');
-  await closeEditorDrawer(page);
+  await expect(page.getByTestId('document-refused')).toBeVisible();
   const asked = recordDialogs(page);
   await page.getByRole('link', { name: 'Back to Documents' }).click();
   await expect.poll(() => asked).toHaveLength(1);
@@ -492,6 +493,8 @@ for (const refused of [
     const asked = recordDialogs(page);
     await page.getByRole('button', { name: 'Reload' }).click();
     await expect.poll(() => asked).toHaveLength(1);
+    // Only the server naming the same member brings them back; here nobody else ever signed in.
+    await page.getByRole('button', { name: 'Check Account' }).click();
     await page.getByRole('button', { name: 'Continue Editing' }).click();
     await expect(
       page.getByTestId('resume-editor').getByLabel('Title', { exact: true }).first()
@@ -512,4 +515,86 @@ test('a refused page reloads without asking when the edits are stored', async ({
   await page.getByRole('button', { name: 'Reload' }).click();
   await expect(page.getByTestId('document-provenance')).toBeVisible();
   expect(asked).toEqual([]);
+});
+
+// Another tab signs in or out: the same cookie jar, and this page is told nothing.
+async function signInElsewhere(page: Page, username: string, password: string) {
+  const response = await page.request.post(`${getBaseURL()}/api/v1/auth/login`, {
+    data: { username, password }
+  });
+  expect(response.status()).toBe(200);
+}
+
+const refusals = [
+  { from: 'compare', who: 'another account' },
+  { from: 'save', who: 'another account' },
+  { from: 'export', who: 'another account' },
+  { from: 'compare', who: 'an ended session' },
+  { from: 'save', who: 'an ended session' },
+  { from: 'export', who: 'an ended session' }
+];
+
+for (const { from, who } of refusals) {
+  test(`${who} at ${from} hides everything until the member is back`, async ({ page }) => {
+    const title = `Hidden ${from} ${who.split(' ')[1]} ${test.info().project.name}`;
+    await openTwoRevisions(page, title);
+    await page.getByRole('button', { name: 'Edit Resume' }).click();
+    const editor = page.getByTestId('resume-editor');
+    await editor.getByLabel('Title', { exact: true }).first().fill('Private title');
+    await editor.locator('textarea[name=jd_text]').fill('Private job text');
+    if (from !== 'save') await closeEditorDrawer(page);
+
+    if (who === 'another account') await signInElsewhere(page, adminUsername, adminPassword);
+    else await page.context().clearCookies();
+    if (from === 'compare') await page.getByTestId('document-compare-open').click();
+    else if (from === 'save') await editor.getByRole('button', { name: 'Save' }).click();
+    else await page.getByRole('button', { name: 'Download PDF' }).click();
+
+    const notice = page.getByTestId('document-refused');
+    await expect(notice).toBeVisible();
+    await expect(editor).toBeHidden();
+    await expect(page.locator('textarea[name=jd_text]')).toBeHidden();
+    await expect(page.getByRole('button', { name: /Editing|Edit Resume/ })).toHaveCount(0);
+    await expect(page.getByTestId('document-provenance')).toHaveCount(0);
+    await expect(page.getByRole('main').getByText(title)).toHaveCount(0);
+    await expect(page).toHaveTitle('Document · Chitragupta');
+    // Asking again changes nothing while the member is still away.
+    await page.getByRole('button', { name: 'Check Account' }).click();
+    await expect(notice).toContainText('is not signed in');
+    await expect(editor).toBeHidden();
+
+    await signInElsewhere(page, 'demo', process.env.E2E_SEED_PASSWORD!);
+    await page.getByRole('button', { name: 'Check Account' }).click();
+    await expect(notice).toHaveCount(0);
+    if (from !== 'save') await page.getByRole('button', { name: 'Continue Editing' }).click();
+    await expect(editor.getByLabel('Title', { exact: true }).first()).toHaveValue('Private title');
+    await expect(editor.locator('textarea[name=jd_text]')).toHaveValue('Private job text');
+    await expect(editor.getByText('could not be confirmed')).toHaveCount(0);
+  });
+}
+
+test('another account sees nothing of a new resume until the member is back', async ({ page }) => {
+  await signIn(page, getBaseURL(), 'demo', process.env.E2E_SEED_PASSWORD!);
+  await expect(page).toHaveURL(`${getBaseURL()}/profile`);
+  await page.goto(`${getBaseURL()}/documents`);
+  await page.getByRole('link', { name: 'New Resume' }).click();
+  const editor = page.getByTestId('resume-editor');
+  await editor.getByLabel('Title', { exact: true }).first().fill('Private new title');
+
+  await signInElsewhere(page, adminUsername, adminPassword);
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  const notice = page.getByTestId('document-refused');
+  await expect(notice).toBeVisible();
+  await expect(editor).toBeHidden();
+  await expect(notice.getByRole('button', { name: 'Discard', exact: true })).toBeVisible();
+
+  await signInElsewhere(page, 'demo', process.env.E2E_SEED_PASSWORD!);
+  await page.getByRole('button', { name: 'Check Account' }).click();
+  await expect(editor.getByLabel('Title', { exact: true }).first()).toHaveValue(
+    'Private new title'
+  );
+  // The request is still unanswered, so it can still be discarded.
+  await expect(
+    editor.getByTestId('save-notice').getByRole('button', { name: 'Discard', exact: true })
+  ).toBeVisible();
 });

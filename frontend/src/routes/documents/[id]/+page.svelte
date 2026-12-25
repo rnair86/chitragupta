@@ -11,9 +11,9 @@
     type ViewLink
   } from '#lib/documents/resume-view.ts';
   import DocumentHistoryPanel from '#lib/documents/DocumentHistoryPanel.svelte';
-  import Notice from '#lib/ui/Notice.svelte';
+  import AccountLock from '#lib/documents/AccountLock.svelte';
+  import { refusal } from '#lib/history/refusal.ts';
   import {
-    MEMBER_CONFLICT_NOTICE,
     createApiClient,
     isPasswordChangeGate,
     type DocumentView,
@@ -51,11 +51,13 @@
   );
   const showEditor = $derived(editor !== null && editorOpen);
 
-  // Set when the history panel is refused; the next load of the page clears it. `unstored` edits
-  // would not survive the Reload, so the editor that holds them stays within reach.
-  let refused = $derived<{ kind: 'member' | 'session'; unstored: boolean } | null>(
-    (void data, null)
-  );
+  // Set when the server refuses the account or session; nothing of the member shows while it is.
+  let refused = $derived<'member' | 'session' | null>((void data, null));
+
+  function unlock() {
+    resumeEditor?.accountConfirmed();
+    refused = null;
+  }
 
   function openEditor() {
     if (!editor) {
@@ -159,6 +161,11 @@
         await goto(resolve('/change-password'));
         return;
       }
+      const refusedAs = refusal(response.status, error);
+      if (refusedAs === 'member' || refusedAs === 'session') {
+        refused = refusedAs;
+        return;
+      }
       if (!response.ok || !link) {
         exportError = formatExportError(response.status, error);
         return;
@@ -222,19 +229,12 @@
 {:else if refused}
   <section class="panel">
     <h1>Document</h1>
-    <Notice
-      kind="warning"
-      testId="document-refused"
-      title={refused.kind === 'member' ? 'Account not confirmed' : 'Signed out'}
-      body={refused.kind === 'member'
-        ? MEMBER_CONFLICT_NOTICE
-        : 'Your session has ended. Reload to sign in again.'}
-      actionLabel="Reload"
-      onAction={() => window.location.reload()}
+    <AccountLock
+      kind={refused}
+      memberId={data.memberId}
+      holding={editor !== null}
+      onconfirmed={unlock}
     />
-    {#if refused.unstored && !showEditor}
-      <button type="button" class="button recover" onclick={openEditor}>Continue Editing</button>
-    {/if}
   </section>
 {:else if !view && !editor}
   <section class="panel">
@@ -303,11 +303,6 @@
         <div class="export-error-text">
           <p class="export-error-title">PDF download failed</p>
           <p data-testid="export-error-message">{exportError}</p>
-          {#if exportError === MEMBER_CONFLICT_NOTICE}
-            <button type="button" class="button" onclick={() => window.location.reload()}>
-              Reload
-            </button>
-          {/if}
         </div>
       </div>
     {/if}
@@ -397,7 +392,7 @@
           unsavedEdits={editor !== null}
           onrestored={showSaved}
           onrefresh={() => refreshAll()}
-          onrefused={(kind) => (refused = { kind, unstored: unsavedEdits(true) })}
+          onrefused={(kind) => (refused = kind)}
         />
       {/key}
 
@@ -413,7 +408,7 @@
 
 {#if editor}
   <!-- Stays mounted while closed or while the page cannot be read, so no edit is lost. -->
-  <div hidden={!editorOpen && view !== null}>
+  <div hidden={refused !== null || (!editorOpen && view !== null)}>
     {#key editor}
       <ResumeEditor
         bind:this={resumeEditor}
@@ -423,16 +418,13 @@
         {onSave}
         onReload={() => void reloadDocument()}
         onClose={closeEditor}
+        onRefused={(kind) => (refused = kind)}
       />
     {/key}
   </div>
 {/if}
 
 <style>
-  .recover {
-    margin-top: var(--space-3);
-  }
-
   .back-link {
     display: inline-flex;
     align-items: center;

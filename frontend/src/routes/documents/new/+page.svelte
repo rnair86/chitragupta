@@ -3,6 +3,7 @@
   import { resolve } from '$app/paths';
   import { parseResumeContent } from '#lib/documents/resume-view.ts';
   import { isEmptyProfile } from '#lib/editor/editor-view.ts';
+  import AccountLock from '#lib/documents/AccountLock.svelte';
   import ResumeEditor from '#lib/editor/ResumeEditor.svelte';
   import type { PageData } from './$types';
 
@@ -15,6 +16,15 @@
   const emptyProfile = $derived(!copying && data.profile !== null && isEmptyProfile(data.profile));
   // Bumped to drop the editor and open a new one on freshly read data.
   let attempt = $state(0);
+
+  let resumeEditor = $state<ReturnType<typeof ResumeEditor> | null>(null);
+  // Set when the server refuses the account or session; nothing of the member shows while it is.
+  let refused = $derived<'member' | 'session' | null>((void data, null));
+
+  function unlock() {
+    resumeEditor?.accountConfirmed();
+    refused = null;
+  }
 
   async function reload() {
     await invalidateAll();
@@ -46,7 +56,9 @@
 
 <header class="page-header">
   <h1>{heading}</h1>
-  {#if source}
+  {#if refused}
+    <!-- The source's name is the member's, so it goes too. -->
+  {:else if source}
     <p class="lead">
       Starts from revision {source.revision.version} of {content?.title || source.document.title}.
       The original is not changed.
@@ -89,17 +101,32 @@
     <a class="button button--primary" href={resolve('/profile')}>Open Profile</a>
   </section>
 {:else}
-  {#key `${data.memberId}:${source?.revision.id}:${attempt}`}
-    <ResumeEditor
-      view={source}
-      copy={copying}
-      profile={data.profile}
-      memberId={data.memberId}
-      onCreated={showCreated}
-      onReload={reload}
-      onClose={leave}
-    />
-  {/key}
+  {#if refused}
+    <section class="panel">
+      <AccountLock
+        kind={refused}
+        memberId={data.memberId}
+        holding
+        onconfirmed={unlock}
+        ondiscard={resumeEditor?.canDiscard() ? () => resumeEditor?.discard() : undefined}
+      />
+    </section>
+  {/if}
+  <div hidden={refused !== null}>
+    {#key `${data.memberId}:${source?.revision.id}:${attempt}`}
+      <ResumeEditor
+        bind:this={resumeEditor}
+        view={source}
+        copy={copying}
+        profile={data.profile}
+        memberId={data.memberId}
+        onCreated={showCreated}
+        onReload={reload}
+        onClose={leave}
+        onRefused={(kind) => (refused = kind)}
+      />
+    {/key}
+  </div>
 {/if}
 
 <style>
