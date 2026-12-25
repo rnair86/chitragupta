@@ -13,7 +13,7 @@ import (
 
 // The schemas are docs/contracts/schemas made self-contained (save_resume.v1 section 2.8).
 var saveResumeInputSchema = json.RawMessage(`{
-  "description": "The whole selection is sent on every save. Fields marked Phase 10 or 11 are rejected with unsupported_field until their phase ships.",
+  "description": "The whole selection is sent on every save. Fields marked Phase 11 are rejected with unsupported_field until that phase ships.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "content"],
@@ -50,8 +50,8 @@ var saveResumeInputSchema = json.RawMessage(`{
       "required": ["sections"],
       "properties": {
         "summary_variant_id": {"$ref": "#/$defs/uuid"},
-        "headline_override": {"description": "Phase 10. Rejected with unsupported_field before then.", "type": "string"},
-        "summary_override": {"description": "Phase 10. Rejected with unsupported_field before then.", "type": "string"},
+        "headline_override": {"description": "Replaces the resolved headline on this resume, at most 200 characters; an empty string leaves it without one.", "type": "string"},
+        "summary_override": {"description": "Replaces the resolved summary on this resume, at most 10000 characters; an empty string leaves it without one.", "type": "string"},
         "sections": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/section"}}
       }
     },
@@ -61,7 +61,7 @@ var saveResumeInputSchema = json.RawMessage(`{
       "required": ["section_id", "entries"],
       "properties": {
         "section_id": {"$ref": "#/$defs/uuid"},
-        "title_override": {"description": "Phase 10. Rejected with unsupported_field before then.", "type": "string"},
+        "title_override": {"description": "Replaces the section title on this resume, 1 to 200 characters.", "type": "string"},
         "entries": {"type": "array", "maxItems": 200, "items": {"$ref": "#/$defs/entry"}}
       }
     },
@@ -73,18 +73,18 @@ var saveResumeInputSchema = json.RawMessage(`{
         "entry_id": {"$ref": "#/$defs/uuid"},
         "highlight_ids": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/uuid"}},
         "display_style": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "work and volunteer entries only.",
           "type": "string",
           "enum": ["full", "compact"]
         },
-        "is_featured": {"description": "Phase 10. Rejected with unsupported_field before then.", "type": "boolean"},
+        "is_featured": {"description": "skill entries only.", "type": "boolean"},
         "field_overrides": {
-          "description": "Phase 10. Rejected with unsupported_field before then. Keys are the entry type's text, longtext, date, url and enum fields.",
+          "description": "Keys are the entry type's text, longtext, date, url and enum fields. An empty value removes an optional field from this resume.",
           "type": "object",
           "additionalProperties": {"type": "string"}
         },
         "highlight_overrides": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "Replaces the text of selected highlights, on entry types with highlights.",
           "type": "array",
           "maxItems": 100,
           "items": {

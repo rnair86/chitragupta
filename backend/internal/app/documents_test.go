@@ -407,3 +407,32 @@ func TestIdempotencyKeyLivesForItsWholeTTL(t *testing.T) {
 		t.Error("the key replayed after its TTL")
 	}
 }
+
+// The versions come from the rows loadProfile read, and the overrides reach the stored revision.
+func TestSaveResumeFreezesOverridesWithTheirSource(t *testing.T) {
+	env := newSaveEnv(t, Options{})
+	section := env.store.profileSections[workSectionID]
+	section.Version = 4
+	env.store.profileSections[workSectionID] = section
+
+	input := `{"schema_version":1,"title":"Acme","content":{"headline_override":"Lead","sections":[{"section_id":"` + workSectionID +
+		`","title_override":"Experience","entries":[{"entry_id":"` + workEntryID + `","display_style":"compact",` +
+		`"field_overrides":{"position":"Principal"},"highlight_overrides":[{"id":"` + highlightTwo + `","text":"Rewritten."}]}]}]}}`
+	created, _ := env.mustSave(input)
+	stored := env.store.revisions[documentVersionKey{created.Document.ID, 1}].ContentJSON
+	for _, want := range []string{
+		`"basics_version":1`, `"section_version":4`,
+		`"overrides":{"headline":"Lead"}`, `"source":{"headline":"Data Engineer"}`,
+		`"overrides":{"title":"Experience"}`, `"source":{"title":"Work"}`,
+		`"source":{"display_style":"full","fields":{"position":"Engineer"},"highlights":[{"id":"` + highlightTwo + `","text":"Second."}]}`,
+	} {
+		if !strings.Contains(stored, want) {
+			t.Errorf("content is missing %s: %s", want, stored)
+		}
+	}
+	if got := env.store.profileEntries[workEntryID].Data["position"]; got != "Engineer" {
+		t.Errorf("the save changed the profile: %v", got)
+	}
+
+	env.wantCode(`{"schema_version":1,"title":"T",`+selectWork(`,"is_featured":true`)+`}`, "invalid_input")
+}

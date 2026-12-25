@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // SaveResumeSchemaVersion is the save_resume input version this server accepts (save_resume.v1 section 2.5).
@@ -35,21 +34,37 @@ var (
 )
 
 // ResumeSelection is what to print, in print order. IDs are kept as the caller wrote them.
+// A nil HeadlineOverride or SummaryOverride was left out; an empty one blanks the value.
 type ResumeSelection struct {
 	SummaryVariantID string
+	HeadlineOverride *string
+	SummaryOverride  *string
 	Sections         []SectionSelection
 }
 
-// SectionSelection selects one section and its entries.
+// SectionSelection selects one section and its entries. TitleOverride is "" when left out.
 type SectionSelection struct {
-	SectionID string
-	Entries   []EntrySelection
+	SectionID     string
+	TitleOverride string
+	Entries       []EntrySelection
 }
 
 // EntrySelection selects one entry. A nil HighlightIDs selects every highlight and an empty one none.
+// DisplayStyle is "" and IsFeatured nil when left out. FieldOverrides holds the values as sent,
+// because checking them needs the entry type. A nil HighlightOverrides was left out.
 type EntrySelection struct {
-	EntryID      string
-	HighlightIDs []string
+	EntryID            string
+	HighlightIDs       []string
+	DisplayStyle       string
+	IsFeatured         *bool
+	FieldOverrides     map[string]string
+	HighlightOverrides []HighlightOverride
+}
+
+// HighlightOverride replaces the text of one selected highlight.
+type HighlightOverride struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
 }
 
 // SaveResumeRequest is a save_resume input that passed every check that needs no stored data.
@@ -80,15 +95,14 @@ var (
 		{name: "content"}, {name: "theme_overrides", later: true},
 	}
 	resumeContentKeys = []contractKey{
-		{name: "summary_variant_id"}, {name: "headline_override", later: true},
-		{name: "summary_override", later: true}, {name: "sections"},
+		{name: "summary_variant_id"}, {name: "headline_override"}, {name: "summary_override"}, {name: "sections"},
 	}
-	resumeSectionKeys = []contractKey{{name: "section_id"}, {name: "title_override", later: true}, {name: "entries"}}
+	resumeSectionKeys = []contractKey{{name: "section_id"}, {name: "title_override"}, {name: "entries"}}
 	resumeEntryKeys   = []contractKey{
-		{name: "entry_id"}, {name: "highlight_ids"}, {name: "display_style", later: true},
-		{name: "is_featured", later: true}, {name: "field_overrides", later: true},
-		{name: "highlight_overrides", later: true},
+		{name: "entry_id"}, {name: "highlight_ids"}, {name: "display_style"},
+		{name: "is_featured"}, {name: "field_overrides"}, {name: "highlight_overrides"},
 	}
+	resumeHighlightKeys = []contractKey{{name: "id"}, {name: "text"}}
 )
 
 // ParseSaveResume runs steps 3 to 5 of save_resume.v1 section 2.7 and reports the first failure.
@@ -190,8 +204,17 @@ func checkResumeKeys(args map[string]any) error {
 			visit(section, sectionPath, resumeSectionKeys)
 			entries, _ := section["entries"].([]any)
 			for j, e := range entries {
-				if entry, ok := e.(map[string]any); ok {
-					visit(entry, fmt.Sprintf("%sentries[%d].", sectionPath, j), resumeEntryKeys)
+				entry, ok := e.(map[string]any)
+				if !ok {
+					continue
+				}
+				entryPath := fmt.Sprintf("%sentries[%d].", sectionPath, j)
+				visit(entry, entryPath, resumeEntryKeys)
+				highlights, _ := entry["highlight_overrides"].([]any)
+				for k, h := range highlights {
+					if highlight, ok := h.(map[string]any); ok {
+						visit(highlight, fmt.Sprintf("%shighlight_overrides[%d].", entryPath, k), resumeHighlightKeys)
+					}
 				}
 			}
 		}
@@ -274,21 +297,24 @@ func parseResumeValues(args map[string]any) (SaveResumeRequest, error) {
 }
 
 func documentLine(args map[string]any, field string) (*string, error) {
-	v, present := args[field]
+	return optionalText(args, field, field, maxDocumentLineLen, true)
+}
+
+// optionalText reads the trimmed string at obj[key], nil when the key is left out. Text that may
+// span lines has its CRLF line ends stored as LF.
+func optionalText(obj map[string]any, key, path string, maxLen int, singleLine bool) (*string, error) {
+	v, present := obj[key]
 	if !present {
 		return nil, nil
 	}
-	s, ok := v.(string)
-	if !ok {
-		return nil, InvalidField(field, nil, "must be text")
+	if s, ok := v.(string); ok && !singleLine {
+		v = strings.ReplaceAll(s, "\r\n", "\n")
 	}
-	s = strings.TrimSpace(s)
-	if strings.ContainsAny(s, "\r\n") {
-		return nil, InvalidField(field, nil, "must be a single line")
+	trimmed, err := entryString(path, nil, v, maxLen, singleLine)
+	if err != nil {
+		return nil, err
 	}
-	if utf8.RuneCountInString(s) > maxDocumentLineLen {
-		return nil, InvalidField(field, nil, "must be at most %d characters", maxDocumentLineLen)
-	}
+	s, _ := trimmed.(string)
 	return &s, nil
 }
 
@@ -359,6 +385,12 @@ func parseSelection(args map[string]any) (ResumeSelection, error) {
 			return sel, err
 		}
 	}
+	if sel.HeadlineOverride, err = optionalText(content, "headline_override", "content.headline_override", maxDocumentLineLen, true); err != nil {
+		return sel, err
+	}
+	if sel.SummaryOverride, err = optionalText(content, "summary_override", "content.summary_override", maxEntryLongTextLen, false); err != nil {
+		return sel, err
+	}
 	sections, err := requiredList(content, "sections", "content.sections", maxResumeSections)
 	if err != nil {
 		return sel, err
@@ -374,6 +406,16 @@ func parseSelection(args map[string]any) (ResumeSelection, error) {
 		var section SectionSelection
 		if section.SectionID, err = uniqueID(path+".section_id", obj["section_id"], seenSections); err != nil {
 			return sel, err
+		}
+		title, err := optionalText(obj, "title_override", path+".title_override", maxDocumentLineLen, true)
+		if err != nil {
+			return sel, err
+		}
+		if title != nil {
+			if *title == "" {
+				return sel, InvalidField(path+".title_override", nil, "must not be empty")
+			}
+			section.TitleOverride = *title
 		}
 		entries, err := requiredList(obj, "entries", path+".entries", maxResumeEntries)
 		if err != nil {
@@ -402,23 +444,103 @@ func parseEntrySelection(path string, v any, seenEntries map[string]bool) (Entry
 	if entry.EntryID, err = uniqueID(path+".entry_id", obj["entry_id"], seenEntries); err != nil {
 		return entry, err
 	}
-	if _, present := obj["highlight_ids"]; !present {
-		return entry, nil
-	}
-	ids, err := requiredList(obj, "highlight_ids", path+".highlight_ids", maxHighlights)
-	if err != nil {
+	if entry.HighlightIDs, err = parseHighlightIDs(path, obj); err != nil {
 		return entry, err
 	}
-	entry.HighlightIDs = make([]string, 0, len(ids))
+	if v, present := obj["display_style"]; present {
+		if entry.DisplayStyle, ok = v.(string); !ok || (entry.DisplayStyle != "full" && entry.DisplayStyle != "compact") {
+			return entry, InvalidField(path+".display_style", nil, "must be one of full, compact")
+		}
+	}
+	if v, present := obj["is_featured"]; present {
+		featured, ok := v.(bool)
+		if !ok {
+			return entry, InvalidField(path+".is_featured", nil, "must be true or false")
+		}
+		entry.IsFeatured = &featured
+	}
+	if entry.FieldOverrides, err = parseFieldOverrides(path, obj); err != nil {
+		return entry, err
+	}
+	entry.HighlightOverrides, err = parseHighlightOverrides(path, obj)
+	return entry, err
+}
+
+func parseHighlightIDs(path string, obj map[string]any) ([]string, error) {
+	if _, present := obj["highlight_ids"]; !present {
+		return nil, nil
+	}
+	list, err := requiredList(obj, "highlight_ids", path+".highlight_ids", maxHighlights)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(list))
 	seen := map[string]bool{}
-	for k, raw := range ids {
+	for k, raw := range list {
 		id, err := uniqueID(fmt.Sprintf("%s.highlight_ids[%d]", path, k), raw, seen)
 		if err != nil {
-			return entry, err
+			return nil, err
 		}
-		entry.HighlightIDs = append(entry.HighlightIDs, id)
+		ids = append(ids, id)
 	}
-	return entry, nil
+	return ids, nil
+}
+
+func parseFieldOverrides(path string, obj map[string]any) (map[string]string, error) {
+	v, present := obj["field_overrides"]
+	if !present {
+		return nil, nil
+	}
+	fields, ok := v.(map[string]any)
+	if !ok {
+		return nil, InvalidField(path+".field_overrides", nil, "must be an object")
+	}
+	out := make(map[string]string, len(fields))
+	for _, key := range slices.Sorted(maps.Keys(fields)) {
+		s, ok := fields[key].(string)
+		if !ok {
+			return nil, InvalidField(fieldOverridePath(path, key), nil, "must be text")
+		}
+		out[key] = s
+	}
+	return out, nil
+}
+
+// fieldOverridePath names one field_overrides key, quoting an empty one so the path still ends in it.
+func fieldOverridePath(entryPath, key string) string {
+	return entryPath + ".field_overrides." + cmp.Or(key, `""`)
+}
+
+func parseHighlightOverrides(path string, obj map[string]any) ([]HighlightOverride, error) {
+	if _, present := obj["highlight_overrides"]; !present {
+		return nil, nil
+	}
+	list, err := requiredList(obj, "highlight_overrides", path+".highlight_overrides", maxHighlights)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]HighlightOverride, 0, len(list))
+	seen := map[string]bool{}
+	for k, raw := range list {
+		itemPath := fmt.Sprintf("%s.highlight_overrides[%d]", path, k)
+		item, ok := raw.(map[string]any)
+		if !ok {
+			return nil, InvalidField(itemPath, nil, "must be an object")
+		}
+		id, err := uniqueID(itemPath+".id", item["id"], seen)
+		if err != nil {
+			return nil, err
+		}
+		text, err := optionalText(item, "text", itemPath+".text", maxHighlightLen, true)
+		if err != nil {
+			return nil, err
+		}
+		if text == nil || *text == "" {
+			return nil, InvalidField(itemPath+".text", nil, "is required")
+		}
+		out = append(out, HighlightOverride{ID: id, Text: *text})
+	}
+	return out, nil
 }
 
 // idempotencyKey reads the optional key of a write tool, "" when the caller sent none.

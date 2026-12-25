@@ -53,7 +53,7 @@ func fixtureProfile(t *testing.T) domain.Profile {
 		Links: b.Links, SummaryVariants: b.Variants, Custom: b.Custom, Version: 3,
 	}}
 	for _, s := range doc.Sections {
-		section := domain.ProfileSection{ID: s.ID, Slug: s.Slug, Title: s.Title, EntryType: s.EntryType}
+		section := domain.ProfileSection{ID: s.ID, Slug: s.Slug, Title: s.Title, EntryType: s.EntryType, Version: 1}
 		for _, e := range s.Entries {
 			section.Entries = append(section.Entries, domain.ProfileEntry{
 				ID: e.ID, SectionID: s.ID, EntryType: s.EntryType, Data: e.Data,
@@ -96,11 +96,21 @@ func TestFreezeResumeMatchesTheContractFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := fixture(t, "resume-content.v1/"+name+".json")
-			if !reflect.DeepEqual(decoded(t, got), decoded(t, want)) {
+			// These two fixtures are Phase 6 revisions, which predate the source version keys.
+			if !reflect.DeepEqual(withoutSourceVersions(decoded(t, got)), decoded(t, want)) {
 				t.Errorf("content = %s\nwant %s", got, want)
 			}
 		})
 	}
+}
+
+func withoutSourceVersions(content any) any {
+	c := content.(map[string]any)
+	delete(c["basics"].(map[string]any), "basics_version")
+	for _, s := range c["sections"].([]any) {
+		delete(s.(map[string]any), "section_version")
+	}
+	return c
 }
 
 func TestFreezeResumeHeadlineSummaryAndEmptyValues(t *testing.T) {
@@ -130,7 +140,7 @@ func TestFreezeResumeHeadlineSummaryAndEmptyValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"basics":{"custom":{},"email":"","headline":"","links":[],"location":{},"name":"","phone":""},` +
+	want := `{"basics":{"basics_version":0,"custom":{},"email":"","headline":"","links":[],"location":{},"name":"","phone":""},` +
 		`"content_schema_version":1,"document":{"company":"","role":"","title":"T"},"sections":[]}`
 	if string(raw) != want {
 		t.Errorf("canonical = %s\nwant %s", raw, want)

@@ -10,18 +10,22 @@ type DisplayFlags struct {
 func (f DisplayFlags) Check(entryType EntryType) error {
 	const notAllowed = "is not allowed for this entry type"
 	if f.DisplayStyle != nil {
-		if entryType != EntryTypeWork && entryType != EntryTypeVolunteer {
+		if !allowsDisplayStyle(entryType) {
 			return InvalidField("display_style", nil, notAllowed)
 		}
 		if *f.DisplayStyle != "full" && *f.DisplayStyle != "compact" {
 			return InvalidField("display_style", nil, "must be one of full, compact")
 		}
 	}
-	if f.IsFeatured != nil && entryType != EntryTypeSkill {
+	if f.IsFeatured != nil && !allowsIsFeatured(entryType) {
 		return InvalidField("is_featured", nil, notAllowed)
 	}
 	return nil
 }
+
+func allowsDisplayStyle(t EntryType) bool { return t == EntryTypeWork || t == EntryTypeVolunteer }
+
+func allowsIsFeatured(t EntryType) bool { return t == EntryTypeSkill }
 
 // Apply returns entry with the sent flags set and the others as they were.
 func (f DisplayFlags) Apply(entry ProfileEntry) ProfileEntry {
