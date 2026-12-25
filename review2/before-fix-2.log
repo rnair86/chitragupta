@@ -1,0 +1,12 @@
+Sources at 5707138, tests at b1e36de
+  x   2 [chromium] › e2e\document-history.spec.ts:466:3 › a refusal that arrives after changing the comparison still counts (6.2s)
+  x   1 [chromium] › e2e\document-history.spec.ts:466:3 › a refusal that arrives after closing the comparison still counts (6.5s)
+  x   3 [chromium] › e2e\document-history.spec.ts:485:3 › another account at compare keeps unstored edits reachable (30.1s)
+  x   4 [chromium] › e2e\document-history.spec.ts:485:3 › an ended session at compare keeps unstored edits reachable (30.1s)
+  x   5 [chromium] › e2e\document-history.spec.ts:502:1 › a refused page reloads without asking when the edits are stored (6.3s)
+  x   6 [webkit] › e2e\document-history.spec.ts:466:3 › a refusal that arrives after closing the comparison still counts (7.5s)
+  x   7 [webkit] › e2e\document-history.spec.ts:466:3 › a refusal that arrives after changing the comparison still counts (7.0s)
+  x   8 [webkit] › e2e\document-history.spec.ts:485:3 › another account at compare keeps unstored edits reachable (30.3s)
+  x   9 [webkit] › e2e\document-history.spec.ts:485:3 › an ended session at compare keeps unstored edits reachable (30.3s)
+  x  10 [webkit] › e2e\document-history.spec.ts:502:1 › a refused page reloads without asking when the edits are stored (7.2s)
+  10 failed
