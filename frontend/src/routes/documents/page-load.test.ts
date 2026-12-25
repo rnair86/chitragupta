@@ -86,6 +86,7 @@ describe('/documents/[id] page load', () => {
     expect(await detail.load(detailEvent())).toEqual({
       memberId,
       view: { document: { id: 'doc-1' } },
+      profile: { document: { id: 'doc-1' } },
       notFound: false,
       error: null,
       memberConflict: false
@@ -96,12 +97,56 @@ describe('/documents/[id] page load', () => {
     });
   });
 
+  // Answers each route on its own, as an account switch or an outage between the two would.
+  function replyByPath(document: unknown, profile: unknown) {
+    get.mockImplementation(async (path: string) => {
+      const value = path === '/api/v1/profile' ? profile : document;
+      if (value instanceof Error) throw value;
+      return value;
+    });
+  }
+  const ok = (data: unknown) => ({ data, response: { status: 200, ok: true } });
+  const refused = { error: memberConflict, response: { status: 409, ok: false } };
+
+  it('reads the profile with the same member', async () => {
+    replyByPath(ok({ revision: 1 }), ok({ sections: [] }));
+    expect(await detail.load(detailEvent())).toMatchObject({ profile: { sections: [] } });
+    expect(get).toHaveBeenCalledWith('/api/v1/profile');
+    expect(createApiClient).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps neither reply when either refuses the member', async () => {
+    for (const [document, profile] of [
+      [ok({ revision: 1 }), refused],
+      [refused, ok({ sections: [] })]
+    ]) {
+      replyByPath(document, profile);
+      expect(await detail.load(detailEvent())).toMatchObject({
+        view: null,
+        profile: null,
+        memberConflict: true
+      });
+    }
+  });
+
+  it('shows the document when only the profile cannot be read', async () => {
+    replyByPath(ok({ revision: 1 }), new TypeError('offline'));
+    expect(await detail.load(detailEvent())).toMatchObject({
+      view: { revision: 1 },
+      profile: null,
+      error: null
+    });
+  });
+
   it('asks for the revision in the query', async () => {
     reply(200, { data: {} });
     await detail.load(detailEvent('?version=2'));
-    expect(get.mock.calls[0][1]).toEqual({
-      params: { path: { document_id: 'doc-1' }, query: { version: 2 } }
-    });
+    expect(get.mock.calls[0]).toEqual([
+      '/api/v1/documents/{document_id}',
+      {
+        params: { path: { document_id: 'doc-1' }, query: { version: 2 } }
+      }
+    ]);
   });
 
   it('treats an unknown document, revision or version as not found', async () => {
@@ -109,6 +154,7 @@ describe('/documents/[id] page load', () => {
     expect(await detail.load(detailEvent())).toEqual({
       memberId,
       view: null,
+      profile: null,
       notFound: true,
       error: null,
       memberConflict: false
@@ -164,6 +210,7 @@ describe('documents member conflict', () => {
     expect(await detail.load(detailEvent())).toEqual({
       memberId,
       view: null,
+      profile: null,
       notFound: false,
       error: 'The active account could not be confirmed. Reload and try again.',
       memberConflict: true
