@@ -1,0 +1,644 @@
+chitragupta-e2e-data-142968-8108-1798234560362
+086c6951b35fe23a63ff3f71e6a094cc776469701a9a8aaca05b465621e0706f
+
+Running 62 tests using 2 workers
+
+  ok  2 [chromium] › e2e\document-history.spec.ts:104:3 › member compares two revisions and restores the older one (mobile) (2.3s)
+  ok  1 [chromium] › e2e\document-history.spec.ts:104:3 › member compares two revisions and restores the older one (desktop) (2.3s)
+  ok  3 [chromium] › e2e\document-history.spec.ts:156:1 › a restore from a version address lands on the new head (1.7s)
+  ok  4 [chromium] › e2e\document-history.spec.ts:165:1 › a stale restore warns, appends nothing, and can be confirmed again (1.8s)
+  ok  6 [chromium] › e2e\document-history.spec.ts:211:1 › an unknown content format shows an error instead of a comparison (1.2s)
+  ok  5 [chromium] › e2e\document-history.spec.ts:183:1 › retrying a lost reply replays the same restore (1.9s)
+  ok  8 [chromium] › e2e\document-history.spec.ts:255:1 › an untouched editor leaves without asking (1.4s)
+  ok  7 [chromium] › e2e\document-history.spec.ts:227:1 › unsaved edits block restore and survive navigation (2.0s)
+  ok  9 [chromium] › e2e\document-history.spec.ts:268:1 › signing out with unsaved edits asks once and leaves (1.4s)
+  ok 10 [chromium] › e2e\document-history.spec.ts:294:1 › closing an unanswered restore cannot make it run twice (2.2s)
+  ok 11 [chromium] › e2e\document-history.spec.ts:359:1 › an ended session asks before unstored edits are lost (1.2s)
+  ok 12 [chromium] › e2e\document-history.spec.ts:376:1 › the required password change does not ask about stored edits (1.1s)
+  ok 13 [chromium] › e2e\document-history.spec.ts:399:1 › a PDF export with unsaved edits downloads and keeps the page (1.5s)
+  x  14 [chromium] › e2e\document-history.spec.ts:470:5 › another account at compare leaves nothing of the member behind (6.1s)
+  x  15 [chromium] › e2e\document-history.spec.ts:470:5 › another account at restore leaves nothing of the member behind (6.1s)
+  x  16 [chromium] › e2e\document-history.spec.ts:470:5 › another account at export leaves nothing of the member behind (6.2s)
+  x  17 [chromium] › e2e\document-history.spec.ts:470:5 › another account at save leaves nothing of the member behind (6.2s)
+  x  18 [chromium] › e2e\document-history.spec.ts:524:3 › another account at a new resume keeps its unanswered save for the member (6.0s)
+  x  19 [chromium] › e2e\document-history.spec.ts:470:5 › an ended session at compare leaves nothing of the member behind (6.0s)
+  x  20 [chromium] › e2e\document-history.spec.ts:470:5 › an ended session at restore leaves nothing of the member behind (6.4s)
+  x  21 [chromium] › e2e\document-history.spec.ts:470:5 › an ended session at export leaves nothing of the member behind (6.2s)
+  x  22 [chromium] › e2e\document-history.spec.ts:470:5 › an ended session at save leaves nothing of the member behind (6.0s)
+  x  23 [chromium] › e2e\document-history.spec.ts:524:3 › an ended session at a new resume keeps its unanswered save for the member (5.9s)
+  x  24 [chromium] › e2e\document-history.spec.ts:555:1 › an export answered after a refusal redeems nothing (6.0s)
+  x  25 [chromium] › e2e\document-history.spec.ts:584:3 › a refusal that arrives after closing the comparison still counts (6.3s)
+  ok 27 [chromium] › e2e\editor.spec.ts:180:3 › reorders by keyboard, keeps focus and saves without refreshing (desktop) (2.4s)
+  x  26 [chromium] › e2e\document-history.spec.ts:584:3 › a refusal that arrives after changing the comparison still counts (6.0s)
+  ok 29 [chromium] › e2e\editor.spec.ts:255:1 › a lost reply is replayed before newer typing is saved (1.7s)
+  ok 28 [chromium] › e2e\editor.spec.ts:180:3 › reorders by keyboard, keeps focus and saves without refreshing (mobile) (6.3s)
+  ok 31 [chromium] › e2e\editor.spec.ts:336:1 › edit, undo and close leave the saved resume unchanged (1.5s)
+  ok 32 [chromium] › e2e\editor.spec.ts:354:1 › text typed after a failed read-back survives Try Again (1.2s)
+  ok 33 [chromium] › e2e\editor.spec.ts:387:1 › a profile conflict is reported even if the profile cannot be reread (1.3s)
+  ok 34 [chromium] › e2e\editor.spec.ts:405:1 › discarding after a stale save removes the stored draft (1.1s)
+  x  30 [chromium] › e2e\editor.spec.ts:302:1 › an account switch refuses the save and keeps it pending (6.8s)
+  ok 35 [chromium] › e2e\editor.spec.ts:429:1 › edits made through a version address stay reachable after a save (1.5s)
+  ok 36 [chromium] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › profile load shows the notice with Reload and no data (406ms)
+  ok 38 [chromium] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › documents load shows the notice with Reload and no data (384ms)
+  ok 39 [chromium] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › document detail load shows the notice with Reload and no data (372ms)
+  ok 40 [chromium] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › tokens load shows the notice with Reload and no data (397ms)
+  ok 41 [chromium] › e2e\member-conflict.spec.ts:158:5 › member-mismatch refusals on loads › admin load shows the notice with Reload and no data (404ms)
+  ok 37 [chromium] › e2e\editor.spec.ts:456:1 › a late read-back leaves the revision the member moved to (2.0s)
+  ok 42 [chromium] › e2e\member-conflict.spec.ts:173:3 › member-mismatch refusals on loads › a refused refresh drops the held profile (604ms)
+  ok 43 [chromium] › e2e\member-conflict.spec.ts:197:3 › member-mismatch refusals on loads › a refused read hides a previously issued token and temporary password (561ms)
+  ok 44 [chromium] › e2e\member-conflict.spec.ts:225:3 › member-mismatch refusals on loads › a refused admin read hides a previously issued temporary password (537ms)
+  ok 45 [chromium] › e2e\member-conflict.spec.ts:252:3 › member-mismatch refusals on loads › a create that succeeds while the read is already refused never shows the token (525ms)
+  ok 46 [chromium] › e2e\member-conflict.spec.ts:285:3 › member-mismatch refusals on loads › an admin create that succeeds while the read is already refused never shows the password (558ms)
+  ok 47 [chromium] › e2e\member-conflict.spec.ts:322:3 › member-mismatch refusals on writes › BasicsForm: member copy, draft kept; stale copy unchanged; stale then member is exclusive (675ms)
+  ok 48 [chromium] › e2e\member-conflict.spec.ts:353:3 › member-mismatch refusals on writes › DefinitionForm: member copy, draft kept; stale then member is exclusive (666ms)
+  ok 49 [chromium] › e2e\member-conflict.spec.ts:384:3 › member-mismatch refusals on writes › profile entry delete shows the account notice with Reload (502ms)
+  ok 50 [chromium] › e2e\member-conflict.spec.ts:407:5 › member-mismatch refusals on writes › admin create user 409 member keeps its own copy and the typed username (417ms)
+  ok 51 [chromium] › e2e\member-conflict.spec.ts:407:5 › member-mismatch refusals on writes › admin create user 409 username keeps its own copy and the typed username (471ms)
+  ok 52 [chromium] › e2e\member-conflict.spec.ts:431:3 › member-mismatch refusals on writes › token create and revoke show the account notice with Reload (620ms)
+  ok 53 [chromium] › e2e\member-conflict.spec.ts:458:3 › member-mismatch refusals on writes › change-password shows the account notice with Reload (468ms)
+  ok 55 [chromium] › e2e\member-conflict.spec.ts:502:1 › layout remounts children when the signed-in member changes in place (572ms)
+  ok 56 [chromium] › e2e\new-resume.spec.ts:30:1 › hovering New Resume or Copy Resume reads nothing ahead of the click (2.1s)
+  ok 57 [chromium] › e2e\new-resume.spec.ts:56:1 › an unconfirmed create is resumed after Cancel, never sent twice (1.9s)
+  ok 58 [chromium] › e2e\new-resume.spec.ts:83:1 › a copy cancelled in flight is resumed after a reload, never sent twice (1.9s)
+  ok 59 [chromium] › e2e\new-resume.spec.ts:123:1 › discarding an unconfirmed save starts a blank resume (1.6s)
+  ok 60 [chromium] › e2e\new-resume.spec.ts:141:1 › nothing can be typed or sent while the saved resume is loading (978ms)
+  ok 61 [chromium] › e2e\new-resume.spec.ts:169:1 › a reply arriving while Cancel is loading does not pull the member back (1.4s)
+  x  62 [chromium] › e2e\new-resume.spec.ts:199:1 › Discard stays offered while a resumed save goes unanswered again (6.5s)
+  x  54 [chromium] › e2e\member-conflict.spec.ts:477:3 › member-mismatch refusals on writes › document export reloads the page after the refusal (30.1s)
+
+
+  1) [chromium] › e2e\document-history.spec.ts:470:5 › another account at compare leaves nothing of the member behind 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 3
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    +   "fields": 36,
+    +   "headers": 1,
+        "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "title": "Document · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:495:13
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-another-a-7edaf-othing-of-the-member-behind-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-another-a-7edaf-othing-of-the-member-behind-chromium\error-context.md
+
+  2) [chromium] › e2e\document-history.spec.ts:470:5 › another account at restore leaves nothing of the member behind 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 4
+    + Received  + 6
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    -   "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "fields": 1,
+    +   "headers": 1,
+    +   "shown": Array [
+    +     "Gone restore account chromium",
+    +   ],
+    +   "title": "Document · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:495:13
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-another-a-24f56-othing-of-the-member-behind-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-another-a-24f56-othing-of-the-member-behind-chromium\error-context.md
+
+  3) [chromium] › e2e\document-history.spec.ts:470:5 › another account at export leaves nothing of the member behind 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 3
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    +   "fields": 36,
+    +   "headers": 1,
+        "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "title": "Document · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:495:13
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-another-a-d0fea-othing-of-the-member-behind-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-another-a-d0fea-othing-of-the-member-behind-chromium\error-context.md
+
+  4) [chromium] › e2e\document-history.spec.ts:470:5 › another account at save leaves nothing of the member behind 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 3
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    +   "fields": 36,
+    +   "headers": 1,
+        "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "title": "Document · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:495:13
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-another-a-155b0-othing-of-the-member-behind-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-another-a-155b0-othing-of-the-member-behind-chromium\error-context.md
+
+  5) [chromium] › e2e\document-history.spec.ts:524:3 › another account at a new resume keeps its unanswered save for the member 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 3
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    +   "fields": 88,
+    +   "headers": 2,
+        "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "title": "New Resume · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:537:11
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-another-a-56e5d-nswered-save-for-the-member-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-another-a-56e5d-nswered-save-for-the-member-chromium\error-context.md
+
+  6) [chromium] › e2e\document-history.spec.ts:470:5 › an ended session at compare leaves nothing of the member behind 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 3
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    +   "fields": 36,
+    +   "headers": 1,
+        "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "title": "Document · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:495:13
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-an-ended--de469-othing-of-the-member-behind-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-an-ended--de469-othing-of-the-member-behind-chromium\error-context.md
+
+  7) [chromium] › e2e\document-history.spec.ts:470:5 › an ended session at restore leaves nothing of the member behind 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 4
+    + Received  + 6
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    -   "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "fields": 1,
+    +   "headers": 1,
+    +   "shown": Array [
+    +     "Gone restore ended chromium",
+    +   ],
+    +   "title": "Document · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:495:13
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-an-ended--3ee9c-othing-of-the-member-behind-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-an-ended--3ee9c-othing-of-the-member-behind-chromium\error-context.md
+
+  8) [chromium] › e2e\document-history.spec.ts:470:5 › an ended session at export leaves nothing of the member behind 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 3
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    +   "fields": 36,
+    +   "headers": 1,
+        "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "title": "Document · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:495:13
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-an-ended--25eb1-othing-of-the-member-behind-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-an-ended--25eb1-othing-of-the-member-behind-chromium\error-context.md
+
+  9) [chromium] › e2e\document-history.spec.ts:470:5 › an ended session at save leaves nothing of the member behind 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 3
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    +   "fields": 36,
+    +   "headers": 1,
+        "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "title": "Document · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:495:13
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-an-ended--9551d-othing-of-the-member-behind-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-an-ended--9551d-othing-of-the-member-behind-chromium\error-context.md
+
+  10) [chromium] › e2e\document-history.spec.ts:524:3 › an ended session at a new resume keeps its unanswered save for the member 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 3
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    +   "fields": 88,
+    +   "headers": 2,
+        "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "title": "New Resume · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:537:11
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-an-ended--255a1-nswered-save-for-the-member-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-an-ended--255a1-nswered-save-for-the-member-chromium\error-context.md
+
+  11) [chromium] › e2e\document-history.spec.ts:555:1 › an export answered after a refusal redeems nothing 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 3
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    +   "fields": 1,
+    +   "headers": 1,
+        "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "title": "Document · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:571:9
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-an-export-83f62-r-a-refusal-redeems-nothing-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-an-export-83f62-r-a-refusal-redeems-nothing-chromium\error-context.md
+
+  12) [chromium] › e2e\document-history.spec.ts:584:3 › a refusal that arrives after closing the comparison still counts 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 3
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    +   "fields": 1,
+    +   "headers": 1,
+        "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "title": "Document · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:598:11
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-a-refusal-e8d95-the-comparison-still-counts-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-a-refusal-e8d95-the-comparison-still-counts-chromium\error-context.md
+
+  13) [chromium] › e2e\document-history.spec.ts:584:3 › a refusal that arrives after changing the comparison still counts 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 3
+
+      Object {
+    -   "fields": 0,
+    -   "headers": 0,
+    +   "fields": 1,
+    +   "headers": 1,
+        "shown": Array [],
+    -   "title": "Chitragupta",
+    +   "title": "Document · Chitragupta",
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      452 |       }, secrets)
+      453 |     )
+    > 454 |     .toEqual({ title: 'Chitragupta', headers: 0, fields: 0, shown: [] });
+          |      ^
+      455 | }
+      456 |
+      457 | const storedDrafts = (page: Page) =>
+        at expectNothingLeft (<repo>\frontend\e2e\document-history.spec.ts:454:6)
+        at <repo>\frontend\e2e\document-history.spec.ts:598:11
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\document-history-a-refusal-69edd-the-comparison-still-counts-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\document-history-a-refusal-69edd-the-comparison-still-counts-chromium\error-context.md
+
+  14) [chromium] › e2e\editor.spec.ts:302:1 › an account switch refuses the save and keeps it pending 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  getByTestId('signed-in-user')
+    Expected: "e2eadmin"
+    Received: "demo"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" getByTestId('signed-in-user') with timeout 5000ms
+      - waiting for getByTestId('signed-in-user')
+        14 × locator resolved to <span class="user-menu-name" data-testid="signed-in-user">demo</span>
+           - unexpected value "demo"
+
+
+      316 |   await editor.getByRole('button', { name: 'Save' }).click();
+      317 |   // The page reloads as the other account, with nothing of this one on it.
+    > 318 |   await expect(page.getByTestId('signed-in-user')).toHaveText(adminUsername);
+          |                                                    ^
+      319 |   await expect(editor).toHaveCount(0);
+      320 |   await expect(page.getByRole('main').getByText(before.document.title)).toHaveCount(0);
+      321 |   const pending = await page.evaluate(() =>
+        at <repo>\frontend\e2e\editor.spec.ts:318:52
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\editor-an-account-switch-r-19c05-e-save-and-keeps-it-pending-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\editor-an-account-switch-r-19c05-e-save-and-keeps-it-pending-chromium\error-context.md
+
+  15) [chromium] › e2e\member-conflict.spec.ts:477:3 › member-mismatch refusals on writes › document export reloads the page after the refusal 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: page.waitForRequest: Test timeout of 30000ms exceeded.
+
+      491 |     const guards = await open(page, '/documents/doc-1');
+      492 |     // No notice: the page drops what it holds and reads everything again.
+    > 493 |     const reloaded = page.waitForRequest((request) => request.resourceType() === 'document');
+          |                           ^
+      494 |     await page.getByTestId('download-pdf').click();
+      495 |     await reloaded;
+      496 |     await expect(page.getByTestId('document-provenance')).toBeVisible();
+        at <repo>\frontend\e2e\member-conflict.spec.ts:493:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\member-conflict-member-mis-d4142--the-page-after-the-refusal-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\member-conflict-member-mis-d4142--the-page-after-the-refusal-chromium\error-context.md
+
+  16) [chromium] › e2e\new-resume.spec.ts:199:1 › Discard stays offered while a resumed save goes unanswered again 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('save-notice')
+    Expected substring: "An earlier save was not confirmed"
+    Received string:    " Not saved The active account could not be confirmed. Reload and try again. Reload Discard"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toContainText" getByTestId('save-notice') with timeout 5000ms
+      - waiting for getByTestId('save-notice')
+        14 × locator resolved to <div role="alert" data-testid="save-notice" class="notice notice--error">…</div>
+           - unexpected value " Not saved The active account could not be confirmed. Reload and try again. Reload Discard"
+
+
+      238 |   await save(page).click();
+      239 |   // A refused account reloads the page; Discard is offered once it has read the member again.
+    > 240 |   await expect(notice).toContainText('An earlier save was not confirmed');
+          |                        ^
+      241 |   await discard.click();
+      242 |   await expect(titleInput(page)).toHaveValue('');
+      243 |   await openNew(page);
+        at <repo>\frontend\e2e\new-resume.spec.ts:240:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\new-resume-Discard-stays-o-91c3b--save-goes-unanswered-again-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\new-resume-Discard-stays-o-91c3b--save-goes-unanswered-again-chromium\error-context.md
+
+  16 failed
+    [chromium] › e2e\document-history.spec.ts:470:5 › another account at compare leaves nothing of the member behind 
+    [chromium] › e2e\document-history.spec.ts:470:5 › another account at restore leaves nothing of the member behind 
+    [chromium] › e2e\document-history.spec.ts:470:5 › another account at export leaves nothing of the member behind 
+    [chromium] › e2e\document-history.spec.ts:470:5 › another account at save leaves nothing of the member behind 
+    [chromium] › e2e\document-history.spec.ts:524:3 › another account at a new resume keeps its unanswered save for the member 
+    [chromium] › e2e\document-history.spec.ts:470:5 › an ended session at compare leaves nothing of the member behind 
+    [chromium] › e2e\document-history.spec.ts:470:5 › an ended session at restore leaves nothing of the member behind 
+    [chromium] › e2e\document-history.spec.ts:470:5 › an ended session at export leaves nothing of the member behind 
+    [chromium] › e2e\document-history.spec.ts:470:5 › an ended session at save leaves nothing of the member behind 
+    [chromium] › e2e\document-history.spec.ts:524:3 › an ended session at a new resume keeps its unanswered save for the member 
+    [chromium] › e2e\document-history.spec.ts:555:1 › an export answered after a refusal redeems nothing 
+    [chromium] › e2e\document-history.spec.ts:584:3 › a refusal that arrives after closing the comparison still counts 
+    [chromium] › e2e\document-history.spec.ts:584:3 › a refusal that arrives after changing the comparison still counts 
+    [chromium] › e2e\editor.spec.ts:302:1 › an account switch refuses the save and keeps it pending 
+    [chromium] › e2e\member-conflict.spec.ts:477:3 › member-mismatch refusals on writes › document export reloads the page after the refusal 
+    [chromium] › e2e\new-resume.spec.ts:199:1 › Discard stays offered while a resumed save goes unanswered again 
+  46 passed (1.9m)
