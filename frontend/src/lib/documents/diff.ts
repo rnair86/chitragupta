@@ -56,6 +56,7 @@ function snapshot(content: Json): ProfileSnapshot {
       slug: section.slug,
       title: section.title,
       entry_type: section.entry_type,
+      ...customWording(section),
       sort_order: i,
       entries: list(section.entries).map((entry, j) => ({
         id: entry.entry_id,

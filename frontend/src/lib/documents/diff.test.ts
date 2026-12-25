@@ -172,6 +172,18 @@ describe('diffDocumentRevisions', () => {
     expect(rows.some((f) => text(f.newer, 'added') === 'Mentored two people.')).toBe(true);
   });
 
+  it('reports a section title override that reads the same as the title', () => {
+    const newer = content();
+    Object.assign(newer.sections[0], { overrides: { title: 'Work' } });
+    for (const [older, after] of [
+      [content(), newer],
+      [newer, content()]
+    ]) {
+      const changed = group(older, after, 'section:work');
+      expect(changed?.fields.map((f) => f.label)).toEqual(['Custom wording']);
+    }
+  });
+
   it('reports custom wording that was applied or cleared', () => {
     const newer = content();
     Object.assign(newer.basics, { overrides: { headline: 'Builds pipelines' } });

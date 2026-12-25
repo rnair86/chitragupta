@@ -407,6 +407,9 @@ function sectionFields(a: Section, b: Section): FieldChange[] {
     ['Custom section', a.is_custom, b.is_custom]
   ];
   for (const [label, x, y] of pairs) pushLeaf(label, x, y, out);
+  // Only resume content has it: a title override can read the same as the title it replaces.
+  const wording = (s: Section) => ({ custom_wording: (s as Obj).custom_wording });
+  diffValue('', wording(a), wording(b), out, false);
   return out;
 }
 
