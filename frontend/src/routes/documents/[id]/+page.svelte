@@ -228,6 +228,7 @@
         <a
           class="button edit"
           data-testid="copy-resume"
+          data-sveltekit-preload-data="false"
           href="{resolve('/documents/new')}?copyFrom={view.document.id}&version={view.revision
             .version}"
         >

@@ -11,7 +11,14 @@
 <svelte:head><title>Documents · Chitragupta</title></svelte:head>
 
 {#snippet newResume()}
-  <a class="button button--primary" href={resolve('/documents/new')}>New Resume</a>
+  <!-- No preload: it would read the profile before the click, maybe as another account. -->
+  <a
+    class="button button--primary"
+    data-sveltekit-preload-data="false"
+    href={resolve('/documents/new')}
+  >
+    New Resume
+  </a>
 {/snippet}
 
 <header class="page-header">

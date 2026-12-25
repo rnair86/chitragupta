@@ -7,7 +7,13 @@
     type DocumentView,
     type ProfileData
   } from '#lib/api/client.ts';
-  import { browserStorage, newDraft } from '../drafts/storage.ts';
+  import {
+    browserStorage,
+    dropRequest,
+    newDraft,
+    openDraft,
+    scanDrafts
+  } from '../drafts/storage.ts';
   import { watchSignOut } from '../drafts/signout.ts';
   import '../ui/notice.css';
   import Notice from '../ui/Notice.svelte';
@@ -85,7 +91,27 @@
   }
 
   const initial = open();
-  let draft = $state.raw<DraftState>(initial);
+  const context = { storage: browserStorage(), userId: opened.memberId };
+
+  // A new or copied resume whose earlier save was never answered. Saving it again under another
+  // request key could create it twice, so that request is resumed instead.
+  function unconfirmed() {
+    if (!onCreated) return null;
+    const source = initial.sourceDocumentId;
+    const filter = source
+      ? ({ operation: 'copy', sourceDocumentId: source } as const)
+      : ({ operation: 'create' } as const);
+    const found = scanDrafts(context, filter).find(
+      (record) => record.pending_request && record.base_version === initial.baseVersion
+    );
+    return found ? openDraft(context, found.draft_id) : null;
+  }
+
+  const resumed = untrack(unconfirmed);
+  const record = resumed?.record;
+  let draft = $state.raw<DraftState>(
+    record ? { ...initial, draft: { ...record.content, metadata: record.metadata } } : initial
+  );
   let live = $state.raw(opened.profile);
 
   function stored(state: DraftState) {
@@ -93,9 +119,10 @@
     return { metadata, content };
   }
 
-  const session = untrack(() =>
+  const session =
+    resumed ??
     newDraft(
-      { storage: browserStorage(), userId: opened.memberId },
+      context,
       {
         operation: initial.operation,
         document_id: initial.documentId,
@@ -104,12 +131,11 @@
         expected_version: initial.expectedVersion
       },
       stored(initial)
-    )
-  );
+    );
   const controller = new SaveController(session, documentSender(client));
 
   let busy = $state(false);
-  let pending = $state(false);
+  let pending = $state(controller.pending);
   let autosaveOff = $state(false);
   let status = $state('');
   let message = $state.raw<Message | null>(null);
@@ -142,7 +168,7 @@
   // A stored request is replayed as it is, whatever is on screen now.
   const canSave = $derived(!busy && !unread && !leftFor && (pending || (unsaved && !invalid)));
   let titleInput: HTMLInputElement;
-  // Set once the editor is gone, so a late read-back cannot move the member.
+  // Set once the member has left, so a late reply cannot move them.
   let left = false;
 
   onMount(() => {
@@ -191,8 +217,9 @@
 
   function close() {
     const id = createdId();
-    if (id) leaveFor(id);
-    else onClose(dirty || pending);
+    if (id) return leaveFor(id);
+    left = true;
+    onClose(dirty || pending);
   }
 
   const discardAndReload = {
@@ -278,6 +305,8 @@
 
   async function explain(result: SaveResult, shown: () => void) {
     if (result.kind === 'saved') {
+      // A save answered after Cancel is settled, and leaves the member where they chose to go.
+      if (onCreated && left) return;
       // Nothing was typed since, so the new document's own page can show what was saved.
       if (onCreated && result.unchanged) return leaveFor(result.documentId);
       await readSaved({ ...result, generation: draft.draftGeneration, shown });
@@ -358,6 +387,23 @@
     busy = false;
   }
 
+  if (resumed) {
+    message = {
+      kind: 'warning',
+      title: 'An earlier save was not confirmed',
+      body: 'It may already be in Documents. Save to send the same changes again, or discard them.',
+      action: {
+        label: 'Discard',
+        run: () => {
+          const key = session.record?.pending_request?.body.request_key;
+          session.discard();
+          if (key) dropRequest(context, key);
+          onReload();
+        }
+      }
+    };
+  }
+
   const value = (event: Event) =>
     (event.currentTarget as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
 
@@ -365,7 +411,8 @@
     type(key, { type: 'metadata', changes: { [key]: value(event) } });
 </script>
 
-<div class="editor" data-testid="resume-editor">
+<!-- Inert once left: the next page is loading, and anything typed here would be lost with it. -->
+<div class="editor" data-testid="resume-editor" inert={leftFor !== null}>
   <section class="panel group" aria-labelledby="details-heading">
     <h2 id="details-heading">Details</h2>
     <label class="field">
