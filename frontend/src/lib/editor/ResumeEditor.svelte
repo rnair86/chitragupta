@@ -38,14 +38,15 @@
     view,
     profile,
     memberId,
-    onSaved,
+    onSave,
     onReload,
     onClose
   }: {
     view: DocumentView;
     profile: ProfileData;
     memberId: string;
-    onSaved: () => void;
+    // Called as the member asks to save or to read back; returns what to run once that is done.
+    onSave: () => () => void;
     // Drops this editor and reads the document again.
     onReload: () => void;
     onClose: (keep: boolean) => void;
@@ -100,7 +101,13 @@
   let message = $state.raw<Message | null>(null);
   // A save that succeeded. `generation` is the draft's when the reply arrived, so anything typed
   // while reading the revision back, or before trying again, counts as newer.
-  type Saved = { documentId: string; version: number; unchanged: boolean; generation: number };
+  type Saved = {
+    documentId: string;
+    version: number;
+    unchanged: boolean;
+    generation: number;
+    shown: () => void;
+  };
   // Set when that revision could not be read back.
   let unread = $state.raw<Saved | null>(null);
   let typingKey: string | undefined;
@@ -210,7 +217,7 @@
       status = isDirty(draft)
         ? `Saved as revision ${saved.version}. Your newer edits are not saved yet.`
         : `Saved as revision ${saved.version}.`;
-      onSaved();
+      saved.shown();
     } catch {
       message = failed;
     }
@@ -219,13 +226,13 @@
   async function retryRead() {
     if (busy || !unread) return;
     busy = true;
-    await readSaved(unread);
+    await readSaved({ ...unread, shown: onSave() });
     busy = false;
   }
 
-  async function explain(result: SaveResult) {
+  async function explain(result: SaveResult, shown: () => void) {
     if (result.kind === 'saved') {
-      await readSaved({ ...result, generation: draft.draftGeneration });
+      await readSaved({ ...result, generation: draft.draftGeneration, shown });
     } else if (result.kind === 'missing') {
       message = {
         kind: 'warning',
@@ -288,13 +295,14 @@
     typingKey = undefined;
     message = null;
     status = 'Saving…';
+    const shown = onSave();
     const request = controller.save(draft, live);
     pending = controller.pending;
     const result = await request;
     status = '';
     autosaveOff = session.autosaveUnavailable;
     pending = controller.pending;
-    await explain(result);
+    await explain(result, shown);
     busy = false;
   }
 

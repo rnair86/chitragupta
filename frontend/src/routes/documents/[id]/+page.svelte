@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { goto, invalidateAll, refreshAll } from '$app/navigation';
+  import { beforeNavigate, goto, invalidateAll, refreshAll } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import ResumeEditor from '#lib/editor/ResumeEditor.svelte';
@@ -63,6 +63,17 @@
   function closeEditor(keep: boolean) {
     editorOpen = false;
     if (!keep) editing = null;
+  }
+
+  let navigations = 0;
+  beforeNavigate(() => {
+    navigations += 1;
+  });
+
+  // An address chosen since the save was asked for is the member's, and is left alone.
+  function onSave() {
+    const asked = navigations;
+    return () => void (navigations === asked ? showSaved() : refreshAll());
   }
 
   // A version address would now name an older revision than the one just saved.
@@ -367,7 +378,7 @@
         view={editor.view}
         profile={editor.profile}
         memberId={editor.memberId}
-        onSaved={() => void showSaved()}
+        {onSave}
         onReload={() => void reloadDocument()}
         onClose={closeEditor}
       />

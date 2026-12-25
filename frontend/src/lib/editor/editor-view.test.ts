@@ -322,3 +322,59 @@ describe('profile rows that have gone', () => {
     expect(sections.flatMap((s) => s.entries).map((e) => e.entry_id)).not.toContain(entryId);
   });
 });
+
+describe('moving past a highlight the save drops', () => {
+  // BATCH leaves the profile, and turning a new highlight on makes the entry read the profile.
+  function withDropped() {
+    const carried = created().sections.flatMap((s) =>
+      s.entries.map((e) => ({
+        sectionId: s.section_id,
+        entryId: e.entry_id,
+        ids: ((e.data.highlights ?? []) as { id: string }[]).map((h) => h.id)
+      }))
+    );
+    const { sectionId, entryId, ids } = carried.find((e) => e.ids.includes(BATCH))!;
+    const fresh = '01960a3e-a000-7c00-8000-000000000399';
+    const data = profile();
+    const live = liveEntry(data, entryId);
+    const kept = (live.data.highlights as { id: string; text: string }[]).filter(
+      (h) => h.id !== BATCH
+    );
+    live.data.highlights = [...kept, { id: fresh, text: 'Added later' }];
+    const state = editDraft(
+      open(),
+      { type: 'toggle', sectionId, entryId, highlightId: fresh, on: true },
+      data
+    );
+    const sent = (s: DraftState) => {
+      const built = buildSaveRequest(s, data, 'key');
+      if (!built.ok) throw new Error('not built');
+      return built.body.content.sections
+        .flatMap((x) => x.entries)
+        .find((e) => e.entry_id === entryId)!.highlight_ids!;
+    };
+    const rows = (s: DraftState) => entry(s, sectionId, entryId, data).highlights;
+    return { sectionId, entryId, ids, fresh, data, state, sent, rows };
+  }
+
+  it.each(['up', 'down'] as const)('changes the saved order when moving %s', (direction) => {
+    const { sectionId, entryId, data, state, sent } = withDropped();
+    const before = sent(state);
+    expect(before.length).toBeGreaterThan(1);
+    const highlightId = direction === 'up' ? before[1] : before[0];
+    const moved = editDraft(
+      state,
+      { type: 'move', sectionId, entryId, highlightId, direction },
+      data
+    );
+    expect(sent(moved)).toEqual([before[1], before[0], ...before.slice(2)]);
+  });
+
+  it('offers a move only where the saved order can change', () => {
+    const { state, sent, rows } = withDropped();
+    const order = sent(state);
+    const selected = rows(state).filter((h) => h.selected);
+    expect(selected[0]).toMatchObject({ id: order[0], canMoveUp: false, canMoveDown: true });
+    expect(selected.at(-1)).toMatchObject({ canMoveUp: true, canMoveDown: false });
+  });
+});

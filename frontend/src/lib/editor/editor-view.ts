@@ -11,6 +11,7 @@ import {
   entryNeedsRefresh,
   highlightsOf,
   introductionNeedsRefresh,
+  keptHighlights,
   liveEntry,
   liveSection,
   openRevision,
@@ -164,13 +165,12 @@ function highlightRows(
     ].map((h) => [h.id, h.text])
   );
   const off = [...known.keys()].filter((id) => !draft.highlightIds.includes(id));
-  const kept =
-    live && entryNeedsRefresh(state, draft)
-      ? new Set(highlightsOf(live.data).map((h) => h.id))
-      : null;
   const last = draft.highlightIds.length - 1;
+  const kept = keptHighlights(state, profile, draft);
+  // The order a save sends, which is what a move has to change.
+  const sent = draft.highlightIds.filter(kept);
   return [...draft.highlightIds, ...off].map((id, i) => {
-    const removed = kept !== null && !kept.has(id);
+    const removed = !kept(id);
     const selected = i <= last && !removed;
     const row = valueOf(
       state,
@@ -185,8 +185,8 @@ function highlightRows(
       id,
       selected,
       removed,
-      canMoveUp: selected && i > 0,
-      canMoveDown: selected && i < last
+      canMoveUp: selected && sent.indexOf(id) > 0,
+      canMoveDown: selected && sent.indexOf(id) < sent.length - 1
     };
   });
 }

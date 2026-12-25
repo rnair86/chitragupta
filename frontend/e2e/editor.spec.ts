@@ -458,3 +458,39 @@ test('edits made through a version address stay reachable after a save', async (
   await page.getByRole('button', { name: 'Continue Editing' }).click();
   await expect(title).toHaveValue('Still unsaved');
 });
+
+test('a late read-back leaves the revision the member moved to', async ({ page }, testInfo) => {
+  const before = await openCopy(page, `Late ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  const title = editor.getByLabel('Title', { exact: true });
+  const save = editor.getByRole('button', { name: 'Save' });
+  await title.fill('Second revision');
+  await save.click();
+  await expect(page.getByTestId('save-status')).toHaveText('Saved as revision 2.');
+  await page.goto(`${getBaseURL()}/documents/${before.document.id}?version=2`);
+  await page.getByRole('button', { name: 'Edit Resume' }).click();
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/documents/*?version=3', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await title.fill('Third revision');
+  const asked = page.waitForRequest(/version=3/);
+  await save.click();
+  await asked;
+  await editor.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('link', { name: /^Revision 1\b/ }).click();
+  await expect(page.getByTestId('document-provenance')).toContainText('Revision 1');
+
+  // The reload that follows the read-back, whichever address it asks for.
+  const reloaded = page.waitForResponse(
+    (r) => r.url().includes(`/api/v1/documents/${before.document.id}`) && !/=3/.test(r.url())
+  );
+  release();
+  await reloaded;
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\?version=1$/);
+  await expect(page.getByTestId('document-provenance')).toContainText('Revision 1');
+});
