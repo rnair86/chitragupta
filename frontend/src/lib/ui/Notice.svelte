@@ -7,7 +7,9 @@
     body,
     actionLabel,
     onAction,
-    actionDisabled = false
+    actionDisabled = false,
+    secondaryLabel,
+    onSecondary
   }: {
     kind: 'warning' | 'error';
     testId: string;
@@ -16,6 +18,8 @@
     actionLabel?: string;
     onAction?: () => void;
     actionDisabled?: boolean;
+    secondaryLabel?: string;
+    onSecondary?: () => void;
   } = $props();
 </script>
 
@@ -38,6 +42,11 @@
   {#if actionLabel && onAction}
     <button type="button" class="button notice-action" onclick={onAction} disabled={actionDisabled}>
       {actionLabel}
+    </button>
+  {/if}
+  {#if secondaryLabel && onSecondary}
+    <button type="button" class="button notice-action" onclick={onSecondary}>
+      {secondaryLabel}
     </button>
   {/if}
 </div>
