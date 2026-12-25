@@ -1,0 +1,514 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rnair86/chitragupta/backend/internal/domain"
+)
+
+type browserEnv struct {
+	*saveEnv
+	session domain.Session
+}
+
+func newBrowserEnv(t *testing.T) *browserEnv {
+	t.Helper()
+	env := &browserEnv{saveEnv: newSaveEnv(t, Options{WriteRate: 1})}
+	env.session = domain.Session{
+		ID: domain.NewID(), UserID: env.auth.User.ID, TokenHash: "session-hash", ExpiresAt: env.now.Add(time.Hour),
+	}
+	env.store.sessions[env.session.ID] = env.session
+	return env
+}
+
+const (
+	expectedContact = `{"name":"Jordan Example","email":"","phone":"","location":{},"links":[],"custom":{}}`
+	liveEntryData   = `{"name":"Example Robotics","position":"Engineer","startDate":"2022-03","highlights":[` +
+		`{"id":"` + highlightOne + `","text":"First."},{"id":"` + highlightTwo + `","text":"Second."}]}`
+)
+
+// liveContent is a draft that reads everything from the profile newSaveEnv seeds.
+func liveContent() string {
+	return `"content":{"basics":{"refresh_contact":true,"expected_contact":` + expectedContact +
+		`,"refresh_introduction":true,"expected_introduction":{"headline":"Data Engineer"}},` +
+		`"sections":[{"section_id":"` + workSectionID + `","refresh_title":true,"expected_section_title":"Work","entries":[` +
+		`{"entry_id":"` + workEntryID + `","refresh":true,"expected_entry":{"display_style":"full","is_featured":false,"data":` +
+		liveEntryData + `}}]}]}`
+}
+
+// keptContent is a draft that carries everything from its base revision.
+func keptContent() string {
+	return `"content":{"basics":{"refresh_contact":false,"refresh_introduction":false},` +
+		`"sections":[{"section_id":"` + workSectionID + `","refresh_title":false,"entries":[` +
+		`{"entry_id":"` + workEntryID + `","refresh":false}]}]}`
+}
+
+func liveBody(key, extra string) string {
+	return `{"request_key":"` + key + `","title":"Acme",` + extra + liveContent() + `}`
+}
+
+func appendBody(key string, base, expected int, extra string) string {
+	return fmt.Sprintf(`{"request_key":%q,"base_version":%d,"expected_version":%d,"title":"Acme",%s%s}`,
+		key, base, expected, extra, keptContent())
+}
+
+func (e *browserEnv) create(body string) (domain.SaveResumeResult, error) {
+	return e.app.CreateBrowserResume(e.t.Context(), e.session, []byte(body))
+}
+
+func (e *browserEnv) copy(documentID, body string) (domain.SaveResumeResult, error) {
+	return e.app.CopyBrowserResume(e.t.Context(), e.session, documentID, []byte(body))
+}
+
+func (e *browserEnv) append(documentID, body string) (domain.SaveResumeResult, error) {
+	return e.app.AppendBrowserResume(e.t.Context(), e.session, documentID, []byte(body))
+}
+
+func must(t *testing.T) func(domain.SaveResumeResult, error) domain.SaveResumeResult {
+	return func(result domain.SaveResumeResult, err error) domain.SaveResumeResult {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+}
+
+// refused requires err to carry code on field ("" for a bare sentinel) and nothing to be written.
+func (e *browserEnv) refused(before any, err error, sentinel error, field string) {
+	e.t.Helper()
+	if !errors.Is(err, sentinel) {
+		e.t.Errorf("err = %v, want %v", err, sentinel)
+	}
+	if field != "" {
+		var de *domain.Error
+		if !errors.As(err, &de) || len(de.Details) == 0 || de.Details[0].Field != field {
+			e.t.Errorf("err = %v, want field %s", err, field)
+		}
+	}
+	if !reflect.DeepEqual(e.store.storedState(), before) {
+		e.t.Error("a refused save wrote rows")
+	}
+}
+
+func (e *browserEnv) revision(documentID string, version int) domain.DocumentRevision {
+	return e.store.revisions[documentVersionKey{documentID, version}]
+}
+
+func TestCreateBrowserResume(t *testing.T) {
+	env := newBrowserEnv(t)
+	got := must(t)(env.create(liveBody("k1", `"company":"Acme Corp","jd_text":"Hiring.",`)))
+
+	doc, rev := env.store.documents[got.Document.ID], env.revision(got.Document.ID, 1)
+	if got.Outcome != domain.OutcomeCreated || got.Document.Version != 1 || got.Document.Title != "Acme" ||
+		got.Document.Company != "Acme Corp" || got.Document.Template.BuiltinKey == nil {
+		t.Errorf("result = %+v", got)
+	}
+	if got.Revision.CreatedBy != domain.CreatedByUser || got.Revision.APITokenID != nil || got.Revision.APITokenName != nil ||
+		got.Revision.SourceProfileRevisionID == nil {
+		t.Errorf("revision = %+v", got.Revision)
+	}
+	wantTheme, _ := domain.CanonicalTheme([]byte(themeA))
+	if doc.JDText != "Hiring." || doc.UserID != env.auth.User.ID || doc.ThemeOverridesJSON != "{}" ||
+		rev.RequestKey != "k1" || len(rev.RequestHash) != 64 || rev.ThemeOverridesJSON != "{}" ||
+		rev.ThemeSnapshotJSON != wantTheme || !strings.Contains(rev.ContentJSON, `"text":"Second."`) {
+		t.Errorf("stored = %+v %+v", doc, rev)
+	}
+
+	// Browser saves do not spend the member's WRITE_RATE allowance.
+	must(t)(env.create(liveBody("k2", "")))
+}
+
+func TestCreateBrowserResumeWithoutProfileRevision(t *testing.T) {
+	env := newBrowserEnv(t)
+	env.store.profileRevisions = map[string]domain.ProfileRevision{}
+	got := must(t)(env.create(liveBody("k1", "")))
+	if got.Revision.SourceProfileRevisionID != nil {
+		t.Errorf("source = %v", *got.Revision.SourceProfileRevisionID)
+	}
+}
+
+func TestAppendBrowserResumeCarriesStoredText(t *testing.T) {
+	env := newBrowserEnv(t)
+	first := must(t)(env.create(liveBody("k1", `"jd_text":"Hiring.",`)))
+	id := first.Document.ID
+
+	entry := env.store.profileEntries[workEntryID]
+	entry.Data = map[string]any{"name": "Changed", "position": "Changed", "startDate": "2022-03"}
+	entry.DeletedAt = &env.now
+	env.store.profileEntries[workEntryID] = entry
+
+	got := must(t)(env.append(id, appendBody("k2", 1, 1, "")))
+	rev := env.revision(id, 2)
+	if got.Outcome != domain.OutcomeAppended || got.Document.Version != 2 || got.Revision.Version != 2 ||
+		got.Revision.SourceProfileRevisionID != nil {
+		t.Errorf("result = %+v", got)
+	}
+	if rev.ContentJSON != env.revision(id, 1).ContentJSON {
+		t.Errorf("carried content changed:\n%s\n%s", env.revision(id, 1).ContentJSON, rev.ContentJSON)
+	}
+	if doc := env.store.documents[id]; doc.JDText != "Hiring." {
+		t.Errorf("jd_text = %q, want it kept", doc.JDText)
+	}
+
+	must(t)(env.append(id, appendBody("k3", 2, 2, `"jd_text":"",`)))
+	if doc := env.store.documents[id]; doc.JDText != "" {
+		t.Errorf("jd_text = %q, want it cleared", doc.JDText)
+	}
+}
+
+// restyle moves a document head to a second template version with its own overrides, as a later
+// change on the head would.
+func (e *browserEnv) restyle(documentID string) {
+	e.t.Helper()
+	doc := e.store.documents[documentID]
+	latest := e.store.templateVersions[templateVersionKey{doc.TemplateID, 1}]
+	latest.Version, latest.DefaultThemeJSON = 2, themeB
+	e.store.templateVersions[templateVersionKey{doc.TemplateID, 2}] = latest
+	doc.TemplateVersion, doc.ThemeOverridesJSON = 2, `{"page":{"paper":"a4"}}`
+	e.store.documents[documentID] = doc
+}
+
+func TestAppendBrowserResumeTemplateAndTheme(t *testing.T) {
+	for name, tt := range map[string]struct {
+		base, version int
+		overrides     string
+	}{
+		"normal save keeps the head":   {base: 2, version: 2, overrides: `{"page":{"paper":"a4"}}`},
+		"stale save takes the base":    {base: 1, version: 1, overrides: "{}"},
+		"stale legacy base falls back": {base: 1, version: 1, overrides: `{"page":{"paper":"a4"}}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newBrowserEnv(t)
+			id := must(t)(env.create(liveBody("k1", `"jd_text":"Old.",`))).Document.ID
+			env.restyle(id)
+			must(t)(env.append(id, appendBody("k2", 1, 1, `"jd_text":"Head.",`)))
+			if name == "stale legacy base falls back" {
+				legacy := env.revision(id, 1)
+				legacy.ThemeOverridesJSON = ""
+				env.store.revisions[documentVersionKey{id, 1}] = legacy
+			}
+
+			must(t)(env.append(id, appendBody("k3", tt.base, 2, "")))
+			doc, rev := env.store.documents[id], env.revision(id, 3)
+			if doc.TemplateVersion != tt.version || rev.TemplateVersion != tt.version ||
+				doc.ThemeOverridesJSON != tt.overrides || rev.ThemeOverridesJSON != tt.overrides || doc.JDText != "Head." {
+				t.Errorf("head = %+v\nrevision = %+v", doc, rev)
+			}
+			want := env.revision(id, tt.base).ThemeSnapshotJSON
+			if tt.base == 2 {
+				want, _ = domain.MergeTheme(themeB, tt.overrides)
+			}
+			if rev.ThemeSnapshotJSON != want {
+				t.Errorf("theme = %s, want %s", rev.ThemeSnapshotJSON, want)
+			}
+		})
+	}
+}
+
+func TestCopyBrowserResume(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		env := newBrowserEnv(t)
+		id := must(t)(env.create(liveBody("k1", `"company":"C","jd_text":"Old.",`))).Document.ID
+		if legacy {
+			rev := env.revision(id, 1)
+			rev.ThemeOverridesJSON = ""
+			env.store.revisions[documentVersionKey{id, 1}] = rev
+		}
+		env.restyle(id)
+		source, baseRev := env.store.documents[id], env.revision(id, 1)
+
+		got := must(t)(env.copy(id, `{"request_key":"k2","base_version":1,"title":"Beta",`+keptContent()+`}`))
+		doc, rev := env.store.documents[got.Document.ID], env.revision(got.Document.ID, 1)
+		overrides := "{}"
+		if legacy {
+			overrides = source.ThemeOverridesJSON
+		}
+		if got.Outcome != domain.OutcomeCopied || got.Document.ID == id || got.Document.Version != 1 ||
+			doc.Company != "" || doc.JDText != "" || got.Revision.SourceProfileRevisionID != nil {
+			t.Errorf("legacy=%v result = %+v", legacy, got)
+		}
+		if doc.TemplateVersion != 1 || rev.TemplateVersion != 1 || rev.ThemeSnapshotJSON != baseRev.ThemeSnapshotJSON ||
+			doc.ThemeOverridesJSON != overrides || rev.ThemeOverridesJSON != overrides {
+			t.Errorf("legacy=%v head = %+v\nrevision = %+v", legacy, doc, rev)
+		}
+		if !reflect.DeepEqual(env.store.documents[id], source) || env.revision(id, 2).ID != "" {
+			t.Errorf("legacy=%v the source document changed", legacy)
+		}
+	}
+}
+
+func TestBrowserSaveReplaysItsRequestKey(t *testing.T) {
+	env := newBrowserEnv(t)
+	id := must(t)(env.create(liveBody("k1", ""))).Document.ID
+	body := appendBody("k2", 1, 1, "")
+	first := must(t)(env.append(id, body))
+	agent, _ := env.mustSave(`{"schema_version":1,"document_id":"` + id + `","expected_version":2,` + selectWork("") + `}`)
+
+	before := env.store.storedState()
+	again := must(t)(env.append(id, body))
+	if again.Outcome != domain.OutcomeAppended || again.Document.Version != agent.Document.Version ||
+		!reflect.DeepEqual(again.Revision, first.Revision) {
+		t.Errorf("replay = %+v, first = %+v", again, first)
+	}
+	if !reflect.DeepEqual(env.store.storedState(), before) {
+		t.Error("a replay wrote rows")
+	}
+
+	for name, call := range map[string]func() error{
+		"changed body": func() error { _, err := env.append(id, strings.Replace(body, "Acme", "Other", 1)); return err },
+		"other operation": func() error {
+			_, err := env.create(liveBody("k2", ""))
+			return err
+		},
+	} {
+		err := call()
+		var de *domain.Error
+		if !errors.As(err, &de) || de.Code != "idempotency_key_reused" {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	if !reflect.DeepEqual(env.store.storedState(), before) {
+		t.Error("a reused key wrote rows")
+	}
+}
+
+func TestBrowserSaveKeysBelongToOneMember(t *testing.T) {
+	env := newBrowserEnv(t)
+	mine := must(t)(env.create(liveBody("k1", "")))
+
+	other := domain.User{ID: domain.NewID(), Username: "other", Role: domain.RoleUser}
+	session := domain.Session{ID: domain.NewID(), UserID: other.ID, TokenHash: "other-hash", ExpiresAt: env.now.Add(time.Hour)}
+	env.store.users[other.ID], env.store.sessions[session.ID] = other, session
+	body := `{"request_key":"k1","title":"Mine","content":{"basics":{"refresh_contact":true,"expected_contact":` +
+		`{"name":"","email":"","phone":"","location":{},"links":[],"custom":{}},"refresh_introduction":true,` +
+		`"expected_introduction":{"headline":""}},"sections":[]}}`
+	theirs, err := env.app.CreateBrowserResume(t.Context(), session, []byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if theirs.Document.ID == mine.Document.ID || env.store.documents[theirs.Document.ID].UserID != other.ID {
+		t.Errorf("result = %+v", theirs)
+	}
+}
+
+func TestBrowserSaveRechecksTheSession(t *testing.T) {
+	for name, tt := range map[string]struct {
+		change func(env *browserEnv)
+		want   error
+		code   string
+	}{
+		"signed out": {change: func(env *browserEnv) { delete(env.store.sessions, env.session.ID) }, want: domain.ErrUnauthorized},
+		"expired":    {change: func(env *browserEnv) { env.now = env.now.Add(2 * time.Hour) }, want: domain.ErrUnauthorized},
+		"disabled": {change: func(env *browserEnv) {
+			user := env.store.users[env.auth.User.ID]
+			user.DisabledAt = &env.now
+			env.store.users[user.ID] = user
+		}, want: domain.ErrUnauthorized},
+		"password gate": {change: func(env *browserEnv) {
+			user := env.store.users[env.auth.User.ID]
+			user.MustChangePassword = true
+			env.store.users[user.ID] = user
+		}, code: "forbidden"},
+		"admin": {change: func(env *browserEnv) {
+			user := env.store.users[env.auth.User.ID]
+			user.Role = domain.RoleAdmin
+			env.store.users[user.ID] = user
+		}, want: domain.ErrForbidden},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newBrowserEnv(t)
+			must(t)(env.create(liveBody("k1", "")))
+			tt.change(env)
+			before := env.store.storedState()
+			// Even a replay is refused: the credential is checked before the request key.
+			_, err := env.create(liveBody("k1", ""))
+			if tt.code != "" {
+				var de *domain.Error
+				if !errors.As(err, &de) || de.Code != tt.code {
+					t.Errorf("err = %v, want %s", err, tt.code)
+				}
+				return
+			}
+			env.refused(before, err, tt.want, "")
+		})
+	}
+}
+
+func TestBrowserSaveTargetAndVersionChecks(t *testing.T) {
+	env := newBrowserEnv(t)
+	id := must(t)(env.create(liveBody("k1", ""))).Document.ID
+	must(t)(env.append(id, appendBody("k2", 1, 1, "")))
+
+	letter := domain.NewID()
+	env.store.documents[letter] = domain.Document{ID: letter, UserID: env.auth.User.ID, Kind: domain.DocumentCoverLetter, Version: 1}
+	foreign := domain.NewID()
+	env.store.documents[foreign] = domain.Document{ID: foreign, UserID: domain.NewID(), Kind: domain.DocumentResume, Version: 1}
+	entry := env.store.profileEntries[workEntryID]
+	entry.Data = map[string]any{"name": "Changed"}
+	env.store.profileEntries[workEntryID] = entry
+
+	refresh := func(base, expected int) string {
+		return fmt.Sprintf(`{"request_key":"k9","base_version":%d,"expected_version":%d,"title":"Acme",%s}`, base, expected, liveContent())
+	}
+	copyBody := func(base int) string {
+		return fmt.Sprintf(`{"request_key":"k9","base_version":%d,"title":"Acme",%s}`, base, keptContent())
+	}
+	before := env.store.storedState()
+	for name, tt := range map[string]struct {
+		call  func() (domain.SaveResumeResult, error)
+		want  error
+		field string
+	}{
+		"append foreign":       {func() (domain.SaveResumeResult, error) { return env.append(foreign, refresh(9, 9)) }, domain.ErrNotFound, "document_id"},
+		"copy unknown":         {func() (domain.SaveResumeResult, error) { return env.copy("nope", copyBody(1)) }, domain.ErrNotFound, "document_id"},
+		"append cover letter":  {func() (domain.SaveResumeResult, error) { return env.append(letter, refresh(9, 9)) }, domain.ErrInvalidInput, "document_id"},
+		"copy cover letter":    {func() (domain.SaveResumeResult, error) { return env.copy(letter, copyBody(1)) }, domain.ErrInvalidInput, "document_id"},
+		"stale head":           {func() (domain.SaveResumeResult, error) { return env.append(id, refresh(9, 1)) }, domain.ErrConflict, "expected_version"},
+		"missing append base":  {func() (domain.SaveResumeResult, error) { return env.append(id, refresh(9, 2)) }, domain.ErrNotFound, ""},
+		"missing copy base":    {func() (domain.SaveResumeResult, error) { return env.copy(id, copyBody(9)) }, domain.ErrNotFound, ""},
+		"changed profile text": {func() (domain.SaveResumeResult, error) { return env.append(id, refresh(2, 2)) }, domain.ErrConflict, "content.sections[0].entries[0]"},
+		"bad body":             {func() (domain.SaveResumeResult, error) { return env.append(id, `{}`) }, domain.ErrInvalidInput, "request_key"},
+		"bad create body":      {func() (domain.SaveResumeResult, error) { return env.create(`{}`) }, domain.ErrInvalidInput, "request_key"},
+		"bad copy body":        {func() (domain.SaveResumeResult, error) { return env.copy(id, `{}`) }, domain.ErrInvalidInput, "request_key"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := tt.call()
+			env.t = t
+			env.refused(before, err, tt.want, tt.field)
+		})
+	}
+}
+
+func TestBrowserSaveConflictsOnSoftDeletedSources(t *testing.T) {
+	for name, tt := range map[string]struct {
+		change func(env *browserEnv)
+		field  string
+	}{
+		"entry": {func(env *browserEnv) {
+			entry := env.store.profileEntries[workEntryID]
+			entry.DeletedAt = &env.now
+			env.store.profileEntries[workEntryID] = entry
+		}, "content.sections[0].entries[0]"},
+		"section": {func(env *browserEnv) {
+			section := env.store.profileSections[workSectionID]
+			section.DeletedAt = &env.now
+			env.store.profileSections[workSectionID] = section
+		}, "content.sections[0].title"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newBrowserEnv(t)
+			tt.change(env)
+			before := env.store.storedState()
+			_, err := env.create(liveBody("k1", ""))
+			env.refused(before, err, domain.ErrConflict, tt.field)
+		})
+	}
+}
+
+// Draft IDs are accepted in either case; stored rows are lowercase.
+func TestBrowserSaveFindsUppercaseIDs(t *testing.T) {
+	env := newBrowserEnv(t)
+	body := strings.Replace(liveBody("k1", ""), `"entry_id":"`+workEntryID, `"entry_id":"`+strings.ToUpper(workEntryID), 1)
+	must(t)(env.create(body))
+}
+
+func TestBrowserSaveReportsStoreFailures(t *testing.T) {
+	for name, call := range map[string]func(env *browserEnv, id string) error{
+		"create": func(env *browserEnv, _ string) error { _, err := env.create(liveBody("k9", "")); return err },
+		"copy": func(env *browserEnv, id string) error {
+			_, err := env.copy(id, `{"request_key":"k9","base_version":1,"title":"Acme",`+keptContent()+`}`)
+			return err
+		},
+		"append": func(env *browserEnv, id string) error {
+			_, err := env.append(id, appendBody("k9", 1, 1, ""))
+			return err
+		},
+		"replay": func(env *browserEnv, _ string) error { _, err := env.create(liveBody("k1", "")); return err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			for failAt := 1; ; failAt++ {
+				env := newBrowserEnv(t)
+				id := must(t)(env.create(liveBody("k1", ""))).Document.ID
+				env.store.faults = &faults{failAt: failAt}
+				before := env.store.storedState()
+				err := call(env, id)
+				if len(env.store.faults.calls) < failAt {
+					if err != nil {
+						t.Fatalf("unfailed call = %v", err)
+					}
+					return
+				}
+				failed := env.store.faults.calls[failAt-1]
+				// Template reads drop the cause on purpose, so a missing row is never a 404.
+				if err == nil || !strings.Contains(err.Error(), errInjected.Error()) {
+					t.Errorf("failing %s (call %d) = %v", failed, failAt, err)
+				}
+				if !reflect.DeepEqual(env.store.storedState(), before) {
+					t.Errorf("failing %s wrote rows", failed)
+				}
+			}
+		})
+	}
+}
+
+func TestBrowserSaveRejectsAnUnreadableBaseRevision(t *testing.T) {
+	env := newBrowserEnv(t)
+	id := must(t)(env.create(liveBody("k1", ""))).Document.ID
+	rev := env.revision(id, 1)
+	rev.ContentJSON = "not json"
+	env.store.revisions[documentVersionKey{id, 1}] = rev
+	if _, err := env.append(id, appendBody("k2", 1, 1, "")); err == nil {
+		t.Fatal("want an error")
+	}
+}
+
+func TestAppendBrowserResumeReorderOnly(t *testing.T) {
+	read := func(name string) []byte {
+		t.Helper()
+		raw, err := os.ReadFile("../../../docs/contracts/fixtures/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	env := newBrowserEnv(t)
+	id := "01960a40-2000-7000-8000-000000000801"
+	base := must(t)(env.create(liveBody("seed", "")))
+	doc := env.store.documents[base.Document.ID]
+	rev := env.revision(base.Document.ID, 1)
+	doc.ID, rev.DocumentID = id, id
+	var content domain.ResumeContent
+	if err := json.Unmarshal(read("resume-content.v1/create.json"), &content); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := content.CanonicalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev.ContentJSON = string(stored)
+	env.store.documents[id], env.store.revisions[documentVersionKey{id, 1}] = doc, rev
+
+	got := must(t)(env.append(id, string(read("browser_documents/reorder-only.request.json"))))
+	if got.Outcome != domain.OutcomeAppended || got.Revision.Version != 2 || got.Revision.SourceProfileRevisionID != nil {
+		t.Errorf("result = %+v", got)
+	}
+	var want domain.ResumeContent
+	if err := json.Unmarshal(read("browser_documents/reorder-only.content.json"), &want); err != nil {
+		t.Fatal(err)
+	}
+	wantJSON, err := want.CanonicalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved := env.revision(id, 2).ContentJSON; saved != string(wantJSON) {
+		t.Errorf("content =\n%s\nwant\n%s", saved, wantJSON)
+	}
+}

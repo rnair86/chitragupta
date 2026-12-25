@@ -107,7 +107,8 @@ type RevisionDetail struct {
 	Theme   json.RawMessage `json:"theme"`
 }
 
-// SaveResumeResult is the save_resume answer (save_resume.v1 section 4).
+// SaveResumeResult is the save_resume answer (save_resume.v1 section 4) and the browser document
+// write result (rest-routes.md section 10.5).
 type SaveResumeResult struct {
 	Outcome  SaveOutcome  `json:"outcome"`
 	Document DocumentHead `json:"document"`
