@@ -112,11 +112,11 @@
           "$ref": "#/$defs/uuid"
         },
         "headline_override": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "Replaces the resolved headline on this resume, at most 200 characters; an empty string leaves it without one.",
           "type": "string"
         },
         "summary_override": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "Replaces the resolved summary on this resume, at most 10000 characters; an empty string leaves it without one.",
           "type": "string"
         },
         "sections": {
@@ -140,7 +140,7 @@
           "$ref": "#/$defs/uuid"
         },
         "title_override": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "Replaces the section title on this resume, 1 to 200 characters.",
           "type": "string"
         },
         "entries": {
@@ -170,7 +170,7 @@
           }
         },
         "display_style": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "work and volunteer entries only.",
           "type": "string",
           "enum": [
             "full",
@@ -178,18 +178,18 @@
           ]
         },
         "is_featured": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "skill entries only.",
           "type": "boolean"
         },
         "field_overrides": {
-          "description": "Phase 10. Rejected with unsupported_field before then. Keys are the entry type's text, longtext, date, url and enum fields.",
+          "description": "Keys are the entry type's text, longtext, date, url and enum fields. An empty value removes an optional field from this resume.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
           }
         },
         "highlight_overrides": {
-          "description": "Phase 10. Rejected with unsupported_field before then.",
+          "description": "Replaces the text of selected highlights, on entry types with highlights.",
           "type": "array",
           "maxItems": 100,
           "items": {

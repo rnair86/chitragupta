@@ -1,6 +1,6 @@
 # resume-content.v1
 
-* **Status:** Proposed, awaiting maintainer approval (see Approval).
+* **Status:** Phase 10 additions approved; the Phase 6 baseline approval is still pending (see Approval).
 * **Binding source:** `docs/system_design.md` §5.3 (`document_revisions`), §6.2 (entry types), §6.3 (snapshots), §7.1 (documents and saving) and §7.2 (templates). If this file and the design disagree, the design wins and this file is corrected.
 * **Used by:** `document_revisions.content_json` for `kind: "resume"`, written by `save_resume` (`save_resume.v1.md`) from Phase 6 and by the web editor from Phase 10; read by `get_document`, the document page and the template-data builder (`template-data.v1.md`).
 * **Machine-readable part:** `schemas/resume-content.v1.schema.json`, generated from the entry-type field definitions (design §6.2). Examples: `fixtures/resume-content.v1/`.
@@ -126,8 +126,9 @@ To compute the "Profile changes" list without false positives from a profile res
 
 ## 5. Examples
 
-* `fixtures/resume-content.v1/create.json` is frozen from `fixtures/save_resume/create.json` against `fixtures/profile.json`. Check: the variant headline "Platform Data Engineer" replaced `basics.title`; entry `…0201` keeps only highlights `…0303` then `…0301`; entry `…0203` has no `highlights` key; the skill entry keeps its `keywords` and `is_featured: true`; the unselected education section is absent.
-* `fixtures/resume-content.v1/append.json` is frozen from `fixtures/save_resume/append.json`: three highlights on `…0201`, and the education section last because the input listed it last, although its profile `sort_order` is 1.
+* `fixtures/resume-content.v1/create.json` and `append.json` are Phase 6 revisions, so they carry no `basics_version` or `section_version`. Freezing the same inputs from Phase 10 on adds those two keys (section 1) and changes nothing else.
+* `fixtures/resume-content.v1/create.json` was frozen from `fixtures/save_resume/create.json` against `fixtures/profile.json`. Check: the variant headline "Platform Data Engineer" replaced `basics.title`; entry `…0201` keeps only highlights `…0303` then `…0301`; entry `…0203` has no `highlights` key; the skill entry keeps its `keywords` and `is_featured: true`; the unselected education section is absent.
+* `fixtures/resume-content.v1/append.json` was frozen from `fixtures/save_resume/append.json`: three highlights on `…0201`, and the education section last because the input listed it last, although its profile `sort_order` is 1.
 * `fixtures/resume-content.v1/override.json` (Phase 10) is frozen from `fixtures/save_resume/override.json`: `basics_version`, `section_version`, `overrides` and `source` are recorded alongside the overridden `headline`, section `title`, `display_style`, `position` and highlight `…0301`, while Phase 6 fixtures stay unchanged.
 
 If the member later edits highlight `…0301` or deletes entry `…0203`, both files stay valid as they are, and `get_document` keeps returning them unchanged.
@@ -146,4 +147,4 @@ Proposed together with `save_resume.v1.md` and `template-data.v1.md`. Any later 
 | Reviewer | Decision | Date |
 | --- | --- | --- |
 | rnair86 (maintainer) | pending (Phase 6 baseline) | |
-| rnair86 (maintainer) | pending (Phase 10 provenance, overrides and carry-forward rules) | |
+| rnair86 (maintainer) | approved (Phase 10 provenance, overrides and carry-forward rules) | 2026-12-24 |

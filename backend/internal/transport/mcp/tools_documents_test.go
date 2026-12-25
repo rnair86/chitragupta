@@ -3,6 +3,7 @@ package mcptransport_test
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"reflect"
 	"strings"
@@ -292,6 +293,102 @@ func TestSaveResumeToolContractErrors(t *testing.T) {
 	text, _ = env.call(t, env.args(map[string]any{"title": "T"}))
 	if !strings.Contains(text, `"not_found"`) || !strings.Contains(text, env.sectionID+" not found") || !strings.Contains(text, env.entryID+" not found") {
 		t.Errorf("foreign references = %s", text)
+	}
+}
+
+func TestSaveResumeToolOverrides(t *testing.T) {
+	env := newSaveToolEnv(t)
+	profile, err := env.app.GetProfile(t.Context(), env.alice.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var skills string
+	for _, s := range profile.Sections {
+		if s.Slug == "skills" {
+			skills = s.ID
+		}
+	}
+	skill, err := env.app.CreateProfileEntry(t.Context(), env.aliceSession, skills, json.RawMessage(`{"name":"Languages"}`), domain.DisplayFlags{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := func(sectionID string, entry map[string]any) map[string]any {
+		return env.args(map[string]any{"title": "T", "content": map[string]any{"sections": []any{
+			map[string]any{"section_id": sectionID, "entries": []any{entry}},
+		}}})
+	}
+	work := func(extra map[string]any) map[string]any {
+		entry := map[string]any{"entry_id": env.entryID}
+		maps.Copy(entry, extra)
+		return with(env.sectionID, entry)
+	}
+	highlight := map[string]any{"id": env.highlightB, "text": "Mentored five."}
+
+	created, _ := env.save(t, work(map[string]any{
+		"display_style": "compact", "field_overrides": map[string]any{"position": "Staff Engineer"},
+		"highlight_overrides": []any{highlight},
+	}))
+	stored, err := env.store.DocumentRevision(t.Context(), env.alice.ID, created.Document.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"position":"Staff Engineer"`, `"fields":{"position":"Engineer"}`, "Mentored five.", "Mentored two.", `"basics_version":1`, `"section_version":1`} {
+		if !strings.Contains(stored.ContentJSON, want) {
+			t.Errorf("content is missing %s: %s", want, stored.ContentJSON)
+		}
+	}
+
+	// The stored bytes satisfy the content contract, including the overrides and source pairing.
+	contract := readContractSchema(t, "resume-content.v1.schema.json")
+	delete(contract, "$id") // a relative $id does not resolve
+	raw, err := json.Marshal(contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema jsonschema.Schema
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := schema.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var content any
+	if err := json.Unmarshal([]byte(stored.ContentJSON), &content); err != nil {
+		t.Fatal(err)
+	}
+	if err := resolved.Validate(content); err != nil {
+		t.Errorf("content does not match resume-content.v1: %v\n%s", err, stored.ContentJSON)
+	}
+
+	invalid := func(field, message string) string {
+		quoted, _ := json.Marshal(field)
+		return `{"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":` + string(quoted) + `,"message":"` + message + `"}]}}`
+	}
+	const at = "content.sections[0].entries[0]."
+	for name, tt := range map[string]struct {
+		args any
+		want string
+	}{
+		"display_style on a skill": {with(skills, map[string]any{"entry_id": skill.ID, "display_style": "full"}),
+			invalid(at+"display_style", "is not allowed for this entry type")},
+		"is_featured on work": {work(map[string]any{"is_featured": true}),
+			invalid(at+"is_featured", "is not allowed for this entry type")},
+		"empty required field": {work(map[string]any{"field_overrides": map[string]any{"position": ""}}),
+			invalid(at+"field_overrides.position", "is required")},
+		"unselected highlight": {work(map[string]any{"highlight_ids": []any{env.highlightA}, "highlight_overrides": []any{highlight}}),
+			invalid(at+"highlight_overrides[0].id", "must be a selected highlight of this entry")},
+		"duplicate highlight override": {work(map[string]any{"highlight_overrides": []any{highlight, highlight}}),
+			invalid(at+"highlight_overrides[1].id", "repeats an earlier ID")},
+		"theme overrides": {env.args(map[string]any{"title": "T", "theme_overrides": map[string]any{}}),
+			`{"error":{"code":"unsupported_field","message":"Some fields are not supported yet","details":[{"field":"theme_overrides","message":"This field is not supported yet"}]}}`},
+	} {
+		if text, isError := env.call(t, tt.args); !isError || text != tt.want {
+			t.Errorf("%s: isError=%v\n got %s\nwant %s", name, isError, text, tt.want)
+		}
+	}
+	if strings.Contains(env.logs.String(), "Mentored five.") {
+		t.Error("logs contain override text")
 	}
 }
 
