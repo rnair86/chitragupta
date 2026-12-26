@@ -490,3 +490,39 @@ describe('copies of one create or copy request', () => {
     expect(keys(tabA)).toEqual([]);
   });
 });
+
+describe('Discard my draft after a stale save', () => {
+  it('removes the fork and the original it was recovered from', () => {
+    const { tabA, tabB, session } = setup();
+    session.edit({ metadata, content });
+    const fork = openDraft(tabB, session.record!.draft_id)!;
+    expect(keys(tabA)).toHaveLength(2);
+    fork.discardWithOriginal();
+    expect(keys(tabA)).toEqual([]);
+    expect(fork.record).toBeNull();
+  });
+
+  it('keeps an original its tab has written since Open', () => {
+    const { tabA, tabB, session } = setup();
+    session.edit({ metadata, content });
+    const originalId = session.record!.draft_id;
+    const fork = openDraft(tabB, originalId)!;
+    session.edit({ metadata: { ...metadata, title: 'later' }, content });
+    fork.discardWithOriginal();
+    expect(keys(tabA)).toEqual([draftPrefix('u1') + originalId]);
+  });
+});
+
+describe('the job description an append was opened with', () => {
+  it('is stored with the draft and carried to a fork, without counting as an edit', () => {
+    const { tabA, tabB, session } = setup();
+    session.edit({ metadata, content, opened_jd_text: 'Old' });
+    const fork = openDraft(tabB, session.record!.draft_id)!;
+    expect(stored(tabA, fork).opened_jd_text).toBe('Old');
+
+    const { attemptId } = fork.beginSave(request)!;
+    fork.settle(attemptId, saved);
+    fork.edit({ metadata, content, opened_jd_text: 'New' });
+    expect(keys(tabA)).toEqual([]);
+  });
+});

@@ -8,6 +8,7 @@ import {
   baseEntry,
   baseSection,
   canClearOverride,
+  contactNeedsRefresh,
   entryNeedsRefresh,
   highlightsOf,
   introductionNeedsRefresh,
@@ -17,6 +18,7 @@ import {
   openRevision,
   titleNeedsRefresh,
   type ContentEntry,
+  type ContentSection,
   type DraftEntry,
   type DraftSection,
   type DraftState,
@@ -24,7 +26,7 @@ import {
   type Override,
   type ResumeContent
 } from './draft-state.ts';
-import { resolveIntroduction } from './profile-changes.ts';
+import { contactOf, resolveIntroduction } from './profile-changes.ts';
 import type { SaveBody } from './request-builder.ts';
 
 export type Value = {
@@ -449,4 +451,97 @@ export function isSourceConflict(status: number, error: ApiError | undefined): b
 
 export function isStaleVersion(status: number, error: ApiError | undefined): boolean {
   return status === 409 && error?.details?.[0]?.field === 'expected_version';
+}
+
+// The entry as a save would freeze it. Null when it has neither a profile source nor a base copy,
+// which a save refuses.
+function entryContent(
+  state: DraftState,
+  profile: ProfileData,
+  draft: DraftEntry
+): ContentEntry | null {
+  const base = baseEntry(state, draft.id);
+  const found = liveEntry(profile, draft.id)?.entry;
+  if (!base && !found) return null;
+  const source = entrySource(state, draft, base, found);
+  const kept = keptHighlights(state, profile, draft);
+  const texts = new Map(
+    [
+      ...highlightsOf(base?.data ?? {}),
+      ...highlightsOf(found?.data ?? {}),
+      ...highlightsOf(source.data)
+    ].map((h) => [h.id, h.text])
+  );
+  const selected = draft.highlightIds.filter(kept);
+  const worded = selected
+    .filter((id) => id in draft.highlights)
+    .map((id) => ({ id, text: draft.highlights[id] }));
+  const overrides = {
+    ...(Object.keys(draft.fields).length > 0 && { fields: draft.fields }),
+    ...(worded.length > 0 && { highlights: worded }),
+    ...(draft.displayStyle !== undefined && { display_style: draft.displayStyle }),
+    ...(draft.isFeatured !== undefined && { is_featured: draft.isFeatured })
+  };
+  const data: Record<string, unknown> = { ...source.data, ...draft.fields };
+  if (Array.isArray(source.data.highlights)) {
+    data.highlights = selected.map((id) => ({
+      id,
+      text: draft.highlights[id] ?? texts.get(id) ?? ''
+    }));
+  }
+  return {
+    entry_id: draft.id,
+    entry_version: base?.entry_version ?? 0,
+    display_style: draft.displayStyle ?? source.display_style,
+    is_featured: draft.isFeatured ?? source.is_featured,
+    ...(Object.keys(overrides).length > 0 && { overrides }),
+    data
+  };
+}
+
+function sectionContent(
+  state: DraftState,
+  profile: ProfileData,
+  draft: DraftSection
+): ContentSection {
+  const base = baseSection(state, draft.id);
+  const found = liveSection(profile, draft.id);
+  const frozen = base?.source?.title ?? base?.title;
+  const source = base && !titleNeedsRefresh(state, draft) ? frozen : (found?.title ?? frozen);
+  return {
+    section_id: draft.id,
+    slug: base?.slug ?? found?.slug ?? '',
+    title: draft.title ?? source ?? '',
+    entry_type: base?.entry_type ?? found?.entry_type ?? '',
+    ...(draft.title !== undefined && { overrides: { title: draft.title } }),
+    entries: draft.entries
+      .filter((entry) => entry.included)
+      .map((entry) => entryContent(state, profile, entry))
+      .filter((entry) => entry !== null)
+  };
+}
+
+// The draft as the revision a save would create, for comparing it with a saved one.
+export function draftContent(state: DraftState, profile: ProfileData): ResumeContent {
+  const { base, draft } = state;
+  const { title, company, role } = draft.metadata;
+  const { headline, summary } = introductionValues(state, profile);
+  const overrides = {
+    ...(draft.headline !== undefined && { headline: draft.headline }),
+    ...(draft.summary !== undefined && { summary: draft.summary })
+  };
+  const contact = contactNeedsRefresh(state) ? contactOf(profile.basics) : contactOf(base!.basics);
+  return {
+    content_schema_version: 1,
+    document: { title, company, role },
+    basics: {
+      ...contact,
+      headline: headline.value,
+      summary: summary.value,
+      ...(Object.keys(overrides).length > 0 && { overrides })
+    },
+    sections: draft.sections
+      .filter((section) => section.included)
+      .map((section) => sectionContent(state, profile, section))
+  };
 }

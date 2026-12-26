@@ -10,6 +10,7 @@ import {
 import {
   afterSave,
   describeUnit,
+  draftContent,
   editDraft,
   editorRows,
   hasErrors,
@@ -34,6 +35,7 @@ import {
   WORK
 } from './fixtures.ts';
 import { buildSaveRequest } from './request-builder.ts';
+import { diffDocumentRevisions } from '../documents/diff.ts';
 
 // The fixture profile defines only highlights; these add the overridable fields under test.
 function withFields() {
@@ -393,5 +395,56 @@ describe('isEmptyProfile', () => {
       false
     );
     expect(isEmptyProfile({ ...blank, sections: profile().sections })).toBe(false);
+  });
+});
+
+describe('draftContent', () => {
+  const template = { id: 't', version: 1 };
+  const compare = (older: ResumeContent, newer: ResumeContent) =>
+    diffDocumentRevisions(
+      { content_schema_version: 1, content: older, template },
+      { content_schema_version: 1, content: newer, template }
+    )!;
+
+  it.each([
+    ['a plain revision', created],
+    ['a revision with overrides', overridden]
+  ])('reads as %s when nothing is edited, whatever the profile holds now', (_name, revision) => {
+    const data = profile();
+    liveEntry(data, ROBOTICS).data.position = 'Renamed since';
+    const diff = compare(revision(), draftContent(open(revision()), data));
+    expect(diff.groups).toEqual([]);
+  });
+
+  it('shows what the member reworded and left off', () => {
+    const state = run(
+      open(),
+      { type: 'metadata', changes: { title: 'Retitled' } },
+      {
+        type: 'override',
+        kind: 'highlight',
+        entryId: ROBOTICS,
+        highlightId: BATCH,
+        value: 'My own wording'
+      },
+      { type: 'toggle', sectionId: SKILLS, on: false }
+    );
+    const content = draftContent(state, profile());
+
+    expect(content.document.title).toBe('Retitled');
+    expect(content.sections.map((s) => s.section_id)).not.toContain(SKILLS);
+    const robotics = content.sections
+      .flatMap((s) => s.entries)
+      .find((e) => e.entry_id === ROBOTICS)!;
+    expect(robotics.data.highlights).toContainEqual({ id: BATCH, text: 'My own wording' });
+    expect(compare(created(), content).groups.map((g) => g.kind)).toContain('removed');
+  });
+
+  it('reads a new resume from the profile, leaving off what is gone', () => {
+    const state = createDraft(profile(), { title: 'New' });
+    const content = draftContent(state, deleteEntry(profile(), ROBOTICS));
+    const ids = content.sections.flatMap((s) => s.entries).map((e) => e.entry_id);
+    expect(ids).toContain(ANALYTICS);
+    expect(ids).not.toContain(ROBOTICS);
   });
 });

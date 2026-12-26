@@ -27,7 +27,14 @@ export type RetainedReason = 'offline' | 'server' | 'signed_out' | 'password' | 
 
 export type SaveResult =
   // unchanged: nothing was edited since the stored request was built.
-  | { kind: 'saved'; version: number; documentId: string; unchanged: boolean }
+  // jdTextLeft: the same, but a stale save left out an edited job description.
+  | {
+      kind: 'saved';
+      version: number;
+      documentId: string;
+      unchanged: boolean;
+      jdTextLeft?: true;
+    }
   | { kind: 'rejected'; status: number; error: ApiError | undefined; body: SaveBody }
   | { kind: 'retained'; reason: RetainedReason }
   // The profile no longer matches what the request expected. Nothing was written.
@@ -102,16 +109,16 @@ export class SaveController {
         : { kind: 'ignored' };
     }
 
-    const unchanged =
-      this.#session.record?.draft_generation === begun.request.draft_generation &&
-      !begun.request.unsaved_jd_text;
+    const untouched = this.#session.record?.draft_generation === begun.request.draft_generation;
+    const unchanged = untouched && !begun.request.unsaved_jd_text;
     switch (this.#session.settle(begun.attemptId, outcome)) {
       case 'saved':
         return {
           kind: 'saved',
           version: outcome.data!.revision.version,
           documentId: outcome.data!.document.id,
-          unchanged
+          unchanged,
+          ...(untouched && begun.request.unsaved_jd_text && { jdTextLeft: true as const })
         };
       case 'rejected':
         if (isSourceConflict(outcome.status!, outcome.error)) {

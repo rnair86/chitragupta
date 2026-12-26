@@ -45,6 +45,9 @@ export type DraftRecord = DraftSource & {
   updated_at: string;
   metadata: Metadata;
   content: StoredContent;
+  // The job description an append was opened with, so an edit to it can be told from the head's
+  // having moved on.
+  opened_jd_text?: string;
   pending_request: PendingRequest | null;
   recovered_from?: RecoveredFrom;
 };
@@ -65,6 +68,10 @@ export type SaveOutcome = {
   status: number | null;
   error?: ApiError;
   data?: { document: { id: string }; revision: { version: number } };
+};
+
+export type DraftChanges = Pick<DraftRecord, 'metadata' | 'content' | 'opened_jd_text'> & {
+  expected_version?: number;
 };
 
 export type Settlement = 'ignored' | 'retained' | 'saved' | 'rejected';
@@ -223,7 +230,7 @@ export class DraftSession {
   }
 
   // Every local edit, including undo and redo.
-  edit(changes: { metadata: Metadata; content: StoredContent; expected_version?: number }): void {
+  edit(changes: DraftChanges): void {
     if (!this.#record) return;
     if (this.#clean && sameAsSaved(this.#record, changes)) return;
     this.#clean = false;
@@ -361,6 +368,13 @@ export class DraftSession {
     this.#drop();
   }
 
+  // "Discard my draft" after a stale save: also drops the draft this one was recovered from,
+  // unless its tab has written it since.
+  discardWithOriginal(): void {
+    this.#removeOriginal();
+    this.discard();
+  }
+
   #drop(): void {
     this.#record = null;
     this.#page.delete(this);
@@ -413,13 +427,13 @@ export class DraftSession {
   }
 }
 
-function sameAsSaved(
-  record: DraftRecord,
-  changes: { metadata: Metadata; content: StoredContent; expected_version?: number }
-): boolean {
+function sameAsSaved(record: DraftRecord, changes: DraftChanges): boolean {
   const { metadata, content, expected_version } = record;
+  // Which job description the editor opened on is not an edit.
+  const edited = { ...changes };
+  delete edited.opened_jd_text;
   return (
-    canonical({ expected_version, ...changes }) ===
+    canonical({ expected_version, ...edited }) ===
     canonical({ expected_version, metadata, content })
   );
 }
@@ -472,7 +486,7 @@ export function discardPageDrafts(userId: string, page: PageDrafts = pageDrafts)
 export function newDraft(
   context: TabContext,
   source: DraftSource,
-  draft: { metadata: Metadata; content: StoredContent }
+  draft: Pick<DraftRecord, 'metadata' | 'content' | 'opened_jd_text'>
 ): DraftSession {
   const record: DraftRecord = {
     ...source,

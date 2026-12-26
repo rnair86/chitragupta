@@ -19,6 +19,7 @@
     openRevision,
     redo,
     undo,
+    withExpectedVersion,
     type DraftState,
     type Edit,
     type ResumeContent,
@@ -27,6 +28,7 @@
   import {
     afterSave,
     describeUnit,
+    draftContent,
     editAll,
     editDraft,
     editorRows,
@@ -54,12 +56,14 @@
   } from './profile-changes.ts';
   import ProfileChangesPanel from './ProfileChangesPanel.svelte';
   import SectionEditor from './SectionEditor.svelte';
+  import StaleSaveCompare from './StaleSaveCompare.svelte';
 
   let {
     view = null,
     copy = false,
     profile,
     memberId,
+    draftId,
     onSave = () => () => {},
     onCreated,
     onReload,
@@ -71,6 +75,8 @@
     copy?: boolean;
     profile: ProfileData;
     memberId: string;
+    // A stored draft picked for recovery. `view` must then be the revision it was built on.
+    draftId?: string;
     // Called as the member asks to save or to read back; returns what to run once that is done.
     onSave?: () => () => void;
     // Given for a new or copied resume: leaves for the saved document once nothing is unsaved.
@@ -89,7 +95,7 @@
   };
 
   // The editor keeps the revision it was opened on; later page data does not replace it.
-  const opened = untrack(() => ({ view, copy, memberId, profile }));
+  const opened = untrack(() => ({ view, copy, memberId, profile, draftId }));
   const client = createApiClient(undefined, opened.memberId);
 
   function open(): DraftState {
@@ -122,16 +128,35 @@
     return found ? openDraft(context, found.draft_id) : null;
   }
 
-  const resumed = untrack(unconfirmed);
-  const record = resumed?.record;
-  let draft = $state.raw<DraftState>(
-    record ? { ...initial, draft: { ...record.content, metadata: record.metadata } } : initial
+  const resumed = untrack(() =>
+    opened.draftId ? openDraft(context, opened.draftId) : unconfirmed()
   );
+  const record = resumed?.record;
+
+  function recovered(): DraftState {
+    if (!record) return initial;
+    const { metadata, content, opened_jd_text: jdText, expected_version } = record;
+    const saved = initial.saved;
+    return {
+      ...initial,
+      // The head's job description may have moved since; the member's edit is measured from this.
+      saved: jdText === undefined ? saved : { ...saved, metadata: { ...saved.metadata, jdText } },
+      draft: { ...content, metadata },
+      expectedVersion: expected_version
+    };
+  }
+
+  let draft = $state.raw<DraftState>(recovered());
   let live = $state.raw(opened.profile);
 
   function stored(state: DraftState) {
     const { metadata, ...content } = state.draft;
-    return { metadata, content };
+    return {
+      metadata,
+      content,
+      opened_jd_text: state.saved.metadata.jdText,
+      ...(state.expectedVersion !== null && { expected_version: state.expectedVersion })
+    };
   }
 
   const session =
@@ -151,7 +176,7 @@
 
   let busy = $state(false);
   let pending = $state(controller.pending);
-  let autosaveOff = $state(false);
+  let autosaveOff = $state(session.autosaveUnavailable);
   let status = $state('');
   let message = $state.raw<Message | null>(null);
   // A save that succeeded. `generation` is the draft's when the reply arrived, so anything typed
@@ -161,6 +186,8 @@
     version: number;
     unchanged: boolean;
     generation: number;
+    // Only the job description is still unsaved.
+    jdTextLeft?: true;
     shown: () => void;
   };
   // Set when that revision could not be read back.
@@ -266,7 +293,11 @@
     onCreated?.(documentId);
   }
 
+  // A compare that is read after the member closed the editor must not open over the page.
+  let closes = 0;
+
   function close() {
+    closes += 1;
     const id = createdId();
     if (id) return leaveFor(id);
     left = true;
@@ -286,15 +317,56 @@
     }
   };
 
-  const discardAndReload = {
-    label: 'Discard Edits And Reload',
-    run: () => {
-      const id = createdId();
-      session.discard();
-      if (id) leaveFor(id);
-      else onReload();
+  // The revision the draft is built on, which a stale save keeps the template and theme of.
+  let base = $state.raw(opened.view?.revision);
+  // The newer head a save was refused for, while its comparison is open.
+  let latest = $state.raw<DocumentView | null>(null);
+
+  async function compareLatest() {
+    const asked = closes;
+    const failed: Message = {
+      kind: 'warning',
+      title: 'This resume changed elsewhere',
+      body: 'Nothing was saved, and the newer revision could not be read.',
+      action: { label: 'Try Again', run: () => void compareLatest() }
+    };
+    try {
+      const { data, error, response } = await client.GET('/api/v1/documents/{document_id}', {
+        params: { path: { document_id: draft.documentId! } }
+      });
+      if (isRefused()) return;
+      if (isAccountRefused(response.status, error)) return leaveRefused();
+      if (!data) {
+        message = failed;
+        return;
+      }
+      message = {
+        kind: 'warning',
+        title: 'This resume changed elsewhere',
+        body: `Revision ${data.document.version} is newer than your draft, so nothing was saved.`,
+        action: { label: 'Compare', run: () => void compareLatest() }
+      };
+      if (closes === asked) latest = data;
+    } catch {
+      message = failed;
     }
-  };
+  }
+
+  function saveMine() {
+    const head = latest!.document.version;
+    latest = null;
+    draft = withExpectedVersion(draft, head);
+    session.edit(stored(draft));
+    pressSave();
+  }
+
+  function discardMine() {
+    const id = createdId();
+    latest = null;
+    session.discardWithOriginal();
+    if (id) leaveFor(id);
+    else onReload();
+  }
 
   async function reloadProfile(): Promise<'read' | 'refused' | 'failed'> {
     try {
@@ -330,6 +402,9 @@
         message = failed;
         return;
       }
+      const untyped = draft.draftGeneration === saved.generation;
+      const jdTextLeft = untyped && saved.jdTextLeft;
+      const { jdText } = draft.draft.metadata;
       draft = afterSave(
         draft,
         {
@@ -338,12 +413,19 @@
           content: data.revision.content as ResumeContent,
           jdText: data.document.jd_text
         },
-        saved.unchanged && draft.draftGeneration === saved.generation
+        Boolean(untyped && (saved.unchanged || jdTextLeft))
       );
+      base = data.revision;
+      if (jdTextLeft) {
+        draft = editDraft(draft, { type: 'metadata', changes: { jdText } }, live);
+      }
+      // Stored again against the revision just read, so a reload recovers only what is unsaved.
+      if (isDirty(draft)) session.edit(stored(draft));
       unread = null;
       message = null;
+      const leftOver = jdTextLeft ? 'job description change is' : 'newer edits are';
       status = isDirty(draft)
-        ? `Saved as revision ${saved.version}. Your newer edits are not saved yet.`
+        ? `Saved as revision ${saved.version}. Your ${leftOver} not saved yet.`
         : `Saved as revision ${saved.version}.`;
       saved.shown();
       if (onCreated && !left && !isDirty(draft)) leaveFor(saved.documentId);
@@ -468,14 +550,8 @@
       };
     } else if (result.kind === 'rejected') {
       const { status: code, error, body } = result;
-      if (isStaleVersion(code, error)) {
-        message = {
-          kind: 'warning',
-          title: 'This resume changed elsewhere',
-          body: 'A newer revision exists, so nothing was saved. Reloading drops the edits shown here.',
-          action: discardAndReload
-        };
-      } else {
+      if (isStaleVersion(code, error)) await compareLatest();
+      else {
         const details = (error?.details ?? [])
           .map((d) => `${describeUnit(d.field ?? '', body, rows)}: ${d.message}`)
           .join('. ');
@@ -520,11 +596,15 @@
   }
 
   if (resumed) {
-    message = {
-      kind: 'warning',
-      title: 'An earlier save was not confirmed',
-      body: 'It may already be in Documents. Save to send the same changes again, or discard them.'
-    };
+    if (record?.pending_request) {
+      message = {
+        kind: 'warning',
+        title: 'An earlier save was not confirmed',
+        body: untrack(() => onCreated)
+          ? 'It may already be in Documents. Save to send the same changes again, or discard them.'
+          : 'It may already be saved. Save to send the same changes again.'
+      };
+    }
   }
 
   const value = (event: Event) =>
@@ -758,6 +838,24 @@
     {/if}
   </div>
 </div>
+
+{#if latest}
+  <StaleSaveCompare
+    {latest}
+    draft={{
+      content_schema_version: 1,
+      content: draftContent(draft, live),
+      template: base?.template ?? latest.revision.template,
+      theme: base ? base.theme : latest.revision.theme
+    }}
+    baseVersion={draft.baseVersion!}
+    jdEdited={draft.draft.metadata.jdText !== draft.saved.metadata.jdText}
+    {busy}
+    onSaveMine={saveMine}
+    onDiscard={discardMine}
+    onClose={() => (latest = null)}
+  />
+{/if}
 
 <style>
   /* Focused controls scroll clear of the sticky footer. */
