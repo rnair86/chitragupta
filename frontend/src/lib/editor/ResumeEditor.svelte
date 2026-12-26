@@ -8,7 +8,7 @@
     dropRequest,
     newDraft,
     openDraft,
-    unconfirmedDraft,
+    resumeUnconfirmed,
     type DraftRecord
   } from '../drafts/storage.ts';
   import { watchSignOut } from '../drafts/signout.ts';
@@ -116,22 +116,21 @@
   const initial = open();
   const context = { storage: browserStorage(), userId: opened.memberId };
 
-  // A new or copied resume whose earlier save was never answered. Saving it again under another
-  // request key could create it twice, so that request is resumed instead.
-  function unconfirmed() {
-    if (!onCreated) return null;
-    const found = unconfirmedDraft(context, initial.sourceDocumentId, initial.baseVersion);
-    return found ? openDraft(context, found.draft_id) : null;
-  }
-
   // Another tab may have saved the picked draft since, which moves it off what was opened here.
   const builtOnThis = (stored: DraftRecord) =>
     stored.operation === initial.operation &&
     stored.base_version === initial.baseVersion &&
     stored.source_document_id === initial.sourceDocumentId;
 
+  // A new or copied resume whose earlier save was never answered. Saving it again under another
+  // request key could create it twice, so that request is resumed instead.
+  const unanswered = untrack(() =>
+    onCreated && !opened.draftId
+      ? resumeUnconfirmed(context, initial.sourceDocumentId, initial.baseVersion)
+      : null
+  );
   const resumed = untrack(() =>
-    opened.draftId ? openDraft(context, opened.draftId, builtOnThis) : unconfirmed()
+    opened.draftId ? openDraft(context, opened.draftId, builtOnThis) : (unanswered?.session ?? null)
   );
   const record = resumed?.record;
 
@@ -187,6 +186,7 @@
       },
       stored(initial)
     );
+  session.keptJdText = untrack(() => keptJdText);
   const controller = new SaveController(session, documentSender(client));
 
   let busy = $state(false);
@@ -624,6 +624,12 @@
       title: 'Draft not opened',
       body: 'It changed or was removed in another tab. Reload to see the current drafts.'
     };
+  } else if (unanswered?.moved) {
+    message = {
+      kind: 'warning',
+      title: 'An earlier save changed in another tab',
+      body: 'Check Documents before saving this one, so it is not created twice.'
+    };
   } else if (record?.pending_request) {
     message = {
       kind: 'warning',
@@ -849,7 +855,7 @@
         kind="warning"
         testId="kept-jd"
         title="Check the job description"
-        body="It changed since this draft was stored, so the newer one is shown. Copy the draft's before saving if you want to keep it."
+        body="It changed since this draft was stored, so the newer one is shown. The stored draft keeps its own until you save that or discard the draft."
         actionLabel="Use This Job Description"
         onAction={useKeptJdText}
         actionDisabled={busy}

@@ -188,6 +188,27 @@ const sameWrite = (stored: DraftRecord, seen: Written) =>
   stored.draft_generation === seen.draft_generation &&
   stored.updated_at === seen.updated_at;
 
+// Forks the unconfirmed draft. `moved` says another tab saved or dropped it first, so sending from
+// here could create the resume twice.
+export function resumeUnconfirmed(
+  context: TabContext,
+  sourceDocumentId: string | null,
+  baseVersion: number | null
+): { session: DraftSession | null; moved: boolean } {
+  const found = unconfirmedDraft(context, sourceDocumentId, baseVersion);
+  if (!found) return { session: null, moved: false };
+  const session = openDraft(
+    context,
+    found.draft_id,
+    (record) =>
+      record.pending_request !== null &&
+      record.operation === found.operation &&
+      record.base_version === baseVersion &&
+      record.source_document_id === sourceDocumentId
+  );
+  return { session, moved: session === null };
+}
+
 // The picker's Discard. False when the draft was written since it was listed, and so was kept.
 export function discardDraft(context: TabContext, listed: DraftRecord): boolean {
   const { storage, userId } = context;
@@ -226,6 +247,9 @@ export function dropRequest(
 // it that can be refused at any time.
 export class DraftSession {
   autosaveUnavailable = false;
+  // A job description the editor offered beside the draft. Until a save carries it, the draft this
+  // one was recovered from is its only stored copy.
+  keptJdText: string | null = null;
   #storage: DraftStorage | null;
   #record: DraftRecord | null;
   #attempt = 0;
@@ -337,7 +361,9 @@ export class DraftSession {
     const unchanged = record.draft_generation === pending.draft_generation;
     if (unchanged && !pending.unsaved_jd_text) {
       this.#remove();
-      this.#removeOriginal();
+      if (this.keptJdText === null || pending.body.jd_text === this.keptJdText) {
+        this.#removeOriginal();
+      }
       // That draft is finished. A later edit starts another, tied to no earlier one.
       const { draft_id, claimed_at } = fresh();
       this.#record = { ...this.#record, draft_id, claimed_at };

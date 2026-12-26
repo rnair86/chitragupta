@@ -10,6 +10,7 @@ import {
   newDraft,
   openDraft,
   randomId,
+  resumeUnconfirmed,
   scanDrafts,
   signOutKey,
   type StoredContent,
@@ -542,5 +543,63 @@ describe('the job description an append was opened with', () => {
     fork.settle(attemptId, saved);
     fork.edit({ metadata, content, opened_jd_text: 'New' });
     expect(keys(tabA)).toEqual([]);
+  });
+});
+
+describe('recovering over another tab', () => {
+  const copy: DraftSource = {
+    ...append,
+    operation: 'copy',
+    document_id: null,
+    source_document_id: 'doc'
+  };
+  const sent = { operation: 'copy', target: 'doc', body: body() } as const;
+
+  it('keeps the original while its job description is not part of a save', () => {
+    const { tabA, session } = setup();
+    session.edit({ metadata: { ...metadata, jdText: 'Old notes' }, content });
+    const original = session.record!.draft_id;
+    const fork = openDraft(tabA, original)!;
+    fork.keptJdText = 'Old notes';
+    fork.edit({ metadata, content });
+    fork.settle(fork.beginSave(request)!.attemptId, saved);
+    expect(keys(tabA)).toEqual([draftPrefix('u1') + original]);
+  });
+
+  it('drops the original once that job description is saved', () => {
+    const { tabA, session } = setup();
+    session.edit({ metadata: { ...metadata, jdText: 'Old notes' }, content });
+    const fork = openDraft(tabA, session.record!.draft_id)!;
+    fork.keptJdText = 'Old notes';
+    const withNotes = { ...request, body: body({ jd_text: 'Old notes' }) };
+    fork.settle(fork.beginSave(withNotes)!.attemptId, saved);
+    expect(keys(tabA)).toEqual([]);
+  });
+
+  it('resumes an unanswered copy', () => {
+    const { tabA } = setup();
+    const session = newDraft(tabA, copy, { metadata, content });
+    session.beginSave(sent);
+    expect(resumeUnconfirmed(tabA, 'doc', 1).session).not.toBeNull();
+  });
+
+  it('does not resume a copy another tab settles between the lookup and the fork', () => {
+    const { storage, tabA } = setup();
+    const session = newDraft(tabA, copy, { metadata, content });
+    session.beginSave(sent);
+    const id = session.record!.draft_id;
+    const key = draftPrefix('u1') + id;
+    const read = storage.getItem;
+    let reads = 0;
+    storage.getItem = (asked) => {
+      const value = read(asked);
+      if (asked === key && ++reads === 1) {
+        const record = { ...JSON.parse(value!), operation: 'append', pending_request: null };
+        storage.setItem(key, JSON.stringify({ ...record, document_id: 'new', base_version: 1 }));
+      }
+      return value;
+    };
+    expect(resumeUnconfirmed(tabA, 'doc', 1)).toEqual({ session: null, moved: true });
+    expect(keys(tabA)).toEqual([key]);
   });
 });

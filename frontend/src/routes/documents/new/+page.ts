@@ -63,12 +63,18 @@ export const load: PageLoad = async ({ fetch, parent, url }): Promise<NewDocumen
   if (replies.some((r) => isMemberConflict(r.response.status, r.error))) {
     return { ...empty, error: MEMBER_CONFLICT_NOTICE, memberConflict: true, refused: true };
   }
-  if (source?.response.status === 404) return { ...empty, notFound: true };
-  const failed = replies.find((r) => !r.response.ok || !r.data);
+  // An ended session outranks any other failure, whichever read reports it.
+  const ended = replies.find((r) => r.response.status === 401);
+  if (!ended && source?.response.status === 404) return { ...empty, notFound: true };
+  const failed = ended ?? replies.find((r) => !r.response.ok || !r.data);
   if (failed) {
     const what = failed === profile ? 'your profile' : 'the resume to copy';
     const { status } = failed.response;
-    return { ...empty, error: `Could not load ${what} (HTTP ${status}).`, refused: status === 401 };
+    return {
+      ...empty,
+      error: `Could not load ${what} (HTTP ${status}).`,
+      refused: ended !== undefined
+    };
   }
   return { ...empty, profile: profile.data!, source: source?.data ?? null };
 };

@@ -564,11 +564,76 @@ for (const refusal of [
       { times: 1 }
     );
     await page.evaluate(() => Object.assign(window, { beforeReload: true }));
+    const reloaded = page.waitForEvent('load');
 
     await page.getByRole('button', { name: `Open ${name} draft, Copy of v1` }).click();
 
-    await expect.poll(() => page.evaluate(() => 'beforeReload' in window)).toBe(false);
+    // The reload, not the client navigation before it, fires load.
+    await reloaded;
+    expect(await page.evaluate(() => 'beforeReload' in window)).toBe(false);
     expect(await draftCount(page)).toBe(1);
+    guards.assertClean();
+  });
+}
+
+test('saving mine keeps an older draft whose job description was not chosen', async ({
+  page
+}, testInfo) => {
+  const guards = await guard(page);
+  const id = await ownResume(page, `Unchosen ${testInfo.project.name}`);
+  await edit(page, 'Mine');
+  await editorOf(page).getByLabel('Job description').fill('Typed back then');
+  await page.reload();
+  await rewriteDraft(page, { opened_jd_text: undefined });
+  await saveElsewhere(page, id, 'Agent', 'From the agent');
+  await page.reload();
+  await page.getByRole('button', { name: /^Open Mine/ }).click();
+  await editorOf(page).getByRole('button', { name: 'Save' }).click();
+
+  await dialog(page).getByRole('button', { name: 'Save Mine as v3' }).click();
+
+  await expect(page.getByTestId('save-status')).toHaveText('Saved as revision 3.');
+  await page.reload();
+  await page.getByRole('button', { name: /^Open Mine, Edit of v1/ }).click();
+  await expect(page.getByTestId('kept-jd')).toContainText('Typed back then');
+  guards.assertClean();
+});
+
+const profileRoute = '**/api/v1/profile';
+for (const failing of [
+  { name: 'the source is missing and the profile says 401', source: 404, profile: 401 },
+  { name: 'the profile fails and the source says 401', source: 401, profile: 503 }
+]) {
+  test(`opening a copy draft reloads the page when ${failing.name}`, async ({ page }, testInfo) => {
+    const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+      allowedConsoleErrors: [...expectedErrors, /status of (404|503)/]
+    });
+    const name = `Masked ${failing.profile} ${testInfo.project.name}`;
+    const id = await ownResume(page, name);
+    await page.getByTestId('copy-resume').click();
+    await titleOf(page).fill(`${name} draft`);
+    await page.goto(`${getBaseURL()}/documents/new`);
+    await expect(rows(page).first()).toBeVisible();
+    for (const [url, status] of [
+      [`**/api/v1/documents/${id}?version=1`, failing.source],
+      [profileRoute, failing.profile]
+    ] as const) {
+      await page.route(
+        url,
+        (route) => route.fulfill({ status, json: { code: 'x', message: 'x' } }),
+        {
+          times: 1
+        }
+      );
+    }
+    await page.evaluate(() => Object.assign(window, { beforeReload: true }));
+    const reloaded = page.waitForEvent('load');
+
+    await page.getByRole('button', { name: `Open ${name} draft, Copy of v1` }).click();
+
+    // The reload, not the client navigation before it, fires load.
+    await reloaded;
+    expect(await page.evaluate(() => 'beforeReload' in window)).toBe(false);
     guards.assertClean();
   });
 }
