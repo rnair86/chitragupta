@@ -5,10 +5,13 @@
 
   let {
     section,
+    flagged,
     onEdit,
     onType
   }: {
     section: SectionRow;
+    // Keys of the units the last save was refused for.
+    flagged: Set<string>;
     onEdit: (edit: Edit) => void;
     // Typing in one box, named by its key, is a single undo step.
     onType: (key: string, edit: Edit) => void;
@@ -156,7 +159,20 @@
   </div>
 {/snippet}
 
-<section class="panel section" aria-label="{section.name} section" data-testid="editor-section">
+{#snippet badges(removed: boolean, changed: boolean)}
+  {#if removed}
+    <p><span class="status-badge status-badge--degraded">Removed from profile</span></p>
+  {/if}
+  {#if changed}
+    <p><span class="status-badge status-badge--degraded">Changed on your profile</span></p>
+  {/if}
+{/snippet}
+
+<section
+  class={['panel section', { flagged: flagged.has(`title:${section.id}`) }]}
+  aria-label="{section.name} section"
+  data-testid="editor-section"
+>
   <div class="head">
     <label class="check-row name">
       <input type="checkbox" checked={section.included} onchange={(event) => toggle(event, {})} />
@@ -165,7 +181,7 @@
     {#if section.included}{@render moveButtons(`${section.name} section`, section, {})}{/if}
   </div>
   {#if section.hidden}<p class="field-hint">Hidden on your profile.</p>{/if}
-  {#if section.removed}<p class="field-hint">No longer in your profile.</p>{/if}
+  {@render badges(section.removed, flagged.has(`title:${section.id}`))}
 
   {#if section.included}
     {const titleId = $derived(`title-${section.id}`)}
@@ -207,7 +223,10 @@
         {const label = $derived(
           entry.subtitle ? `${entry.heading} · ${entry.subtitle}` : entry.heading
         )}
-        <li class="entry" data-testid="editor-entry">
+        <li
+          class={['entry', { flagged: flagged.has(`entry:${entry.id}`) }]}
+          data-testid="editor-entry"
+        >
           <div class="head">
             <label class="check-row name">
               <input
@@ -220,7 +239,7 @@
             {#if entry.included}{@render moveButtons(label, entry, { entryId: entry.id })}{/if}
           </div>
           {#if entry.dates}<p class="dates">{entry.dates}</p>{/if}
-          {#if entry.removed}<p class="field-hint">No longer in your profile.</p>{/if}
+          {@render badges(entry.removed, flagged.has(`entry:${entry.id}`))}
 
           {#if entry.included}
             {#if entry.compact}
@@ -409,6 +428,10 @@
     padding: var(--space-3) var(--space-4);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
+  }
+
+  .flagged {
+    border-color: var(--status-degraded-border);
   }
 
   .highlight {

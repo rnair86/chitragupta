@@ -19,22 +19,32 @@
     undo,
     type DraftState,
     type Edit,
-    type ResumeContent
+    type ResumeContent,
+    type Unit
   } from './draft-state.ts';
   import {
     afterSave,
     describeUnit,
+    editAll,
     editDraft,
     editorRows,
     hasErrors,
     introductionValues,
-    isSourceConflict,
     isStaleVersion,
     titleError
   } from './editor-view.ts';
   import { isRefused, leaveRefused } from '../api/refused.svelte.ts';
   import { isAccountRefused } from '../history/refusal.ts';
   import { documentSender, SaveController, type SaveResult } from './save-controller.ts';
+  import {
+    conflictRows,
+    droppedUnderSave,
+    reviewRows,
+    unresolvedDrops,
+    type Drop,
+    type ReviewRow
+  } from './profile-changes.ts';
+  import ProfileChangesPanel from './ProfileChangesPanel.svelte';
   import SectionEditor from './SectionEditor.svelte';
 
   let {
@@ -67,6 +77,7 @@
     title: string;
     body: string;
     action?: { label: string; run: () => void };
+    items?: string[];
   };
 
   // The editor keeps the revision it was opened on; later page data does not replace it.
@@ -150,6 +161,13 @@
 
   const rows = $derived(editorRows(draft, live));
   const introduction = $derived(introductionValues(draft, live));
+  const changes = $derived(reviewRows(draft, live));
+  // What the last save was refused for.
+  let conflicts = $state.raw<ReviewRow[]>([]);
+  // Highlights lost from the profile while a save was out. Saving waits for an answer on them.
+  let lost = $state.raw<Drop[]>([]);
+  const drops = $derived(unresolvedDrops(draft, live, lost));
+  const flagged = $derived(new Set(conflicts.map((c) => c.key)));
   const dirty = $derived(isDirty(draft));
   const invalid = $derived(hasErrors(draft, rows));
   // A new or copied resume can be saved as it stands.
@@ -162,7 +180,9 @@
   // would create a second resume if it were sent again.
   let leftFor = $state<string | null>(null);
   // A stored request is replayed as it is, whatever is on screen now.
-  const canSave = $derived(!busy && !unread && !leftFor && (pending || (unsaved && !invalid)));
+  const canSave = $derived(
+    !busy && !unread && !leftFor && (pending || (unsaved && !invalid && drops.length === 0))
+  );
   let titleInput: HTMLInputElement;
   // Set once the member has left, so a late reply cannot move them.
   let left = false;
@@ -200,6 +220,24 @@
   }
 
   const type = (key: string, edit: Edit) => change(edit, key);
+
+  function applyAll(edits: Edit[]) {
+    typingKey = undefined;
+    commit(editAll(draft, edits, live));
+  }
+
+  const take = (units: Unit[]) => applyAll(units.map((unit) => ({ type: 'refresh', ...unit })));
+
+  const dropHighlights = () =>
+    applyAll(
+      drops.map(({ sectionId, entryId, highlightId }) => ({
+        type: 'toggle',
+        sectionId,
+        entryId,
+        highlightId,
+        on: false
+      }))
+    );
 
   function step(move: typeof undo) {
     typingKey = undefined;
@@ -332,6 +370,27 @@
         password: 'Change your password in another tab, then Save.'
       }[result.reason];
       message = { kind: 'warning', title: 'Save not confirmed', body };
+    } else if (result.kind === 'conflict') {
+      const { fields, body } = result;
+      // Named before the reread, while the rows still show what was sent.
+      const names = new Map(fields.map((f) => [f, describeUnit(f, body, rows)]));
+      const profileRead = await reloadProfile();
+      if (profileRead === 'refused') return;
+      const read = profileRead === 'read';
+      if (read) {
+        conflicts = conflictRows(body, live, fields, (f) => names.get(f)!);
+        const found = droppedUnderSave(body, live, (f) => describeUnit(f, body, rows));
+        const again = new Set(found.map((d) => d.highlightId));
+        lost = [...lost.filter((d) => !again.has(d.highlightId)), ...found];
+      }
+      message = {
+        kind: 'warning',
+        title: 'Your profile changed',
+        body: read
+          ? 'Nothing was saved. Review these items, then Save again, or uncheck them.'
+          : 'Nothing was saved, and your profile could not be reread. Save again to retry.',
+        items: [...names.values()]
+      };
     } else if (result.kind === 'rejected') {
       const { status: code, error, body } = result;
       if (isStaleVersion(code, error)) {
@@ -340,20 +399,6 @@
           title: 'This resume changed elsewhere',
           body: 'A newer revision exists, so nothing was saved. Reloading drops the edits shown here.',
           action: discardAndReload
-        };
-      } else if (isSourceConflict(code, error)) {
-        const units = (error?.details ?? [])
-          .map((d) => describeUnit(d.field ?? '', body, rows))
-          .join(', ');
-        const profileRead = await reloadProfile();
-        if (profileRead === 'refused') return;
-        message = {
-          kind: 'warning',
-          title: 'Your profile changed',
-          body:
-            profileRead === 'read'
-              ? `Nothing was saved. Review ${units}, then Save again.`
-              : 'Nothing was saved, and your profile could not be reread. Save again to retry.'
         };
       } else {
         const details = (error?.details ?? [])
@@ -377,6 +422,7 @@
     busy = true;
     typingKey = undefined;
     message = null;
+    conflicts = [];
     status = 'Saving…';
     const shown = onSave();
     const request = controller.save(draft, live);
@@ -406,6 +452,8 @@
 
 <!-- Inert once left: the next page is loading, and anything typed here would be lost with it. -->
 <div class="editor" data-testid="resume-editor" inert={leftFor !== null}>
+  <ProfileChangesPanel {changes} {conflicts} {drops} onTake={take} onDrop={dropHighlights} />
+
   <section class="panel group" aria-labelledby="details-heading">
     <h2 id="details-heading">Details</h2>
     <label class="field">
@@ -461,8 +509,14 @@
     </label>
   </section>
 
-  <section class="panel group" aria-labelledby="introduction-heading">
+  <section
+    class={['panel group', { flagged: flagged.has('introduction') }]}
+    aria-labelledby="introduction-heading"
+  >
     <h2 id="introduction-heading">Introduction</h2>
+    {#if introduction.missingVariant}
+      <p><span class="status-badge status-badge--degraded">Removed from profile</span></p>
+    {/if}
     <label class="field">
       <span class="field-label">Introduction</span>
       <select
@@ -520,7 +574,7 @@
   </section>
 
   {#each rows as section (section.id)}
-    <SectionEditor {section} onEdit={change} onType={type} />
+    <SectionEditor {section} {flagged} onEdit={change} onType={type} />
   {/each}
 
   <div class="bar">
@@ -557,11 +611,13 @@
     </div>
     <p class="field-hint" role="status" data-testid="save-status">
       {status ||
-        (invalid && showErrors
-          ? 'Fix the marked fields to save.'
-          : dirty
-            ? 'You have unsaved changes.'
-            : '')}
+        (drops.length > 0
+          ? 'Resolve the deleted highlights to save.'
+          : invalid && showErrors
+            ? 'Fix the marked fields to save.'
+            : dirty
+              ? 'You have unsaved changes.'
+              : '')}
     </p>
     {#if message}
       <Notice
@@ -573,7 +629,14 @@
         onAction={message.action?.run}
         secondaryLabel={onCreated && pending && !busy ? discardUnconfirmed.label : undefined}
         onSecondary={discardUnconfirmed.run}
-      />
+      >
+        {#if message.items}
+          <ul class="conflicts">
+            <!-- Keyed by place: two entries can share a name. -->
+            {#each message.items as item, i (i)}<li>{item}</li>{/each}
+          </ul>
+        {/if}
+      </Notice>
     {/if}
     {#if autosaveOff}
       <Notice
@@ -632,6 +695,18 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
     gap: var(--space-4);
+  }
+
+  .flagged {
+    border-color: var(--status-degraded-border);
+  }
+
+  /* A long list scrolls inside the sticky footer. */
+  .conflicts {
+    max-height: 6rem;
+    margin: 0;
+    padding-left: var(--space-4);
+    overflow-y: auto;
   }
 
   .group h2 {
