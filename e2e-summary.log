@@ -1,0 +1,13 @@
+Full local run at 3bf3d25 plus two comment edits: playwright test --workers=2
+  466 passed, 3 failed, 1 skipped (10.8m)
+  FAILED [chromium] history.spec.ts:251 desktop: retries a failed first load and a failed Load older without losing pages
+  FAILED [chromium] profile.spec.ts:1384 a skill marked featured on create stays featured after a reload
+  FAILED [chromium] profile.spec.ts:1416 other entry types show no flag toggle and send no flag
+Repeat of those three: --workers=1 --repeat-each=2
+  16 passed (1.2m)
+The three failures were not compared against main.
+
+At a43296d (one e2e test added):
+  playwright test document-history --workers=2: 62 passed
+  two comparison reads test with the reload-once guard removed: chromium failed (Expected 1, Received 2), webkit passed
+  pnpm check, pnpm lint, pnpm test --coverage: pass, 468 unit tests
