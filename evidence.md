@@ -15,3 +15,13 @@
 | CR2 | Late compare read during Save Mine | Dialog stays closed | As expected (test only) | pass |
 | CR3 | Draft without opened_jd_text | Newer job description kept; draft's offered | As expected | pass |
 | SE2 | 401 or member 409 while opening a copy draft | Page reloads; draft stays | As expected (test only) | pass |
+
+## Run at 6e7481f (clean)
+
+draft-recovery spec on chromium and webkit (46 passed); a temporary copy with screenshots, chromium (23 passed). AC1-AC4, SE1, CR1, CR2, CR3 and SE2 were rerun by these and pass.
+
+| Criterion | Scenario | Expected | Observed | Status |
+|---|---|---|---|---|
+| CR4 | Save Mine without choosing the offered job description | The original draft and its text stay | As expected after reload (2026-12-26T-head-6e7481f/cr4-kept-after-save-mine.png) | pass |
+| CR5 | Unconfirmed copy moved by another tab between lookup and fork | Not resumed, nothing forked | As expected (unit test in storage.test.ts) | pass (unit only) |
+| SE4 | Source 404 with profile 401; profile 503 with source 401 | Page reloads | As expected (test only) | pass |
