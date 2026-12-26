@@ -15,3 +15,10 @@
 
 The before log covers the browser tests; the three matching unit tests also failed before the fix.
 Not checked: real iOS Safari. Chrome DevTools MCP and Playwright MCP were unavailable, so the Playwright library drove the browsers.
+
+## Run 3: after merging CHIT-106
+
+- Revision: `4f1ee6598b9f6c8a992804f665bb736f1757aceb` (clean), Docker image built from it, same environment and script.
+- AC1 to AC3 pass again in all three browser setups: run3/proof.log, run3/webkit-mobile-busy.png.
+- No export after a refused or held save: browser test "Download PDF exports nothing after a refused or held save", run3/e2e-docker.log.
+- Full browser suite: 389 passed, 1 skipped.

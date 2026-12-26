@@ -1,0 +1,48 @@
+
+== chromium-desktop 1280x800 light
+new resume has editor Download PDF: 0
+header Download PDF while editing: 0
+layout: button 132x44, overflow 0
+AC1 dirty, real export: ["POST revisions  -> 200","POST export {\"version\":2} -> 200","GET /dl/<token> -> 200 application/pdf"]
+503 status: Saved as revision 3. | notice: PDF download failed  The PDF builder is busy. Try again in 3 seconds.  Retry Export
+500 status: Saved as revision 3. | notice: PDF download failed  The PDF took too long to build. Try again in a moment.  Retry Export
+AC3 save once, export x3: ["POST revisions  -> 200","POST export {\"version\":3} -> 503","POST export {\"version\":3} -> 500","POST export {\"version\":3} -> 200","GET /dl/<token> -> 200 application/pdf"]
+stale notice: This resume changed elsewhere  A newer revision exists, so nothing was saved. Reloading drops the edits shown here.  Discard Edits And Reload
+draft kept: Proof chromium-desktop stale
+AC2 head conflict (no export expected): ["POST revisions  -> 409"]
+second-tab sign in: 200
+editor after member refusal: 0 | url /admin
+AC2 member mismatch (no export expected): ["POST revisions  -> 409"]
+console errors: ["Failed to load resource: the server responded with a status of 401 (Unauthorized)","Failed to load resource: the server responded with a status of 503 (Service Unavailable)","Failed to load resource: the server responded with a status of 500 (Internal Server Error)","Failed to load resource: the server responded with a status of 409 (Conflict)","Failed to load resource: the server responded with a status of 409 (Conflict)"]
+
+== chromium-mobile-dark 390x844 dark
+new resume has editor Download PDF: 0
+header Download PDF while editing: 0
+layout: button 358x44, overflow 0
+AC1 dirty, real export: ["POST revisions  -> 200","POST export {\"version\":2} -> 200","GET /dl/<token> -> 200 application/pdf"]
+503 status: Saved as revision 3. | notice: PDF download failed  The PDF builder is busy. Try again in 3 seconds.  Retry Export
+500 status: Saved as revision 3. | notice: PDF download failed  The PDF took too long to build. Try again in a moment.  Retry Export
+AC3 save once, export x3: ["POST revisions  -> 200","POST export {\"version\":3} -> 503","POST export {\"version\":3} -> 500","POST export {\"version\":3} -> 200","GET /dl/<token> -> 200 application/pdf"]
+stale notice: This resume changed elsewhere  A newer revision exists, so nothing was saved. Reloading drops the edits shown here.  Discard Edits And Reload
+draft kept: Proof chromium-mobile-dark stale
+AC2 head conflict (no export expected): ["POST revisions  -> 409"]
+second-tab sign in: 200
+editor after member refusal: 0 | url /admin
+AC2 member mismatch (no export expected): ["POST revisions  -> 409"]
+console errors: ["Failed to load resource: the server responded with a status of 401 (Unauthorized)","Failed to load resource: the server responded with a status of 503 (Service Unavailable)","Failed to load resource: the server responded with a status of 500 (Internal Server Error)","Failed to load resource: the server responded with a status of 409 (Conflict)","Failed to load resource: the server responded with a status of 409 (Conflict)"]
+
+== webkit-mobile 390x844 light
+new resume has editor Download PDF: 0
+header Download PDF while editing: 0
+layout: button 358x44, overflow 0
+AC1 dirty, real export: ["POST revisions  -> 200","POST export {\"version\":2} -> 200","GET /dl/<token> -> 200 application/pdf","GET /dl/<token> -> 200 application/pdf"]
+503 status: Saved as revision 3. | notice: PDF download failed  The PDF builder is busy. Try again in 3 seconds.  Retry Export
+500 status: Saved as revision 3. | notice: PDF download failed  The PDF took too long to build. Try again in a moment.  Retry Export
+AC3 save once, export x3: ["POST revisions  -> 200","POST export {\"version\":3} -> 503","POST export {\"version\":3} -> 500","POST export {\"version\":3} -> 200","GET /dl/<token> -> 200 application/pdf","GET /dl/<token> -> 200 application/pdf"]
+stale notice: This resume changed elsewhere  A newer revision exists, so nothing was saved. Reloading drops the edits shown here.  Discard Edits And Reload
+draft kept: Proof webkit-mobile stale
+AC2 head conflict (no export expected): ["POST revisions  -> 409"]
+second-tab sign in: 200
+editor after member refusal: 0 | url /admin
+AC2 member mismatch (no export expected): ["POST revisions  -> 409"]
+console errors: ["Failed to load resource: the server responded with a status of 401 (Unauthorized)","Failed to load resource: the server responded with a status of 503 (Service Unavailable)","Failed to load resource: the server responded with a status of 500 (Internal Server Error)","Failed to load resource: the server responded with a status of 409 (Conflict)","Failed to load resource: the server responded with a status of 409 (Conflict)"]
