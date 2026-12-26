@@ -2,18 +2,23 @@
   import { tick } from 'svelte';
   import '../profile/confirm-dialog.css';
   import type { Unit } from './draft-state.ts';
-  import type { ReviewRow } from './profile-changes.ts';
+  import type { Drop, ReviewRow } from './profile-changes.ts';
 
   let {
     changes,
     conflicts,
-    onTake
+    drops,
+    onTake,
+    onDrop
   }: {
     // What the profile has that this resume does not, with the units that can be taken.
     changes: ReviewRow[];
     // What a refused save reported, shown until the next save.
     conflicts: ReviewRow[];
     onTake: (units: Unit[]) => void;
+    // Highlights deleted while a save was out, which block saving until dropped.
+    drops: Drop[];
+    onDrop: () => void;
   } = $props();
 
   // Keeps the panel, and the focus on it, once the last change is taken.
@@ -31,6 +36,13 @@
   async function apply(units: Unit[]) {
     took = true;
     onTake(units);
+    await tick();
+    summary?.focus();
+  }
+
+  async function drop() {
+    took = true;
+    onDrop();
     await tick();
     summary?.focus();
   }
@@ -90,8 +102,25 @@
   {/if}
 {/snippet}
 
-{#if changes.length > 0 || conflicts.length > 0 || took}
+{#if changes.length > 0 || conflicts.length > 0 || drops.length > 0 || took}
   <section class="panel review" aria-label="Profile changes" data-testid="profile-changes">
+    {#if drops.length > 0}
+      <div class="row drops" data-testid="profile-drops">
+        <h2>Deleted while you were saving</h2>
+        <p>
+          These highlights are no longer in your profile. Nothing has been removed from this draft.
+          Drop them to save, or uncheck their entry.
+        </p>
+        <ul class="texts">
+          {#each drops as highlight (highlight.highlightId)}
+            <li>{highlight.label}: {highlight.text}{highlight.edited ? ' (your wording)' : ''}</li>
+          {/each}
+        </ul>
+        <button type="button" class="button button--danger-solid" onclick={drop}>
+          Drop Highlights
+        </button>
+      </div>
+    {/if}
     {#if conflicts.length > 0}
       <h2>Changed since you loaded it</h2>
       <ul class="rows" data-testid="profile-conflicts">
@@ -200,6 +229,18 @@
   summary .field-hint {
     margin-left: var(--space-2);
     color: inherit;
+  }
+
+  .drops {
+    align-items: flex-start;
+    margin-bottom: var(--space-3);
+    border-color: var(--status-degraded-border);
+  }
+
+  .drops .button--danger-solid {
+    border-color: var(--status-error);
+    background-color: var(--status-error);
+    color: var(--bg-surface);
   }
 
   .all {

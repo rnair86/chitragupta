@@ -391,6 +391,11 @@ export function editDraft(
   return merge && next !== state ? { ...next, past: state.past } : next;
 }
 
+// Several edits made by one press are one undo step.
+export function editAll(state: DraftState, edits: Edit[], profile: ProfileData): DraftState {
+  return edits.reduce((next, edit, i) => editDraft(next, edit, profile, i > 0), state);
+}
+
 // Moves the editor onto the revision a save created. With nothing edited since, the draft is
 // reopened from it; newer edits stay, now measured against it.
 export function afterSave(

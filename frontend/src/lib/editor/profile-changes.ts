@@ -12,6 +12,7 @@ import {
   entryNeedsRefresh,
   highlightsOf,
   introductionNeedsRefresh,
+  keptHighlights,
   liveEntry,
   liveSection,
   titleNeedsRefresh,
@@ -429,5 +430,56 @@ export function conflictRows(
       }
     }
     return row(key, label(field), { lines });
+  });
+}
+
+// A highlight a refused save had sent that the profile no longer holds.
+export type Drop = {
+  sectionId: string;
+  entryId: string;
+  highlightId: string;
+  text: string;
+  edited: boolean;
+  label: string;
+};
+
+export function droppedUnderSave(
+  body: SaveBody,
+  profile: ProfileData,
+  label: (field: string) => string
+): Drop[] {
+  return body.content.sections.flatMap((section, i) =>
+    section.entries.flatMap((entry, j) => {
+      const live = liveEntry(profile, entry.entry_id);
+      if (!entry.expected_entry || !live) return [];
+      const kept = new Set(highlightsOf(live.entry.data).map((h) => h.id));
+      const sent = new Map(highlightsOf(entry.expected_entry.data).map((h) => [h.id, h.text]));
+      const own = new Map(entry.highlight_overrides?.map((h) => [h.id, h.text]));
+      return (entry.highlight_ids ?? [])
+        .filter((id) => !kept.has(id))
+        .map((id) => ({
+          sectionId: section.section_id,
+          entryId: entry.entry_id,
+          highlightId: id,
+          text: own.get(id) ?? sent.get(id)!,
+          edited: own.has(id),
+          label: label(`content.sections[${i}].entries[${j}]`)
+        }));
+    })
+  );
+}
+
+// Those a save would still leave off without being asked. The draft still selects them.
+export function unresolvedDrops(state: DraftState, profile: ProfileData, drops: Drop[]): Drop[] {
+  const entries = state.draft.sections
+    .filter((s) => s.included)
+    .flatMap((s) => s.entries.filter((e) => e.included));
+  return drops.filter((drop) => {
+    const entry = entries.find((e) => e.id === drop.entryId);
+    return (
+      entry !== undefined &&
+      entry.highlightIds.includes(drop.highlightId) &&
+      !keptHighlights(state, profile, entry)(drop.highlightId)
+    );
   });
 }

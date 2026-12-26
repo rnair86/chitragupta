@@ -242,3 +242,39 @@ test('lists two refused entries that share a heading', async ({ page }, testInfo
   await expect(editor.getByTestId('save-notice').getByRole('listitem')).toHaveCount(2);
   guards.assertClean();
 });
+
+// The profile loses a highlight after the editor took the entry and before the save lands.
+test('a highlight deleted under a save is not dropped until the member says so', async ({
+  page
+}, testInfo) => {
+  const guards = await guard(page);
+  const member = await setUp(page, name(testInfo.project.name, 'd'));
+  await member.change({ position: 'Principal Engineer' });
+  await member.edit();
+
+  const editor = page.getByTestId('resume-editor');
+  await editor.getByRole('button', { name: /^Take change/ }).click();
+  await editor.getByRole('textbox', { name: 'Highlight 1' }).fill('My own pipeline line');
+  await member.change({
+    position: 'Principal Engineer',
+    highlights: [member.entry.data.highlights[1]]
+  });
+  const save = editor.getByRole('button', { name: 'Save' });
+  await save.click();
+  await expect(editor.getByTestId('save-notice')).toContainText('Your profile changed');
+
+  const drops = editor.getByTestId('profile-drops');
+  await expect(drops).toContainText('My own pipeline line');
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+  await expect(editor.getByTestId('save-status')).toContainText('deleted highlights');
+
+  await drops.getByRole('button', { name: 'Drop Highlights' }).click();
+  await expect(drops).toHaveCount(0);
+  // Dropping is an edit like any other, so undoing it blocks the save again.
+  await editor.getByRole('button', { name: 'Undo' }).click();
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+  await editor.getByRole('button', { name: 'Redo' }).click();
+  await save.click();
+  await expect(editor.getByTestId('save-status')).toContainText('Saved as revision 2.');
+  guards.assertClean();
+});

@@ -25,6 +25,7 @@
   import {
     afterSave,
     describeUnit,
+    editAll,
     editDraft,
     editorRows,
     hasErrors,
@@ -35,7 +36,14 @@
   import { isRefused, leaveRefused } from '../api/refused.svelte.ts';
   import { isAccountRefused } from '../history/refusal.ts';
   import { documentSender, SaveController, type SaveResult } from './save-controller.ts';
-  import { conflictRows, reviewRows, type ReviewRow } from './profile-changes.ts';
+  import {
+    conflictRows,
+    droppedUnderSave,
+    reviewRows,
+    unresolvedDrops,
+    type Drop,
+    type ReviewRow
+  } from './profile-changes.ts';
   import ProfileChangesPanel from './ProfileChangesPanel.svelte';
   import SectionEditor from './SectionEditor.svelte';
 
@@ -156,6 +164,9 @@
   const changes = $derived(reviewRows(draft, live));
   // What the last save was refused for.
   let conflicts = $state.raw<ReviewRow[]>([]);
+  // Highlights lost from the profile while a save was out. Saving waits for an answer on them.
+  let lost = $state.raw<Drop[]>([]);
+  const drops = $derived(unresolvedDrops(draft, live, lost));
   const flagged = $derived(new Set(conflicts.map((c) => c.key)));
   const dirty = $derived(isDirty(draft));
   const invalid = $derived(hasErrors(draft, rows));
@@ -169,7 +180,9 @@
   // would create a second resume if it were sent again.
   let leftFor = $state<string | null>(null);
   // A stored request is replayed as it is, whatever is on screen now.
-  const canSave = $derived(!busy && !unread && !leftFor && (pending || (unsaved && !invalid)));
+  const canSave = $derived(
+    !busy && !unread && !leftFor && (pending || (unsaved && !invalid && drops.length === 0))
+  );
   let titleInput: HTMLInputElement;
   // Set once the member has left, so a late reply cannot move them.
   let left = false;
@@ -208,16 +221,23 @@
 
   const type = (key: string, edit: Edit) => change(edit, key);
 
-  // Taking several changes is one undo step.
-  function take(units: Unit[]) {
+  function applyAll(edits: Edit[]) {
     typingKey = undefined;
-    commit(
-      units.reduce(
-        (next, unit, i) => editDraft(next, { type: 'refresh', ...unit }, live, i > 0),
-        draft
-      )
-    );
+    commit(editAll(draft, edits, live));
   }
+
+  const take = (units: Unit[]) => applyAll(units.map((unit) => ({ type: 'refresh', ...unit })));
+
+  const dropHighlights = () =>
+    applyAll(
+      drops.map(({ sectionId, entryId, highlightId }) => ({
+        type: 'toggle',
+        sectionId,
+        entryId,
+        highlightId,
+        on: false
+      }))
+    );
 
   function step(move: typeof undo) {
     typingKey = undefined;
@@ -357,7 +377,12 @@
       const profileRead = await reloadProfile();
       if (profileRead === 'refused') return;
       const read = profileRead === 'read';
-      if (read) conflicts = conflictRows(body, live, fields, (f) => names.get(f)!);
+      if (read) {
+        conflicts = conflictRows(body, live, fields, (f) => names.get(f)!);
+        const found = droppedUnderSave(body, live, (f) => describeUnit(f, body, rows));
+        const again = new Set(found.map((d) => d.highlightId));
+        lost = [...lost.filter((d) => !again.has(d.highlightId)), ...found];
+      }
       message = {
         kind: 'warning',
         title: 'Your profile changed',
@@ -427,7 +452,7 @@
 
 <!-- Inert once left: the next page is loading, and anything typed here would be lost with it. -->
 <div class="editor" data-testid="resume-editor" inert={leftFor !== null}>
-  <ProfileChangesPanel {changes} {conflicts} onTake={take} />
+  <ProfileChangesPanel {changes} {conflicts} {drops} onTake={take} onDrop={dropHighlights} />
 
   <section class="panel group" aria-labelledby="details-heading">
     <h2 id="details-heading">Details</h2>
@@ -586,11 +611,13 @@
     </div>
     <p class="field-hint" role="status" data-testid="save-status">
       {status ||
-        (invalid && showErrors
-          ? 'Fix the marked fields to save.'
-          : dirty
-            ? 'You have unsaved changes.'
-            : '')}
+        (drops.length > 0
+          ? 'Resolve the deleted highlights to save.'
+          : invalid && showErrors
+            ? 'Fix the marked fields to save.'
+            : dirty
+              ? 'You have unsaved changes.'
+              : '')}
     </p>
     {#if message}
       <Notice
