@@ -236,8 +236,8 @@ test('Discard stays offered while a resumed save goes unanswered again', async (
 
   answer = 'member';
   await save(page).click();
-  await expect(notice).toContainText('The active account could not be confirmed');
-  await expect(notice.getByRole('button', { name: 'Reload' })).toBeVisible();
+  // A refused account reloads the page; Discard is offered once it has read the member again.
+  await expect(notice).toContainText('An earlier save was not confirmed');
   await discard.click();
   await expect(titleInput(page)).toHaveValue('');
   await openNew(page);

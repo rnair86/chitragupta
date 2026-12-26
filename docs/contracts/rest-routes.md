@@ -27,7 +27,7 @@
 X-Chitragupta-Member: 01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e60
 ```
 
-* **Member check in the SPA:** the client keeps the `id` from `GET /auth/me` (or login) and sends it on all later calls. A refused read puts nothing into page state or local drafts and shows the account-confirmation notice. A layout reload that finds a different member clears page state.
+* **Member check in the SPA:** the client keeps the `id` from `GET /auth/me` (or login) and sends it on all later calls. A refused read puts nothing into page state or local drafts and shows the account-confirmation notice. On a saved or new resume, a refused compare, restore, export or save (this 409, or 401) instead removes the whole page and reloads it, keeping stored drafts under their member. A layout reload that finds a different member clears page state.
 * **Cross-origin:** every state-changing route (`POST`, `PUT`, `PATCH`, `DELETE`) is wrapped by `net/http.CrossOriginProtection`; a failure is 403 `forbidden`. Requests with neither `Origin` nor `Sec-Fetch-Site` are allowed.
 * **Host:** `Host` must match `APP_BASE_URL` on every route here; a mismatch is 421 `misdirected_request`.
 * **Order of rejection:** Host, cross-origin, authentication, member check, gate, role, body and validation, business rules (`errors.v1.md` section 3).

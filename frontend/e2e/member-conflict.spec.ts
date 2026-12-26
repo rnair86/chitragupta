@@ -474,7 +474,7 @@ test.describe('member-mismatch refusals on writes', () => {
     guards.assertClean();
   });
 
-  test('document export shows the account notice with Reload', async ({ page }) => {
+  test('document export reloads the page after the refusal', async ({ page }) => {
     await mockApi(
       page,
       () => user(A, 'alice'),
@@ -489,8 +489,12 @@ test.describe('member-mismatch refusals on writes', () => {
       }
     );
     const guards = await open(page, '/documents/doc-1');
+    // No notice: the page drops what it holds and reads everything again.
+    const reloaded = page.waitForRequest((request) => request.resourceType() === 'document');
     await page.getByTestId('download-pdf').click();
-    await expectReload(page.getByTestId('export-error'));
+    await reloaded;
+    await expect(page.getByTestId('document-provenance')).toBeVisible();
+    await expect(page.getByTestId('export-error')).toHaveCount(0);
     guards.assertClean();
   });
 });

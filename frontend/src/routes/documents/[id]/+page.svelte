@@ -4,12 +4,16 @@
   import { page } from '$app/state';
   import ResumeEditor from '#lib/editor/ResumeEditor.svelte';
   import {
+    formatTime,
     parseResumeContent,
+    savedBy,
     type CustomValue,
     type ViewLink
   } from '#lib/documents/resume-view.ts';
+  import DocumentHistoryPanel from '#lib/documents/DocumentHistoryPanel.svelte';
+  import { isRefused, leaveRefused } from '#lib/api/refused.svelte.ts';
+  import { isAccountRefused } from '#lib/history/refusal.ts';
   import {
-    MEMBER_CONFLICT_NOTICE,
     createApiClient,
     isPasswordChangeGate,
     type DocumentView,
@@ -65,8 +69,32 @@
     if (!keep) editing = null;
   }
 
+  let resumeEditor = $state<ReturnType<typeof ResumeEditor> | null>(null);
+  // The editor stays mounted while closed, so it answers for both.
+  const unsavedEdits = (inMemory = false) =>
+    editor !== null && (resumeEditor?.hasUnsavedEdits(inMemory) ?? false);
+
   let navigations = 0;
-  beforeNavigate(() => {
+  beforeNavigate((navigation) => {
+    // A refused page is leaving, whatever it holds.
+    if (isRefused()) return;
+    // Another revision of this document keeps the editor.
+    const to = navigation.to;
+    const stays = to?.route.id === '/documents/[id]' && to.params?.id === page.params.id;
+    // Sign in and a required password change must not stop for drafts that are stored.
+    const forced = to?.route.id === '/login' || to?.route.id === '/change-password';
+    // An ended session redirects to sign in from inside a load, where nothing can stop it, so
+    // edits that exist only here are asked about before any load, another revision's included.
+    if (unsavedEdits(stays || forced)) {
+      const question = stays
+        ? 'Your edits are only in this tab and are lost if your session has ended. Continue?'
+        : 'Leave and lose your unsaved edits?';
+      // Leaving the app gets the browser's own prompt, which cancel() asks for.
+      if (navigation.willUnload || !window.confirm(question)) {
+        navigation.cancel();
+        return;
+      }
+    }
     navigations += 1;
   });
 
@@ -90,11 +118,6 @@
     closeEditor(false);
     await goto(resolve('/documents/[id]', { id: page.params.id! }), { refreshAll: true });
   }
-
-  const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short'
-  });
 
   let exporting = $state(false);
   let exportError = $state<string | null>(null);
@@ -126,7 +149,10 @@
         params: { path: { document_id: view.document.id } },
         body: { version: view.revision.version }
       });
-      if (mine !== attempt) return;
+      // A refusal counts even for an export the page has since moved on from.
+      if (isAccountRefused(response.status, error)) return leaveRefused();
+      // A link answered after a refusal is never redeemed.
+      if (mine !== attempt || isRefused()) return;
       if (isPasswordChangeGate(response.status, error)) {
         await goto(resolve('/change-password'));
         return;
@@ -135,7 +161,15 @@
         exportError = formatExportError(response.status, error);
         return;
       }
-      window.location.assign(link.download_url);
+      if (!unsavedEdits()) {
+        window.location.assign(link.download_url);
+        return;
+      }
+      // Opening the PDF here would leave the page, so it is saved as a file instead.
+      const file = document.createElement('a');
+      file.href = link.download_url;
+      file.download = '';
+      file.click();
     } catch {
       if (mine === attempt) {
         exportError = 'Could not reach the server. Verify the service is running and try again.';
@@ -143,15 +177,6 @@
     } finally {
       if (mine === attempt) exporting = false;
     }
-  }
-
-  function formatTime(value: string): string {
-    return dateTimeFormat.format(new Date(value));
-  }
-
-  function savedBy(revision: { created_by: string; api_token_name: string | null }): string {
-    if (revision.created_by !== 'agent') return 'Saved by you';
-    return revision.api_token_name ? `Saved by ${revision.api_token_name}` : 'Saved by an agent';
   }
 </script>
 
@@ -259,11 +284,6 @@
         <div class="export-error-text">
           <p class="export-error-title">PDF download failed</p>
           <p data-testid="export-error-message">{exportError}</p>
-          {#if exportError === MEMBER_CONFLICT_NOTICE}
-            <button type="button" class="button" onclick={() => window.location.reload()}>
-              Reload
-            </button>
-          {/if}
         </div>
       </div>
     {/if}
@@ -346,30 +366,15 @@
     </article>
 
     <aside class="side">
-      <section class="panel" aria-labelledby="revisions-heading">
-        <h2 id="revisions-heading">Revisions</h2>
-        <ul class="revisions">
-          {#each view.revisions as revision (revision.id)}
-            <li>
-              <a
-                class="revision"
-                href="{resolve('/documents/[id]', {
-                  id: view.document.id
-                })}?version={revision.version}"
-                aria-current={revision.version === view.revision.version ? 'true' : undefined}
-              >
-                <span class="revision-title">
-                  Revision {revision.version}
-                  {#if revision.version === latest}<span class="latest">Latest</span>{/if}
-                </span>
-                <span>{savedBy(revision)}</span>
-                <time datetime={revision.created_at}>{formatTime(revision.created_at)}</time>
-              </a>
-            </li>
-          {/each}
-        </ul>
-        <p class="side-note">Saved revisions never change, even when your profile does.</p>
-      </section>
+      {#key view.document.id}
+        <DocumentHistoryPanel
+          memberId={data.memberId}
+          {view}
+          unsavedEdits={editor !== null}
+          onrestored={showSaved}
+          onrefresh={() => refreshAll()}
+        />
+      {/key}
 
       {#if view.document.jd_text}
         <details class="panel job">
@@ -386,6 +391,7 @@
   <div hidden={!editorOpen && view !== null}>
     {#key editor}
       <ResumeEditor
+        bind:this={resumeEditor}
         view={editor.view}
         profile={editor.profile}
         memberId={editor.memberId}
@@ -615,68 +621,10 @@
     margin: 0;
   }
 
-  .side h2,
   .job summary {
     font-family: var(--font-display);
     font-size: 1rem;
     font-weight: 600;
-  }
-
-  .revisions {
-    margin: var(--space-3) 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-
-  .revision {
-    display: flex;
-    flex-direction: column;
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    color: var(--ink-secondary);
-    font-size: 0.8125rem;
-    text-decoration: none;
-    overflow-wrap: anywhere;
-    transition:
-      background-color 120ms ease-out,
-      border-color 120ms ease-out;
-  }
-
-  .revision:hover {
-    background-color: var(--bg-subtle);
-    color: var(--ink-primary);
-  }
-
-  .revision[aria-current='true'] {
-    border-color: var(--accent);
-    background-color: var(--accent-soft);
-    color: var(--ink-primary);
-  }
-
-  .revision-title {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-2);
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--ink-primary);
-  }
-
-  .latest {
-    font-size: 0.75rem;
-    font-weight: 500;
-  }
-
-  .side-note {
-    font-size: 0.75rem;
-    color: var(--ink-secondary);
-  }
-
-  .job summary {
     min-height: 44px;
     padding-block: var(--space-3);
     cursor: pointer;

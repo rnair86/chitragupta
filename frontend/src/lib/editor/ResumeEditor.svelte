@@ -1,12 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import {
-    MEMBER_CONFLICT_NOTICE,
-    createApiClient,
-    isMemberConflict,
-    type DocumentView,
-    type ProfileData
-  } from '#lib/api/client.ts';
+  import { createApiClient, type DocumentView, type ProfileData } from '#lib/api/client.ts';
   import {
     browserStorage,
     dropRequest,
@@ -38,6 +32,8 @@
     isStaleVersion,
     titleError
   } from './editor-view.ts';
+  import { isRefused, leaveRefused } from '../api/refused.svelte.ts';
+  import { isAccountRefused } from '../history/refusal.ts';
   import { documentSender, SaveController, type SaveResult } from './save-controller.ts';
   import SectionEditor from './SectionEditor.svelte';
 
@@ -171,6 +167,12 @@
   // Set once the member has left, so a late reply cannot move them.
   let left = false;
 
+  // Edits or an unanswered save that leaving the page would lose. `inMemory` asks only about
+  // those that never reached storage.
+  export function hasUnsavedEdits(inMemory = false): boolean {
+    return (dirty || pending) && (!inMemory || session.unstored);
+  }
+
   onMount(() => {
     const stop = watchSignOut(opened.memberId, () => {
       session.discard();
@@ -244,19 +246,13 @@
     }
   };
 
-  const memberMessage: Message = {
-    kind: 'error',
-    title: 'Not saved',
-    body: MEMBER_CONFLICT_NOTICE,
-    action: { label: 'Reload', run: () => window.location.reload() }
-  };
-
-  async function reloadProfile(): Promise<'read' | 'member' | 'failed'> {
+  async function reloadProfile(): Promise<'read' | 'refused' | 'failed'> {
     try {
       const { data, error, response } = await client.GET('/api/v1/profile');
-      if (isMemberConflict(response.status, error)) {
-        message = memberMessage;
-        return 'member';
+      if (isRefused()) return 'refused';
+      if (isAccountRefused(response.status, error)) {
+        leaveRefused();
+        return 'refused';
       }
       if (data) live = data;
       return data ? 'read' : 'failed';
@@ -278,10 +274,8 @@
       const { data, error, response } = await client.GET('/api/v1/documents/{document_id}', {
         params: { path: { document_id: saved.documentId }, query: { version: saved.version } }
       });
-      if (isMemberConflict(response.status, error)) {
-        message = memberMessage;
-        return;
-      }
+      if (isRefused()) return;
+      if (isAccountRefused(response.status, error)) return leaveRefused();
       if (!data) {
         message = failed;
         return;
@@ -331,14 +325,10 @@
           .join(', ')}. Change or uncheck them, then Save.`
       };
     } else if (result.kind === 'retained') {
-      if (result.reason === 'member') {
-        message = memberMessage;
-        return;
-      }
+      if (result.reason === 'member' || result.reason === 'signed_out') return leaveRefused();
       const body = {
         offline: 'Could not reach the server. Save again to send the same changes.',
         server: 'The server could not finish the save. Save again to send the same changes.',
-        signed_out: 'Your session has ended. Sign in again in another tab, then Save.',
         password: 'Change your password in another tab, then Save.'
       }[result.reason];
       message = { kind: 'warning', title: 'Save not confirmed', body };
@@ -356,7 +346,7 @@
           .map((d) => describeUnit(d.field ?? '', body, rows))
           .join(', ');
         const profileRead = await reloadProfile();
-        if (profileRead === 'member') return;
+        if (profileRead === 'refused') return;
         message = {
           kind: 'warning',
           title: 'Your profile changed',

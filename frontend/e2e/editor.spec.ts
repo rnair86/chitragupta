@@ -314,22 +314,16 @@ test('an account switch refuses the save and keeps it pending', async ({ page },
   expect(login.status()).toBe(200);
 
   await editor.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByTestId('save-notice')).toContainText(
-    'The active account could not be confirmed.'
-  );
+  // The page reloads as the other account, with nothing of this one on it.
+  await expect(page.getByTestId('signed-in-user')).toHaveText(adminUsername);
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole('main').getByText(before.document.title)).toHaveCount(0);
   const pending = await page.evaluate(() =>
     Object.keys(localStorage)
       .filter((key) => key.startsWith('chitragupta.draft.'))
       .map((key) => JSON.parse(localStorage.getItem(key)!).pending_request?.body.title)
   );
   expect(pending).toEqual(['Never written']);
-
-  // A page load under the other account shows none of it, and drops the editor.
-  // The next navigation finds the other account and leaves nothing of this one on screen.
-  await page.getByRole('link', { name: 'Back to Documents' }).click();
-  await expect(page).toHaveURL(`${getBaseURL()}/admin`);
-  await expect(editor).toHaveCount(0);
-  await expect(page.getByRole('main').getByText(before.document.title)).toHaveCount(0);
 
   const password = process.env.E2E_SEED_PASSWORD!;
   await page.request.post(`${getBaseURL()}/api/v1/auth/login`, {
