@@ -1,4 +1,10 @@
-import { MEMBER_CONFLICT_NOTICE, isMemberConflict, type ApiError } from '#lib/api/client.ts';
+import {
+  MEMBER_CONFLICT_NOTICE,
+  isMemberConflict,
+  type ApiClient,
+  type ApiError
+} from '#lib/api/client.ts';
+import { refusal } from '#lib/history/refusal.ts';
 
 const categoryMessages: Record<string, string> = {
   timeout: 'The PDF took too long to build. Try again in a moment.',
@@ -42,4 +48,62 @@ export function formatExportError(status: number, error: ApiError | undefined): 
     default:
       return 'Could not prepare the PDF. Try again.';
   }
+}
+
+// One saved revision. Never "latest", which an agent may move on at any time.
+export type ExportTarget = { documentId: string; version: number };
+
+export type ExportResult =
+  | { kind: 'ready'; url: string }
+  // The account or session was refused; the page must be removed.
+  | { kind: 'refused' }
+  | { kind: 'gate' }
+  | { kind: 'failed'; message: string };
+
+// `client` must be bound to the member the page was loaded for.
+export async function requestExport(
+  target: ExportTarget,
+  client: ApiClient
+): Promise<ExportResult> {
+  try {
+    const { data, error, response } = await client.POST('/api/v1/documents/{document_id}/export', {
+      params: { path: { document_id: target.documentId } },
+      body: { version: target.version }
+    });
+    const refused = refusal(response.status, error);
+    if (refused) return { kind: refused === 'gate' ? 'gate' : 'refused' };
+    if (!response.ok || !data) {
+      return { kind: 'failed', message: formatExportError(response.status, error) };
+    }
+    return { kind: 'ready', url: data.download_url };
+  } catch {
+    return {
+      kind: 'failed',
+      message: 'Could not reach the server. Verify the service is running and try again.'
+    };
+  }
+}
+
+// The revision to export from an editor: saves first while it holds anything unsaved. Null means a
+// save was not confirmed, so nothing may be exported.
+export async function savedTarget(editor: {
+  pending: () => boolean;
+  dirty: () => boolean;
+  save: () => Promise<ExportTarget | null>;
+  current: () => ExportTarget;
+}): Promise<ExportTarget | null> {
+  const replay = editor.pending();
+  if (!replay && !editor.dirty()) return editor.current();
+  const saved = await editor.save();
+  // A replayed request is an older save, so what was typed after it still has to be saved.
+  return saved && replay && editor.dirty() ? editor.save() : saved;
+}
+
+export function openDownload(url: string, keepPage: boolean): void {
+  if (!keepPage) return window.location.assign(url);
+  // Opening the PDF here would leave the page, so it is saved as a file instead.
+  const file = document.createElement('a');
+  file.href = url;
+  file.download = '';
+  file.click();
 }

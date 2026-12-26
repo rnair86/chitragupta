@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
   import { createApiClient, type DocumentView, type ProfileData } from '#lib/api/client.ts';
   import {
     browserStorage,
@@ -33,6 +35,12 @@
     titleError
   } from './editor-view.ts';
   import { isRefused, leaveRefused } from '../api/refused.svelte.ts';
+  import {
+    openDownload,
+    requestExport,
+    savedTarget,
+    type ExportTarget
+  } from '../documents/export.ts';
   import { isAccountRefused } from '../history/refusal.ts';
   import { documentSender, SaveController, type SaveResult } from './save-controller.ts';
   import SectionEditor from './SectionEditor.svelte';
@@ -180,6 +188,7 @@
     });
     return () => {
       left = true;
+      exportAttempt += 1;
       stop();
       controller.close();
     };
@@ -221,6 +230,7 @@
     const id = createdId();
     if (id) return leaveFor(id);
     left = true;
+    dropExport();
     onClose(dirty || pending);
   }
 
@@ -309,13 +319,72 @@
     busy = false;
   }
 
-  async function explain(result: SaveResult, shown: () => void) {
+  // Set from a press of Download PDF until its export is answered.
+  let downloading = $state(false);
+  // The revision being exported, or whose export failed and can be tried again.
+  let exportTarget = $state.raw<ExportTarget | null>(null);
+  let exportError = $state<string | null>(null);
+  // Bumped when the editor is closed, so a late reply downloads nothing.
+  let exportAttempt = 0;
+
+  function dropExport() {
+    exportAttempt += 1;
+    downloading = false;
+    exportTarget = null;
+    exportError = null;
+  }
+
+  async function runExport(target: ExportTarget) {
+    const mine = exportAttempt;
+    downloading = true;
+    exportTarget = target;
+    exportError = null;
+    const result = await requestExport(target, client);
+    // A refusal counts even for an export the member has since left.
+    if (result.kind === 'refused') return leaveRefused();
+    // A link answered after a refusal is never redeemed.
+    if (mine !== exportAttempt || isRefused()) return;
+    downloading = false;
+    if (result.kind === 'gate') await goto(resolve('/change-password'));
+    else if (result.kind === 'failed') exportError = result.message;
+    else {
+      exportTarget = null;
+      openDownload(result.url, hasUnsavedEdits());
+    }
+  }
+
+  // Saves first if anything is unsaved, then exports the revision that save returned.
+  async function downloadPdf() {
+    if (busy || downloading || unread) return;
+    dropExport();
+    const mine = exportAttempt;
+    downloading = true;
+    const target = await savedTarget({
+      pending: () => pending,
+      dirty: () => dirty,
+      save,
+      current: () => ({ documentId: draft.documentId!, version: draft.baseVersion! })
+    });
+    if (mine !== exportAttempt || isRefused()) return;
+    if (target) await runExport(target);
+    else downloading = false;
+  }
+
+  function retryExport() {
+    if (!busy && !downloading && exportTarget) void runExport(exportTarget);
+  }
+
+  async function explain(
+    result: SaveResult,
+    shown: () => void
+  ): Promise<ExportTarget | null | void> {
     if (result.kind === 'saved') {
       // A save answered after Cancel is settled, and leaves the member where they chose to go.
       if (onCreated && left) return;
       // Nothing was typed since, so the new document's own page can show what was saved.
       if (onCreated && result.unchanged) return leaveFor(result.documentId);
       await readSaved({ ...result, generation: draft.draftGeneration, shown });
+      return { documentId: result.documentId, version: result.version };
     } else if (result.kind === 'missing') {
       message = {
         kind: 'warning',
@@ -368,11 +437,12 @@
     }
   }
 
-  async function save() {
+  // Returns the revision the server confirmed, if it did.
+  async function save(): Promise<ExportTarget | null> {
     attempted = true;
     if (!canSave) {
       if (titleError(draft.draft.metadata.title)) titleInput.focus();
-      return;
+      return null;
     }
     busy = true;
     typingKey = undefined;
@@ -385,8 +455,15 @@
     status = '';
     autosaveOff = session.autosaveUnavailable;
     pending = controller.pending;
-    await explain(result, shown);
+    const saved = await explain(result, shown);
     busy = false;
+    return saved ?? null;
+  }
+
+  function pressSave() {
+    if (downloading) return;
+    dropExport();
+    void save();
   }
 
   if (resumed) {
@@ -548,15 +625,28 @@
       <button
         type="button"
         class="button button--primary"
-        aria-disabled={!canSave}
+        aria-disabled={!canSave || downloading}
         aria-busy={busy}
-        onclick={save}
+        onclick={pressSave}
       >
         Save
       </button>
+      {#if !onCreated}
+        <button
+          type="button"
+          class="button"
+          aria-disabled={busy || downloading || unread !== null}
+          aria-busy={downloading}
+          onclick={downloadPdf}
+        >
+          {downloading && exportTarget ? 'Preparing PDF…' : 'Download PDF'}
+        </button>
+      {/if}
     </div>
     <p class="field-hint" role="status" data-testid="save-status">
-      {status ||
+      {(exportTarget &&
+        `Saved as revision ${exportTarget.version}.${dirty ? ' Your newer edits are not saved yet.' : ''}`) ||
+        status ||
         (invalid && showErrors
           ? 'Fix the marked fields to save.'
           : dirty
@@ -573,6 +663,17 @@
         onAction={message.action?.run}
         secondaryLabel={onCreated && pending && !busy ? discardUnconfirmed.label : undefined}
         onSecondary={discardUnconfirmed.run}
+      />
+    {/if}
+    {#if exportError}
+      <Notice
+        kind="error"
+        testId="export-notice"
+        title="PDF download failed"
+        body={exportError}
+        actionLabel="Retry Export"
+        actionDisabled={busy}
+        onAction={retryExport}
       />
     {/if}
     {#if autosaveOff}

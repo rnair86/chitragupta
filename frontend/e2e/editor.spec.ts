@@ -488,3 +488,148 @@ test('a late read-back leaves the revision the member moved to', async ({ page }
   await expect(page).toHaveURL(/\?version=1$/);
   await expect(page.getByTestId('document-provenance')).toContainText('Revision 1');
 });
+
+const exportRoute = '**/api/v1/documents/*/export';
+
+// The export and the signed link are mocked: what matters here is which revision is asked for.
+async function mockExport(page: Page, replies: ('ready' | 'busy' | 'failed')[]) {
+  const sent: unknown[] = [];
+  const link = `${getBaseURL()}/dl/mock.token`;
+  await page.route('**/dl/*', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>PDF</title>' })
+  );
+  await page.route(exportRoute, async (route) => {
+    sent.push(route.request().postDataJSON());
+    const reply = replies.shift() ?? 'ready';
+    if (reply === 'ready') {
+      await route.fulfill({
+        json: { download_url: link, expires_at: '2099-01-01T00:00:00Z' }
+      });
+    } else if (reply === 'busy') {
+      await route.fulfill({ status: 503, json: { code: 'busy', message: 'x' } });
+    } else {
+      await route.fulfill({ status: 500, json: { code: 'internal_error', message: 'x' } });
+    }
+  });
+  return { sent, link };
+}
+
+function countSaves(page: Page) {
+  const saves: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/revisions')) {
+      saves.push(request.url());
+    }
+  });
+  return saves;
+}
+
+test('Download PDF saves unsaved edits, then exports the version that save made', async ({
+  page
+}, testInfo) => {
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+    allowedConsoleErrors: expectedErrors
+  });
+  await openCopy(page, `Export dirty ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  // The header's button exports the revision shown, so it gives way to the editor's.
+  await expect(page.getByTestId('download-pdf')).toHaveCount(0);
+  const { sent, link } = await mockExport(page, []);
+  const saves = countSaves(page);
+
+  await editor.getByLabel('Title', { exact: true }).fill('Exported title');
+  await editor.getByRole('button', { name: 'Download PDF' }).click();
+  await expect(page).toHaveURL(link);
+  expect(saves).toHaveLength(1);
+  expect(sent).toEqual([{ version: 2 }]);
+  guards.assertClean();
+});
+
+test('a refused save stops Download PDF before any export', async ({ page }, testInfo) => {
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+    allowedConsoleErrors: expectedErrors
+  });
+  await openCopy(page, `Export refused ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  const title = editor.getByLabel('Title', { exact: true });
+  const { sent } = await mockExport(page, []);
+  await page.route(revisionsRoute, (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        code: 'conflict',
+        message: 'x',
+        details: [{ field: 'expected_version', message: 'stale' }]
+      }
+    })
+  );
+
+  await title.fill('Kept title');
+  await editor.getByRole('button', { name: 'Download PDF' }).click();
+  await expect(page.getByTestId('save-notice')).toContainText('This resume changed elsewhere');
+  await expect(title).toHaveValue('Kept title');
+  await expect(editor.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
+  expect(sent).toEqual([]);
+  guards.assertClean();
+});
+
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 800 },
+  { name: 'mobile', width: 390, height: 844 }
+]) {
+  test(`Retry Export repeats only the export (${viewport.name})`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport);
+    const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+      allowedConsoleErrors: expectedErrors
+    });
+    const before = await openCopy(page, `Export retry ${viewport.name} ${testInfo.project.name}`);
+    const editor = page.getByTestId('resume-editor');
+    const download = editor.getByRole('button', { name: 'Download PDF' });
+    const { sent, link } = await mockExport(page, ['busy', 'failed']);
+    const saves = countSaves(page);
+    await expectHitArea(download);
+
+    await editor.getByLabel('Title', { exact: true }).fill('Retried title');
+    await download.click();
+    const status = page.getByTestId('save-status');
+    const notice = page.getByTestId('export-notice');
+    await expect(status).toHaveText('Saved as revision 2.');
+    await expect(notice).toContainText('The PDF builder is busy.');
+
+    const retry = notice.getByRole('button', { name: 'Retry Export' });
+    await expectHitArea(retry);
+    await retry.click();
+    await expect(notice).toContainText('Something went wrong on the server.');
+    await expect(status).toHaveText('Saved as revision 2.');
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    await testInfo.attach(`export-failed-${viewport.name}`, {
+      body: await page.screenshot(),
+      contentType: 'image/png'
+    });
+
+    await retry.click();
+    await expect(page).toHaveURL(link);
+    expect(saves).toHaveLength(1);
+    expect(sent).toEqual([{ version: 2 }, { version: 2 }, { version: 2 }]);
+    expect((await read(page, before.document.id)).document.version).toBe(2);
+    guards.assertClean();
+  });
+}
+
+test('an export refused from the editor empties the page', async ({ page }, testInfo) => {
+  await openCopy(page, `Export member ${testInfo.project.name}`);
+  await page.route(exportRoute, (route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: 'conflict', message: 'x', details: [{ field: 'member', message: 'x' }] }
+    })
+  );
+  const reloaded = page.waitForRequest((request) => request.resourceType() === 'document');
+  await page.getByTestId('resume-editor').getByRole('button', { name: 'Download PDF' }).click();
+  await reloaded;
+  await expect(page.getByTestId('resume-editor')).toHaveCount(0);
+  await expect(page.getByTestId('export-notice')).toHaveCount(0);
+});

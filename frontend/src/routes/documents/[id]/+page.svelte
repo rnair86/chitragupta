@@ -12,14 +12,8 @@
   } from '#lib/documents/resume-view.ts';
   import DocumentHistoryPanel from '#lib/documents/DocumentHistoryPanel.svelte';
   import { isRefused, leaveRefused } from '#lib/api/refused.svelte.ts';
-  import { isAccountRefused } from '#lib/history/refusal.ts';
-  import {
-    createApiClient,
-    isPasswordChangeGate,
-    type DocumentView,
-    type ProfileData
-  } from '#lib/api/client.ts';
-  import { formatExportError } from '#lib/documents/export.ts';
+  import { createApiClient, type DocumentView, type ProfileData } from '#lib/api/client.ts';
+  import { openDownload, requestExport } from '#lib/documents/export.ts';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -139,44 +133,18 @@
     const mine = ++attempt;
     exporting = true;
     exportError = null;
-    const client = createApiClient(undefined, data.memberId);
-    try {
-      const {
-        data: link,
-        error,
-        response
-      } = await client.POST('/api/v1/documents/{document_id}/export', {
-        params: { path: { document_id: view.document.id } },
-        body: { version: view.revision.version }
-      });
-      // A refusal counts even for an export the page has since moved on from.
-      if (isAccountRefused(response.status, error)) return leaveRefused();
-      // A link answered after a refusal is never redeemed.
-      if (mine !== attempt || isRefused()) return;
-      if (isPasswordChangeGate(response.status, error)) {
-        await goto(resolve('/change-password'));
-        return;
-      }
-      if (!response.ok || !link) {
-        exportError = formatExportError(response.status, error);
-        return;
-      }
-      if (!unsavedEdits()) {
-        window.location.assign(link.download_url);
-        return;
-      }
-      // Opening the PDF here would leave the page, so it is saved as a file instead.
-      const file = document.createElement('a');
-      file.href = link.download_url;
-      file.download = '';
-      file.click();
-    } catch {
-      if (mine === attempt) {
-        exportError = 'Could not reach the server. Verify the service is running and try again.';
-      }
-    } finally {
-      if (mine === attempt) exporting = false;
-    }
+    const result = await requestExport(
+      { documentId: view.document.id, version: view.revision.version },
+      createApiClient(undefined, data.memberId)
+    );
+    // A refusal counts even for an export the page has since moved on from.
+    if (result.kind === 'refused') return leaveRefused();
+    // A link answered after a refusal is never redeemed.
+    if (mine !== attempt || isRefused()) return;
+    exporting = false;
+    if (result.kind === 'gate') await goto(resolve('/change-password'));
+    else if (result.kind === 'failed') exportError = result.message;
+    else openDownload(result.url, unsavedEdits());
   }
 </script>
 
@@ -260,21 +228,24 @@
           Copy Resume
         </a>
       {/if}
-      <button
-        type="button"
-        class="button button--primary download"
-        data-testid="download-pdf"
-        disabled={exporting}
-        aria-busy={exporting}
-        onclick={downloadPdf}
-      >
-        {exporting ? 'Preparing PDF…' : 'Download PDF'}
-      </button>
+      <!-- The editor has its own, which saves first. This one exports the revision shown. -->
+      {#if !showEditor}
+        <button
+          type="button"
+          class="button button--primary download"
+          data-testid="download-pdf"
+          disabled={exporting}
+          aria-busy={exporting}
+          onclick={downloadPdf}
+        >
+          {exporting ? 'Preparing PDF…' : 'Download PDF'}
+        </button>
+      {/if}
     </div>
     {#if canEdit && !data.profile && !editor}
       <p class="field-hint">Editing is unavailable because your profile could not be loaded.</p>
     {/if}
-    {#if exportError}
+    {#if exportError && !showEditor}
       <div class="error-box export-error" role="alert" data-testid="export-error">
         <svg class="export-error-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
           <circle cx="10" cy="10" r="7.25" />
