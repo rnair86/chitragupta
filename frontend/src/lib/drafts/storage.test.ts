@@ -10,6 +10,7 @@ import {
   newDraft,
   openDraft,
   randomId,
+  resumeUnconfirmed,
   scanDrafts,
   signOutKey,
   type StoredContent,
@@ -194,8 +195,26 @@ describe('recovery', () => {
   it('discards one record', () => {
     const { tabA, session } = setup();
     session.edit({ metadata, content });
-    discardDraft(tabA, session.record!.draft_id);
+    expect(discardDraft(tabA, session.record!)).toBe(true);
     expect(keys(tabA)).toEqual([]);
+  });
+
+  it('keeps a record written since it was listed', () => {
+    const { tabA, session } = setup();
+    session.edit({ metadata, content });
+    const listed = session.record!;
+    session.edit({ metadata: { ...metadata, title: 'Typed since' }, content });
+    expect(discardDraft(tabA, listed)).toBe(false);
+    expect(keys(tabA)).toHaveLength(1);
+  });
+
+  it('opens only a record the editor can take, without forking a refused one', () => {
+    const { tabA, session } = setup();
+    session.edit({ metadata, content });
+    const id = session.record!.draft_id;
+    expect(openDraft(tabA, id, (record) => record.base_version === 99)).toBeNull();
+    expect(keys(tabA)).toHaveLength(1);
+    expect(openDraft(tabA, id, (record) => record.base_version === 1)).not.toBeNull();
   });
 });
 
@@ -422,7 +441,7 @@ describe('blocked or full storage', () => {
     expect(openDraft(tabA, id)).toBeNull();
     expect(newDraft(tabA, append, { metadata, content }).record!.signout_epoch).toBeNull();
     storage.fail('removeItem', 'SecurityError');
-    discardDraft(tabA, id);
+    expect(discardDraft(tabA, { ...session.record!, draft_id: id })).toBe(true);
     session.discard();
     expect(session.record).toBeNull();
   });
@@ -488,5 +507,99 @@ describe('copies of one create or copy request', () => {
     second.discard();
     dropRequest(tabB, 'k1');
     expect(keys(tabA)).toEqual([]);
+  });
+});
+
+describe('Discard my draft after a stale save', () => {
+  it('removes the fork and the original it was recovered from', () => {
+    const { tabA, tabB, session } = setup();
+    session.edit({ metadata, content });
+    const fork = openDraft(tabB, session.record!.draft_id)!;
+    expect(keys(tabA)).toHaveLength(2);
+    fork.discardWithOriginal();
+    expect(keys(tabA)).toEqual([]);
+    expect(fork.record).toBeNull();
+  });
+
+  it('keeps an original its tab has written since Open', () => {
+    const { tabA, tabB, session } = setup();
+    session.edit({ metadata, content });
+    const originalId = session.record!.draft_id;
+    const fork = openDraft(tabB, originalId)!;
+    session.edit({ metadata: { ...metadata, title: 'later' }, content });
+    fork.discardWithOriginal();
+    expect(keys(tabA)).toEqual([draftPrefix('u1') + originalId]);
+  });
+});
+
+describe('the job description an append was opened with', () => {
+  it('is stored with the draft and carried to a fork, without counting as an edit', () => {
+    const { tabA, tabB, session } = setup();
+    session.edit({ metadata, content, opened_jd_text: 'Old' });
+    const fork = openDraft(tabB, session.record!.draft_id)!;
+    expect(stored(tabA, fork).opened_jd_text).toBe('Old');
+
+    const { attemptId } = fork.beginSave(request)!;
+    fork.settle(attemptId, saved);
+    fork.edit({ metadata, content, opened_jd_text: 'New' });
+    expect(keys(tabA)).toEqual([]);
+  });
+});
+
+describe('recovering over another tab', () => {
+  const copy: DraftSource = {
+    ...append,
+    operation: 'copy',
+    document_id: null,
+    source_document_id: 'doc'
+  };
+  const sent = { operation: 'copy', target: 'doc', body: body() } as const;
+
+  it('keeps the original while its job description is not part of a save', () => {
+    const { tabA, session } = setup();
+    session.edit({ metadata: { ...metadata, jdText: 'Old notes' }, content });
+    const original = session.record!.draft_id;
+    const fork = openDraft(tabA, original)!;
+    fork.keptJdText = 'Old notes';
+    fork.edit({ metadata, content });
+    fork.settle(fork.beginSave(request)!.attemptId, saved);
+    expect(keys(tabA)).toEqual([draftPrefix('u1') + original]);
+  });
+
+  it('drops the original once that job description is saved', () => {
+    const { tabA, session } = setup();
+    session.edit({ metadata: { ...metadata, jdText: 'Old notes' }, content });
+    const fork = openDraft(tabA, session.record!.draft_id)!;
+    fork.keptJdText = 'Old notes';
+    const withNotes = { ...request, body: body({ jd_text: 'Old notes' }) };
+    fork.settle(fork.beginSave(withNotes)!.attemptId, saved);
+    expect(keys(tabA)).toEqual([]);
+  });
+
+  it('resumes an unanswered copy', () => {
+    const { tabA } = setup();
+    const session = newDraft(tabA, copy, { metadata, content });
+    session.beginSave(sent);
+    expect(resumeUnconfirmed(tabA, 'doc', 1).session).not.toBeNull();
+  });
+
+  it('does not resume a copy another tab settles between the lookup and the fork', () => {
+    const { storage, tabA } = setup();
+    const session = newDraft(tabA, copy, { metadata, content });
+    session.beginSave(sent);
+    const id = session.record!.draft_id;
+    const key = draftPrefix('u1') + id;
+    const read = storage.getItem;
+    let reads = 0;
+    storage.getItem = (asked) => {
+      const value = read(asked);
+      if (asked === key && ++reads === 1) {
+        const record = { ...JSON.parse(value!), operation: 'append', pending_request: null };
+        storage.setItem(key, JSON.stringify({ ...record, document_id: 'new', base_version: 1 }));
+      }
+      return value;
+    };
+    expect(resumeUnconfirmed(tabA, 'doc', 1)).toEqual({ session: null, moved: true });
+    expect(keys(tabA)).toEqual([key]);
   });
 });

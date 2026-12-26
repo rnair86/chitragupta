@@ -1,8 +1,17 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { leaveRefused } from '#lib/api/refused.svelte.ts';
   import { parseResumeContent } from '#lib/documents/resume-view.ts';
   import { isEmptyProfile } from '#lib/editor/editor-view.ts';
+  import {
+    browserStorage,
+    discardDraft,
+    scanDrafts,
+    unconfirmedDraft,
+    type DraftRecord
+  } from '#lib/drafts/storage.ts';
+  import DraftRecoveryPicker from '#lib/editor/DraftRecoveryPicker.svelte';
   import ResumeEditor from '#lib/editor/ResumeEditor.svelte';
   import type { PageData } from './$types';
 
@@ -16,7 +25,73 @@
   // Bumped to drop the editor and open a new one on freshly read data.
   let attempt = $state(0);
 
+  const context = $derived({ storage: browserStorage(), userId: data.memberId });
+
+  // The member's drafts of new and copied resumes. The one the editor resumes by itself, and
+  // other copies of that request, are left out.
+  function recoverable(): DraftRecord[] {
+    if (!data.profile || data.memberConflict) return [];
+    const sourceDocumentId = data.source?.document.id ?? null;
+    const resumed = unconfirmedDraft(
+      context,
+      sourceDocumentId,
+      data.source?.revision.version ?? null
+    )?.pending_request?.body.request_key;
+    return [
+      ...scanDrafts(context, { operation: 'create' }),
+      ...scanDrafts(context, {
+        operation: 'copy',
+        ...(sourceDocumentId && { sourceDocumentId })
+      })
+    ]
+      .filter((d) => resumed === undefined || d.pending_request?.body.request_key !== resumed)
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  }
+
+  let drafts = $derived(recoverable());
+  // The draft picked in the recovery picker. It may name another resume to copy, or none.
+  let chosen = $state.raw<DraftRecord | null>(null);
+  const draftId = $derived(
+    chosen &&
+      chosen.user_id === data.memberId &&
+      chosen.source_document_id === (data.source?.document.id ?? null) &&
+      chosen.base_version === (data.source?.revision.version ?? null)
+      ? chosen.draft_id
+      : undefined
+  );
+  let resumeEditor = $state<ReturnType<typeof ResumeEditor> | null>(null);
+
+  let problem = $state<string | null>(null);
+
+  async function open(draft: DraftRecord) {
+    // What storage refused exists only in the editor this would replace.
+    if (
+      resumeEditor?.hasUnsavedEdits(true) &&
+      !window.confirm('Open this draft and lose the edits shown here?')
+    ) {
+      return;
+    }
+    chosen = draft;
+    const { source_document_id: id, base_version: version } = draft;
+    if (draftId) return;
+    await goto(
+      id === null
+        ? resolve('/documents/new')
+        : resolve(`/documents/new?copyFrom=${id}&version=${version}`)
+    );
+    // The page held the member's work, so a refusal takes it all down, not just this read.
+    if (data.refused) leaveRefused();
+  }
+
+  function discard(draft: DraftRecord) {
+    problem = discardDraft(context, draft)
+      ? null
+      : 'This draft changed in another tab, so it was kept.';
+    drafts = recoverable();
+  }
+
   async function reload() {
+    chosen = null;
     await invalidateAll();
     attempt += 1;
   }
@@ -89,8 +164,19 @@
     <a class="button button--primary" href={resolve('/profile')}>Open Profile</a>
   </section>
 {:else}
-  {#key `${data.memberId}:${source?.revision.id}:${attempt}`}
+  {#if !draftId}
+    <DraftRecoveryPicker
+      {drafts}
+      memberId={data.memberId}
+      {problem}
+      onOpen={(draft) => void open(draft)}
+      onDiscard={discard}
+    />
+  {/if}
+  {#key `${data.memberId}:${source?.revision.id}:${attempt}:${draftId}`}
     <ResumeEditor
+      bind:this={resumeEditor}
+      {draftId}
       view={source}
       copy={copying}
       profile={data.profile}

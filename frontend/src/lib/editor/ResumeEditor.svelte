@@ -8,7 +8,8 @@
     dropRequest,
     newDraft,
     openDraft,
-    scanDrafts
+    resumeUnconfirmed,
+    type DraftRecord
   } from '../drafts/storage.ts';
   import { watchSignOut } from '../drafts/signout.ts';
   import '../ui/notice.css';
@@ -19,6 +20,7 @@
     openRevision,
     redo,
     undo,
+    withExpectedVersion,
     type DraftState,
     type Edit,
     type ResumeContent,
@@ -27,9 +29,11 @@
   import {
     afterSave,
     describeUnit,
+    draftContent,
     editAll,
     editDraft,
     editorRows,
+    unprovenJdText,
     hasErrors,
     introductionValues,
     isStaleVersion,
@@ -54,12 +58,14 @@
   } from './profile-changes.ts';
   import ProfileChangesPanel from './ProfileChangesPanel.svelte';
   import SectionEditor from './SectionEditor.svelte';
+  import StaleSaveCompare from './StaleSaveCompare.svelte';
 
   let {
     view = null,
     copy = false,
     profile,
     memberId,
+    draftId,
     onSave = () => () => {},
     onCreated,
     onReload,
@@ -71,6 +77,8 @@
     copy?: boolean;
     profile: ProfileData;
     memberId: string;
+    // A stored draft picked for recovery. `view` must then be the revision it was built on.
+    draftId?: string;
     // Called as the member asks to save or to read back; returns what to run once that is done.
     onSave?: () => () => void;
     // Given for a new or copied resume: leaves for the saved document once nothing is unsaved.
@@ -89,7 +97,7 @@
   };
 
   // The editor keeps the revision it was opened on; later page data does not replace it.
-  const opened = untrack(() => ({ view, copy, memberId, profile }));
+  const opened = untrack(() => ({ view, copy, memberId, profile, draftId }));
   const client = createApiClient(undefined, opened.memberId);
 
   function open(): DraftState {
@@ -108,30 +116,61 @@
   const initial = open();
   const context = { storage: browserStorage(), userId: opened.memberId };
 
+  // Another tab may have saved the picked draft since, which moves it off what was opened here.
+  const builtOnThis = (stored: DraftRecord) =>
+    stored.operation === initial.operation &&
+    stored.base_version === initial.baseVersion &&
+    stored.source_document_id === initial.sourceDocumentId;
+
   // A new or copied resume whose earlier save was never answered. Saving it again under another
   // request key could create it twice, so that request is resumed instead.
-  function unconfirmed() {
-    if (!onCreated) return null;
-    const source = initial.sourceDocumentId;
-    const filter = source
-      ? ({ operation: 'copy', sourceDocumentId: source } as const)
-      : ({ operation: 'create' } as const);
-    const found = scanDrafts(context, filter).find(
-      (record) => record.pending_request && record.base_version === initial.baseVersion
-    );
-    return found ? openDraft(context, found.draft_id) : null;
+  const unanswered = untrack(() =>
+    onCreated && !opened.draftId
+      ? resumeUnconfirmed(context, initial.sourceDocumentId, initial.baseVersion)
+      : null
+  );
+  const resumed = untrack(() =>
+    opened.draftId ? openDraft(context, opened.draftId, builtOnThis) : (unanswered?.session ?? null)
+  );
+  const record = resumed?.record;
+
+  let keptJdText = $state<string | null>(
+    untrack(() => (record && opened.view ? unprovenJdText(record, opened.view) : null))
+  );
+
+  function useKeptJdText() {
+    commit(editDraft(draft, { type: 'metadata', changes: { jdText: keptJdText! } }, live));
+    keptJdText = null;
   }
 
-  const resumed = untrack(unconfirmed);
-  const record = resumed?.record;
-  let draft = $state.raw<DraftState>(
-    record ? { ...initial, draft: { ...record.content, metadata: record.metadata } } : initial
-  );
+  function recovered(): DraftState {
+    if (!record) return initial;
+    const { content, opened_jd_text: jdText, expected_version } = record;
+    const metadata = { ...record.metadata };
+    // A draft stored before the opened one was recorded cannot say whether its differing job
+    // description is an edit. The newer one stays, and the draft's is offered beside it.
+    const saved = initial.saved;
+    if (keptJdText !== null) metadata.jdText = saved.metadata.jdText;
+    return {
+      ...initial,
+      // The head's job description may have moved since; the member's edit is measured from this.
+      saved: jdText === undefined ? saved : { ...saved, metadata: { ...saved.metadata, jdText } },
+      draft: { ...content, metadata },
+      expectedVersion: expected_version
+    };
+  }
+
+  let draft = $state.raw<DraftState>(recovered());
   let live = $state.raw(opened.profile);
 
   function stored(state: DraftState) {
     const { metadata, ...content } = state.draft;
-    return { metadata, content };
+    return {
+      metadata,
+      content,
+      opened_jd_text: state.saved.metadata.jdText,
+      ...(state.expectedVersion !== null && { expected_version: state.expectedVersion })
+    };
   }
 
   const session =
@@ -147,11 +186,12 @@
       },
       stored(initial)
     );
+  session.keptJdText = untrack(() => keptJdText);
   const controller = new SaveController(session, documentSender(client));
 
   let busy = $state(false);
   let pending = $state(controller.pending);
-  let autosaveOff = $state(false);
+  let autosaveOff = $state(session.autosaveUnavailable);
   let status = $state('');
   let message = $state.raw<Message | null>(null);
   // A save that succeeded. `generation` is the draft's when the reply arrived, so anything typed
@@ -161,6 +201,9 @@
     version: number;
     unchanged: boolean;
     generation: number;
+    // Only the job description is still unsaved.
+    jdTextLeft?: true;
+    jdSent?: true;
     shown: () => void;
   };
   // Set when that revision could not be read back.
@@ -266,7 +309,11 @@
     onCreated?.(documentId);
   }
 
+  // A compare that is read after the member closed the editor must not open over the page.
+  let closes = 0;
+
   function close() {
+    closes += 1;
     const id = createdId();
     if (id) return leaveFor(id);
     left = true;
@@ -286,15 +333,61 @@
     }
   };
 
-  const discardAndReload = {
-    label: 'Discard Edits And Reload',
-    run: () => {
-      const id = createdId();
-      session.discard();
-      if (id) leaveFor(id);
-      else onReload();
+  // The revision the draft is built on, which a stale save keeps the template and theme of.
+  let base = $state.raw(opened.view?.revision);
+  // The newer head a save was refused for, while its comparison is open.
+  let latest = $state.raw<DocumentView | null>(null);
+
+  // Only the newest read may open the comparison, and a save retires any still out.
+  let reads = 0;
+
+  async function compareLatest() {
+    const read = ++reads;
+    const asked = closes;
+    const failed: Message = {
+      kind: 'warning',
+      title: 'This resume changed elsewhere',
+      body: 'Nothing was saved, and the newer revision could not be read.',
+      action: { label: 'Try Again', run: () => void compareLatest() }
+    };
+    try {
+      const { data, error, response } = await client.GET('/api/v1/documents/{document_id}', {
+        params: { path: { document_id: draft.documentId! } }
+      });
+      if (isRefused()) return;
+      if (isAccountRefused(response.status, error)) return leaveRefused();
+      if (read !== reads) return;
+      if (!data) {
+        message = failed;
+        return;
+      }
+      message = {
+        kind: 'warning',
+        title: 'This resume changed elsewhere',
+        body: `Revision ${data.document.version} is newer than your draft, so nothing was saved.`,
+        action: { label: 'Compare', run: () => void compareLatest() }
+      };
+      if (closes === asked) latest = data;
+    } catch {
+      if (read === reads) message = failed;
     }
-  };
+  }
+
+  function saveMine() {
+    const head = latest!.document.version;
+    latest = null;
+    draft = withExpectedVersion(draft, head);
+    session.edit(stored(draft));
+    pressSave();
+  }
+
+  function discardMine() {
+    const id = createdId();
+    latest = null;
+    session.discardWithOriginal();
+    if (id) leaveFor(id);
+    else onReload();
+  }
 
   async function reloadProfile(): Promise<'read' | 'refused' | 'failed'> {
     try {
@@ -330,20 +423,31 @@
         message = failed;
         return;
       }
+      const untyped = draft.draftGeneration === saved.generation;
+      const jdTextLeft = untyped && saved.jdTextLeft;
+      const { jdText } = draft.draft.metadata;
       draft = afterSave(
         draft,
         {
           documentId: saved.documentId,
           version: saved.version,
           content: data.revision.content as ResumeContent,
-          jdText: data.document.jd_text
+          jdText: data.document.jd_text,
+          jdSent: saved.jdSent
         },
-        saved.unchanged && draft.draftGeneration === saved.generation
+        Boolean(untyped && (saved.unchanged || jdTextLeft))
       );
+      base = data.revision;
+      if (jdTextLeft) {
+        draft = editDraft(draft, { type: 'metadata', changes: { jdText } }, live);
+      }
+      // Stored again against the revision just read, so a reload recovers only what is unsaved.
+      if (isDirty(draft)) session.edit(stored(draft));
       unread = null;
       message = null;
+      const leftOver = jdTextLeft ? 'job description change is' : 'newer edits are';
       status = isDirty(draft)
-        ? `Saved as revision ${saved.version}. Your newer edits are not saved yet.`
+        ? `Saved as revision ${saved.version}. Your ${leftOver} not saved yet.`
         : `Saved as revision ${saved.version}.`;
       saved.shown();
       if (onCreated && !left && !isDirty(draft)) leaveFor(saved.documentId);
@@ -468,14 +572,8 @@
       };
     } else if (result.kind === 'rejected') {
       const { status: code, error, body } = result;
-      if (isStaleVersion(code, error)) {
-        message = {
-          kind: 'warning',
-          title: 'This resume changed elsewhere',
-          body: 'A newer revision exists, so nothing was saved. Reloading drops the edits shown here.',
-          action: discardAndReload
-        };
-      } else {
+      if (isStaleVersion(code, error)) await compareLatest();
+      else {
         const details = (error?.details ?? [])
           .map((d) => `${describeUnit(d.field ?? '', body, rows)}: ${d.message}`)
           .join('. ');
@@ -496,6 +594,7 @@
       return null;
     }
     busy = true;
+    reads += 1;
     typingKey = undefined;
     message = null;
     conflicts = [];
@@ -519,11 +618,25 @@
     void save();
   }
 
-  if (resumed) {
+  if (untrack(() => opened.draftId) && !resumed) {
+    message = {
+      kind: 'warning',
+      title: 'Draft not opened',
+      body: 'It changed or was removed in another tab. Reload to see the current drafts.'
+    };
+  } else if (unanswered?.moved) {
+    message = {
+      kind: 'warning',
+      title: 'An earlier save changed in another tab',
+      body: 'Check Documents before saving this one, so it is not created twice.'
+    };
+  } else if (record?.pending_request) {
     message = {
       kind: 'warning',
       title: 'An earlier save was not confirmed',
-      body: 'It may already be in Documents. Save to send the same changes again, or discard them.'
+      body: untrack(() => onCreated)
+        ? 'It may already be in Documents. Save to send the same changes again, or discard them.'
+        : 'It may already be saved. Save to send the same changes again.'
     };
   }
 
@@ -737,6 +850,19 @@
         {/if}
       </Notice>
     {/if}
+    {#if keptJdText !== null}
+      <Notice
+        kind="warning"
+        testId="kept-jd"
+        title="Check the job description"
+        body="It changed since this draft was stored, so the newer one is shown. The stored draft keeps its own until you save that or discard the draft."
+        actionLabel="Use This Job Description"
+        onAction={useKeptJdText}
+        actionDisabled={busy}
+      >
+        <p class="kept-jd">{keptJdText || 'The draft has an empty job description.'}</p>
+      </Notice>
+    {/if}
     {#if exportError}
       <Notice
         kind="error"
@@ -759,7 +885,32 @@
   </div>
 </div>
 
+{#if latest}
+  <StaleSaveCompare
+    {latest}
+    draft={{
+      content_schema_version: 1,
+      content: draftContent(draft, live),
+      template: base?.template ?? latest.revision.template,
+      theme: base ? base.theme : latest.revision.theme
+    }}
+    baseVersion={draft.baseVersion!}
+    jdEdited={draft.draft.metadata.jdText !== draft.saved.metadata.jdText}
+    {busy}
+    onSaveMine={saveMine}
+    onDiscard={discardMine}
+    onClose={() => (latest = null)}
+  />
+{/if}
+
 <style>
+  .kept-jd {
+    max-height: 8rem;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   /* Focused controls scroll clear of the sticky footer. */
   .editor :global(:is(input, textarea, select, button, summary)) {
     scroll-margin-bottom: 9rem;

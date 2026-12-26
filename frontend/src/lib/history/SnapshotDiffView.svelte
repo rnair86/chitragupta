@@ -1,7 +1,18 @@
 <script lang="ts">
   import type { SnapshotDiff, Token } from './diff.ts';
 
-  let { diff }: { diff: SnapshotDiff } = $props();
+  let {
+    diff,
+    labels = { older: 'Older', newer: 'Newer' },
+    identical = 'These revisions are identical. Nothing differs between them.',
+    columns = false
+  }: {
+    diff: SnapshotDiff;
+    labels?: { older: string; newer: string };
+    identical?: string;
+    // Puts the two sides beside each other where there is room.
+    columns?: boolean;
+  } = $props();
 
   const KIND_LABEL = { added: 'Added', removed: 'Removed', changed: 'Changed', moved: 'Moved' };
 </script>
@@ -26,10 +37,10 @@
 
 {#if diff.identical}
   <p class="diff-muted" data-testid="compare-identical">
-    These revisions are identical. Nothing differs between them.
+    {identical}
   </p>
 {:else}
-  <ol class="diff-groups" data-testid="compare-result">
+  <ol class={['diff-groups', { columns }]} data-testid="compare-result">
     {#each diff.groups as group (group.key)}
       <li class="diff-group" data-testid="compare-group" data-kind={group.kind}>
         <h4 class="diff-heading">
@@ -44,11 +55,11 @@
             <p class="diff-label">{field.label}</p>
             <dl class="diff-sides">
               <div class="diff-side" data-side="older">
-                <dt>Older</dt>
+                <dt>{labels.older}</dt>
                 <dd data-testid="compare-older">{@render value(field.older)}</dd>
               </div>
               <div class="diff-side" data-side="newer">
-                <dt>Newer</dt>
+                <dt>{labels.newer}</dt>
                 <dd data-testid="compare-newer">{@render value(field.newer)}</dd>
               </div>
             </dl>
@@ -153,6 +164,20 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
+  }
+
+  .columns .diff-side {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 0;
+  }
+
+  @media (min-width: 40rem) {
+    .columns .diff-sides {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-3);
+    }
   }
 
   .diff-empty {

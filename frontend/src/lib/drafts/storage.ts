@@ -45,6 +45,9 @@ export type DraftRecord = DraftSource & {
   updated_at: string;
   metadata: Metadata;
   content: StoredContent;
+  // The job description an append was opened with, so an edit to it can be told from the head's
+  // having moved on.
+  opened_jd_text?: string;
   pending_request: PendingRequest | null;
   recovered_from?: RecoveredFrom;
 };
@@ -65,6 +68,10 @@ export type SaveOutcome = {
   status: number | null;
   error?: ApiError;
   data?: { document: { id: string }; revision: { version: number } };
+};
+
+export type DraftChanges = Pick<DraftRecord, 'metadata' | 'content' | 'opened_jd_text'> & {
+  expected_version?: number;
 };
 
 export type Settlement = 'ignored' | 'retained' | 'saved' | 'rejected';
@@ -160,13 +167,60 @@ export function scanDrafts(context: TabContext, filter: RecoveryFilter): DraftRe
   return found.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
-// The picker's Discard.
-export function discardDraft(context: TabContext, draftId: string): void {
+// A new or copied resume whose save was never answered, which the editor resumes on its own.
+export function unconfirmedDraft(
+  context: TabContext,
+  sourceDocumentId: string | null,
+  baseVersion: number | null
+): DraftRecord | undefined {
+  const filter: RecoveryFilter = sourceDocumentId
+    ? { operation: 'copy', sourceDocumentId }
+    : { operation: 'create' };
+  return scanDrafts(context, filter).find(
+    (record) => record.pending_request && record.base_version === baseVersion
+  );
+}
+
+type Written = Pick<DraftRecord, 'writer_tab_id' | 'draft_generation' | 'updated_at'>;
+
+const sameWrite = (stored: DraftRecord, seen: Written) =>
+  stored.writer_tab_id === seen.writer_tab_id &&
+  stored.draft_generation === seen.draft_generation &&
+  stored.updated_at === seen.updated_at;
+
+// Forks the unconfirmed draft. `moved` says another tab saved or dropped it first, so sending from
+// here could create the resume twice.
+export function resumeUnconfirmed(
+  context: TabContext,
+  sourceDocumentId: string | null,
+  baseVersion: number | null
+): { session: DraftSession | null; moved: boolean } {
+  const found = unconfirmedDraft(context, sourceDocumentId, baseVersion);
+  if (!found) return { session: null, moved: false };
+  const session = openDraft(
+    context,
+    found.draft_id,
+    (record) =>
+      record.pending_request !== null &&
+      record.operation === found.operation &&
+      record.base_version === baseVersion &&
+      record.source_document_id === sourceDocumentId
+  );
+  return { session, moved: session === null };
+}
+
+// The picker's Discard. False when the draft was written since it was listed, and so was kept.
+export function discardDraft(context: TabContext, listed: DraftRecord): boolean {
+  const { storage, userId } = context;
   try {
-    context.storage?.removeItem(draftPrefix(context.userId) + draftId);
+    if (!storage) return true;
+    const stored = readRecord(storage, userId, listed.draft_id);
+    if (stored && !sameWrite(stored, listed)) return false;
+    storage.removeItem(draftPrefix(userId) + listed.draft_id);
   } catch (error) {
     ignoreBlocked(error);
   }
+  return true;
 }
 
 // Removes the stored copies of one request, which resuming it leaves behind. `keep` spares a copy.
@@ -193,6 +247,9 @@ export function dropRequest(
 // it that can be refused at any time.
 export class DraftSession {
   autosaveUnavailable = false;
+  // A job description the editor offered beside the draft. Until a save carries it, the draft this
+  // one was recovered from is its only stored copy.
+  keptJdText: string | null = null;
   #storage: DraftStorage | null;
   #record: DraftRecord | null;
   #attempt = 0;
@@ -223,7 +280,7 @@ export class DraftSession {
   }
 
   // Every local edit, including undo and redo.
-  edit(changes: { metadata: Metadata; content: StoredContent; expected_version?: number }): void {
+  edit(changes: DraftChanges): void {
     if (!this.#record) return;
     if (this.#clean && sameAsSaved(this.#record, changes)) return;
     this.#clean = false;
@@ -304,7 +361,9 @@ export class DraftSession {
     const unchanged = record.draft_generation === pending.draft_generation;
     if (unchanged && !pending.unsaved_jd_text) {
       this.#remove();
-      this.#removeOriginal();
+      if (this.keptJdText === null || pending.body.jd_text === this.keptJdText) {
+        this.#removeOriginal();
+      }
       // That draft is finished. A later edit starts another, tied to no earlier one.
       const { draft_id, claimed_at } = fresh();
       this.#record = { ...this.#record, draft_id, claimed_at };
@@ -361,6 +420,13 @@ export class DraftSession {
     this.#drop();
   }
 
+  // "Discard my draft" after a stale save: also drops the draft this one was recovered from,
+  // unless its tab has written it since.
+  discardWithOriginal(): void {
+    this.#removeOriginal();
+    this.discard();
+  }
+
   #drop(): void {
     this.#record = null;
     this.#page.delete(this);
@@ -391,13 +457,7 @@ export class DraftSession {
   #removeOriginal(): void {
     const from = this.#record?.recovered_from;
     if (!from) return;
-    this.#removeIf(
-      from.draft_id,
-      (stored) =>
-        stored.writer_tab_id === from.writer_tab_id &&
-        stored.draft_generation === from.draft_generation &&
-        stored.updated_at === from.updated_at
-    );
+    this.#removeIf(from.draft_id, (stored) => sameWrite(stored, from));
   }
 
   #removeIf(draftId: string, unchanged: (stored: DraftRecord) => boolean): void {
@@ -413,13 +473,13 @@ export class DraftSession {
   }
 }
 
-function sameAsSaved(
-  record: DraftRecord,
-  changes: { metadata: Metadata; content: StoredContent; expected_version?: number }
-): boolean {
+function sameAsSaved(record: DraftRecord, changes: DraftChanges): boolean {
   const { metadata, content, expected_version } = record;
+  // Which job description the editor opened on is not an edit.
+  const edited = { ...changes };
+  delete edited.opened_jd_text;
   return (
-    canonical({ expected_version, ...changes }) ===
+    canonical({ expected_version, ...edited }) ===
     canonical({ expected_version, metadata, content })
   );
 }
@@ -472,7 +532,7 @@ export function discardPageDrafts(userId: string, page: PageDrafts = pageDrafts)
 export function newDraft(
   context: TabContext,
   source: DraftSource,
-  draft: { metadata: Metadata; content: StoredContent }
+  draft: Pick<DraftRecord, 'metadata' | 'content' | 'opened_jd_text'>
 ): DraftSession {
   const record: DraftRecord = {
     ...source,
@@ -488,7 +548,12 @@ export function newDraft(
 }
 
 // Open in the recovery picker: fork at once, so two tabs never share a key.
-export function openDraft(context: TabContext, draftId: string): DraftSession | null {
+export function openDraft(
+  context: TabContext,
+  draftId: string,
+  // Read from the same record that is forked, so another tab cannot change it in between.
+  accepts: (record: DraftRecord) => boolean = () => true
+): DraftSession | null {
   const { storage, userId } = context;
   if (!storage) return null;
   let source: DraftRecord | null;
@@ -498,7 +563,7 @@ export function openDraft(context: TabContext, draftId: string): DraftSession | 
     ignoreBlocked(error);
     return null;
   }
-  if (!source || source.signout_epoch !== currentEpoch(context)) return null;
+  if (!source || source.signout_epoch !== currentEpoch(context) || !accepts(source)) return null;
   const record: DraftRecord = {
     ...source,
     ...claim(context),

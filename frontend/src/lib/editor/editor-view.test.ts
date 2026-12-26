@@ -3,6 +3,7 @@ import {
   applyEdit,
   createDraft,
   openRevision,
+  undo,
   type DraftState,
   type Edit,
   type ResumeContent
@@ -10,6 +11,7 @@ import {
 import {
   afterSave,
   describeUnit,
+  draftContent,
   editDraft,
   editorRows,
   hasErrors,
@@ -17,8 +19,10 @@ import {
   isEmptyProfile,
   isSourceConflict,
   isStaleVersion,
-  titleError
+  titleError,
+  unprovenJdText
 } from './editor-view.ts';
+import type { DraftRecord } from '../drafts/storage.ts';
 import {
   ANALYTICS,
   BATCH,
@@ -34,6 +38,7 @@ import {
   WORK
 } from './fixtures.ts';
 import { buildSaveRequest } from './request-builder.ts';
+import { diffDocumentRevisions } from '../documents/diff.ts';
 
 // The fixture profile defines only highlights; these add the overridable fields under test.
 function withFields() {
@@ -208,6 +213,29 @@ describe('afterSave', () => {
     expect(next.draft.metadata.title).toBe('Newer');
     expect(next.saved.metadata.title).toBe(created().document.title);
     expect(next).toMatchObject({ baseVersion: 2, expectedVersion: 2 });
+  });
+
+  it('takes the head job description after newer edits when this save did not send one', () => {
+    const state = run(open(), { type: 'metadata', changes: { title: 'Newer' } });
+    const next = afterSave(state, { ...saved, jdText: 'From the agent' }, false);
+    expect(next.draft.metadata).toMatchObject({ title: 'Newer', jdText: 'From the agent' });
+  });
+
+  it('does not bring the old job description back through undo', () => {
+    const state = run(
+      open(),
+      { type: 'metadata', changes: { title: 'Newer' } },
+      { type: 'metadata', changes: { jdText: 'Mine' } }
+    );
+    const next = afterSave(state, { ...saved, jdText: 'From the agent' }, false);
+    expect(next.draft.metadata.jdText).toBe('Mine');
+    expect(undo(next).draft.metadata.jdText).toBe('From the agent');
+  });
+
+  it('keeps a job description put back while the one that was sent saved', () => {
+    const state = run(open(), { type: 'metadata', changes: { title: 'Newer' } });
+    const next = afterSave(state, { ...saved, jdText: 'Sent', jdSent: true }, false);
+    expect(next.draft.metadata.jdText).toBe(state.draft.metadata.jdText);
   });
 });
 
@@ -393,5 +421,83 @@ describe('isEmptyProfile', () => {
       false
     );
     expect(isEmptyProfile({ ...blank, sections: profile().sections })).toBe(false);
+  });
+});
+
+describe('draftContent', () => {
+  const template = { id: 't', version: 1 };
+  const compare = (older: ResumeContent, newer: ResumeContent) =>
+    diffDocumentRevisions(
+      { content_schema_version: 1, content: older, template },
+      { content_schema_version: 1, content: newer, template }
+    )!;
+
+  it.each([
+    ['a plain revision', created],
+    ['a revision with overrides', overridden]
+  ])('reads as %s when nothing is edited, whatever the profile holds now', (_name, revision) => {
+    const data = profile();
+    liveEntry(data, ROBOTICS).data.position = 'Renamed since';
+    const diff = compare(revision(), draftContent(open(revision()), data));
+    expect(diff.groups).toEqual([]);
+  });
+
+  it('shows what the member reworded and left off', () => {
+    const state = run(
+      open(),
+      { type: 'metadata', changes: { title: 'Retitled' } },
+      {
+        type: 'override',
+        kind: 'highlight',
+        entryId: ROBOTICS,
+        highlightId: BATCH,
+        value: 'My own wording'
+      },
+      { type: 'toggle', sectionId: SKILLS, on: false }
+    );
+    const content = draftContent(state, profile());
+
+    expect(content.document.title).toBe('Retitled');
+    expect(content.sections.map((s) => s.section_id)).not.toContain(SKILLS);
+    const robotics = content.sections
+      .flatMap((s) => s.entries)
+      .find((e) => e.entry_id === ROBOTICS)!;
+    expect(robotics.data.highlights).toContainEqual({ id: BATCH, text: 'My own wording' });
+    expect(compare(created(), content).groups.map((g) => g.kind)).toContain('removed');
+  });
+
+  it('reads a new resume from the profile, leaving off what is gone', () => {
+    const state = createDraft(profile(), { title: 'New' });
+    const content = draftContent(state, deleteEntry(profile(), ROBOTICS));
+    const ids = content.sections.flatMap((s) => s.entries).map((e) => e.entry_id);
+    expect(ids).toContain(ANALYTICS);
+    expect(ids).not.toContain(ROBOTICS);
+  });
+});
+
+describe('unprovenJdText', () => {
+  const view = { document: { version: 2, jd_text: 'Newer' } };
+  const record = (changes: object = {}) =>
+    ({
+      operation: 'append',
+      base_version: 1,
+      metadata: { jdText: 'Older' },
+      pending_request: null,
+      ...changes
+    }) as unknown as DraftRecord;
+
+  it('offers the draft’s text when nothing says whether it was edited', () => {
+    expect(unprovenJdText(record(), view)).toBe('Older');
+  });
+
+  it.each([
+    ['records what it was opened on', { opened_jd_text: 'Older' }],
+    ['is on the head', { base_version: 2 }],
+    ['is not an append', { operation: 'create' }],
+    ['matches the head', { metadata: { jdText: 'Newer' } }],
+    ['sent it', { pending_request: { body: { jd_text: 'Older' } } }],
+    ['left it out of a stale save', { pending_request: { body: {}, unsaved_jd_text: true } }]
+  ])('offers nothing when the draft %s', (_, changes) => {
+    expect(unprovenJdText(record(changes), view)).toBeNull();
   });
 });

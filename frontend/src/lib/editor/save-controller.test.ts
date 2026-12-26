@@ -9,7 +9,14 @@ import {
   type PendingRequest,
   type SaveOutcome
 } from '../drafts/storage.ts';
-import { applyEdit, createDraft, openRevision, type DraftState, type Edit } from './draft-state.ts';
+import {
+  applyEdit,
+  createDraft,
+  openRevision,
+  withExpectedVersion,
+  type DraftState,
+  type Edit
+} from './draft-state.ts';
 import { created, profile, ROBOTICS, WORK } from './fixtures.ts';
 import { documentSender, SaveController, type Send } from './save-controller.ts';
 
@@ -372,5 +379,53 @@ describe('SaveController for a new or copied resume', () => {
       document_id: null,
       metadata: { company: 'Acme Corp' }
     });
+  });
+});
+
+describe('saving mine over a newer revision', () => {
+  const stale: SaveOutcome = {
+    status: 409,
+    error: {
+      code: 'conflict',
+      message: 'x',
+      details: [{ field: 'expected_version', message: 'changed' }]
+    }
+  };
+
+  function setupStale(outcomes: SaveOutcome[]) {
+    const sent: PendingRequest[] = [];
+    const s = setup(async (request) => {
+      sent.push(request);
+      return outcomes.shift()!;
+    });
+    const overtaken = (head: number) =>
+      s.controller.save(withExpectedVersion(s.state(), head), profile());
+    return { ...s, sent, overtaken };
+  }
+
+  it('keeps the base, names the new head and leaves the job description out', async () => {
+    const { edit, save, overtaken, sent } = setupStale([stale, saved(3)]);
+    edit({ type: 'metadata', changes: { title: 'Mine', jdText: 'My notes' } });
+    expect(await save()).toMatchObject({ kind: 'rejected', status: 409 });
+
+    expect(await overtaken(2)).toMatchObject({ kind: 'saved', version: 3, jdTextLeft: true });
+    expect(sent[1].body).toMatchObject({ base_version: 1, expected_version: 2, title: 'Mine' });
+    expect(sent[1].body).not.toHaveProperty('jd_text');
+    expect(sent[1].body.request_key).not.toBe(sent[0].body.request_key);
+  });
+
+  it('treats typing during that save as newer edits, not only a job description', async () => {
+    const { edit, overtaken } = setupStale([saved(3)]);
+    edit({ type: 'metadata', changes: { title: 'Mine', jdText: 'My notes' } });
+    const answer = overtaken(2);
+    edit(retitle('Typed meanwhile'));
+    expect(await answer).toMatchObject({ kind: 'saved', unchanged: false });
+    expect(await answer).not.toHaveProperty('jdTextLeft');
+  });
+
+  it('reports nothing left over when the job description was not edited', async () => {
+    const { edit, overtaken } = setupStale([saved(3)]);
+    edit(retitle('Mine'));
+    expect(await overtaken(2)).not.toHaveProperty('jdTextLeft');
   });
 });
