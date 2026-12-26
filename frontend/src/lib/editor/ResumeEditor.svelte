@@ -8,7 +8,7 @@
     dropRequest,
     newDraft,
     openDraft,
-    scanDrafts
+    unconfirmedDraft
   } from '../drafts/storage.ts';
   import { watchSignOut } from '../drafts/signout.ts';
   import '../ui/notice.css';
@@ -118,13 +118,7 @@
   // request key could create it twice, so that request is resumed instead.
   function unconfirmed() {
     if (!onCreated) return null;
-    const source = initial.sourceDocumentId;
-    const filter = source
-      ? ({ operation: 'copy', sourceDocumentId: source } as const)
-      : ({ operation: 'create' } as const);
-    const found = scanDrafts(context, filter).find(
-      (record) => record.pending_request && record.base_version === initial.baseVersion
-    );
+    const found = unconfirmedDraft(context, initial.sourceDocumentId, initial.baseVersion);
     return found ? openDraft(context, found.draft_id) : null;
   }
 

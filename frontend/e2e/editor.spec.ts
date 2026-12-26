@@ -417,7 +417,9 @@ test('discarding after a stale save removes the stored draft', async ({ page }, 
   await editor.getByLabel('Title', { exact: true }).fill('Stale');
   await editor.getByRole('button', { name: 'Save' }).click();
   expect(await drafts()).toBe(1);
-  await page.getByRole('button', { name: 'Discard Edits And Reload' }).click();
+  const dialog = page.getByTestId('stale-compare');
+  await dialog.getByRole('button', { name: 'Discard My Draft' }).click();
+  await dialog.getByRole('button', { name: 'Discard Draft' }).click();
 
   await expect(editor).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit Resume' })).toBeVisible();

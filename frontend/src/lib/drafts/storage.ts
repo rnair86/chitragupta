@@ -167,6 +167,20 @@ export function scanDrafts(context: TabContext, filter: RecoveryFilter): DraftRe
   return found.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
+// A new or copied resume whose save was never answered, which the editor resumes on its own.
+export function unconfirmedDraft(
+  context: TabContext,
+  sourceDocumentId: string | null,
+  baseVersion: number | null
+): DraftRecord | undefined {
+  const filter: RecoveryFilter = sourceDocumentId
+    ? { operation: 'copy', sourceDocumentId }
+    : { operation: 'create' };
+  return scanDrafts(context, filter).find(
+    (record) => record.pending_request && record.base_version === baseVersion
+  );
+}
+
 // The picker's Discard.
 export function discardDraft(context: TabContext, draftId: string): void {
   try {

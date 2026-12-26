@@ -3,6 +3,14 @@
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import ResumeEditor from '#lib/editor/ResumeEditor.svelte';
+  import DraftRecoveryPicker from '#lib/editor/DraftRecoveryPicker.svelte';
+  import {
+    browserStorage,
+    discardDraft,
+    scanDrafts,
+    type DraftRecord
+  } from '#lib/drafts/storage.ts';
+  import { isAccountRefused } from '#lib/history/refusal.ts';
   import {
     formatTime,
     parseResumeContent,
@@ -30,6 +38,7 @@
     memberId: string;
     view: DocumentView;
     profile: ProfileData;
+    draftId?: string;
   };
   // Held apart from the page data, so a later load cannot replace edits in progress.
   let editing = $state.raw<Editing | null>(null);
@@ -55,6 +64,10 @@
         profile: data.profile
       };
     }
+    showOpened();
+  }
+
+  function showOpened() {
     editorOpen = true;
     // An export of the revision shown, still unanswered, would navigate away from the editor.
     attempt += 1;
@@ -65,6 +78,59 @@
   function closeEditor(keep: boolean) {
     editorOpen = false;
     if (!keep) editing = null;
+  }
+
+  const draftContext = $derived({ storage: browserStorage(), userId: data.memberId });
+  // Offered until an editor is open: afterwards its own draft would be among them.
+  let drafts = $derived(
+    view && !editing && !data.memberConflict
+      ? scanDrafts(draftContext, { operation: 'append', documentId: view.document.id })
+      : []
+  );
+  let opening = $state(false);
+  let openProblem = $state<string | null>(null);
+
+  function discardStored(draft: DraftRecord) {
+    discardDraft(draftContext, draft.draft_id);
+    drafts = drafts.filter((d) => d.draft_id !== draft.draft_id);
+  }
+
+  // Opens a recovered draft on the revision it was built on, which may no longer be the latest.
+  async function openStored(draft: DraftRecord) {
+    if (opening || !view) return;
+    const { id } = view.document;
+    const memberId = data.memberId;
+    const profile = data.profile;
+    openProblem = null;
+    if (!profile) {
+      openProblem = 'Your profile could not be loaded, so this draft cannot be opened yet.';
+      return;
+    }
+    let base = view;
+    if (view.revision.version !== draft.base_version) {
+      opening = true;
+      try {
+        const {
+          data: found,
+          error,
+          response
+        } = await createApiClient(undefined, memberId).GET('/api/v1/documents/{document_id}', {
+          params: { path: { document_id: id }, query: { version: draft.base_version! } }
+        });
+        if (isRefused()) return;
+        if (isAccountRefused(response.status, error)) return leaveRefused();
+        if (found) base = found;
+        else openProblem = `Could not read revision ${draft.base_version}. Try again.`;
+      } catch {
+        openProblem = 'Could not reach the server. Try again.';
+      } finally {
+        opening = false;
+      }
+    }
+    // The member may have moved on, or opened the editor, while the revision was read.
+    if (openProblem || editing || page.params.id !== id || data.memberId !== memberId) return;
+    editing = { documentId: id, memberId, view: base, profile, draftId: draft.draft_id };
+    showOpened();
   }
 
   let resumeEditor = $state<ReturnType<typeof ResumeEditor> | null>(null);
@@ -275,6 +341,17 @@
     </p>
   {/if}
 
+  {#if !showEditor}
+    <DraftRecoveryPicker
+      {drafts}
+      memberId={data.memberId}
+      problem={openProblem}
+      busy={opening}
+      onOpen={(draft) => void openStored(draft)}
+      onDiscard={discardStored}
+    />
+  {/if}
+
   <div class="document-layout" hidden={showEditor}>
     <article class="panel sheet" aria-label="Saved resume content">
       {#if !resume}
@@ -372,6 +449,7 @@
         view={editor.view}
         profile={editor.profile}
         memberId={editor.memberId}
+        draftId={editor.draftId}
         {onSave}
         onReload={() => void reloadDocument()}
         onClose={closeEditor}

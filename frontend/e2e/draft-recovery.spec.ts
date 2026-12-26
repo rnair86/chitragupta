@@ -1,0 +1,349 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { attachBrowserGuards, getBaseURL, memberHeaders, signIn } from './helpers.ts';
+import type { SeededResume } from './seed-resume.ts';
+
+// The signed-out check before sign in and a save against a newer revision are logged by the browser.
+const expectedErrors = [/status of 401/, /status of 409/];
+
+interface SavedView {
+  document: { id: string; version: number; title: string };
+  revision: {
+    content: {
+      document: { title: string };
+      sections: { section_id: string; entries: { entry_id: string }[] }[];
+    };
+  };
+}
+
+interface SaveBody {
+  base_version?: number;
+  expected_version?: number;
+  title: string;
+  jd_text?: string;
+}
+
+const editorOf = (page: Page) => page.getByTestId('resume-editor');
+// By name: a profile section can have a "Title" field of its own.
+const titleOf = (page: Page) => editorOf(page).locator('input[name="title"]');
+const picker = (page: Page) => page.getByTestId('draft-recovery');
+const rows = (page: Page) => page.getByTestId('recovery-draft');
+const dialog = (page: Page) => page.getByTestId('stale-compare');
+
+const storedDrafts = (page: Page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      Object.entries(localStorage).filter(([key]) => key.startsWith('chitragupta.draft.'))
+    )
+  );
+const draftCount = async (page: Page) => Object.keys(await storedDrafts(page)).length;
+
+const guard = (page: Page) =>
+  attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+    allowedConsoleErrors: expectedErrors
+  });
+
+async function expectHitArea(target: Locator) {
+  const box = await target.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+}
+
+async function signInMember(page: Page) {
+  const password = process.env.E2E_SEED_PASSWORD;
+  if (!password) throw new Error('Missing seeded test credential');
+  await signIn(page, getBaseURL(), 'demo', password);
+  await expect(page).toHaveURL(`${getBaseURL()}/profile`);
+}
+
+async function read(page: Page, id: string): Promise<SavedView> {
+  const response = await page.request.get(`${getBaseURL()}/api/v1/documents/${id}`, {
+    headers: await memberHeaders(page)
+  });
+  expect(response.status()).toBe(200);
+  return (await response.json()) as SavedView;
+}
+
+const carried = (view: SavedView) => ({
+  basics: { refresh_contact: false, refresh_introduction: false },
+  sections: view.revision.content.sections.map((section) => ({
+    section_id: section.section_id,
+    refresh_title: false,
+    entries: section.entries.map((entry) => ({ entry_id: entry.entry_id, refresh: false }))
+  }))
+});
+
+async function post(page: Page, path: string, data: unknown): Promise<SavedView> {
+  const response = await page.request.post(`${getBaseURL()}/api/v1${path}`, {
+    headers: await memberHeaders(page),
+    data
+  });
+  expect(response.ok()).toBe(true);
+  return (await response.json()) as SavedView;
+}
+
+const requestKey = () => `e2e-${Date.now()}-${Math.random()}`;
+
+// Saves are permanent, so each test works on its own copy of the seeded resume.
+async function ownResume(page: Page, title: string): Promise<string> {
+  await signInMember(page);
+  const seeded = JSON.parse(process.env.E2E_RESUME!) as SeededResume;
+  const source = await read(page, seeded.id);
+  const { document } = await post(page, `/documents/${seeded.id}/copy`, {
+    request_key: requestKey(),
+    base_version: source.document.version,
+    title,
+    content: carried(source)
+  });
+  await page.goto(`${getBaseURL()}/documents/${document.id}`);
+  return document.id;
+}
+
+// What an agent or another tab does while the editor is open: appends the next revision.
+async function saveElsewhere(page: Page, id: string, title: string) {
+  const head = await read(page, id);
+  await post(page, `/documents/${id}/revisions`, {
+    request_key: requestKey(),
+    base_version: head.document.version,
+    expected_version: head.document.version,
+    title,
+    content: carried(head)
+  });
+}
+
+async function edit(page: Page, title: string) {
+  await page.getByRole('button', { name: 'Edit Resume' }).click();
+  await titleOf(page).fill(title);
+}
+
+function sentSaves(page: Page): SaveBody[] {
+  const sent: SaveBody[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/revisions')) {
+      sent.push(request.postDataJSON() as SaveBody);
+    }
+  });
+  return sent;
+}
+
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 800 },
+  { name: 'mobile', width: 390, height: 844 }
+]) {
+  test(`two drafts are offered and Open forks one (${viewport.name})`, async ({
+    page
+  }, testInfo) => {
+    await page.setViewportSize(viewport);
+    const guards = await guard(page);
+    const id = await ownResume(page, `Recover ${viewport.name} ${testInfo.project.name}`);
+
+    await edit(page, 'First draft');
+    await page.reload();
+    await edit(page, 'Second draft');
+    await page.reload();
+
+    await expect(rows(page)).toHaveCount(2);
+    await expect(picker(page)).toContainText('First draft');
+    await expect(picker(page)).toContainText('Edit of v1');
+    for (const button of await picker(page).getByRole('button').all()) await expectHitArea(button);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    ).toBe(true);
+    const originals = await storedDrafts(page);
+
+    await page.getByRole('button', { name: 'Open First draft, Edit of v1' }).click();
+
+    await expect(titleOf(page)).toHaveValue('First draft');
+    const after = await storedDrafts(page);
+    expect(Object.keys(after)).toHaveLength(3);
+    for (const [key, value] of Object.entries(originals)) expect(after[key]).toBe(value);
+
+    // Saving the fork finishes it and the draft it came from, and leaves the other.
+    await editorOf(page).getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByTestId('save-status')).toHaveText('Saved as revision 2.');
+    expect(await draftCount(page)).toBe(1);
+    expect((await read(page, id)).document.title).toBe('First draft');
+    guards.assertClean();
+  });
+
+  test(`a stale save is compared and saved over (${viewport.name})`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport);
+    const guards = await guard(page);
+    const name = `Stale ${viewport.name} ${testInfo.project.name}`;
+    const id = await ownResume(page, name);
+    await edit(page, 'My wording <b>kept plain</b>');
+    await saveElsewhere(page, id, 'Agent wording');
+    const sent = sentSaves(page);
+
+    await editorOf(page).getByRole('button', { name: 'Save' }).click();
+
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page)).toContainText('Saved v2');
+    await expect(dialog(page)).toContainText('Your draft (from v1)');
+    await expect(dialog(page).getByTestId('compare-older').first()).toContainText('Agent wording');
+    await expect(dialog(page).getByTestId('compare-newer').first()).toContainText(
+      '<b>kept plain</b>'
+    );
+    await expect(dialog(page).locator('b')).toHaveCount(0);
+    const saveMine = dialog(page).getByRole('button', { name: 'Save Mine as v3' });
+    await expectHitArea(saveMine);
+    await expectHitArea(dialog(page).getByRole('button', { name: 'Discard My Draft' }));
+    await expectHitArea(dialog(page).getByRole('button', { name: 'Keep Editing' }));
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    ).toBe(true);
+
+    // Keeping the draft saves nothing, and the comparison is one press away.
+    await dialog(page).getByRole('button', { name: 'Keep Editing' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(titleOf(page)).toHaveValue('My wording <b>kept plain</b>');
+    await page.getByTestId('save-notice').getByRole('button', { name: 'Compare' }).click();
+    await saveMine.click();
+
+    await expect(page.getByTestId('save-status')).toHaveText('Saved as revision 3.');
+    expect(sent.at(-1)).toMatchObject({ base_version: 1, expected_version: 2 });
+    expect(sent.at(-1)).not.toHaveProperty('jd_text');
+    expect((await read(page, id)).document.version).toBe(3);
+    expect(await draftCount(page)).toBe(0);
+    guards.assertClean();
+  });
+}
+
+test('a revision saved during the comparison is compared in turn', async ({ page }, testInfo) => {
+  const guards = await guard(page);
+  const id = await ownResume(page, `Again ${testInfo.project.name}`);
+  await edit(page, 'Mine');
+  await saveElsewhere(page, id, 'Second');
+  await editorOf(page).getByRole('button', { name: 'Save' }).click();
+  await expect(dialog(page)).toBeVisible();
+
+  await saveElsewhere(page, id, 'Third');
+  await dialog(page).getByRole('button', { name: 'Save Mine as v3' }).click();
+
+  await expect(dialog(page).getByRole('button', { name: 'Save Mine as v4' })).toBeVisible();
+  await expect(dialog(page)).toContainText('Third');
+  expect((await read(page, id)).document.version).toBe(3);
+  guards.assertClean();
+});
+
+test('a job description edit outlives saving over a newer revision', async ({ page }, testInfo) => {
+  const guards = await guard(page);
+  const id = await ownResume(page, `Notes ${testInfo.project.name}`);
+  await edit(page, 'Mine');
+  const jd = editorOf(page).getByLabel('Job description');
+  await jd.fill('My notes on the role');
+  await saveElsewhere(page, id, 'Agent');
+  await editorOf(page).getByRole('button', { name: 'Save' }).click();
+  await expect(dialog(page)).toContainText('Your job description edit stays in the draft');
+
+  await dialog(page).getByRole('button', { name: 'Save Mine as v3' }).click();
+
+  await expect(page.getByTestId('save-status')).toHaveText(
+    'Saved as revision 3. Your job description change is not saved yet.'
+  );
+  await expect(jd).toHaveValue('My notes on the role');
+  await page.reload();
+  await page.getByRole('button', { name: /^Open Mine, Edit of v3/ }).click();
+  await expect(jd).toHaveValue('My notes on the role');
+  const sent = sentSaves(page);
+  await editorOf(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('save-status')).toHaveText('Saved as revision 4.');
+  expect(sent.at(-1)).toMatchObject({ expected_version: 3, jd_text: 'My notes on the role' });
+  guards.assertClean();
+});
+
+test('a recovered draft of an older revision is compared, and Discard leaves the newer one', async ({
+  page
+}, testInfo) => {
+  const guards = await guard(page);
+  const id = await ownResume(page, `Discard ${testInfo.project.name}`);
+  await edit(page, 'Typed before the agent');
+  await saveElsewhere(page, id, 'Agent wording');
+  await page.reload();
+
+  await page.getByRole('button', { name: /^Open Typed before the agent/ }).click();
+  await editorOf(page).getByRole('button', { name: 'Save' }).click();
+  await expect(dialog(page)).toContainText('Your draft (from v1)');
+  await dialog(page).getByRole('button', { name: 'Discard My Draft' }).click();
+  // Nothing goes until the second press.
+  expect(await draftCount(page)).toBe(2);
+  await dialog(page).getByRole('button', { name: 'Discard Draft' }).click();
+
+  await expect(editorOf(page)).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Agent wording');
+  await expect(picker(page)).toHaveCount(0);
+  expect(await draftCount(page)).toBe(0);
+  expect((await read(page, id)).document.version).toBe(2);
+  guards.assertClean();
+});
+
+test('New Resume offers a stored draft, and Discard removes it', async ({ page }, testInfo) => {
+  const guards = await guard(page);
+  await signInMember(page);
+  const name = `Unsent ${testInfo.project.name}`;
+  await page.goto(`${getBaseURL()}/documents/new`);
+  await titleOf(page).fill(name);
+  await page.reload();
+
+  await expect(rows(page)).toHaveCount(1);
+  await expect(picker(page)).toContainText('New resume');
+  await page.getByRole('button', { name: `Open ${name}, New resume` }).click();
+  await expect(titleOf(page)).toHaveValue(name);
+  await expect(picker(page)).toHaveCount(0);
+
+  await page.reload();
+  await expect(rows(page)).toHaveCount(2);
+  page.on('dialog', (prompt) => void prompt.accept());
+  await rows(page)
+    .first()
+    .getByRole('button', { name: /^Discard/ })
+    .click();
+  await rows(page)
+    .first()
+    .getByRole('button', { name: /^Discard/ })
+    .click();
+  await expect(picker(page)).toHaveCount(0);
+  expect(await draftCount(page)).toBe(0);
+  guards.assertClean();
+});
+
+test('a copy draft opened from New Resume goes to the resume it copies', async ({
+  page
+}, testInfo) => {
+  const guards = await guard(page);
+  const name = `Copied ${testInfo.project.name}`;
+  const id = await ownResume(page, name);
+  await page.getByTestId('copy-resume').click();
+  await titleOf(page).fill(`${name} draft`);
+  await page.goto(`${getBaseURL()}/documents/new`);
+
+  await page.getByRole('button', { name: `Open ${name} draft, Copy of v1` }).click();
+
+  await expect(page).toHaveURL(`${getBaseURL()}/documents/new?copyFrom=${id}&version=1`);
+  await expect(titleOf(page)).toHaveValue(`${name} draft`);
+  guards.assertClean();
+});
+
+for (const failure of ['QuotaExceededError', 'SecurityError']) {
+  test(`blocked storage says autosave is off and Save still works (${failure})`, async ({
+    page
+  }, testInfo) => {
+    const guards = await guard(page);
+    const id = await ownResume(page, `Blocked ${failure} ${testInfo.project.name}`);
+    await page.addInitScript((name) => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('blocked', name);
+      };
+    }, failure);
+    await page.reload();
+
+    await edit(page, 'Held in memory');
+    await expect(page.getByTestId('autosave-off')).toContainText(
+      'last only while this tab stays open'
+    );
+    await editorOf(page).getByRole('button', { name: 'Save' }).click();
+
+    await expect(page.getByTestId('save-status')).toHaveText('Saved as revision 2.');
+    expect((await read(page, id)).document.title).toBe('Held in memory');
+    guards.assertClean();
+  });
+}

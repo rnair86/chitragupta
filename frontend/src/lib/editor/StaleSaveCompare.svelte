@@ -123,7 +123,11 @@
         type="button"
         class="button button--primary"
         disabled={busy || !diff}
-        onclick={onSaveMine}
+        onclick={() => {
+          // Closed first, so focus goes back to what opened the comparison.
+          dialog.close();
+          onSaveMine();
+        }}
       >
         Save Mine as v{head + 1}
       </button>
