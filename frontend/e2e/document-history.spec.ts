@@ -669,6 +669,34 @@ for (const [status, who] of [
   });
 }
 
+test('two comparison reads refused together reload once', async ({ page }) => {
+  const title = `Both reads ${test.info().project.name}`;
+  const id = await openTwoRevisions(page, title);
+  // A third revision, so that neither compared side need be the one already on the page.
+  await append(page, id, `${title} third`);
+  await page.reload();
+
+  const held: (() => Promise<void>)[] = [];
+  await page.route('**/api/v1/documents/*?version=*', (route) => {
+    held.push(() => route.fulfill(memberRefusal));
+  });
+  await page.getByTestId('document-compare-open').click();
+  await expect.poll(() => held.length).toBe(1);
+  await page.getByTestId('document-compare').getByLabel('Newer').selectOption('1');
+  await expect.poll(() => held.length).toBe(3);
+  const reload = await stopReload(page);
+
+  // The first held read belongs to the replaced comparison; the other two were sent together.
+  const [, first, second] = held;
+  await first();
+  await expectNothingLeft(page, [title]);
+  // WebKit on Linux cancels the request when the reload starts, leaving nothing to answer.
+  await second().catch(() => {});
+  // Long enough for a second reload to have started, which would fail the count in `reload`.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+  await reload();
+});
+
 for (const move of ['closing', 'changing']) {
   test(`a refusal that arrives after ${move} the comparison still counts`, async ({ page }) => {
     await openTwoRevisions(page, `Late ${move} ${test.info().project.name}`);
