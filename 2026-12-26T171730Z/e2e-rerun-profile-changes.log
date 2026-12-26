@@ -1,0 +1,22 @@
+$ playwright test --workers=2 e2e/profile-changes.spec.ts
+chitragupta-e2e-data-163816-8090-1798306206478
+f545cc02d0e3de729394cc05d91837c02892941b3455f25bd83bf92aa74f300f
+
+Running 14 tests using 2 workers
+
+  ok  1 [chromium] › e2e\profile-changes.spec.ts:126:3 › takes a change, keeps its own wording and warns before a drop (mobile) (2.6s)
+  ok  2 [chromium] › e2e\profile-changes.spec.ts:126:3 › takes a change, keeps its own wording and warns before a drop (desktop) (2.6s)
+  ok  3 [chromium] › e2e\profile-changes.spec.ts:172:1 › a deleted entry is marked, stays saveable and cannot be reset (2.2s)
+  ok  4 [chromium] › e2e\profile-changes.spec.ts:197:1 › a save refused for a changed profile lists it, keeps the draft and saves again (2.3s)
+  ok  5 [chromium] › e2e\profile-changes.spec.ts:231:1 › lists two refused entries that share a heading (2.0s)
+  ok  6 [chromium] › e2e\profile-changes.spec.ts:247:1 › a highlight deleted under a save is not dropped until the member says so (2.0s)
+  ok  7 [chromium] › e2e\profile-changes.spec.ts:282:1 › Download PDF exports nothing after a refused or held save (2.3s)
+  ok  8 [webkit] › e2e\profile-changes.spec.ts:126:3 › takes a change, keeps its own wording and warns before a drop (desktop) (6.0s)
+  ok  9 [webkit] › e2e\profile-changes.spec.ts:126:3 › takes a change, keeps its own wording and warns before a drop (mobile) (5.1s)
+  ok 10 [webkit] › e2e\profile-changes.spec.ts:172:1 › a deleted entry is marked, stays saveable and cannot be reset (4.3s)
+  ok 11 [webkit] › e2e\profile-changes.spec.ts:197:1 › a save refused for a changed profile lists it, keeps the draft and saves again (4.4s)
+  ok 12 [webkit] › e2e\profile-changes.spec.ts:231:1 › lists two refused entries that share a heading (3.7s)
+  ok 13 [webkit] › e2e\profile-changes.spec.ts:247:1 › a highlight deleted under a save is not dropped until the member says so (4.6s)
+  ok 14 [webkit] › e2e\profile-changes.spec.ts:282:1 › Download PDF exports nothing after a refused or held save (4.8s)
+
+  14 passed (31.3s)
