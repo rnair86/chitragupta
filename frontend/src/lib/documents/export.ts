@@ -89,6 +89,8 @@ export async function requestExport(
 export async function savedTarget(editor: {
   pending: () => boolean;
   dirty: () => boolean;
+  // The member has since left this export, so nothing more may be saved for it.
+  stopped: () => boolean;
   save: () => Promise<ExportTarget | null>;
   current: () => ExportTarget;
 }): Promise<ExportTarget | null> {
@@ -96,7 +98,8 @@ export async function savedTarget(editor: {
   if (!replay && !editor.dirty()) return editor.current();
   const saved = await editor.save();
   // A replayed request is an older save, so what was typed after it still has to be saved.
-  return saved && replay && editor.dirty() ? editor.save() : saved;
+  if (!saved || !replay || !editor.dirty()) return saved;
+  return editor.stopped() ? null : editor.save();
 }
 
 export function openDownload(url: string, keepPage: boolean): void {

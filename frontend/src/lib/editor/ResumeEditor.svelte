@@ -326,10 +326,11 @@
   // The revision being exported, or whose export failed and can be tried again.
   let exportTarget = $state.raw<ExportTarget | null>(null);
   let exportError = $state<string | null>(null);
-  // Bumped when the editor is closed, so a late reply downloads nothing.
+  // Bumped when the member leaves the export, so a late reply downloads nothing.
   let exportAttempt = 0;
 
-  function dropExport() {
+  // Also called by the page, which keeps the editor when the member moves to another revision.
+  export function dropExport() {
     exportAttempt += 1;
     downloading = false;
     exportTarget = null;
@@ -364,6 +365,7 @@
     const target = await savedTarget({
       pending: () => pending,
       dirty: () => dirty,
+      stopped: () => mine !== exportAttempt || isRefused(),
       save,
       current: () => ({ documentId: draft.documentId!, version: draft.baseVersion! })
     });

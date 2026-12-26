@@ -56,6 +56,10 @@
       };
     }
     editorOpen = true;
+    // An export of the revision shown, still unanswered, would navigate away from the editor.
+    attempt += 1;
+    exporting = false;
+    exportError = null;
   }
 
   function closeEditor(keep: boolean) {
@@ -90,6 +94,8 @@
       }
     }
     navigations += 1;
+    // `goto` is the page's own move to the revision just saved; the rest are the member's.
+    if (navigation.type !== 'goto') resumeEditor?.dropExport();
   });
 
   // An address chosen since the save was asked for is the member's, and is left alone.

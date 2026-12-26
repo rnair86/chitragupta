@@ -716,3 +716,143 @@ test('pressing Save with nothing to save keeps Retry Export', async ({ page }, t
   await save.click({ force: true });
   await expect(retry).toBeVisible();
 });
+
+function countFollowed(page: Page) {
+  const followed: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/dl/')) followed.push(request.url());
+  });
+  return followed;
+}
+
+// Gives the page time to act on a reply before asserting that it did nothing.
+async function answered(page: Page, release: () => void) {
+  const response = page.waitForResponse((r) => r.url().endsWith('/export'));
+  release();
+  await (await response).finished();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+test('an export answered after moving to another revision does nothing', async ({
+  page
+}, testInfo) => {
+  const before = await openCopy(page, `Export moved ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  await editor.getByLabel('Title', { exact: true }).fill('Second revision');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('save-status')).toHaveText('Saved as revision 2.');
+
+  // Two addresses of this resume in the history, so that Back keeps the editor.
+  const address = `${getBaseURL()}/documents/${before.document.id}`;
+  await page.goto(`${address}?version=1`);
+  await page.getByRole('link', { name: /^Show the latest/ }).click();
+  await page.getByRole('button', { name: 'Edit Resume' }).click();
+  const held = await holdExport(page);
+  const followed = countFollowed(page);
+
+  await editor.getByRole('button', { name: 'Download PDF' }).click();
+  await held.sent;
+  await page.goBack();
+  await expect(page).toHaveURL(`${address}?version=1`);
+  await expect(editor).toBeVisible();
+  await answered(page, held.release);
+  expect(followed).toEqual([]);
+  await expect(page).toHaveURL(`${address}?version=1`);
+  await expect(editor.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
+});
+
+test('closing during a replayed save makes no further revision', async ({ page }, testInfo) => {
+  const before = await openCopy(page, `Export replay ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  const title = editor.getByLabel('Title', { exact: true });
+  const { sent } = await mockExport(page, []);
+  const saves: unknown[] = [];
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  // The first reply is lost after the server applied it; the replay is held.
+  await page.route(revisionsRoute, async (route) => {
+    saves.push(route.request().postDataJSON());
+    if (saves.length === 1) {
+      await route.fetch();
+      return route.abort();
+    }
+    if (saves.length === 2) await gate;
+    await route.continue();
+  });
+
+  await title.fill('First title');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('save-notice')).toContainText('Save not confirmed');
+  await title.fill('Second title');
+  await editor.getByRole('button', { name: 'Download PDF' }).click();
+  await expect.poll(() => saves.length).toBe(2);
+  await editor.getByRole('button', { name: 'Close' }).click();
+  const readBack = page.waitForResponse((r) => r.url().endsWith('?version=2'));
+  release();
+  await (await readBack).finished();
+  await page.getByRole('button', { name: 'Continue Editing' }).click();
+  await expect(page.getByTestId('save-status')).toHaveText(
+    'Saved as revision 2. Your newer edits are not saved yet.'
+  );
+  await expect(title).toHaveValue('Second title');
+  expect(saves).toHaveLength(2);
+  expect(sent).toEqual([]);
+  expect((await read(page, before.document.id)).document.version).toBe(2);
+});
+
+for (const [who, status, details] of [
+  ['another account', 409, [{ field: 'member', message: 'x' }]],
+  ['an ended session', 401, []]
+] as const) {
+  test(`a save refused (${who}) after leaving the editor still reloads`, async ({
+    page
+  }, testInfo) => {
+    await openCopy(page, `Late refusal ${status} ${testInfo.project.name}`);
+    const editor = page.getByTestId('resume-editor');
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let arrived: () => void = () => {};
+    const sent = new Promise<void>((resolve) => (arrived = resolve));
+    await page.route(revisionsRoute, async (route) => {
+      arrived();
+      await gate;
+      await route.fulfill({ status, json: { code: 'x', message: 'x', details } });
+    });
+    page.on('dialog', (dialog) => void dialog.accept());
+
+    await editor.getByLabel('Title', { exact: true }).fill('Unanswered');
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await sent;
+    await page.getByRole('link', { name: 'Back to Documents' }).click();
+    await expect(page).toHaveURL(`${getBaseURL()}/documents`);
+    const reloaded = page.waitForRequest((request) => request.resourceType() === 'document');
+    release();
+    await reloaded;
+  });
+}
+
+test('opening the editor drops a pending export of the revision shown', async ({
+  page
+}, testInfo) => {
+  await openCopy(page, `Export then edit ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  await editor.getByRole('button', { name: 'Close' }).click();
+  const held = await holdExport(page);
+  const followed = countFollowed(page);
+  const address = page.url();
+
+  await page.getByTestId('download-pdf').click();
+  await held.sent;
+  await page.getByRole('button', { name: 'Edit Resume' }).click();
+  await expect(editor).toBeVisible();
+  await answered(page, held.release);
+  expect(followed).toEqual([]);
+  expect(page.url()).toBe(address);
+  await editor.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByTestId('download-pdf')).toBeEnabled();
+});

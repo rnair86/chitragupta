@@ -181,6 +181,26 @@ describe('SaveController', () => {
     expect(await editor.save()).toEqual({ kind: 'ignored' });
   });
 
+  it.each([
+    ['an ended session', { status: 401 }, 'signed_out'],
+    [
+      'another account',
+      {
+        status: 409,
+        error: { code: 'conflict', message: 'x', details: [{ field: 'member', message: 'x' }] }
+      },
+      'member'
+    ]
+  ])('still reports %s answered after the editor closed', async (_name, outcome, reason) => {
+    let finish: (reply: SaveOutcome) => void = () => {};
+    const editor = setup(() => new Promise((resolve) => (finish = resolve)));
+    editor.edit(retitle('Once'));
+    const save = editor.save();
+    editor.controller.close();
+    finish(outcome);
+    expect(await save).toEqual({ kind: 'retained', reason });
+  });
+
   it('keeps the pending request in memory when storage is blocked', async () => {
     const send = vi.fn<Send>().mockResolvedValueOnce({ status: null });
     send.mockResolvedValue(saved());

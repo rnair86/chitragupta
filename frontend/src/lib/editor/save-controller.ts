@@ -91,7 +91,13 @@ export class SaveController {
     } finally {
       this.#running = false;
     }
-    if (this.#closed) return { kind: 'ignored' };
+    if (this.#closed) {
+      // A refusal concerns the whole session, so it counts even after the editor is gone.
+      const reason = retainedReason(outcome);
+      return reason === 'member' || reason === 'signed_out'
+        ? { kind: 'retained', reason }
+        : { kind: 'ignored' };
+    }
 
     const unchanged =
       this.#session.record?.draft_generation === begun.request.draft_generation &&

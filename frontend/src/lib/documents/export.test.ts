@@ -133,6 +133,8 @@ describe('savedTarget', () => {
     pending?: boolean;
     replies?: (number | null)[];
     dirtyAfter?: boolean[];
+    // The member leaves once this many saves have been answered.
+    stopAfter?: number;
   }) {
     let dirty = state.dirty;
     let saves = 0;
@@ -146,6 +148,7 @@ describe('savedTarget', () => {
       save,
       pending: () => state.pending ?? false,
       dirty: () => dirty,
+      stopped: () => (state.stopAfter ?? Infinity) <= saves,
       current: () => ({ documentId: 'doc-1', version: 2 })
     };
   }
@@ -185,6 +188,18 @@ describe('savedTarget', () => {
       dirtyAfter: [true, true]
     });
     expect(await savedTarget(replayed)).toBeNull();
+  });
+
+  it('saves no newer edits once the member has left during the replay', async () => {
+    const left = editor({
+      dirty: true,
+      pending: true,
+      replies: [3, 4],
+      dirtyAfter: [true, false],
+      stopAfter: 1
+    });
+    expect(await savedTarget(left)).toBeNull();
+    expect(left.save).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the version saved when the member typed on while it saved', async () => {
