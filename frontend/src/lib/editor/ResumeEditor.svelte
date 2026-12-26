@@ -634,7 +634,7 @@
       {#if !onCreated}
         <button
           type="button"
-          class="button"
+          class="button download"
           aria-disabled={busy || downloading || unread !== null}
           aria-busy={downloading}
           onclick={downloadPdf}
@@ -721,6 +721,17 @@
   .field-head [aria-disabled='true'] {
     opacity: 0.6;
     cursor: not-allowed;
+  }
+
+  /* On a phone the fifth button takes its own row, and the footer is that much taller. */
+  @media (max-width: 768px) {
+    .download {
+      flex: 1 1 100%;
+    }
+
+    .editor :global(:is(input, textarea, select, button, summary)) {
+      scroll-margin-bottom: 12rem;
+    }
   }
 
   .group {
