@@ -583,6 +583,42 @@ test('an export answered after a refusal redeems nothing', async ({ page }) => {
   await expect(page.getByTestId('document-provenance')).toBeVisible();
 });
 
+for (const [status, who] of [
+  [401, 'an ended session'],
+  [409, 'another account']
+] as const) {
+  test(`an export refused (${status}) after another revision is shown still counts`, async ({
+    page
+  }) => {
+    const title = `Stale export ${status} ${test.info().project.name}`;
+    await openTwoRevisions(page, title);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/api/v1/documents/*/export', async (route) => {
+      await held;
+      await route.fulfill(
+        status === 409 ? memberRefusal : { status, json: { code: 'unauthorized', message: 'no' } }
+      );
+    });
+    await page.getByRole('button', { name: 'Download PDF' }).click();
+    await page.getByRole('link', { name: /^Revision 1\b/ }).click();
+    await expect(page.getByTestId('document-restore')).toBeVisible();
+    const reload = await stopReload(page);
+
+    if (status === 409) await signInElsewhere(page, adminUsername, adminPassword);
+    else await page.context().clearCookies();
+    answer();
+
+    await expectNothingLeft(page, [title, 'Alex Morgan']);
+    await reload();
+    if (who === 'another account') {
+      await expect(page.getByTestId('signed-in-user')).toHaveText(adminUsername);
+    } else {
+      await expect(page).toHaveURL(`${getBaseURL()}/login`);
+    }
+  });
+}
+
 for (const move of ['closing', 'changing']) {
   test(`a refusal that arrives after ${move} the comparison still counts`, async ({ page }) => {
     await openTwoRevisions(page, `Late ${move} ${test.info().project.name}`);

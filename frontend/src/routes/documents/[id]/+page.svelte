@@ -149,13 +149,14 @@
         params: { path: { document_id: view.document.id } },
         body: { version: view.revision.version }
       });
+      // A refusal counts even for an export the page has since moved on from.
+      if (isAccountRefused(response.status, error)) return leaveRefused();
       // A link answered after a refusal is never redeemed.
       if (mine !== attempt || isRefused()) return;
       if (isPasswordChangeGate(response.status, error)) {
         await goto(resolve('/change-password'));
         return;
       }
-      if (isAccountRefused(response.status, error)) return leaveRefused();
       if (!response.ok || !link) {
         exportError = formatExportError(response.status, error);
         return;
