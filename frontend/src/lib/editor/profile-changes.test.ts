@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { applyEdit, createDraft, openRevision, type Edit } from './draft-state.ts';
-import { detectProfileChanges, resolveIntroduction } from './profile-changes.ts';
+import { applyEdit, createDraft, openRevision, undo, type Edit } from './draft-state.ts';
+import { editAll } from './editor-view.ts';
+import {
+  conflictRows,
+  detectProfileChanges,
+  droppedUnderSave,
+  unresolvedDrops,
+  resolveIntroduction,
+  reviewRows
+} from './profile-changes.ts';
+import { buildSaveRequest } from './request-builder.ts';
 import {
   ANALYTICS,
   BATCH,
@@ -216,4 +225,202 @@ describe('detectProfileChanges', () => {
       { unit: 'entry', entryId: ROBOTICS, removed: true }
     ]);
   });
+});
+
+describe('reviewRows', () => {
+  const edited = (live = profile()) => {
+    liveEntry(live, ROBOTICS).data.position = 'Principal Engineer';
+    liveEntry(live, ROBOTICS).version += 1;
+    return live;
+  };
+
+  it('shows before and after, and keeps wording of its own through a take', () => {
+    const live = edited();
+    const state = applyEdit(
+      open(),
+      { type: 'override', kind: 'field', entryId: ROBOTICS, key: 'position', value: 'Mine' },
+      live
+    );
+    const [change] = reviewRows(state, live);
+    expect(change).toMatchObject({
+      take: { unit: 'entry', entryId: ROBOTICS },
+      removed: false,
+      lines: [{ after: 'Principal Engineer', kept: true }]
+    });
+
+    const taken = applyEdit(state, { type: 'refresh', unit: 'entry', entryId: ROBOTICS }, live);
+    expect(reviewRows(taken, live)).toEqual([]);
+    const built = buildSaveRequest(taken, live, 'key');
+    if (!built.ok) throw new Error('not built');
+    const sent = built.body.content.sections
+      .flatMap((s) => s.entries)
+      .find((e) => e.entry_id === ROBOTICS);
+    expect(sent).toMatchObject({
+      refresh: true,
+      field_overrides: { position: 'Mine' },
+      expected_entry: { data: { position: 'Principal Engineer' } }
+    });
+  });
+
+  it('names a deleted highlight and the wording a take would drop', () => {
+    const live = profile();
+    const entry = liveEntry(live, ROBOTICS);
+    entry.data.highlights = (entry.data.highlights as { id: string }[]).filter(
+      (h) => h.id !== BATCH
+    );
+    entry.version += 1;
+    const state = applyEdit(
+      open(),
+      { type: 'override', kind: 'highlight', entryId: ROBOTICS, highlightId: BATCH, value: 'Mine' },
+      live
+    );
+
+    expect(reviewRows(state, live)[0].dropped).toEqual([{ text: 'Mine', edited: true }]);
+    const taken = applyEdit(state, { type: 'refresh', unit: 'entry', entryId: ROBOTICS }, live);
+    const draft = taken.draft.sections.flatMap((s) => s.entries).find((e) => e.id === ROBOTICS)!;
+    expect(draft.highlightIds).not.toContain(BATCH);
+    expect(draft.highlights).toEqual({});
+  });
+
+  it('offers nothing to take from a deleted entry, which still saves as carried', () => {
+    const live = deleteEntry(profile(), ROBOTICS);
+    expect(reviewRows(open(), live)).toMatchObject([{ take: null, removed: true }]);
+    expect(buildSaveRequest(open(), live, 'key')).toMatchObject({ ok: true });
+  });
+});
+
+describe('highlights deleted under a save', () => {
+  const without = (live = profile()) => {
+    const entry = liveEntry(live, ROBOTICS);
+    entry.data.highlights = (entry.data.highlights as { id: string }[]).filter(
+      (h) => h.id !== BATCH
+    );
+    return live;
+  };
+  // A taken entry with an edited highlight, sent before the profile lost it.
+  const refused = () => {
+    const before = profile();
+    const state = [
+      { type: 'refresh', unit: 'entry', entryId: ROBOTICS },
+      { type: 'override', kind: 'highlight', entryId: ROBOTICS, highlightId: BATCH, value: 'Mine' }
+    ].reduce((next, edit) => applyEdit(next, edit as Edit, before), open());
+    const built = buildSaveRequest(state, before, 'key');
+    if (!built.ok) throw new Error('not built');
+    return { state, drops: droppedUnderSave(built.body, without(), (f) => f) };
+  };
+
+  it('waits on the draft that still selects them, which is left as it was', () => {
+    const { state, drops } = refused();
+    expect(drops).toMatchObject([{ highlightId: BATCH, text: 'Mine', edited: true }]);
+    expect(unresolvedDrops(state, without(), drops)).toEqual(drops);
+    const entry = state.draft.sections.flatMap((s) => s.entries).find((e) => e.id === ROBOTICS)!;
+    expect(entry.highlights).toEqual({ [BATCH]: 'Mine' });
+  });
+
+  it.each<[string, Edit]>([
+    [
+      'dropped',
+      { type: 'toggle', sectionId: WORK, entryId: ROBOTICS, highlightId: BATCH, on: false }
+    ],
+    ['left out with its entry', { type: 'toggle', sectionId: WORK, entryId: ROBOTICS, on: false }]
+  ])('stops waiting once it is %s, and waits again after undo', (_name, edit) => {
+    const { state, drops } = refused();
+    const answered = applyEdit(state, edit, without());
+    expect(unresolvedDrops(answered, without(), drops)).toEqual([]);
+    expect(unresolvedDrops(undo(answered), without(), drops)).toEqual(drops);
+  });
+
+  it('stops waiting if the profile has the highlight again', () => {
+    const { state, drops } = refused();
+    expect(unresolvedDrops(state, profile(), drops)).toEqual([]);
+  });
+});
+
+describe('taking all changes', () => {
+  it('is one undo step for every unit', () => {
+    const live = profile();
+    live.basics.phone = '+1 555 0199';
+    live.sections.find((s) => s.id === WORK)!.title = 'Career';
+    liveEntry(live, ROBOTICS).data.position = 'Principal Engineer';
+    const before = open();
+    const units = reviewRows(before, live).flatMap((r) => r.take ?? []);
+    expect(units.map((u) => u.unit)).toEqual(['contact', 'title', 'entry']);
+
+    const taken = editAll(
+      before,
+      units.map((unit) => ({ type: 'refresh', ...unit })),
+      live
+    );
+    expect(reviewRows(taken, live)).toEqual([]);
+    expect(undo(taken).draft).toEqual(before.draft);
+    expect(undo(taken).past).toEqual([]);
+  });
+});
+
+describe('conflictRows', () => {
+  it('compares what the refused request expected with the profile read since', () => {
+    const before = profile();
+    const state = applyEdit(
+      createDraft(before),
+      { type: 'metadata', changes: { title: 'T' } },
+      before
+    );
+    const built = buildSaveRequest(state, before, 'key');
+    if (!built.ok) throw new Error('not built');
+    const live = profile();
+    live.basics.phone = '+1 555 0199';
+    liveEntry(live, ROBOTICS).data.position = 'Principal Engineer';
+    const at = built.body.content.sections.findIndex((s) => s.section_id === WORK);
+    const j = built.body.content.sections[at].entries.findIndex((e) => e.entry_id === ROBOTICS);
+    const field = `content.sections[${at}].entries[${j}]`;
+
+    const rows = conflictRows(built.body, live, ['content.basics.contact', field], (f) => f);
+    expect(rows).toMatchObject([
+      { key: 'contact', lines: [{ label: 'Phone', after: '+1 555 0199' }] },
+      { key: `entry:${ROBOTICS}`, lines: [{ after: 'Principal Engineer' }] }
+    ]);
+
+    expect(conflictRows(built.body, deleteEntry(live, ROBOTICS), [field], (f) => f)).toMatchObject([
+      { removed: true }
+    ]);
+  });
+});
+
+it('reports a refused Introduction and section title, and removed sources of each', () => {
+  const before = profile();
+  const state = applyEdit(
+    createDraft(before),
+    { type: 'summaryVariant', id: DEFAULT_VARIANT },
+    before
+  );
+  const built = buildSaveRequest(state, before, 'key');
+  if (!built.ok) throw new Error('not built');
+  const at = built.body.content.sections.findIndex((s) => s.section_id === WORK);
+  const fields = ['content.basics.introduction', `content.sections[${at}].title`];
+  const live = profile();
+  live.basics.summary_variants.find((v) => v.id === DEFAULT_VARIANT)!.summary = 'Rewritten.';
+  live.sections.find((s) => s.id === WORK)!.title = 'Career';
+
+  expect(conflictRows(built.body, live, fields, (f) => f)).toMatchObject([
+    { key: 'introduction', lines: [{ label: 'Summary', after: 'Rewritten.' }] },
+    { key: `title:${WORK}`, lines: [{ after: 'Career' }] }
+  ]);
+
+  live.basics.summary_variants = [];
+  live.sections = live.sections.filter((s) => s.id !== WORK);
+  expect(conflictRows(built.body, live, fields, (f) => f)).toMatchObject([
+    { removed: true },
+    { removed: true }
+  ]);
+});
+
+it('lists a changed Introduction, title and display style for review', () => {
+  const live = profile();
+  live.sections.find((s) => s.id === WORK)!.title = 'Career';
+  for (const variant of live.basics.summary_variants) variant.headline = 'Staff Engineer';
+  liveEntry(live, ROBOTICS).display_style = 'compact';
+
+  const rows = reviewRows(open(), live);
+  expect(rows.map((r) => r.take?.unit)).toEqual(['introduction', 'title', 'entry']);
+  expect(rows[2].lines).toMatchObject([{ label: 'Display style', after: 'compact' }]);
 });

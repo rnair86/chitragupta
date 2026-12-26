@@ -15,6 +15,7 @@ import {
   type SaveOutcome
 } from '../drafts/storage.ts';
 import type { DraftState } from './draft-state.ts';
+import { isSourceConflict } from './editor-view.ts';
 import { buildSaveRequest, type SaveBody } from './request-builder.ts';
 
 type AppendBody =
@@ -29,6 +30,8 @@ export type SaveResult =
   | { kind: 'saved'; version: number; documentId: string; unchanged: boolean }
   | { kind: 'rejected'; status: number; error: ApiError | undefined; body: SaveBody }
   | { kind: 'retained'; reason: RetainedReason }
+  // The profile no longer matches what the request expected. Nothing was written.
+  | { kind: 'conflict'; fields: string[]; body: SaveBody }
   // Units that need live text whose profile source is gone. Nothing was sent.
   | { kind: 'missing'; units: string[] }
   // A save is already running, or the reply no longer belongs to this editor.
@@ -111,6 +114,10 @@ export class SaveController {
           unchanged
         };
       case 'rejected':
+        if (isSourceConflict(outcome.status!, outcome.error)) {
+          const fields = outcome.error!.details!.flatMap((d) => d.field ?? []);
+          return { kind: 'conflict', fields, body: begun.request.body };
+        }
         return {
           kind: 'rejected',
           status: outcome.status!,

@@ -221,9 +221,9 @@ describe('describeUnit', () => {
     const i = body!.content.sections.findIndex((s) => s.section_id === WORK);
     const j = body!.content.sections[i].entries.findIndex((e) => e.entry_id === ANALYTICS);
     const field = `content.sections[${i}].entries[${j}]`;
-    const heading = work.entries.find((e) => e.id === ANALYTICS)!.heading;
-    expect(describeUnit(field, body, rows)).toBe(`${work.name}: ${heading}`);
-    expect(describeUnit(field, null, rows)).toBe(`${work.name}: ${heading}`);
+    const { heading, subtitle } = work.entries.find((e) => e.id === ANALYTICS)!;
+    expect(describeUnit(field, body, rows)).toBe(`${work.name}: ${heading} · ${subtitle}`);
+    expect(describeUnit(field, null, rows)).toBe(`${work.name}: ${heading} · ${subtitle}`);
     expect(describeUnit(`content.sections[${i}].title`, body, rows)).toBe(`Section "${work.name}"`);
   });
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   // The shared banner of docs/DESIGN.md (Notice): icon, title, body and an optional action.
   let {
     kind,
@@ -9,7 +11,8 @@
     onAction,
     actionDisabled = false,
     secondaryLabel,
-    onSecondary
+    onSecondary,
+    children
   }: {
     kind: 'warning' | 'error';
     testId: string;
@@ -20,6 +23,8 @@
     actionDisabled?: boolean;
     secondaryLabel?: string;
     onSecondary?: () => void;
+    // Shown under the body, for what a sentence cannot list.
+    children?: Snippet;
   } = $props();
 </script>
 
@@ -38,6 +43,7 @@
   <div class="notice-body">
     <p class="notice-title">{title}</p>
     <p>{body}</p>
+    {@render children?.()}
   </div>
   {#if actionLabel && onAction}
     <button type="button" class="button notice-action" onclick={onAction} disabled={actionDisabled}>

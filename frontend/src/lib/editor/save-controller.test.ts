@@ -139,6 +139,28 @@ describe('SaveController', () => {
     expect(draftKeys(editor.storage!, 'u1')).toHaveLength(1);
   });
 
+  it('names the units of a source conflict, keeps the draft and sends a new key next', async () => {
+    const error: ApiError = {
+      code: 'conflict',
+      message: 'Your profile changed since the editor loaded it',
+      details: [{ field: 'content.sections[0].entries[1]', message: 'changed' }]
+    };
+    const send = vi.fn<Send>().mockResolvedValueOnce({ status: 409, error });
+    send.mockResolvedValue(saved());
+    const editor = setup(send);
+    editor.edit(retitle('Kept'));
+
+    expect(await editor.save()).toMatchObject({
+      kind: 'conflict',
+      fields: ['content.sections[0].entries[1]']
+    });
+    expect(editor.controller.pending).toBe(false);
+    expect(editor.session.record).toMatchObject({ base_version: 1, metadata: { title: 'Kept' } });
+
+    await editor.save();
+    expect(send.mock.calls[1][0].body.request_key).not.toBe(send.mock.calls[0][0].body.request_key);
+  });
+
   it('sends nothing when a unit to refresh has no profile source', async () => {
     const send = vi.fn<Send>();
     const editor = setup(send);
