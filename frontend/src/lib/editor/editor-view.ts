@@ -407,13 +407,22 @@ export function afterSave(
     version: number;
     content: ResumeContent;
     jdText: string;
+    // The save carried a job description of the member's.
+    jdSent?: boolean;
   },
   unchanged: boolean
 ): DraftState {
   const opened = openRevision({ operation: 'append', ...saved });
   if (unchanged) return { ...opened, draftGeneration: state.draftGeneration };
+  const { metadata } = state.draft;
+  // The head's may have moved under a stale save. Left as it was, the old one would read as an
+  // edit and the next save would put it back.
+  const untouched = !saved.jdSent && metadata.jdText === state.saved.metadata.jdText;
   return {
     ...state,
+    ...(untouched && {
+      draft: { ...state.draft, metadata: { ...metadata, jdText: saved.jdText } }
+    }),
     operation: 'append',
     documentId: saved.documentId,
     sourceDocumentId: null,

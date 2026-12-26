@@ -226,6 +226,51 @@ test('a revision saved during the comparison is compared in turn', async ({ page
   guards.assertClean();
 });
 
+test('a comparison read after the editor closed does not open', async ({ page }, testInfo) => {
+  const guards = await guard(page);
+  const id = await ownResume(page, `Closed ${testInfo.project.name}`);
+  await edit(page, 'Mine');
+  await saveElsewhere(page, id, 'Agent');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/api/v1/documents/${id}`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const reading = page.waitForRequest((r) => r.url().endsWith(`/documents/${id}`));
+
+  await editorOf(page).getByRole('button', { name: 'Save' }).click();
+  await reading;
+  await editorOf(page).getByRole('button', { name: 'Close' }).click();
+  const answered = page.waitForResponse((r) => r.url().endsWith(`/documents/${id}`));
+  release();
+  await answered;
+
+  await expect(page.getByRole('button', { name: 'Continue Editing' })).toBeVisible();
+  await expect(dialog(page)).toHaveCount(0);
+  guards.assertClean();
+});
+
+test('New Resume resumes an unconfirmed create without also offering it', async ({
+  page
+}, testInfo) => {
+  await signInMember(page);
+  const name = `Unanswered ${testInfo.project.name}`;
+  await page.route('**/api/v1/documents', (route) =>
+    route.request().method() === 'POST' ? route.abort() : route.continue()
+  );
+  await page.goto(`${getBaseURL()}/documents/new`);
+  await titleOf(page).fill(name);
+  await editorOf(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('save-notice')).toContainText('Save not confirmed');
+
+  await page.reload();
+
+  await expect(titleOf(page)).toHaveValue(name);
+  await expect(page.getByTestId('save-notice')).toContainText('An earlier save was not confirmed');
+  await expect(picker(page)).toHaveCount(0);
+});
+
 test('a job description edit outlives saving over a newer revision', async ({ page }, testInfo) => {
   const guards = await guard(page);
   const id = await ownResume(page, `Notes ${testInfo.project.name}`);

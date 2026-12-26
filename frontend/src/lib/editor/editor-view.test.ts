@@ -211,6 +211,18 @@ describe('afterSave', () => {
     expect(next.saved.metadata.title).toBe(created().document.title);
     expect(next).toMatchObject({ baseVersion: 2, expectedVersion: 2 });
   });
+
+  it('takes the head job description after newer edits when this save did not send one', () => {
+    const state = run(open(), { type: 'metadata', changes: { title: 'Newer' } });
+    const next = afterSave(state, { ...saved, jdText: 'From the agent' }, false);
+    expect(next.draft.metadata).toMatchObject({ title: 'Newer', jdText: 'From the agent' });
+  });
+
+  it('keeps a job description put back while the one that was sent saved', () => {
+    const state = run(open(), { type: 'metadata', changes: { title: 'Newer' } });
+    const next = afterSave(state, { ...saved, jdText: 'Sent', jdSent: true }, false);
+    expect(next.draft.metadata.jdText).toBe(state.draft.metadata.jdText);
+  });
 });
 
 describe('describeUnit', () => {

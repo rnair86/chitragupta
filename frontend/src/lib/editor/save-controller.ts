@@ -34,6 +34,7 @@ export type SaveResult =
       documentId: string;
       unchanged: boolean;
       jdTextLeft?: true;
+      jdSent?: true;
     }
   | { kind: 'rejected'; status: number; error: ApiError | undefined; body: SaveBody }
   | { kind: 'retained'; reason: RetainedReason }
@@ -118,7 +119,8 @@ export class SaveController {
           version: outcome.data!.revision.version,
           documentId: outcome.data!.document.id,
           unchanged,
-          ...(untouched && begun.request.unsaved_jd_text && { jdTextLeft: true as const })
+          ...(untouched && begun.request.unsaved_jd_text && { jdTextLeft: true as const }),
+          ...('jd_text' in begun.request.body && { jdSent: true as const })
         };
       case 'rejected':
         if (isSourceConflict(outcome.status!, outcome.error)) {

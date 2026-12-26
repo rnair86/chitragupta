@@ -182,6 +182,7 @@
     generation: number;
     // Only the job description is still unsaved.
     jdTextLeft?: true;
+    jdSent?: true;
     shown: () => void;
   };
   // Set when that revision could not be read back.
@@ -405,7 +406,8 @@
           documentId: saved.documentId,
           version: saved.version,
           content: data.revision.content as ResumeContent,
-          jdText: data.document.jd_text
+          jdText: data.document.jd_text,
+          jdSent: saved.jdSent
         },
         Boolean(untyped && (saved.unchanged || jdTextLeft))
       );
@@ -589,16 +591,14 @@
     void save();
   }
 
-  if (resumed) {
-    if (record?.pending_request) {
-      message = {
-        kind: 'warning',
-        title: 'An earlier save was not confirmed',
-        body: untrack(() => onCreated)
-          ? 'It may already be in Documents. Save to send the same changes again, or discard them.'
-          : 'It may already be saved. Save to send the same changes again.'
-      };
-    }
+  if (record?.pending_request) {
+    message = {
+      kind: 'warning',
+      title: 'An earlier save was not confirmed',
+      body: untrack(() => onCreated)
+        ? 'It may already be in Documents. Save to send the same changes again, or discard them.'
+        : 'It may already be saved. Save to send the same changes again.'
+    };
   }
 
   const value = (event: Event) =>
