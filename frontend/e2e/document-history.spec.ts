@@ -422,17 +422,19 @@ async function signInElsewhere(page: Page, username: string, password: string) {
 // Answers the reload a refusal starts with nothing, so the emptied page stays up to be looked at.
 // Holding the request would not do: evaluating in a page waits for its pending navigation.
 async function stopReload(page: Page) {
-  let asked = 0;
   const documents = (url: URL) => url.pathname.startsWith('/documents');
+  let stopped = 0;
+  page.on('requestfailed', (request) => {
+    if (request.resourceType() === 'document' && documents(new URL(request.url()))) stopped++;
+  });
   await page.route(documents, (route) => {
     if (route.request().resourceType() !== 'document') return route.fallback();
-    asked++;
     return route.fulfill({ status: 204 });
   });
-  // Then does what the stopped reload would have done. The page is emptied before the request
-  // is seen here, so this waits for it.
+  // Then does what the stopped reload would have done. The browser reports the empty answer as a
+  // failed navigation, and one started before that report would be aborted by it.
   return async () => {
-    await expect.poll(() => asked).toBe(1);
+    await expect.poll(() => stopped).toBe(1);
     await page.unroute(documents);
     await page.reload();
   };
