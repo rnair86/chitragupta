@@ -336,6 +336,31 @@ const allDraftText = (page: Page) =>
       .join('\n')
   );
 
+async function expectMember409(response: { status: () => number; json: () => Promise<unknown> }) {
+  expect(response.status()).toBe(409);
+  const body = (await response.json()) as { code: string; details?: { field: string }[] };
+  expect(body.code).toBe('conflict');
+  expect(body.details?.[0]?.field).toBe('member');
+}
+
+// Holds the reload started by a refusal so the emptied stale tab can be inspected before reload.
+async function stopReload(page: Page) {
+  const documents = (url: URL) => url.pathname.startsWith('/documents');
+  let stopped = 0;
+  page.on('requestfailed', (request) => {
+    if (request.resourceType() === 'document' && documents(new URL(request.url()))) stopped += 1;
+  });
+  await page.route(documents, (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback();
+    return route.fulfill({ status: 204 });
+  });
+  return async () => {
+    await expect.poll(() => stopped).toBe(1);
+    await page.unroute(documents);
+    await page.reload();
+  };
+}
+
 for (const target of ['document', 'new'] as const) {
   test(`editor load on /documents/${target === 'new' ? 'new' : '{id}'} held across an account switch leaks no marker text`, async ({
     page,
@@ -371,7 +396,23 @@ for (const target of ['document', 'new'] as const) {
     const second = await context.newPage();
     await signInByApi(second, baseURL, bob.username, bob.password);
     await seedMemberResume(second, baseURL, marker, `${marker} Resume`);
+
+    const profileReply = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === '/api/v1/profile' && r.request().method() === 'GET'
+    );
+    const docReply =
+      target === 'document'
+        ? page.waitForResponse(
+            (r) =>
+              new URL(r.url()).pathname === `/api/v1/documents/${mayaDocId}` &&
+              r.request().method() === 'GET'
+          )
+        : null;
     deliverMe();
+
+    // Assert every editor data read got a member-mismatch 409 (not a foreign-ID 404).
+    await expectMember409(await profileReply);
+    if (docReply) await expectMember409(await docReply);
 
     const errorBox = page.locator('.error-box').first();
     await expect(errorBox).toContainText(NOTICE);
@@ -431,6 +472,19 @@ for (const action of ['create', 'save', 'restore', 'export'] as const) {
     await seedMemberResume(second, baseURL, marker, `${marker} Doc`);
     const bobBefore = await listDocuments(second.request, baseURL);
 
+    const mutationPath =
+      action === 'create'
+        ? '/api/v1/documents'
+        : action === 'save'
+          ? `/api/v1/documents/${mayaDocId}/revisions`
+          : action === 'restore'
+            ? `/api/v1/documents/${mayaDocId}/revisions/1/restore`
+            : `/api/v1/documents/${mayaDocId}/export`;
+    const mutationReply = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === mutationPath && r.request().method() === 'POST'
+    );
+    const reload = await stopReload(page);
+
     if (action === 'create' || action === 'save') {
       await page
         .getByTestId('resume-editor')
@@ -442,16 +496,35 @@ for (const action of ['create', 'save', 'restore', 'export'] as const) {
       await page.getByTestId('download-pdf').click();
     }
 
-    // Refusal empties the page and reloads as Bob.
+    // Prove the mutation itself returned a member-mismatch 409, and the stale tab emptied with no marker.
+    await expectMember409(await mutationReply);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (hidden) => {
+            const text = document.title + document.body.innerHTML;
+            return {
+              headers: document.querySelectorAll('header').length,
+              fields: document.querySelectorAll('input, textarea, select, dialog').length,
+              leaked: hidden.filter((s) => text.includes(s))
+            };
+          },
+          [marker, 'Never Created', 'Never Saved', 'Maya Writer']
+        )
+      )
+      .toEqual({ headers: 0, fields: 0, leaked: [] });
+    expect(await allDraftText(page)).not.toContain(marker);
+    expect(dlRequests).toEqual([]);
+
+    // Complete the reload and confirm neither Bob's nor Maya's documents were modified.
+    await reload();
     await expect(page.getByTestId('signed-in-user')).toHaveText(bob.username);
     if (action !== 'create') {
       await expect(page.getByTestId('document-not-found')).toBeVisible();
       await expect(page.locator('body')).not.toContainText(marker);
     }
     expect(await allDraftText(page)).not.toContain(marker);
-    expect(dlRequests).toEqual([]);
 
-    // Neither Bob's nor Maya's documents were modified.
     const bobAfter = await listDocuments(second.request, baseURL);
     expect(bobAfter.documents).toEqual(bobBefore.documents);
 
