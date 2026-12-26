@@ -177,6 +177,7 @@ for (const viewport of [
     await editorOf(page).getByRole('button', { name: 'Save' }).click();
 
     await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page).getByRole('button', { name: 'Keep Editing' })).toBeFocused();
     await expect(dialog(page)).toContainText('Saved v2');
     await expect(dialog(page)).toContainText('Your draft (from v1)');
     await expect(dialog(page).getByTestId('compare-older').first()).toContainText('Agent wording');

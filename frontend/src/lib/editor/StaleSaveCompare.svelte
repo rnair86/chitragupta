@@ -35,8 +35,13 @@
   let confirming = $state(false);
   let discardButton = $state<HTMLButtonElement | null>(null);
   let keepButton = $state<HTMLButtonElement | null>(null);
+  let editButton = $state<HTMLButtonElement | null>(null);
 
-  onMount(() => dialog.showModal());
+  onMount(() => {
+    dialog.showModal();
+    // The safe action, not the first button, takes focus.
+    editButton?.focus();
+  });
 
   async function ask(next: boolean) {
     confirming = next;
@@ -118,7 +123,9 @@
       >
         Discard My Draft
       </button>
-      <button type="button" class="button" onclick={() => dialog.close()}>Keep Editing</button>
+      <button type="button" class="button" bind:this={editButton} onclick={() => dialog.close()}>
+        Keep Editing
+      </button>
       <button
         type="button"
         class="button button--primary"
