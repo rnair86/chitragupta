@@ -319,6 +319,8 @@
     busy = false;
   }
 
+  // Until the saved revision is read back, the draft still looks unsaved unless typed in since.
+  const newerEdits = $derived(unread ? draft.draftGeneration !== unread.generation : dirty);
   // Set from a press of Download PDF until its export is answered.
   let downloading = $state(false);
   // The revision being exported, or whose export failed and can be tried again.
@@ -462,7 +464,8 @@
 
   function pressSave() {
     if (downloading) return;
-    dropExport();
+    // A press that saves nothing keeps the offer to retry the export.
+    if (canSave) dropExport();
     void save();
   }
 
@@ -645,7 +648,8 @@
     </div>
     <p class="field-hint" role="status" data-testid="save-status">
       {(exportTarget &&
-        `Saved as revision ${exportTarget.version}.${dirty ? ' Your newer edits are not saved yet.' : ''}`) ||
+        !(invalid && showErrors) &&
+        `Saved as revision ${exportTarget.version}.${newerEdits ? ' Your newer edits are not saved yet.' : ''}`) ||
         status ||
         (invalid && showErrors
           ? 'Fix the marked fields to save.'

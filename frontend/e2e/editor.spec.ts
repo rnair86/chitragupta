@@ -633,3 +633,86 @@ test('an export refused from the editor empties the page', async ({ page }, test
   await expect(page.getByTestId('resume-editor')).toHaveCount(0);
   await expect(page.getByTestId('export-notice')).toHaveCount(0);
 });
+
+// Holds the export until the test releases it, so the member can act while it is pending.
+async function holdExport(page: Page) {
+  const link = `${getBaseURL()}/dl/held.token`;
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let arrived: () => void = () => {};
+  const sent = new Promise<void>((resolve) => (arrived = resolve));
+  await page.route('**/dl/*', (route) =>
+    route.fulfill({
+      headers: { 'Content-Disposition': 'attachment; filename="held.pdf"' },
+      contentType: 'application/pdf',
+      body: '%PDF-'
+    })
+  );
+  await page.route(exportRoute, async (route) => {
+    arrived();
+    await gate;
+    await route.fulfill({ json: { download_url: link, expires_at: '2099-01-01T00:00:00Z' } });
+  });
+  return { sent, release };
+}
+
+test('edits typed while the PDF is prepared keep the page', async ({ page }, testInfo) => {
+  await openCopy(page, `Export typing ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  const title = editor.getByLabel('Title', { exact: true });
+  const held = await holdExport(page);
+  const address = page.url();
+
+  await editor.getByRole('button', { name: 'Download PDF' }).click();
+  await held.sent;
+  await expect(editor.getByRole('button', { name: 'Preparing PDF…' })).toHaveAttribute(
+    'aria-busy',
+    'true'
+  );
+  await title.fill('Typed meanwhile');
+  const file = page.waitForEvent('download');
+  held.release();
+  await file;
+  await expect(title).toHaveValue('Typed meanwhile');
+  expect(page.url()).toBe(address);
+});
+
+test('an export answered after Close downloads nothing', async ({ page }, testInfo) => {
+  await openCopy(page, `Export closed ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  const held = await holdExport(page);
+  let followed = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/dl/')) followed += 1;
+  });
+
+  await editor.getByRole('button', { name: 'Download PDF' }).click();
+  await held.sent;
+  await editor.getByRole('button', { name: 'Close' }).click();
+  const answered = page.waitForResponse((response) => response.url().endsWith('/export'));
+  held.release();
+  await (await answered).finished();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+  expect(followed).toBe(0);
+  await expect(page.getByTestId('download-pdf')).toBeEnabled();
+});
+
+test('pressing Save with nothing to save keeps Retry Export', async ({ page }, testInfo) => {
+  await openCopy(page, `Export keep ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  await mockExport(page, ['busy']);
+
+  await editor.getByRole('button', { name: 'Download PDF' }).click();
+  const retry = page.getByTestId('export-notice').getByRole('button', { name: 'Retry Export' });
+  await expect(retry).toBeVisible();
+  const save = editor.getByRole('button', { name: 'Save' });
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+  // aria-disabled, so the press still reaches the handler.
+  await save.click({ force: true });
+  await expect(retry).toBeVisible();
+});
