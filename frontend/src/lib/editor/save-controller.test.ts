@@ -414,6 +414,15 @@ describe('saving mine over a newer revision', () => {
     expect(sent[1].body.request_key).not.toBe(sent[0].body.request_key);
   });
 
+  it('treats typing during that save as newer edits, not only a job description', async () => {
+    const { edit, overtaken } = setupStale([saved(3)]);
+    edit({ type: 'metadata', changes: { title: 'Mine', jdText: 'My notes' } });
+    const answer = overtaken(2);
+    edit(retitle('Typed meanwhile'));
+    expect(await answer).toMatchObject({ kind: 'saved', unchanged: false });
+    expect(await answer).not.toHaveProperty('jdTextLeft');
+  });
+
   it('reports nothing left over when the job description was not edited', async () => {
     const { edit, overtaken } = setupStale([saved(3)]);
     edit(retitle('Mine'));
