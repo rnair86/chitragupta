@@ -3,6 +3,7 @@ import {
   applyEdit,
   createDraft,
   openRevision,
+  undo,
   type DraftState,
   type Edit,
   type ResumeContent
@@ -216,6 +217,17 @@ describe('afterSave', () => {
     const state = run(open(), { type: 'metadata', changes: { title: 'Newer' } });
     const next = afterSave(state, { ...saved, jdText: 'From the agent' }, false);
     expect(next.draft.metadata).toMatchObject({ title: 'Newer', jdText: 'From the agent' });
+  });
+
+  it('does not bring the old job description back through undo', () => {
+    const state = run(
+      open(),
+      { type: 'metadata', changes: { title: 'Newer' } },
+      { type: 'metadata', changes: { jdText: 'Mine' } }
+    );
+    const next = afterSave(state, { ...saved, jdText: 'From the agent' }, false);
+    expect(next.draft.metadata.jdText).toBe('Mine');
+    expect(undo(next).draft.metadata.jdText).toBe('From the agent');
   });
 
   it('keeps a job description put back while the one that was sent saved', () => {

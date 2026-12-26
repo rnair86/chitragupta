@@ -19,6 +19,7 @@ import {
   titleNeedsRefresh,
   type ContentEntry,
   type ContentSection,
+  type Draft,
   type DraftEntry,
   type DraftSection,
   type DraftState,
@@ -414,15 +415,17 @@ export function afterSave(
 ): DraftState {
   const opened = openRevision({ operation: 'append', ...saved });
   if (unchanged) return { ...opened, draftGeneration: state.draftGeneration };
-  const { metadata } = state.draft;
-  // The head's may have moved under a stale save. Left as it was, the old one would read as an
-  // edit and the next save would put it back.
-  const untouched = !saved.jdSent && metadata.jdText === state.saved.metadata.jdText;
+  // The head's job description may have moved under a stale save. Where the member had not edited
+  // it, here or in the undo history, the old one would read as an edit and be saved back.
+  const rebase = (draft: Draft): Draft =>
+    !saved.jdSent && draft.metadata.jdText === state.saved.metadata.jdText
+      ? { ...draft, metadata: { ...draft.metadata, jdText: saved.jdText } }
+      : draft;
   return {
     ...state,
-    ...(untouched && {
-      draft: { ...state.draft, metadata: { ...metadata, jdText: saved.jdText } }
-    }),
+    draft: rebase(state.draft),
+    past: state.past.map(rebase),
+    future: state.future.map(rebase),
     operation: 'append',
     documentId: saved.documentId,
     sourceDocumentId: null,
