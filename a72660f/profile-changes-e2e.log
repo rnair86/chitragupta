@@ -1,0 +1,16 @@
+Running 12 tests using 2 workers
+
+  ok  1 [chromium] › e2e\profile-changes.spec.ts:126:3 › takes a change, keeps its own wording and warns before a drop (mobile) (2.8s)
+  ok  2 [chromium] › e2e\profile-changes.spec.ts:126:3 › takes a change, keeps its own wording and warns before a drop (desktop) (2.9s)
+  ok  3 [chromium] › e2e\profile-changes.spec.ts:172:1 › a deleted entry is marked, stays saveable and cannot be reset (1.9s)
+  ok  4 [chromium] › e2e\profile-changes.spec.ts:198:1 › a save refused for a changed profile lists it, keeps the draft and saves again (2.0s)
+  ok  5 [chromium] › e2e\profile-changes.spec.ts:232:1 › lists two refused entries that share a heading (2.0s)
+  ok  6 [chromium] › e2e\profile-changes.spec.ts:248:1 › a highlight deleted under a save is not dropped until the member says so (2.2s)
+  ok  8 [webkit] › e2e\profile-changes.spec.ts:126:3 › takes a change, keeps its own wording and warns before a drop (mobile) (5.9s)
+  ok  7 [webkit] › e2e\profile-changes.spec.ts:126:3 › takes a change, keeps its own wording and warns before a drop (desktop) (6.7s)
+  ok  9 [webkit] › e2e\profile-changes.spec.ts:172:1 › a deleted entry is marked, stays saveable and cannot be reset (5.2s)
+  ok 10 [webkit] › e2e\profile-changes.spec.ts:198:1 › a save refused for a changed profile lists it, keeps the draft and saves again (5.9s)
+  ok 11 [webkit] › e2e\profile-changes.spec.ts:232:1 › lists two refused entries that share a heading (7.0s)
+  ok 12 [webkit] › e2e\profile-changes.spec.ts:248:1 › a highlight deleted under a save is not dropped until the member says so (7.5s)
+
+  12 passed (43.5s)
