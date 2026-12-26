@@ -194,8 +194,26 @@ describe('recovery', () => {
   it('discards one record', () => {
     const { tabA, session } = setup();
     session.edit({ metadata, content });
-    discardDraft(tabA, session.record!.draft_id);
+    expect(discardDraft(tabA, session.record!)).toBe(true);
     expect(keys(tabA)).toEqual([]);
+  });
+
+  it('keeps a record written since it was listed', () => {
+    const { tabA, session } = setup();
+    session.edit({ metadata, content });
+    const listed = session.record!;
+    session.edit({ metadata: { ...metadata, title: 'Typed since' }, content });
+    expect(discardDraft(tabA, listed)).toBe(false);
+    expect(keys(tabA)).toHaveLength(1);
+  });
+
+  it('opens only a record the editor can take, without forking a refused one', () => {
+    const { tabA, session } = setup();
+    session.edit({ metadata, content });
+    const id = session.record!.draft_id;
+    expect(openDraft(tabA, id, (record) => record.base_version === 99)).toBeNull();
+    expect(keys(tabA)).toHaveLength(1);
+    expect(openDraft(tabA, id, (record) => record.base_version === 1)).not.toBeNull();
   });
 });
 
@@ -422,7 +440,7 @@ describe('blocked or full storage', () => {
     expect(openDraft(tabA, id)).toBeNull();
     expect(newDraft(tabA, append, { metadata, content }).record!.signout_epoch).toBeNull();
     storage.fail('removeItem', 'SecurityError');
-    discardDraft(tabA, id);
+    expect(discardDraft(tabA, { ...session.record!, draft_id: id })).toBe(true);
     session.discard();
     expect(session.record).toBeNull();
   });

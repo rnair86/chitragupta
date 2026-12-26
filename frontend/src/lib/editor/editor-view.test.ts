@@ -19,8 +19,10 @@ import {
   isEmptyProfile,
   isSourceConflict,
   isStaleVersion,
-  titleError
+  titleError,
+  unprovenJdText
 } from './editor-view.ts';
+import type { DraftRecord } from '../drafts/storage.ts';
 import {
   ANALYTICS,
   BATCH,
@@ -470,5 +472,32 @@ describe('draftContent', () => {
     const ids = content.sections.flatMap((s) => s.entries).map((e) => e.entry_id);
     expect(ids).toContain(ANALYTICS);
     expect(ids).not.toContain(ROBOTICS);
+  });
+});
+
+describe('unprovenJdText', () => {
+  const view = { document: { version: 2, jd_text: 'Newer' } };
+  const record = (changes: object = {}) =>
+    ({
+      operation: 'append',
+      base_version: 1,
+      metadata: { jdText: 'Older' },
+      pending_request: null,
+      ...changes
+    }) as unknown as DraftRecord;
+
+  it('offers the draft’s text when nothing says whether it was edited', () => {
+    expect(unprovenJdText(record(), view)).toBe('Older');
+  });
+
+  it.each([
+    ['records what it was opened on', { opened_jd_text: 'Older' }],
+    ['is on the head', { base_version: 2 }],
+    ['is not an append', { operation: 'create' }],
+    ['matches the head', { metadata: { jdText: 'Newer' } }],
+    ['sent it', { pending_request: { body: { jd_text: 'Older' } } }],
+    ['left it out of a stale save', { pending_request: { body: {}, unsaved_jd_text: true } }]
+  ])('offers nothing when the draft %s', (_, changes) => {
+    expect(unprovenJdText(record(changes), view)).toBeNull();
   });
 });

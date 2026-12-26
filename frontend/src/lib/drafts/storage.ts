@@ -181,13 +181,25 @@ export function unconfirmedDraft(
   );
 }
 
-// The picker's Discard.
-export function discardDraft(context: TabContext, draftId: string): void {
+type Written = Pick<DraftRecord, 'writer_tab_id' | 'draft_generation' | 'updated_at'>;
+
+const sameWrite = (stored: DraftRecord, seen: Written) =>
+  stored.writer_tab_id === seen.writer_tab_id &&
+  stored.draft_generation === seen.draft_generation &&
+  stored.updated_at === seen.updated_at;
+
+// The picker's Discard. False when the draft was written since it was listed, and so was kept.
+export function discardDraft(context: TabContext, listed: DraftRecord): boolean {
+  const { storage, userId } = context;
   try {
-    context.storage?.removeItem(draftPrefix(context.userId) + draftId);
+    if (!storage) return true;
+    const stored = readRecord(storage, userId, listed.draft_id);
+    if (stored && !sameWrite(stored, listed)) return false;
+    storage.removeItem(draftPrefix(userId) + listed.draft_id);
   } catch (error) {
     ignoreBlocked(error);
   }
+  return true;
 }
 
 // Removes the stored copies of one request, which resuming it leaves behind. `keep` spares a copy.
@@ -419,13 +431,7 @@ export class DraftSession {
   #removeOriginal(): void {
     const from = this.#record?.recovered_from;
     if (!from) return;
-    this.#removeIf(
-      from.draft_id,
-      (stored) =>
-        stored.writer_tab_id === from.writer_tab_id &&
-        stored.draft_generation === from.draft_generation &&
-        stored.updated_at === from.updated_at
-    );
+    this.#removeIf(from.draft_id, (stored) => sameWrite(stored, from));
   }
 
   #removeIf(draftId: string, unchanged: (stored: DraftRecord) => boolean): void {
@@ -516,7 +522,12 @@ export function newDraft(
 }
 
 // Open in the recovery picker: fork at once, so two tabs never share a key.
-export function openDraft(context: TabContext, draftId: string): DraftSession | null {
+export function openDraft(
+  context: TabContext,
+  draftId: string,
+  // Read from the same record that is forked, so another tab cannot change it in between.
+  accepts: (record: DraftRecord) => boolean = () => true
+): DraftSession | null {
   const { storage, userId } = context;
   if (!storage) return null;
   let source: DraftRecord | null;
@@ -526,7 +537,7 @@ export function openDraft(context: TabContext, draftId: string): DraftSession | 
     ignoreBlocked(error);
     return null;
   }
-  if (!source || source.signout_epoch !== currentEpoch(context)) return null;
+  if (!source || source.signout_epoch !== currentEpoch(context) || !accepts(source)) return null;
   const record: DraftRecord = {
     ...source,
     ...claim(context),

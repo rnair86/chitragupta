@@ -109,7 +109,7 @@
       <button type="button" class="button" bind:this={keepButton} onclick={() => ask(false)}>
         Keep Draft
       </button>
-      <button type="button" class="button button--danger-solid" onclick={onDiscard}>
+      <button type="button" class="button button--danger-solid" disabled={busy} onclick={onDiscard}>
         Discard Draft
       </button>
     </div>
@@ -119,6 +119,7 @@
         type="button"
         class="button discard"
         bind:this={discardButton}
+        disabled={busy}
         onclick={() => ask(true)}
       >
         Discard My Draft

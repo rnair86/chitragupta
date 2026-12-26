@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { leaveRefused } from '#lib/api/refused.svelte.ts';
   import { parseResumeContent } from '#lib/documents/resume-view.ts';
   import { isEmptyProfile } from '#lib/editor/editor-view.ts';
   import {
@@ -60,7 +61,9 @@
   );
   let resumeEditor = $state<ReturnType<typeof ResumeEditor> | null>(null);
 
-  function open(draft: DraftRecord) {
+  let problem = $state<string | null>(null);
+
+  async function open(draft: DraftRecord) {
     // What storage refused exists only in the editor this would replace.
     if (
       resumeEditor?.hasUnsavedEdits(true) &&
@@ -71,16 +74,20 @@
     chosen = draft;
     const { source_document_id: id, base_version: version } = draft;
     if (draftId) return;
-    void goto(
+    await goto(
       id === null
         ? resolve('/documents/new')
         : resolve(`/documents/new?copyFrom=${id}&version=${version}`)
     );
+    // The page held the member's work, so a refusal takes it all down, not just this read.
+    if (data.refused) leaveRefused();
   }
 
   function discard(draft: DraftRecord) {
-    discardDraft(context, draft.draft_id);
-    drafts = drafts.filter((d) => d.draft_id !== draft.draft_id);
+    problem = discardDraft(context, draft)
+      ? null
+      : 'This draft changed in another tab, so it was kept.';
+    drafts = recoverable();
   }
 
   async function reload() {
@@ -158,7 +165,13 @@
   </section>
 {:else}
   {#if !draftId}
-    <DraftRecoveryPicker {drafts} memberId={data.memberId} onOpen={open} onDiscard={discard} />
+    <DraftRecoveryPicker
+      {drafts}
+      memberId={data.memberId}
+      {problem}
+      onOpen={(draft) => void open(draft)}
+      onDiscard={discard}
+    />
   {/if}
   {#key `${data.memberId}:${source?.revision.id}:${attempt}:${draftId}`}
     <ResumeEditor

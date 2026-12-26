@@ -90,9 +90,14 @@
   let opening = $state(false);
   let openProblem = $state<string | null>(null);
 
+  const storedFor = (documentId: string) =>
+    scanDrafts(draftContext, { operation: 'append', documentId });
+
   function discardStored(draft: DraftRecord) {
-    discardDraft(draftContext, draft.draft_id);
-    drafts = drafts.filter((d) => d.draft_id !== draft.draft_id);
+    openProblem = discardDraft(draftContext, draft)
+      ? null
+      : 'This draft changed in another tab, so it was kept.';
+    drafts = storedFor(draft.document_id!);
   }
 
   // Opens a recovered draft on the revision it was built on, which may no longer be the latest.
@@ -129,6 +134,12 @@
     }
     // The member may have moved on, or opened the editor, while the revision was read.
     if (openProblem || editing || page.params.id !== id || data.memberId !== memberId) return;
+    const current = storedFor(id).find((d) => d.draft_id === draft.draft_id);
+    if (current?.base_version !== draft.base_version) {
+      openProblem = 'This draft changed in another tab. Open it again from the list.';
+      drafts = storedFor(id);
+      return;
+    }
     editing = { documentId: id, memberId, view: base, profile, draftId: draft.draft_id };
     showOpened();
   }

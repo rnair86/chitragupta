@@ -99,15 +99,47 @@ async function ownResume(page: Page, title: string): Promise<string> {
 }
 
 // What an agent or another tab does while the editor is open: appends the next revision.
-async function saveElsewhere(page: Page, id: string, title: string) {
+async function saveElsewhere(page: Page, id: string, title: string, jdText?: string) {
   const head = await read(page, id);
   await post(page, `/documents/${id}/revisions`, {
     request_key: requestKey(),
     base_version: head.document.version,
     expected_version: head.document.version,
     title,
+    jd_text: jdText,
     content: carried(head)
   });
+}
+
+// What another tab does to the one stored draft: a later write, with whatever else it changed.
+const rewriteDraft = (page: Page, changes: object, metadata: object = {}) =>
+  page.evaluate(
+    ([changes, metadata]) => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('chitragupta.draft.'))!;
+      const record = JSON.parse(localStorage.getItem(key)!);
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          ...record,
+          ...changes,
+          metadata: { ...record.metadata, ...metadata },
+          draft_generation: record.draft_generation + 1,
+          updated_at: new Date(Date.parse(record.updated_at) + 1000).toISOString()
+        })
+      );
+    },
+    [changes, metadata]
+  );
+
+// Holds each matching request until its turn is released.
+async function hold(page: Page, url: string, method = 'GET') {
+  const held: (() => void)[] = [];
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    await new Promise<void>((resolve) => held.push(resolve));
+    await route.continue();
+  });
+  return held;
 }
 
 async function edit(page: Page, title: string) {
@@ -390,6 +422,153 @@ for (const failure of ['QuotaExceededError', 'SecurityError']) {
 
     await expect(page.getByTestId('save-status')).toHaveText('Saved as revision 2.');
     expect((await read(page, id)).document.title).toBe('Held in memory');
+    guards.assertClean();
+  });
+}
+
+test('Discard keeps a draft another tab has written since it was listed', async ({
+  page
+}, testInfo) => {
+  const guards = await guard(page);
+  await ownResume(page, `Newer ${testInfo.project.name}`);
+  await edit(page, 'Listed');
+  await page.reload();
+  await expect(rows(page)).toHaveCount(1);
+  await rewriteDraft(page, {}, { title: 'Typed in another tab' });
+  page.on('dialog', (prompt) => void prompt.accept());
+
+  await page.getByRole('button', { name: 'Discard Listed, Edit of v1' }).click();
+
+  await expect(picker(page)).toContainText('changed in another tab');
+  await expect(picker(page)).toContainText('Typed in another tab');
+  expect(await draftCount(page)).toBe(1);
+  guards.assertClean();
+});
+
+test('a draft saved in another tab while it was being opened is not posted on the old base', async ({
+  page
+}, testInfo) => {
+  const guards = await guard(page);
+  const id = await ownResume(page, `Racing ${testInfo.project.name}`);
+  await edit(page, 'Recovered');
+  await saveElsewhere(page, id, 'Saved there');
+  await page.reload();
+  const held = await hold(page, `**/api/v1/documents/${id}?version=1`);
+
+  await page.getByRole('button', { name: /^Open Recovered/ }).click();
+  await expect.poll(() => held.length).toBe(1);
+  // The original tab's save is answered: the record moves to the new revision.
+  await rewriteDraft(page, { base_version: 2, expected_version: 2 });
+  held[0]();
+
+  await expect(picker(page)).toContainText('changed in another tab');
+  await expect(picker(page)).toContainText('Edit of v2');
+  await expect(editorOf(page)).toHaveCount(0);
+  guards.assertClean();
+});
+
+test('a copy draft saved in another tab while it was being opened is not sent as a copy', async ({
+  page
+}, testInfo) => {
+  const guards = await guard(page);
+  const name = `Moved ${testInfo.project.name}`;
+  const id = await ownResume(page, name);
+  await page.getByTestId('copy-resume').click();
+  await titleOf(page).fill(`${name} draft`);
+  await page.goto(`${getBaseURL()}/documents/new`);
+  const held = await hold(page, `**/api/v1/documents/${id}?version=1`);
+
+  await page.getByRole('button', { name: `Open ${name} draft, Copy of v1` }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await rewriteDraft(page, { operation: 'append', document_id: id, source_document_id: null });
+  held[0]();
+
+  await expect(page.getByTestId('save-notice')).toContainText('Draft not opened');
+  await expect(titleOf(page)).not.toHaveValue(`${name} draft`);
+  guards.assertClean();
+});
+
+test('an earlier comparison read does not reopen over Save Mine', async ({ page }, testInfo) => {
+  const guards = await guard(page);
+  const id = await ownResume(page, `Twice ${testInfo.project.name}`);
+  await edit(page, 'Mine');
+  await saveElsewhere(page, id, 'Agent');
+  await editorOf(page).getByRole('button', { name: 'Save' }).click();
+  await dialog(page).getByRole('button', { name: 'Keep Editing' }).click();
+  const reads = await hold(page, `**/api/v1/documents/${id}`);
+  const saves = await hold(page, `**/api/v1/documents/${id}/revisions`, 'POST');
+  const compare = page.getByTestId('save-notice').getByRole('button', { name: 'Compare' });
+  await compare.click();
+  await compare.click();
+  await expect.poll(() => reads.length).toBe(2);
+
+  reads[1]();
+  await dialog(page).getByRole('button', { name: 'Save Mine as v3' }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  const late = page.waitForResponse((r) => r.url().endsWith(`/documents/${id}`));
+  reads[0]();
+  await (await late).finished();
+
+  await expect(page.getByTestId('save-status')).toHaveText('Saving…');
+  await expect(dialog(page)).toHaveCount(0);
+  guards.assertClean();
+});
+
+test('a draft from before the opened job description keeps the newer one until asked', async ({
+  page
+}, testInfo) => {
+  const guards = await guard(page);
+  const id = await ownResume(page, `Older ${testInfo.project.name}`);
+  await edit(page, 'Mine');
+  await editorOf(page).getByLabel('Job description').fill('Typed back then');
+  await page.reload();
+  await rewriteDraft(page, { opened_jd_text: undefined });
+  await saveElsewhere(page, id, 'Agent', 'From the agent');
+  await page.reload();
+
+  await page.getByRole('button', { name: /^Open Mine/ }).click();
+
+  const jd = editorOf(page).getByLabel('Job description');
+  await expect(jd).toHaveValue('From the agent');
+  const kept = page.getByTestId('kept-jd');
+  await expect(kept).toContainText('Typed back then');
+  await editorOf(page).getByRole('button', { name: 'Save' }).click();
+  await expect(dialog(page)).not.toContainText('Your job description edit');
+  await dialog(page).getByRole('button', { name: 'Keep Editing' }).click();
+  await kept.getByRole('button', { name: 'Use This Job Description' }).click();
+  await expect(jd).toHaveValue('Typed back then');
+  await expect(kept).toHaveCount(0);
+  guards.assertClean();
+});
+
+for (const refusal of [
+  { name: 'ended session', status: 401, body: { code: 'unauthorized', message: 'x' } },
+  {
+    name: 'member mismatch',
+    status: 409,
+    body: { code: 'conflict', message: 'x', details: [{ field: 'member', message: 'x' }] }
+  }
+]) {
+  test(`opening a copy draft reloads the page on an ${refusal.name}`, async ({
+    page
+  }, testInfo) => {
+    const guards = await guard(page);
+    const name = `Refused ${refusal.status} ${testInfo.project.name}`;
+    const id = await ownResume(page, name);
+    await page.getByTestId('copy-resume').click();
+    await titleOf(page).fill(`${name} draft`);
+    await page.goto(`${getBaseURL()}/documents/new`);
+    await page.route(
+      `**/api/v1/documents/${id}?version=1`,
+      (route) => route.fulfill({ status: refusal.status, json: refusal.body }),
+      { times: 1 }
+    );
+    await page.evaluate(() => Object.assign(window, { beforeReload: true }));
+
+    await page.getByRole('button', { name: `Open ${name} draft, Copy of v1` }).click();
+
+    await expect.poll(() => page.evaluate(() => 'beforeReload' in window)).toBe(false);
+    expect(await draftCount(page)).toBe(1);
     guards.assertClean();
   });
 }

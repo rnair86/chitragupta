@@ -29,6 +29,7 @@ import {
 } from './draft-state.ts';
 import { contactOf, resolveIntroduction } from './profile-changes.ts';
 import type { SaveBody } from './request-builder.ts';
+import type { DraftRecord } from '../drafts/storage.ts';
 
 export type Value = {
   value: string;
@@ -556,4 +557,21 @@ export function draftContent(state: DraftState, profile: ProfileData): ResumeCon
       .filter((section) => section.included)
       .map((section) => sectionContent(state, profile, section))
   };
+}
+
+// The job description of an append draft that does not record what it was opened on, when the head
+// has moved on and differs: it may be the member's edit or only the old one.
+export function unprovenJdText(
+  record: DraftRecord,
+  view: { document: { version: number; jd_text: string } }
+): string | null {
+  const { operation, opened_jd_text, base_version, metadata, pending_request } = record;
+  const sent = pending_request?.body.jd_text !== undefined || pending_request?.unsaved_jd_text;
+  const unproven =
+    operation === 'append' &&
+    opened_jd_text === undefined &&
+    !sent &&
+    view.document.version > base_version! &&
+    metadata.jdText !== view.document.jd_text;
+  return unproven ? metadata.jdText : null;
 }

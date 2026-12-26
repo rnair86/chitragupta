@@ -8,7 +8,8 @@
     dropRequest,
     newDraft,
     openDraft,
-    unconfirmedDraft
+    unconfirmedDraft,
+    type DraftRecord
   } from '../drafts/storage.ts';
   import { watchSignOut } from '../drafts/signout.ts';
   import '../ui/notice.css';
@@ -32,6 +33,7 @@
     editAll,
     editDraft,
     editorRows,
+    unprovenJdText,
     hasErrors,
     introductionValues,
     isStaleVersion,
@@ -122,15 +124,34 @@
     return found ? openDraft(context, found.draft_id) : null;
   }
 
+  // Another tab may have saved the picked draft since, which moves it off what was opened here.
+  const builtOnThis = (stored: DraftRecord) =>
+    stored.operation === initial.operation &&
+    stored.base_version === initial.baseVersion &&
+    stored.source_document_id === initial.sourceDocumentId;
+
   const resumed = untrack(() =>
-    opened.draftId ? openDraft(context, opened.draftId) : unconfirmed()
+    opened.draftId ? openDraft(context, opened.draftId, builtOnThis) : unconfirmed()
   );
   const record = resumed?.record;
 
+  let keptJdText = $state<string | null>(
+    untrack(() => (record && opened.view ? unprovenJdText(record, opened.view) : null))
+  );
+
+  function useKeptJdText() {
+    commit(editDraft(draft, { type: 'metadata', changes: { jdText: keptJdText! } }, live));
+    keptJdText = null;
+  }
+
   function recovered(): DraftState {
     if (!record) return initial;
-    const { metadata, content, opened_jd_text: jdText, expected_version } = record;
+    const { content, opened_jd_text: jdText, expected_version } = record;
+    const metadata = { ...record.metadata };
+    // A draft stored before the opened one was recorded cannot say whether its differing job
+    // description is an edit. The newer one stays, and the draft's is offered beside it.
     const saved = initial.saved;
+    if (keptJdText !== null) metadata.jdText = saved.metadata.jdText;
     return {
       ...initial,
       // The head's job description may have moved since; the member's edit is measured from this.
@@ -317,7 +338,11 @@
   // The newer head a save was refused for, while its comparison is open.
   let latest = $state.raw<DocumentView | null>(null);
 
+  // Only the newest read may open the comparison, and a save retires any still out.
+  let reads = 0;
+
   async function compareLatest() {
+    const read = ++reads;
     const asked = closes;
     const failed: Message = {
       kind: 'warning',
@@ -331,6 +356,7 @@
       });
       if (isRefused()) return;
       if (isAccountRefused(response.status, error)) return leaveRefused();
+      if (read !== reads) return;
       if (!data) {
         message = failed;
         return;
@@ -343,7 +369,7 @@
       };
       if (closes === asked) latest = data;
     } catch {
-      message = failed;
+      if (read === reads) message = failed;
     }
   }
 
@@ -568,6 +594,7 @@
       return null;
     }
     busy = true;
+    reads += 1;
     typingKey = undefined;
     message = null;
     conflicts = [];
@@ -591,7 +618,13 @@
     void save();
   }
 
-  if (record?.pending_request) {
+  if (untrack(() => opened.draftId) && !resumed) {
+    message = {
+      kind: 'warning',
+      title: 'Draft not opened',
+      body: 'It changed or was removed in another tab. Reload to see the current drafts.'
+    };
+  } else if (record?.pending_request) {
     message = {
       kind: 'warning',
       title: 'An earlier save was not confirmed',
@@ -811,6 +844,19 @@
         {/if}
       </Notice>
     {/if}
+    {#if keptJdText !== null}
+      <Notice
+        kind="warning"
+        testId="kept-jd"
+        title="Check the job description"
+        body="It changed since this draft was stored, so the newer one is shown. Copy the draft's before saving if you want to keep it."
+        actionLabel="Use This Job Description"
+        onAction={useKeptJdText}
+        actionDisabled={busy}
+      >
+        <p class="kept-jd">{keptJdText || 'The draft has an empty job description.'}</p>
+      </Notice>
+    {/if}
     {#if exportError}
       <Notice
         kind="error"
@@ -852,6 +898,13 @@
 {/if}
 
 <style>
+  .kept-jd {
+    max-height: 8rem;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   /* Focused controls scroll clear of the sticky footer. */
   .editor :global(:is(input, textarea, select, button, summary)) {
     scroll-margin-bottom: 9rem;
