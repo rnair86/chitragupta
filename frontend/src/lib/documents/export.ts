@@ -1,10 +1,10 @@
 import {
   MEMBER_CONFLICT_NOTICE,
   isMemberConflict,
+  refusal,
   type ApiClient,
   type ApiError
 } from '#lib/api/client.ts';
-import { refusal } from '#lib/history/refusal.ts';
 
 const categoryMessages: Record<string, string> = {
   timeout: 'The PDF took too long to build. Try again in a moment.',
@@ -60,7 +60,7 @@ export type ExportResult =
   | { kind: 'gate' }
   | { kind: 'failed'; message: string };
 
-// `client` must be bound to the member the page was loaded for.
+// `client` must come from createMemberClient, which acts on a refusal.
 export async function requestExport(
   target: ExportTarget,
   client: ApiClient

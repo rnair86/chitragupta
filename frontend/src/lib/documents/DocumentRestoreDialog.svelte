@@ -6,10 +6,10 @@
 
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { createApiClient } from '#lib/api/client.ts';
+  import { isPasswordChangeGate } from '#lib/api/client.ts';
+  import { createMemberClient } from '#lib/api/member-client.ts';
   import { randomId } from '../drafts/storage.ts';
-  import { refusal } from '../history/refusal.ts';
-  import { leaveRefused } from '../api/refused.svelte.ts';
+  import { isRefused } from '../api/refused.svelte.ts';
   import Notice from '#lib/ui/Notice.svelte';
 
   let {
@@ -64,7 +64,7 @@
     problem = null;
     const attempt = (unanswered[held] ??= { request_key: randomId(), expected_version: latest });
     try {
-      const { data, error, response } = await createApiClient(undefined, memberId).POST(
+      const { data, error, response } = await createMemberClient(memberId).POST(
         '/api/v1/documents/{document_id}/revisions/{version}/restore',
         {
           params: { path: { document_id: documentId, version: String(version) } },
@@ -72,16 +72,13 @@
         }
       );
       if (gone) return;
-      // The member check comes first: a 409 on `member` is not a stale head.
-      const refused = refusal(response.status, error);
-      if (refused === 'gate') {
+      if (isPasswordChangeGate(response.status, error)) {
         ongate();
         return;
       }
-      if (refused) {
-        leaveRefused();
-        return;
-      } else if (response.ok && data) {
+      // Before the status branches: a 409 on `member` is not a stale head.
+      if (isRefused()) return;
+      if (response.ok && data) {
         delete unanswered[held];
         uncertain = false;
         onrestored(data.revision.version);

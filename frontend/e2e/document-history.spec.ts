@@ -621,6 +621,82 @@ for (const [status, who] of [
   });
 }
 
+for (const [status, who] of [
+  [401, 'an ended session'],
+  [409, 'another account']
+] as const) {
+  test(`a restore refused (${status}) after its dialog is left still counts`, async ({ page }) => {
+    const title = `Left restore ${status} ${test.info().project.name}`;
+    await openTwoRevisions(page, title);
+    // In-app navigations from here, so that history can leave the dialog without a page load.
+    await page.getByRole('link', { name: 'Back to Documents' }).click();
+    await page.getByRole('link', { name: `${title} final` }).click();
+    await page.getByRole('link', { name: /^Revision 1\b/ }).click();
+
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let caught = () => {};
+    const intercepted = new Promise<void>((resolve) => (caught = resolve));
+    await page.route(restoreRoute, async (route) => {
+      caught();
+      await held;
+      await route.fulfill(
+        status === 409 ? memberRefusal : { status, json: { code: 'unauthorized', message: 'no' } }
+      );
+    });
+
+    await page.getByTestId('document-restore').click();
+    await page.getByTestId('document-restore-confirm').click();
+    await intercepted;
+    // The dialog is modal, so its links cannot be clicked.
+    await page.evaluate(() => history.go(-2));
+    await expect(page.getByRole('heading', { name: 'Documents', level: 1 })).toBeVisible();
+    await expect(page.getByTestId('document-restore-dialog')).toHaveCount(0);
+    const reload = await stopReload(page);
+
+    if (status === 409) await signInElsewhere(page, adminUsername, adminPassword);
+    else await page.context().clearCookies();
+    answer();
+
+    await expectNothingLeft(page, [title, 'Alex Morgan']);
+    await reload();
+    if (who === 'another account') {
+      await expect(page.getByTestId('signed-in-user')).toHaveText(adminUsername);
+      await expect(page.getByRole('main').getByText(title)).toHaveCount(0);
+    } else {
+      await expect(page).toHaveURL(`${getBaseURL()}/login`);
+    }
+  });
+}
+
+test('two comparison reads refused together reload once', async ({ page }) => {
+  const title = `Both reads ${test.info().project.name}`;
+  const id = await openTwoRevisions(page, title);
+  // A third revision, so that neither compared side need be the one already on the page.
+  await append(page, id, `${title} third`);
+  await page.reload();
+
+  const held: (() => Promise<void>)[] = [];
+  await page.route('**/api/v1/documents/*?version=*', (route) => {
+    held.push(() => route.fulfill(memberRefusal));
+  });
+  await page.getByTestId('document-compare-open').click();
+  await expect.poll(() => held.length).toBe(1);
+  await page.getByTestId('document-compare').getByLabel('Newer').selectOption('1');
+  await expect.poll(() => held.length).toBe(3);
+  const reload = await stopReload(page);
+
+  // The first held read belongs to the replaced comparison; the other two were sent together.
+  const [, first, second] = held;
+  await first();
+  await expectNothingLeft(page, [title]);
+  // WebKit on Linux cancels the request when the reload starts, leaving nothing to answer.
+  await second().catch(() => {});
+  // Long enough for a second reload to have started, which would fail the count in `reload`.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+  await reload();
+});
+
 for (const move of ['closing', 'changing']) {
   test(`a refusal that arrives after ${move} the comparison still counts`, async ({ page }) => {
     await openTwoRevisions(page, `Late ${move} ${test.info().project.name}`);

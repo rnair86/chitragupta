@@ -2,14 +2,14 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { tick } from 'svelte';
-  import { createApiClient, type DocumentView } from '#lib/api/client.ts';
+  import { isPasswordChangeGate, type DocumentView } from '#lib/api/client.ts';
+  import { createMemberClient } from '#lib/api/member-client.ts';
   import { diffDocumentRevisions } from './diff.ts';
   import { formatTime, savedBy } from './resume-view.ts';
   import DocumentRestoreDialog from './DocumentRestoreDialog.svelte';
   import SnapshotDiffView from '../history/SnapshotDiffView.svelte';
   import type { SnapshotDiff } from '../history/diff.ts';
-  import { refusal } from '../history/refusal.ts';
-  import { leaveRefused } from '../api/refused.svelte.ts';
+  import { isRefused } from '../api/refused.svelte.ts';
   import Notice from '#lib/ui/Notice.svelte';
 
   let {
@@ -57,21 +57,16 @@
     if (kept) return kept;
     const asked = sequence;
     try {
-      const { data, error, response } = await createApiClient(undefined, memberId).GET(
+      const { data, error, response } = await createMemberClient(memberId).GET(
         '/api/v1/documents/{document_id}',
         { params: { path: { document_id: view.document.id }, query: { version } } }
       );
-      const refused = refusal(response.status, error);
-      if (refused === 'gate') {
+      if (isPasswordChangeGate(response.status, error)) {
         dialog?.close();
         await goto(resolve('/change-password'));
         return 'loading';
       }
-      // Still true after the comparison that asked was closed or changed.
-      if (refused) {
-        leaveRefused();
-        return 'loading';
-      }
+      if (isRefused()) return 'loading';
       if (!data) return 'error';
       if (asked === sequence) fetched[version] = data.revision;
       return data.revision;

@@ -2,7 +2,8 @@
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { createApiClient, type DocumentView, type ProfileData } from '#lib/api/client.ts';
+  import type { DocumentView, ProfileData } from '#lib/api/client.ts';
+  import { createMemberClient } from '#lib/api/member-client.ts';
   import {
     browserStorage,
     dropRequest,
@@ -39,14 +40,13 @@
     isStaleVersion,
     titleError
   } from './editor-view.ts';
-  import { isRefused, leaveRefused } from '../api/refused.svelte.ts';
+  import { isRefused } from '../api/refused.svelte.ts';
   import {
     openDownload,
     requestExport,
     savedTarget,
     type ExportTarget
   } from '../documents/export.ts';
-  import { isAccountRefused } from '../history/refusal.ts';
   import { documentSender, SaveController, type SaveResult } from './save-controller.ts';
   import {
     conflictRows,
@@ -98,7 +98,7 @@
 
   // The editor keeps the revision it was opened on; later page data does not replace it.
   const opened = untrack(() => ({ view, copy, memberId, profile, draftId }));
-  const client = createApiClient(undefined, opened.memberId);
+  const client = createMemberClient(opened.memberId);
 
   function open(): DraftState {
     const { view, copy, profile } = opened;
@@ -351,11 +351,10 @@
       action: { label: 'Try Again', run: () => void compareLatest() }
     };
     try {
-      const { data, error, response } = await client.GET('/api/v1/documents/{document_id}', {
+      const { data } = await client.GET('/api/v1/documents/{document_id}', {
         params: { path: { document_id: draft.documentId! } }
       });
       if (isRefused()) return;
-      if (isAccountRefused(response.status, error)) return leaveRefused();
       if (read !== reads) return;
       if (!data) {
         message = failed;
@@ -391,12 +390,8 @@
 
   async function reloadProfile(): Promise<'read' | 'refused' | 'failed'> {
     try {
-      const { data, error, response } = await client.GET('/api/v1/profile');
+      const { data } = await client.GET('/api/v1/profile');
       if (isRefused()) return 'refused';
-      if (isAccountRefused(response.status, error)) {
-        leaveRefused();
-        return 'refused';
-      }
       if (data) live = data;
       return data ? 'read' : 'failed';
     } catch {
@@ -414,11 +409,10 @@
       action: { label: 'Try Again', run: () => void retryRead() }
     };
     try {
-      const { data, error, response } = await client.GET('/api/v1/documents/{document_id}', {
+      const { data } = await client.GET('/api/v1/documents/{document_id}', {
         params: { path: { document_id: saved.documentId }, query: { version: saved.version } }
       });
       if (isRefused()) return;
-      if (isAccountRefused(response.status, error)) return leaveRefused();
       if (!data) {
         message = failed;
         return;
@@ -487,8 +481,7 @@
     exportTarget = target;
     exportError = null;
     const result = await requestExport(target, client);
-    // A refusal counts even for an export the member has since left.
-    if (result.kind === 'refused') return leaveRefused();
+    if (result.kind === 'refused') return;
     // A link answered after a refusal is never redeemed.
     if (mine !== exportAttempt || isRefused()) return;
     downloading = false;
@@ -542,7 +535,7 @@
           .join(', ')}. Change or uncheck them, then Save.`
       };
     } else if (result.kind === 'retained') {
-      if (result.reason === 'member' || result.reason === 'signed_out') return leaveRefused();
+      if (result.reason === 'member' || result.reason === 'signed_out') return;
       const body = {
         offline: 'Could not reach the server. Save again to send the same changes.',
         server: 'The server could not finish the save. Save again to send the same changes.',
