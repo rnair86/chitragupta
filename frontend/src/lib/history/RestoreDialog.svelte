@@ -5,10 +5,11 @@
     type ApiError,
     createApiClient,
     type ProfileSnapshot,
-    type RevisionSummary
+    type RevisionSummary,
+    refusal,
+    type Refusal
   } from '#lib/api/client.ts';
   import Notice from '#lib/ui/Notice.svelte';
-  import { refusal, type Refusal } from './refusal.ts';
   import RestoreMergePanel from './RestoreMergePanel.svelte';
   import {
     buildRestoreAndMergePreview,

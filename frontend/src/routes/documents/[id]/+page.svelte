@@ -10,7 +10,6 @@
     scanDrafts,
     type DraftRecord
   } from '#lib/drafts/storage.ts';
-  import { isAccountRefused } from '#lib/history/refusal.ts';
   import {
     formatTime,
     parseResumeContent,
@@ -19,8 +18,9 @@
     type ViewLink
   } from '#lib/documents/resume-view.ts';
   import DocumentHistoryPanel from '#lib/documents/DocumentHistoryPanel.svelte';
-  import { isRefused, leaveRefused } from '#lib/api/refused.svelte.ts';
-  import { createApiClient, type DocumentView, type ProfileData } from '#lib/api/client.ts';
+  import { isRefused } from '#lib/api/refused.svelte.ts';
+  import type { DocumentView, ProfileData } from '#lib/api/client.ts';
+  import { createMemberClient } from '#lib/api/member-client.ts';
   import { openDownload, requestExport } from '#lib/documents/export.ts';
   import type { PageData } from './$types';
 
@@ -115,15 +115,11 @@
     if (view.revision.version !== draft.base_version) {
       opening = true;
       try {
-        const {
-          data: found,
-          error,
-          response
-        } = await createApiClient(undefined, memberId).GET('/api/v1/documents/{document_id}', {
-          params: { path: { document_id: id }, query: { version: draft.base_version! } }
-        });
+        const { data: found } = await createMemberClient(memberId).GET(
+          '/api/v1/documents/{document_id}',
+          { params: { path: { document_id: id }, query: { version: draft.base_version! } } }
+        );
         if (isRefused()) return;
-        if (isAccountRefused(response.status, error)) return leaveRefused();
         if (found) base = found;
         else openProblem = `Could not read revision ${draft.base_version}. Try again.`;
       } catch {
@@ -218,10 +214,9 @@
     exportError = null;
     const result = await requestExport(
       { documentId: view.document.id, version: view.revision.version },
-      createApiClient(undefined, data.memberId)
+      createMemberClient(data.memberId)
     );
-    // A refusal counts even for an export the page has since moved on from.
-    if (result.kind === 'refused') return leaveRefused();
+    if (result.kind === 'refused') return;
     // A link answered after a refusal is never redeemed.
     if (mine !== attempt || isRefused()) return;
     exporting = false;

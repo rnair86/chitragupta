@@ -141,7 +141,7 @@ export class SaveController {
   }
 }
 
-// The client must be bound to the member who owns the draft.
+// `client` must come from createMemberClient for the draft's owner; it acts on a refusal.
 export function documentSender(client: ApiClient): Send {
   return async ({ operation, target, body }) => {
     // The builder sets the fields each route requires; the spec types content as a free object.

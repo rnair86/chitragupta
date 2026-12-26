@@ -7,7 +7,9 @@
     createApiClient,
     type ProfileSnapshot,
     type RevisionList,
-    type RevisionSummary
+    type RevisionSummary,
+    refusal,
+    type Refusal
   } from '#lib/api/client.ts';
   import {
     appendRevisions,
@@ -17,7 +19,6 @@
   } from './burst.ts';
   import { applyKnownCheckpoints, mergeCheckpoints, type Checkpoint } from './checkpoints.ts';
   import { diffProfileSnapshots, type SnapshotDiff } from './diff.ts';
-  import { refusal, type Refusal } from './refusal.ts';
   import Notice from '#lib/ui/Notice.svelte';
   import RestoreAction from './RestoreAction.svelte';
   import SnapshotDiffView from './SnapshotDiffView.svelte';

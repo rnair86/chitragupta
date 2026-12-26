@@ -621,6 +621,54 @@ for (const [status, who] of [
   });
 }
 
+for (const [status, who] of [
+  [401, 'an ended session'],
+  [409, 'another account']
+] as const) {
+  test(`a restore refused (${status}) after its dialog is left still counts`, async ({ page }) => {
+    const title = `Left restore ${status} ${test.info().project.name}`;
+    await openTwoRevisions(page, title);
+    // In-app navigations from here, so that history can leave the dialog without a page load.
+    await page.getByRole('link', { name: 'Back to Documents' }).click();
+    await page.getByRole('link', { name: `${title} final` }).click();
+    await page.getByRole('link', { name: /^Revision 1\b/ }).click();
+
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let caught = () => {};
+    const intercepted = new Promise<void>((resolve) => (caught = resolve));
+    await page.route(restoreRoute, async (route) => {
+      caught();
+      await held;
+      await route.fulfill(
+        status === 409 ? memberRefusal : { status, json: { code: 'unauthorized', message: 'no' } }
+      );
+    });
+
+    await page.getByTestId('document-restore').click();
+    await page.getByTestId('document-restore-confirm').click();
+    await intercepted;
+    // The dialog is modal, so its links cannot be clicked.
+    await page.evaluate(() => history.go(-2));
+    await expect(page.getByRole('heading', { name: 'Documents', level: 1 })).toBeVisible();
+    await expect(page.getByTestId('document-restore-dialog')).toHaveCount(0);
+    const reload = await stopReload(page);
+
+    if (status === 409) await signInElsewhere(page, adminUsername, adminPassword);
+    else await page.context().clearCookies();
+    answer();
+
+    await expectNothingLeft(page, [title, 'Alex Morgan']);
+    await reload();
+    if (who === 'another account') {
+      await expect(page.getByTestId('signed-in-user')).toHaveText(adminUsername);
+      await expect(page.getByRole('main').getByText(title)).toHaveCount(0);
+    } else {
+      await expect(page).toHaveURL(`${getBaseURL()}/login`);
+    }
+  });
+}
+
 for (const move of ['closing', 'changing']) {
   test(`a refusal that arrives after ${move} the comparison still counts`, async ({ page }) => {
     await openTwoRevisions(page, `Late ${move} ${test.info().project.name}`);
