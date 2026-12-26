@@ -278,3 +278,45 @@ test('a highlight deleted under a save is not dropped until the member says so',
   await expect(editor.getByTestId('save-status')).toContainText('Saved as revision 2.');
   guards.assertClean();
 });
+
+test('Download PDF exports nothing after a refused or held save', async ({ page }, testInfo) => {
+  const guards = await guard(page);
+  const member = await setUp(page, name(testInfo.project.name, 'x'));
+  await member.change({ position: 'Principal Engineer' });
+  await member.edit();
+  const sent: unknown[] = [];
+  await page.route('**/api/v1/documents/*/export', (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { download_url: `${getBaseURL()}/dl/x.token`, expires_at: '2099-01-01T00:00:00Z' }
+    });
+  });
+  await page.route('**/dl/*', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>PDF</title>' })
+  );
+
+  const editor = page.getByTestId('resume-editor');
+  await editor.getByRole('button', { name: /^Take change/ }).click();
+  await editor.getByRole('textbox', { name: 'Highlight 1' }).fill('My own pipeline line');
+  await member.change({
+    position: 'Principal Engineer',
+    highlights: [member.entry.data.highlights[1]]
+  });
+  const download = editor.getByRole('button', { name: 'Download PDF' });
+  await download.click();
+  await expect(editor.getByTestId('save-notice')).toContainText('Your profile changed');
+  expect(sent).toEqual([]);
+
+  await expect(editor.getByTestId('profile-drops')).toBeVisible();
+  await expect(download).toHaveAttribute('aria-disabled', 'true');
+  // aria-disabled, so the press still reaches the handler.
+  await download.click({ force: true });
+  await expect(editor.getByTestId('save-status')).toContainText('deleted highlights');
+  expect(sent).toEqual([]);
+
+  await editor.getByRole('button', { name: 'Drop Highlights' }).click();
+  await download.click();
+  await expect(page).toHaveURL(`${getBaseURL()}/dl/x.token`);
+  expect(sent).toEqual([{ version: 2 }]);
+  guards.assertClean();
+});
