@@ -1,9 +1,10 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import {
   adminPassword,
   adminUsername,
   attachBrowserGuards,
   enrollActiveMember,
+  expectBrandLogo,
   getBaseURL,
   memberHeaders,
   signIn
@@ -15,11 +16,32 @@ const expectedErrors = [/status of 401/, /status of 409/, /ERR_FAILED/, /server|
 
 const revisionsRoute = '**/api/v1/documents/*/revisions';
 
+interface SavedEntry {
+  entry_id: string;
+  display_style?: string;
+  is_featured?: boolean;
+  data: Record<string, unknown> & { highlights?: { id: string; text: string }[] };
+}
+
+interface SavedSection {
+  section_id: string;
+  title?: string;
+  entries: SavedEntry[];
+}
+
 interface SavedView {
-  document: { id: string; version: number; title: string };
+  document: {
+    id: string;
+    version: number;
+    title: string;
+    company?: string;
+    role?: string;
+    jd_text?: string;
+  };
   revision: {
     content: {
-      sections: { section_id: string; entries: { entry_id: string }[] }[];
+      basics?: Record<string, unknown>;
+      sections: SavedSection[];
     };
   };
 }
@@ -78,23 +100,27 @@ async function openCopy(page: Page, title: string): Promise<SavedView> {
 
 interface Profile {
   basics: {
+    version: number;
     name: string;
     title: string;
     email: string;
     phone: string;
     location: Record<string, string>;
     links: unknown[];
+    summary_variants: unknown[];
     custom: Record<string, unknown>;
   };
   sections: {
     id: string;
+    version: number;
     slug: string;
     title: string;
     entries: {
       id: string;
+      version: number;
       display_style: string;
       is_featured: boolean;
-      data: { highlights?: { id: string }[] };
+      data: Record<string, unknown> & { highlights?: { id: string; text: string }[] };
     }[];
   }[];
 }
@@ -195,6 +221,50 @@ for (const viewport of [
     for (const checkbox of await editor.locator('label.check-row, label.pick').all()) {
       await expectHitArea(checkbox);
     }
+    for (const action of ['Save', 'Download PDF', 'Undo', 'Redo', 'Close']) {
+      await expectHitArea(editor.getByRole('button', { name: action, exact: true }));
+    }
+
+    // Mutate the profile behind the open editor so a reorder-only save must keep v1 frozen text.
+    const headers = await memberHeaders(page);
+    const liveProfile = (await (
+      await page.request.get(`${getBaseURL()}/api/v1/profile`, { headers })
+    ).json()) as Profile;
+    const basicsPut = await page.request.put(`${getBaseURL()}/api/v1/profile/basics`, {
+      headers,
+      data: {
+        expected_version: liveProfile.basics.version,
+        name: 'Edited Profile Name',
+        title: 'Edited Profile Title',
+        email: liveProfile.basics.email,
+        phone: liveProfile.basics.phone,
+        location: liveProfile.basics.location,
+        links: liveProfile.basics.links,
+        summary_variants: liveProfile.basics.summary_variants,
+        custom: liveProfile.basics.custom
+      }
+    });
+    expect(basicsPut.status()).toBe(200);
+    const liveWork = liveProfile.sections.find((s) => s.slug === 'work')!;
+    const contoso = liveWork.entries.find((e) => e.data.name === 'Contoso Works')!;
+    const entryPut = await page.request.put(
+      `${getBaseURL()}/api/v1/profile/entries/${contoso.id}`,
+      {
+        headers,
+        data: {
+          expected_version: contoso.version,
+          data: {
+            ...contoso.data,
+            position: 'Edited Principal Engineer',
+            highlights: [
+              { id: contoso.data.highlights![0].id, text: 'Edited profile highlight' },
+              contoso.data.highlights![1]
+            ]
+          }
+        }
+      }
+    );
+    expect(entryPut.status()).toBe(200);
 
     // Moving to the end of a list leaves the button unable to move, but still focused.
     const sectionDown = editor.getByRole('button', { name: 'Move Work section down' });
@@ -248,6 +318,18 @@ for (const viewport of [
     expect(after.revision.content.sections.map((s) => s.section_id)).toEqual(
       body.content.sections.map((s) => s.section_id)
     );
+    // Reorder-only save leaves every frozen text field byte-identical to revision 1.
+    expect(after.revision.content.basics).toEqual(before.revision.content.basics);
+    const beforeWork = before.revision.content.sections.find((s) => s.section_id === liveWork.id)!;
+    const afterWork = after.revision.content.sections.find((s) => s.section_id === liveWork.id)!;
+    expect(afterWork.title).toBe(beforeWork.title);
+    const beforeContoso = beforeWork.entries.find((e) => e.entry_id === contoso.id)!;
+    const afterContoso = afterWork.entries.find((e) => e.entry_id === contoso.id)!;
+    expect(afterContoso.data.position).toBe(beforeContoso.data.position);
+    expect(afterContoso.data.highlights).toEqual([
+      beforeContoso.data.highlights![1],
+      beforeContoso.data.highlights![0]
+    ]);
     guards.assertClean();
   });
 }
@@ -857,4 +939,440 @@ test('opening the editor drops a pending export of the revision shown', async ({
   expect(page.url()).toBe(address);
   await editor.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByTestId('download-pdf')).toBeEnabled();
+});
+
+async function enrollSeparateMember(
+  browser: Browser,
+  baseURL: string,
+  username: string,
+  pw: string
+) {
+  const ctx = await browser.newContext();
+  try {
+    await enrollActiveMember(await ctx.newPage(), baseURL, username, pw);
+  } finally {
+    await ctx.close();
+  }
+}
+
+test('J3b on mobile: empty-profile guidance, create new resume, and copy carrying frozen text', async ({
+  page
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: expectedErrors
+  });
+  const username = `j3b${testInfo.project.name.slice(0, 3)}${Date.now().toString(36)}`;
+  await enrollActiveMember(page, baseURL, username, 'j3b-member-password-9');
+
+  // Fresh user with an empty profile sees empty-profile guidance on /documents/new.
+  await page.goto(`${baseURL}/documents/new`);
+  const emptyNotice = page.getByTestId('empty-profile');
+  await expect(emptyNotice).toBeVisible();
+  await expect(emptyNotice).toContainText('Add your profile details first.');
+  const openProfile = emptyNotice.getByRole('link', { name: 'Open Profile' });
+  await expectHitArea(openProfile);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true
+  );
+
+  // Add profile details and create a new resume from /documents/new.
+  const headers = await memberHeaders(page);
+  const initialProfile = (await (
+    await page.request.get(`${baseURL}/api/v1/profile`, { headers })
+  ).json()) as Profile;
+  const basicsRes = await page.request.put(`${baseURL}/api/v1/profile/basics`, {
+    headers,
+    data: {
+      expected_version: initialProfile.basics.version,
+      name: 'Maya Patel',
+      title: 'Staff Engineer',
+      email: 'maya@example.test',
+      phone: '',
+      location: {},
+      links: [],
+      summary_variants: [],
+      custom: {}
+    }
+  });
+  expect(basicsRes.status()).toBe(200);
+  const work = initialProfile.sections.find((s) => s.slug === 'work')!;
+  const added = await page.request.post(`${baseURL}/api/v1/profile/sections/${work.id}/entries`, {
+    headers,
+    data: {
+      data: {
+        name: 'Nimbus Labs',
+        position: 'Senior Engineer',
+        startDate: '2021',
+        highlights: [{ text: 'Original frozen bullet' }]
+      }
+    }
+  });
+  expect(added.status()).toBe(201);
+  const entry = (await added.json()) as {
+    id: string;
+    version: number;
+    data: Record<string, unknown>;
+  };
+
+  await page.goto(`${baseURL}/documents/new`);
+  const editor = page.getByTestId('resume-editor');
+  await expect(editor).toBeVisible();
+  await editor.locator('input[name="title"]').fill('Nimbus Application');
+  await editor.locator('input[name="company"]').fill('Nimbus Labs');
+  await editor.locator('input[name="role"]').fill('Staff Engineer');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
+  const sourceId = page.url().split('/').pop()!;
+  const sourceView = await read(page, sourceId);
+  expect(sourceView.document).toMatchObject({
+    title: 'Nimbus Application',
+    company: 'Nimbus Labs',
+    role: 'Staff Engineer'
+  });
+
+  // Edit the profile after saving v1, then copy the resume and verify frozen text is carried.
+  const edited = await page.request.put(`${baseURL}/api/v1/profile/entries/${entry.id}`, {
+    headers,
+    data: {
+      expected_version: entry.version,
+      data: {
+        ...entry.data,
+        position: 'Updated Profile Role',
+        highlights: [{ text: 'Newer profile bullet' }]
+      }
+    }
+  });
+  expect(edited.status()).toBe(200);
+
+  await page.getByTestId('copy-resume').click();
+  await expect(editor).toBeVisible();
+  await editor.locator('input[name="title"]').fill('Nimbus Copy');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
+  const copyId = page.url().split('/').pop()!;
+  expect(copyId).not.toBe(sourceId);
+  const copyView = await read(page, copyId);
+  expect(copyView.revision.content.sections).toEqual(sourceView.revision.content.sections);
+  expect(copyView.revision.content.basics).toEqual(sourceView.revision.content.basics);
+  guards.assertClean();
+});
+
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 800 },
+  { name: 'mobile', width: 390, height: 844 }
+]) {
+  test(`editor renders Light and Dark themes cleanly and respects reduced motion (${viewport.name})`, async ({
+    page
+  }, testInfo) => {
+    await page.setViewportSize(viewport);
+    const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+      allowedConsoleErrors: expectedErrors
+    });
+    await openCopy(page, `Theme ${viewport.name} ${testInfo.project.name}`);
+    const editor = page.getByTestId('resume-editor');
+    const html = page.locator('html');
+
+    const chooseTheme = async (mode: 'Light' | 'Dark') => {
+      await page.getByRole('button', { name: /^Color theme/ }).click();
+      await page
+        .getByRole('menu', { name: 'Color theme' })
+        .getByRole('menuitemradio', { name: mode })
+        .click();
+    };
+
+    await chooseTheme('Light');
+    await expect(html).toHaveAttribute('data-theme', 'light');
+    await expectBrandLogo(page, 'light');
+    const lightBg = await page.evaluate(
+      () => getComputedStyle(document.documentElement).backgroundColor
+    );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    ).toBe(true);
+
+    const proofDir = process.env.PROOF_DIR;
+    if (proofDir && testInfo.project.name === 'chromium') {
+      await page.screenshot({ path: `${proofDir}/editor-light-${viewport.name}.png` });
+    }
+
+    await chooseTheme('Dark');
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expectBrandLogo(page, 'dark');
+    const darkBg = await page.evaluate(
+      () => getComputedStyle(document.documentElement).backgroundColor
+    );
+    expect(darkBg).not.toBe(lightBg);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    ).toBe(true);
+
+    if (proofDir && testInfo.project.name === 'chromium') {
+      await page.screenshot({ path: `${proofDir}/editor-dark-${viewport.name}.png` });
+    }
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const saveButton = editor.getByRole('button', { name: 'Save', exact: true });
+    const titleInput = editor.locator('input[name="title"]');
+    await expect(saveButton).toHaveCSS('transition-duration', '0s');
+    await expect(titleInput).toHaveCSS('transition-duration', '0s');
+    guards.assertClean();
+  });
+}
+
+test('two tabs keep distinct drafts, stale-save compare allows plain-text bullet selection and keeps head jd_text', async ({
+  page,
+  context
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: expectedErrors
+  });
+  const username = `tabs${testInfo.project.name.slice(0, 3)}${Date.now().toString(36)}`;
+  const before = await openOwnResume(page, username);
+  const tab1Editor = page.getByTestId('resume-editor');
+
+  // Open the same resume in a second real tab concurrently.
+  const tab2 = await context.newPage();
+  await tab2.setViewportSize({ width: 390, height: 844 });
+  const tab2Guards = await attachBrowserGuards(tab2, new URL(baseURL).origin, {
+    allowedConsoleErrors: expectedErrors
+  });
+  await tab2.goto(`${baseURL}/documents/${before.document.id}`);
+  await tab2.getByRole('button', { name: 'Edit Resume' }).click();
+  const tab2Editor = tab2.getByTestId('resume-editor');
+  await expect(tab2Editor).toBeVisible();
+
+  // Both tabs edit the same highlight and keep distinct localStorage keys without overwriting.
+  await tab1Editor.getByRole('textbox', { name: 'Highlight 1' }).first().fill('Tab one bullet');
+  await tab1Editor.getByLabel('Job description').fill('Head JD kept on stale save');
+  await tab2Editor.getByRole('textbox', { name: 'Highlight 1' }).first().fill('Tab two bullet');
+
+  const keysAndHighlights = await page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith('chitragupta.draft.'))
+      .map((k) => ({ key: k, raw: localStorage.getItem(k)! }))
+  );
+  expect(keysAndHighlights).toHaveLength(2);
+  expect(keysAndHighlights.some((d) => d.raw.includes('Tab one bullet'))).toBe(true);
+  expect(keysAndHighlights.some((d) => d.raw.includes('Tab two bullet'))).toBe(true);
+
+  // Tab 1 saves v2.
+  await tab1Editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByTestId('save-status')).toHaveText('Saved as revision 2.');
+
+  // Tab 2 saves and hits stale-save compare showing v2 beside Tab 2's draft.
+  await tab2Editor.getByRole('button', { name: 'Save', exact: true }).click();
+  const compare = tab2.getByTestId('stale-compare');
+  await expect(compare).toBeVisible();
+  const olderBullet = compare
+    .getByTestId('compare-older')
+    .filter({ hasText: 'Tab one bullet' })
+    .first();
+  await expect(olderBullet).toBeVisible();
+
+  // Verify the older bullet is selectable as plain text.
+  const selectedText = await olderBullet.evaluate((el) => {
+    const style = getComputedStyle(el);
+    if (style.userSelect === 'none') return '__UNSELECTABLE__';
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+    return sel?.toString() ?? '';
+  });
+  expect(selectedText).toContain('Tab one bullet');
+
+  // Saving Tab 2's draft as v3 preserves Tab 1's head jd_text.
+  await compare.getByRole('button', { name: 'Save Mine as v3' }).click();
+  await expect(tab2.getByTestId('save-status')).toHaveText('Saved as revision 3.');
+  const after = await read(tab2, before.document.id);
+  expect(after.document.version).toBe(3);
+  expect(after.document.jd_text).toBe('Head JD kept on stale save');
+
+  await tab2.close();
+  tab2Guards.assertClean();
+  guards.assertClean();
+});
+
+test('explicit sign-out clears drafts, session expiry keeps them, and another member sees none', async ({
+  page,
+  browser
+}, testInfo) => {
+  const baseURL = getBaseURL();
+  const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
+    allowedConsoleErrors: expectedErrors
+  });
+  const suffix = `${testInfo.project.name.slice(0, 3)}${Date.now().toString(36)}`;
+  const userB = `usrb${suffix}`;
+  const passB = 'member-b-password-9';
+  await enrollSeparateMember(browser, baseURL, userB, passB);
+
+  const userA = `usra${suffix}`;
+  const passA = 'editor-member-password-9';
+  const before = await openOwnResume(page, userA);
+  const editor = page.getByTestId('resume-editor');
+  const title = editor.locator('input[name="title"]');
+  const draftKeys = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage).filter((k) => k.startsWith('chitragupta.draft.'))
+    );
+
+  // Explicit sign-out warns and clears Member A's drafts.
+  await title.fill('Cleared on sign out');
+  expect(await draftKeys()).toHaveLength(1);
+  await page.getByTestId('user-menu-button').click();
+  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
+  await page.getByRole('button', { name: 'Sign Out and Delete Drafts' }).click();
+  await expect(page).toHaveURL(`${baseURL}/login`);
+  expect(await draftKeys()).toHaveLength(0);
+
+  // Sign back in, create a draft, then expire the session (401): draft is kept.
+  await signIn(page, baseURL, userA, passA);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await page.goto(`${baseURL}/documents/${before.document.id}`);
+  await page.getByRole('button', { name: 'Edit Resume' }).click();
+  await title.fill('Kept across 401');
+  expect(await draftKeys()).toHaveLength(1);
+
+  await page.context().clearCookies();
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page).toHaveURL(`${baseURL}/login`);
+  expect(await draftKeys()).toHaveLength(1);
+
+  // Member B signs in on the same browser and is offered none of Member A's drafts.
+  await signIn(page, baseURL, userB, passB);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await page.goto(`${baseURL}/documents/new`);
+  await expect(page.getByTestId('draft-recovery')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('Kept across 401');
+
+  // Member B signs out (no drafts of B), Member A signs back in and recovers their draft.
+  await page.getByTestId('user-menu-button').click();
+  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
+  await expect(page).toHaveURL(`${baseURL}/login`);
+
+  await signIn(page, baseURL, userA, passA);
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await page.goto(`${baseURL}/documents/${before.document.id}`);
+  await expect(page.getByTestId('draft-recovery')).toContainText('Kept across 401');
+  guards.assertClean();
+});
+
+test('blocked localStorage with a dropped save response retries to exactly one revision', async ({
+  page
+}, testInfo) => {
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+    allowedConsoleErrors: expectedErrors
+  });
+  const before = await openCopy(page, `QuotaRetry ${testInfo.project.name}`);
+  await page.addInitScript(() => {
+    const orig = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith('chitragupta.draft.')) {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      }
+      orig.call(this, key, value);
+    };
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Edit Resume' }).click();
+  const editor = page.getByTestId('resume-editor');
+  await editor.locator('input[name="title"]').fill('Single revision under quota error');
+  await expect(page.getByTestId('autosave-off')).toContainText('Autosave is off');
+
+  const sent: SaveBody[] = [];
+  await page.route(revisionsRoute, async (route) => {
+    sent.push(route.request().postDataJSON() as SaveBody);
+    if (sent.length === 1) {
+      await route.fetch();
+      await route.abort();
+    } else {
+      await route.continue();
+    }
+  });
+
+  const save = editor.getByRole('button', { name: 'Save', exact: true });
+  await save.click();
+  await expect(page.getByTestId('save-notice')).toContainText('Save not confirmed');
+
+  await save.click();
+  await expect(page.getByTestId('save-status')).toHaveText('Saved as revision 2.');
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+  expect((await read(page, before.document.id)).document).toMatchObject({
+    version: 2,
+    title: 'Single revision under quota error'
+  });
+  guards.assertClean();
+});
+
+test('lost-response replay after a concurrent agent append returns the original revision without duplicating it', async ({
+  page
+}, testInfo) => {
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+    allowedConsoleErrors: expectedErrors
+  });
+  const before = await openCopy(page, `AgentReplay ${testInfo.project.name}`);
+  const editor = page.getByTestId('resume-editor');
+  const title = editor.locator('input[name="title"]');
+  const save = editor.getByRole('button', { name: 'Save', exact: true });
+  const sent: SaveBody[] = [];
+
+  await page.route(revisionsRoute, async (route) => {
+    sent.push(route.request().postDataJSON() as SaveBody);
+    if (sent.length === 1) {
+      await route.fetch();
+      await route.abort();
+    } else {
+      await route.continue();
+    }
+  });
+
+  await title.fill('Browser v2');
+  await save.click();
+  await expect(page.getByTestId('save-notice')).toContainText('Save not confirmed');
+
+  // An agent appends v3 after the browser's v2 committed on the server.
+  const headV2 = await read(page, before.document.id);
+  expect(headV2.document.version).toBe(2);
+  const agentAppend = await page.request.post(
+    `${getBaseURL()}/api/v1/documents/${before.document.id}/revisions`,
+    {
+      headers: await memberHeaders(page),
+      data: {
+        request_key: `agent-${Date.now()}-${Math.random()}`,
+        base_version: 2,
+        expected_version: 2,
+        title: 'Agent v3',
+        content: {
+          basics: { refresh_contact: false, refresh_introduction: false },
+          sections: headV2.revision.content.sections.map((section) => ({
+            section_id: section.section_id,
+            refresh_title: false,
+            entries: section.entries.map((entry) => ({ entry_id: entry.entry_id, refresh: false }))
+          }))
+        }
+      }
+    }
+  );
+  expect(agentAppend.status()).toBe(200);
+
+  // User types later edits and retries: server replays v2 without duplicating, later edits stay unsaved.
+  await title.fill('Later unsaved typing');
+  await save.click();
+  await expect(page.getByTestId('save-status')).toHaveText(
+    'Saved as revision 2. Your newer edits are not saved yet.'
+  );
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+  await expect(title).toHaveValue('Later unsaved typing');
+  expect((await read(page, before.document.id)).document).toMatchObject({
+    version: 3,
+    title: 'Agent v3'
+  });
+  guards.assertClean();
 });

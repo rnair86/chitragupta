@@ -55,6 +55,9 @@ for (const viewport of [
     await expectHitArea(nav);
     await nav.click();
     await expect(page).toHaveURL(`${baseURL}/documents`);
+    const newResume = page.getByRole('link', { name: 'New Resume' });
+    await expect(newResume).toBeVisible();
+    await expectHitArea(newResume);
     const row = page.getByRole('link', { name: new RegExp(resume.latestTitle) });
     await expect(row).toContainText('Revision 2');
     await expectHitArea(row);
