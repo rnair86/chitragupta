@@ -605,7 +605,8 @@
       >
         {#if message.items}
           <ul class="conflicts">
-            {#each message.items as item (item)}<li>{item}</li>{/each}
+            <!-- Keyed by place: two entries can share a name. -->
+            {#each message.items as item, i (i)}<li>{item}</li>{/each}
           </ul>
         {/if}
       </Notice>

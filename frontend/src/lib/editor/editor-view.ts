@@ -434,7 +434,8 @@ export function describeUnit(field: string, body: SaveBody | null, rows: Section
   const entry = sentId
     ? section.entries.find((e) => e.id === sentId)
     : section.entries.filter((e) => e.included)[Number(j)];
-  return entry ? `${section.name}: ${entry.heading}` : field;
+  if (!entry) return field;
+  return `${section.name}: ${[entry.heading, entry.subtitle].filter(Boolean).join(' · ')}`;
 }
 
 export function isSourceConflict(status: number, error: ApiError | undefined): boolean {

@@ -11,7 +11,8 @@ interface Entry {
   data: Record<string, unknown> & { highlights: { id: string; text: string }[] };
 }
 
-async function setUp(page: Page, username: string) {
+// `held` entries share every word, so they share a heading too.
+async function setUp(page: Page, username: string, held = 1) {
   const baseURL = getBaseURL();
   await enrollActiveMember(page, baseURL, username, 'review-member-password-9');
   const headers = await memberHeaders(page);
@@ -21,19 +22,24 @@ async function setUp(page: Page, username: string) {
       sections: { id: string; slug: string; title: string; entries: Entry[] }[];
     };
   const work = (await get()).sections.find((s) => s.slug === 'work')!;
-  const added = await page.request.post(`${baseURL}/api/v1/profile/sections/${work.id}/entries`, {
-    headers,
-    data: {
+  const add = async () => {
+    const added = await page.request.post(`${baseURL}/api/v1/profile/sections/${work.id}/entries`, {
+      headers,
       data: {
-        name: 'Northwind Labs',
-        position: 'Engineer',
-        startDate: '2020',
-        highlights: [{ text: 'Shipped the pipeline' }, { text: 'Mentored two people' }]
+        data: {
+          name: 'Northwind Labs',
+          position: 'Engineer',
+          startDate: '2020',
+          highlights: [{ text: 'Shipped the pipeline' }, { text: 'Mentored two people' }]
+        }
       }
-    }
-  });
-  expect(added.status()).toBe(201);
-  const entry = (await added.json()) as Entry;
+    });
+    expect(added.status()).toBe(201);
+    return (await added.json()) as Entry;
+  };
+  const entries: Entry[] = [];
+  while (entries.length < held) entries.push(await add());
+  const [entry] = entries;
 
   const { basics } = await get();
   const { name, title, email, phone, location, links, custom } = basics;
@@ -54,18 +60,16 @@ async function setUp(page: Page, username: string) {
             section_id: work.id,
             refresh_title: true,
             expected_section_title: work.title,
-            entries: [
-              {
-                entry_id: entry.id,
-                refresh: true,
-                expected_entry: {
-                  display_style: entry.display_style,
-                  is_featured: entry.is_featured,
-                  data: entry.data
-                },
-                highlight_ids: entry.data.highlights.map((h) => h.id)
-              }
-            ]
+            entries: entries.map((e) => ({
+              entry_id: e.id,
+              refresh: true,
+              expected_entry: {
+                display_style: e.display_style,
+                is_featured: e.is_featured,
+                data: e.data
+              },
+              highlight_ids: e.data.highlights.map((h) => h.id)
+            }))
           }
         ]
       }
@@ -75,15 +79,21 @@ async function setUp(page: Page, username: string) {
   const { document } = (await created.json()) as { document: { id: string } };
 
   let version = entry.version;
+  const put = async (target: Entry, expected: number, data: Partial<Entry['data']>) => {
+    const response = await page.request.put(`${baseURL}/api/v1/profile/entries/${target.id}`, {
+      headers,
+      data: { expected_version: expected, data: { ...target.data, ...data } }
+    });
+    expect(response.status()).toBe(200);
+    return ((await response.json()) as Entry).version;
+  };
   return {
     entry,
     async change(data: Partial<Entry['data']>) {
-      const response = await page.request.put(`${baseURL}/api/v1/profile/entries/${entry.id}`, {
-        headers,
-        data: { expected_version: version, data: { ...entry.data, ...data } }
-      });
-      expect(response.status()).toBe(200);
-      version = ((await response.json()) as Entry).version;
+      version = await put(entry, version, data);
+    },
+    async changeEach(data: Partial<Entry['data']>) {
+      for (const target of entries) target.version = await put(target, target.version, data);
     },
     async remove() {
       const response = await page.request.delete(
@@ -200,7 +210,9 @@ test('a save refused for a changed profile lists it, keeps the draft and saves a
 
   const notice = editor.getByTestId('save-notice');
   await expect(notice).toContainText('Your profile changed');
-  await expect(notice.getByRole('listitem')).toHaveText('Work: Principal Engineer');
+  await expect(notice.getByRole('listitem')).toHaveText(
+    'Work: Principal Engineer · Northwind Labs'
+  );
   const conflicts = editor.getByTestId('profile-conflicts');
   await expect(conflicts).toContainText('Principal Engineer');
   await expect(conflicts).toContainText('Distinguished Engineer');
@@ -212,5 +224,21 @@ test('a save refused for a changed profile lists it, keeps the draft and saves a
   await editor.getByRole('button', { name: 'Save' }).click();
   await expect(editor.getByTestId('save-status')).toContainText('Saved as revision 2.');
   await expect(conflicts).toHaveCount(0);
+  guards.assertClean();
+});
+
+// Headings are not unique: the same position can be held twice.
+test('lists two refused entries that share a heading', async ({ page }, testInfo) => {
+  const guards = await guard(page);
+  const member = await setUp(page, name(testInfo.project.name, 't'), 2);
+  await member.changeEach({ summary: 'Moved on.' });
+  await member.edit();
+
+  const editor = page.getByTestId('resume-editor');
+  await editor.getByRole('button', { name: 'Take All Changes' }).click();
+  await member.changeEach({ summary: 'Moved on again.' });
+  await editor.getByRole('button', { name: 'Save' }).click();
+
+  await expect(editor.getByTestId('save-notice').getByRole('listitem')).toHaveCount(2);
   guards.assertClean();
 });

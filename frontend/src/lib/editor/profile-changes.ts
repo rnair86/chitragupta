@@ -4,7 +4,7 @@
 // highlightsNotInResume below.
 import type { ProfileData, ProfileEntry } from '#lib/api/client.ts';
 import { canonical, pruneWithCustom } from '../history/diff.ts';
-import { entryHeading } from '../profile/entry-display.ts';
+import { entryHeading, entrySubtitle } from '../profile/entry-display.ts';
 import {
   baseEntry,
   baseSection,
@@ -257,8 +257,9 @@ function entryReview(state: DraftState, profile: ProfileData, change: EntryChang
   const base = baseEntry(state, entryId);
   const draft = state.draft.sections.flatMap((s) => s.entries).find((e) => e.id === entryId)!;
   const live = liveEntry(profile, entryId);
-  const heading = entryHeading({ ...(base?.data ?? live?.entry.data), ...draft.fields });
-  const label = `${sectionName(state, profile, sectionId)}: ${heading}`;
+  const data = { ...(base?.data ?? live?.entry.data), ...draft.fields };
+  const name = [entryHeading(data), entrySubtitle(data)].filter(Boolean).join(' · ');
+  const label = `${sectionName(state, profile, sectionId)}: ${name}`;
   const key = unitKey({ unit: 'entry', entryId });
   if (change.removed || !base || !live) return row(key, label, { removed: true });
 
