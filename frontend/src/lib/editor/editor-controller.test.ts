@@ -17,7 +17,7 @@ import {
   storedDraft,
   type EditorControllerDeps
 } from './editor-controller.svelte.ts';
-import { created, profile, ROBOTICS, WORK } from './fixtures.ts';
+import { BATCH, created, liveEntry, profile, ROBOTICS, WORK } from './fixtures.ts';
 import { documentSender, SaveController } from './save-controller.ts';
 
 const account = vi.hoisted(() => ({ refused: false }));
@@ -153,9 +153,7 @@ function setup(
   const onClose = vi.fn();
   const focusTitle = vi.fn();
   const dropExport = vi.fn();
-  const onSaveStart = vi.fn();
-  const onStale = vi.fn();
-  const onConflict = vi.fn();
+  const onReload = vi.fn();
 
   const editor = createEditorController({
     client,
@@ -171,9 +169,7 @@ function setup(
     focusTitle,
     exporting: options.exporting ?? (() => false),
     dropExport,
-    onSaveStart,
-    onStale,
-    onConflict
+    onReload
   });
 
   const nextCall = async () => {
@@ -199,9 +195,7 @@ function setup(
     onClose,
     focusTitle,
     dropExport,
-    onSaveStart,
-    onStale,
-    onConflict
+    onReload
   };
 }
 
@@ -298,13 +292,15 @@ describe('createEditorController save and read-back races', () => {
         details: [{ field: 'expected_version', message: 'changed' }]
       })
     );
+    const comparison = await s.nextCall();
+    comparison.resolve(reply(200, revisionView(2)));
     await firstSave;
-    expect(s.onStale).toHaveBeenCalledOnce();
-
-    s.editor.rebase(2);
-    const secondSave = s.editor.save();
+    expect(s.editor.latest?.document.version).toBe(2);
+    s.editor.saveMine();
+    const secondSave = vi.waitFor(() => expect(s.editor.busy).toBe(false));
     const post2 = await s.nextCall();
     const body2 = await s.sentJson(post2.request);
+    expect(body2.expected_version).toBe(2);
     expect(body2).not.toHaveProperty('jd_text');
     post2.resolve(reply(200, { document: { id: DOC }, revision: { version: 3 } }));
 
@@ -458,7 +454,7 @@ describe('createEditorController save and read-back races', () => {
   });
 });
 
-describe('createEditorController editing, guards, and CHIT-115 seams', () => {
+describe('createEditorController editing and guards', () => {
   it('merges typing under the same key and resets typingKey on applyAll, resetOverride, and step', () => {
     const s = setup();
     s.editor.type('title', { type: 'metadata', changes: { title: 'A' } });
@@ -522,23 +518,22 @@ describe('createEditorController editing, guards, and CHIT-115 seams', () => {
         details: [{ field: 'content.basics.contact', message: 'changed' }]
       })
     );
+    const profileRead = await s.nextCall();
+    profileRead.resolve(reply(500, { code: 'internal' }));
     await conflictSave;
-    expect(s.onConflict).toHaveBeenCalledOnce();
+    expect(s.editor.message).toMatchObject({
+      title: 'Your profile changed',
+      body: 'Nothing was saved, and your profile could not be reread. Save again to retry.',
+      items: ['Contact details']
+    });
 
     s.editor.change({ type: 'summaryVariant', id: 'gone' });
     expect(await s.editor.save()).toBeNull();
     expect(s.editor.message?.title).toBe('Not saved');
   });
 
-  it('exposes CHIT-115 seam methods and navigates immediately on unchanged new resume save', async () => {
+  it('navigates immediately on unchanged new resume save', async () => {
     const s = setup({ mode: 'copy' });
-    const nextProfile = profile();
-    s.editor.setLive(nextProfile);
-    s.editor.flag([], []);
-    s.editor.notify({ kind: 'warning', title: 'Heads up', body: 'Test' });
-    expect(s.editor.live).toBe(nextProfile);
-    expect(s.editor.message?.title).toBe('Heads up');
-
     const saving = s.editor.save();
     const call = await s.nextCall();
     call.resolve(reply(201, { document: { id: NEW_DOC }, revision: { version: 1 } }));
@@ -551,5 +546,169 @@ describe('createEditorController editing, guards, and CHIT-115 seams', () => {
     s.editor.close();
     expect(s.onClose).not.toHaveBeenCalled();
     expect(s.onCreated).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('compare controller ordering', () => {
+  it('retires an earlier comparison when a save starts', async () => {
+    const s = setup();
+    s.editor.change({ type: 'metadata', changes: { title: 'Mine' } });
+    const reading = s.editor.compareLatest();
+    const read = await s.nextCall();
+    const saving = s.editor.save();
+    const post = await s.nextCall();
+    read.resolve(reply(200, revisionView(2)));
+    await reading;
+    expect(s.editor.latest).toBeNull();
+    post.resolve(reply(400, { code: 'invalid_input', message: 'no' }));
+    await saving;
+  });
+  it('keeps the notice but does not open after close', async () => {
+    const s = setup();
+    const reading = s.editor.compareLatest();
+    const read = await s.nextCall();
+    s.editor.close();
+    read.resolve(reply(200, revisionView(2)));
+    await reading;
+    expect(s.editor.latest).toBeNull();
+    expect(s.editor.message).not.toBeNull();
+  });
+  it('opens only the newest comparison', async () => {
+    const s = setup();
+    const one = s.editor.compareLatest();
+    const read1 = await s.nextCall();
+    const two = s.editor.compareLatest();
+    const read2 = await s.nextCall();
+    read2.resolve(reply(200, revisionView(3)));
+    await two;
+    read1.resolve(reply(200, revisionView(2)));
+    await one;
+    expect(s.editor.latest?.document.version).toBe(3);
+  });
+  it('rebases but sends nothing when Save Mine is pressed during export', async () => {
+    const s = setup({ exporting: () => true });
+    const reading = s.editor.compareLatest();
+    const read = await s.nextCall();
+    read.resolve(reply(200, revisionView(2)));
+    await reading;
+    s.editor.saveMine();
+    expect(s.editor.draft.expectedVersion).toBe(2);
+    expect(s.editor.latest).toBeNull();
+    expect(s.calls).toHaveLength(0);
+  });
+  it('discards and reloads or navigates to the created document', async () => {
+    const s = setup();
+    s.editor.discardMine();
+    expect(s.session.record).toBeNull();
+    expect(s.onReload).toHaveBeenCalledOnce();
+    const copy = setup({ mode: 'copy' });
+    copy.editor.leaveFor(NEW_DOC);
+    copy.editor.discardMine();
+    expect(copy.session.record).toBeNull();
+    expect(copy.onCreated).toHaveBeenCalledWith(NEW_DOC);
+    expect(copy.onReload).not.toHaveBeenCalled();
+  });
+  it('reports a profile conflict and holds highlights removed under the save', async () => {
+    const s = setup();
+    s.editor.change({ type: 'refresh', unit: 'entry', entryId: ROBOTICS });
+    s.editor.change({
+      type: 'override',
+      kind: 'highlight',
+      entryId: ROBOTICS,
+      highlightId: BATCH,
+      value: 'Mine'
+    });
+    const saving = s.editor.save();
+    const post = await s.nextCall();
+    const body = await s.sentJson(post.request);
+    const section = body.content.sections.findIndex((item) => item.section_id === WORK);
+    const entry = body.content.sections[section].entries.findIndex(
+      (item) => item.entry_id === ROBOTICS
+    );
+    post.resolve(
+      reply(409, {
+        code: 'conflict',
+        message: 'changed',
+        details: [{ field: `content.sections[${section}].entries[${entry}]`, message: 'changed' }]
+      })
+    );
+    const read = await s.nextCall();
+    const updated = profile();
+    const item = liveEntry(updated, ROBOTICS);
+    item.data.highlights = (item.data.highlights as { id: string }[]).filter(
+      (highlight) => highlight.id !== BATCH
+    );
+    read.resolve(reply(200, updated));
+    await saving;
+    expect(s.editor.live).toEqual(updated);
+    expect(s.editor.message?.title).toBe('Your profile changed');
+    expect(s.editor.message?.items?.length).toBeGreaterThan(0);
+    expect(s.editor.drops).toMatchObject([{ highlightId: BATCH, text: 'Mine', edited: true }]);
+    expect(s.editor.held).toBe(true);
+  });
+  it('does not apply a profile conflict after another request is refused', async () => {
+    const s = setup();
+    s.editor.change({ type: 'metadata', changes: { title: 'Mine' } });
+    const saving = s.editor.save();
+    const post = await s.nextCall();
+    post.resolve(
+      reply(409, {
+        code: 'conflict',
+        message: 'changed',
+        details: [{ field: 'content.basics.contact', message: 'changed' }]
+      })
+    );
+    const read = await s.nextCall();
+    const before = s.editor.live;
+    account.refused = true;
+    read.resolve(reply(200, profile()));
+    await saving;
+    expect(s.editor.live).toBe(before);
+    expect(s.editor.message).toBeNull();
+    expect(s.editor.conflicts).toEqual([]);
+    expect(s.editor.drops).toEqual([]);
+  });
+  it('ignores failed comparison and profile replies after refusal', async () => {
+    const s = setup();
+    const comparison = s.editor.compareLatest();
+    const read = await s.nextCall();
+    account.refused = true;
+    read.reject(new TypeError('offline'));
+    await comparison;
+    expect(s.editor.message).toBeNull();
+    account.refused = false;
+    s.editor.change({ type: 'metadata', changes: { title: 'Mine' } });
+    const saving = s.editor.save();
+    const post = await s.nextCall();
+    post.resolve(
+      reply(409, {
+        code: 'conflict',
+        message: 'changed',
+        details: [{ field: 'content.basics.contact', message: 'changed' }]
+      })
+    );
+    const profileRead = await s.nextCall();
+    account.refused = true;
+    profileRead.reject(new TypeError('offline'));
+    await saving;
+    expect(s.editor.message).toBeNull();
+  });
+  it('ignores successful comparison and profile replies after refusal', async () => {
+    const s = setup();
+    const reading = s.editor.compareLatest();
+    const read = await s.nextCall();
+    account.refused = true;
+    read.resolve(reply(200, revisionView(2)));
+    await reading;
+    expect(s.editor.latest).toBeNull();
+    expect(s.editor.message).toBeNull();
+    account.refused = false;
+    const reload = s.editor.reloadProfile();
+    const profileRead = await s.nextCall();
+    const old = s.editor.live;
+    account.refused = true;
+    profileRead.resolve(reply(200, profile()));
+    expect(await reload).toBe('refused');
+    expect(s.editor.live).toBe(old);
   });
 });
