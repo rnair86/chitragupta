@@ -45,6 +45,21 @@
   import { createExportRunner } from '../documents/export-runner.svelte.ts';
   import { documentSender, SaveController, type SaveResult } from './save-controller.ts';
   import {
+    compareReadyMessage,
+    compareUnreadMessage,
+    draftNotOpenedMessage,
+    missingUnitsMessage,
+    movedInOtherTabMessage,
+    profileConflictMessage,
+    readSavedFailedMessage,
+    rejectedSaveMessage,
+    retainedSaveMessage,
+    savedStatus,
+    saveStatusText,
+    unconfirmedSaveMessage,
+    type Message
+  } from './save-messages.ts';
+  import {
     conflictRows,
     droppedUnderSave,
     reviewRows,
@@ -83,14 +98,6 @@
     onReload: () => void;
     onClose: (keep: boolean) => void;
   } = $props();
-
-  type Message = {
-    kind: 'warning' | 'error';
-    title: string;
-    body: string;
-    action?: { label: string; run: () => void };
-    items?: string[];
-  };
 
   // The editor keeps the revision it was opened on; later page data does not replace it.
   const opened = untrack(() => ({ view, copy, memberId, profile, draftId }));
@@ -340,12 +347,7 @@
   async function compareLatest() {
     const read = ++reads;
     const asked = closes;
-    const failed: Message = {
-      kind: 'warning',
-      title: 'This resume changed elsewhere',
-      body: 'Nothing was saved, and the newer revision could not be read.',
-      action: { label: 'Try Again', run: () => void compareLatest() }
-    };
+    const failed = compareUnreadMessage(() => void compareLatest());
     try {
       const { data } = await client.GET('/api/v1/documents/{document_id}', {
         params: { path: { document_id: draft.documentId! } }
@@ -356,12 +358,7 @@
         message = failed;
         return;
       }
-      message = {
-        kind: 'warning',
-        title: 'This resume changed elsewhere',
-        body: `Revision ${data.document.version} is newer than your draft, so nothing was saved.`,
-        action: { label: 'Compare', run: () => void compareLatest() }
-      };
+      message = compareReadyMessage(data.document.version, () => void compareLatest());
       if (closes === asked) latest = data;
     } catch {
       if (read === reads) message = failed;
@@ -398,12 +395,7 @@
   // Moves the editor onto the saved revision, which only the server has the content of.
   async function readSaved(saved: Saved) {
     unread = saved;
-    const failed: Message = {
-      kind: 'warning',
-      title: `Saved as revision ${saved.version}`,
-      body: 'The saved revision could not be read back. Try again before saving more.',
-      action: { label: 'Try Again', run: () => void retryRead() }
-    };
+    const failed = readSavedFailedMessage(saved.version, () => void retryRead());
     try {
       const { data } = await client.GET('/api/v1/documents/{document_id}', {
         params: { path: { document_id: saved.documentId }, query: { version: saved.version } }
@@ -435,10 +427,10 @@
       if (isDirty(draft)) session.edit(stored(draft));
       unread = null;
       message = null;
-      const leftOver = jdTextLeft ? 'job description change is' : 'newer edits are';
-      status = isDirty(draft)
-        ? `Saved as revision ${saved.version}. Your ${leftOver} not saved yet.`
-        : `Saved as revision ${saved.version}.`;
+      status = savedStatus(
+        saved.version,
+        isDirty(draft) ? (jdTextLeft ? 'jdText' : 'edits') : null
+      );
       saved.shown();
       if (onCreated && !left && !isDirty(draft)) leaveFor(saved.documentId);
     } catch {
@@ -501,21 +493,10 @@
       await readSaved({ ...result, generation: draft.draftGeneration, shown });
       return { documentId: result.documentId, version: result.version };
     } else if (result.kind === 'missing') {
-      message = {
-        kind: 'warning',
-        title: 'Not saved',
-        body: `No longer in your profile: ${result.units
-          .map((unit) => describeUnit(unit, null, rows))
-          .join(', ')}. Change or uncheck them, then Save.`
-      };
+      message = missingUnitsMessage(result.units.map((unit) => describeUnit(unit, null, rows)));
     } else if (result.kind === 'retained') {
       if (result.reason === 'member' || result.reason === 'signed_out') return;
-      const body = {
-        offline: 'Could not reach the server. Save again to send the same changes.',
-        server: 'The server could not finish the save. Save again to send the same changes.',
-        password: 'Change your password in another tab, then Save.'
-      }[result.reason];
-      message = { kind: 'warning', title: 'Save not confirmed', body };
+      message = retainedSaveMessage(result.reason);
     } else if (result.kind === 'conflict') {
       const { fields, body } = result;
       // Named before the reread, while the rows still show what was sent.
@@ -529,26 +510,16 @@
         const again = new Set(found.map((d) => d.highlightId));
         lost = [...lost.filter((d) => !again.has(d.highlightId)), ...found];
       }
-      message = {
-        kind: 'warning',
-        title: 'Your profile changed',
-        body: read
-          ? 'Nothing was saved. Review these items, then Save again, or uncheck them.'
-          : 'Nothing was saved, and your profile could not be reread. Save again to retry.',
-        items: [...names.values()]
-      };
+      message = profileConflictMessage(read, [...names.values()]);
     } else if (result.kind === 'rejected') {
       const { status: code, error, body } = result;
       if (isStaleVersion(code, error)) await compareLatest();
       else {
-        const details = (error?.details ?? [])
-          .map((d) => `${describeUnit(d.field ?? '', body, rows)}: ${d.message}`)
-          .join('. ');
-        message = {
-          kind: 'error',
-          title: 'Not saved',
-          body: details || error?.message || `The server refused the save (HTTP ${code}).`
-        };
+        const details = (error?.details ?? []).map((d) => ({
+          name: describeUnit(d.field ?? '', body, rows),
+          message: d.message
+        }));
+        message = rejectedSaveMessage(details, error?.message, code);
       }
     }
   }
@@ -586,25 +557,11 @@
   }
 
   if (untrack(() => opened.draftId) && !resumed) {
-    message = {
-      kind: 'warning',
-      title: 'Draft not opened',
-      body: 'It changed or was removed in another tab. Reload to see the current drafts.'
-    };
+    message = draftNotOpenedMessage();
   } else if (unanswered?.moved) {
-    message = {
-      kind: 'warning',
-      title: 'An earlier save changed in another tab',
-      body: 'Check Documents before saving this one, so it is not created twice.'
-    };
+    message = movedInOtherTabMessage();
   } else if (record?.pending_request) {
-    message = {
-      kind: 'warning',
-      title: 'An earlier save was not confirmed',
-      body: untrack(() => onCreated)
-        ? 'It may already be in Documents. Save to send the same changes again, or discard them.'
-        : 'It may already be saved. Save to send the same changes again.'
-    };
+    message = unconfirmedSaveMessage(Boolean(untrack(() => onCreated)));
   }
 
   const value = (event: Event) =>
@@ -785,18 +742,14 @@
       {/if}
     </div>
     <p class="field-hint" role="status" data-testid="save-status">
-      {(exportTarget &&
-        drops.length === 0 &&
-        !(invalid && showErrors) &&
-        `Saved as revision ${exportTarget.version}.${newerEdits ? ' Your newer edits are not saved yet.' : ''}`) ||
-        status ||
-        (drops.length > 0
-          ? 'Resolve the deleted highlights to save.'
-          : invalid && showErrors
-            ? 'Fix the marked fields to save.'
-            : dirty
-              ? 'You have unsaved changes.'
-              : '')}
+      {saveStatusText({
+        exportVersion: exportTarget?.version ?? null,
+        dropCount: drops.length,
+        invalidShown: invalid && showErrors,
+        newerEdits,
+        status,
+        dirty
+      })}
     </p>
     {#if message}
       <Notice
