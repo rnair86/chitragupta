@@ -1,0 +1,14 @@
+# Page revision cleanup removed from documents/[id]/+page.svelte, then download.spec 'late export' (source restored after)
+  x  2 [chromium] › e2e\download.spec.ts:211:3 › a late export success after leaving the revision neither navigates nor shows an error (6.4s)
+  x  1 [chromium] › e2e\download.spec.ts:211:3 › a late export failure after leaving the revision neither navigates nor shows an error (6.4s)
+  x  4 [webkit] › e2e\download.spec.ts:211:3 › a late export failure after leaving the revision neither navigates nor shows an error (8.2s)
+  x  3 [webkit] › e2e\download.spec.ts:211:3 › a late export success after leaving the revision neither navigates nor shows an error (8.4s)
+    Expected: enabled
+    Received: disabled
+    Expected: enabled
+    Received: disabled
+    Expected: enabled
+    Received: disabled
+    Expected: enabled
+    Received: disabled
+  4 failed

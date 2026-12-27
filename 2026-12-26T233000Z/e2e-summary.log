@@ -1,0 +1,12 @@
+# Full suite, branch (runtime source of 5142057), 2 workers, port 8112
+Running 472 tests using 2 workers
+  x   28 [chromium] › e2e\document-history.spec.ts:472:5 › another account at export leaves nothing of the member behind (11.9s)
+  x  202 [chromium] › e2e\sections.spec.ts:538:1 › reloading after the moved entry was deleted elsewhere keeps focus in its section (5.6s)
+  2 failed
+  1 skipped
+  469 passed (15.9m)
+
+# The two failures repeated 8 times each, 2 workers
+  x  24 [chromium] › e2e\sections.spec.ts:538:1 › reloading after the moved entry was deleted elsewhere keeps focus in its section (5.8s)
+  1 failed
+  47 passed (1.7m)
