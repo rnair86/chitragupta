@@ -17,7 +17,7 @@ import {
   storedDraft,
   type EditorControllerDeps
 } from './editor-controller.svelte.ts';
-import { BATCH, created, liveEntry, profile, ROBOTICS, WORK } from './fixtures.ts';
+import { BATCH, created, liveEntry, profile, ROBOTICS, STREAMING, WORK } from './fixtures.ts';
 import { documentSender, SaveController } from './save-controller.ts';
 
 const account = vi.hoisted(() => ({ refused: false }));
@@ -587,18 +587,27 @@ describe('compare controller ordering', () => {
   });
   it('rebases but sends nothing when Save Mine is pressed during export', async () => {
     const s = setup({ exporting: () => true });
+    s.editor.change({ type: 'metadata', changes: { title: 'Mine' } });
     const reading = s.editor.compareLatest();
     const read = await s.nextCall();
     read.resolve(reply(200, revisionView(2)));
     await reading;
     s.editor.saveMine();
     expect(s.editor.draft.expectedVersion).toBe(2);
+    expect(s.session.record?.expected_version).toBe(2);
     expect(s.editor.latest).toBeNull();
+    expect(s.onSave).not.toHaveBeenCalled();
+    expect(s.editor.busy).toBe(false);
     expect(s.calls).toHaveLength(0);
   });
   it('discards and reloads or navigates to the created document', async () => {
     const s = setup();
+    const reading = s.editor.compareLatest();
+    (await s.nextCall()).resolve(reply(200, revisionView(2)));
+    await reading;
+    expect(s.editor.latest).not.toBeNull();
     s.editor.discardMine();
+    expect(s.editor.latest).toBeNull();
     expect(s.session.record).toBeNull();
     expect(s.onReload).toHaveBeenCalledOnce();
     const copy = setup({ mode: 'copy' });
@@ -642,9 +651,95 @@ describe('compare controller ordering', () => {
     await saving;
     expect(s.editor.live).toEqual(updated);
     expect(s.editor.message?.title).toBe('Your profile changed');
-    expect(s.editor.message?.items?.length).toBeGreaterThan(0);
+    expect(s.editor.message?.items).toEqual(['Work: Data Engineer · Example Robotics']);
+    expect(s.editor.conflicts).toMatchObject([
+      { key: `entry:${ROBOTICS}`, label: 'Work: Data Engineer · Example Robotics' }
+    ]);
     expect(s.editor.drops).toMatchObject([{ highlightId: BATCH, text: 'Mine', edited: true }]);
     expect(s.editor.held).toBe(true);
+  });
+  it('dismisses an open comparison', async () => {
+    const s = setup();
+    const reading = s.editor.compareLatest();
+    (await s.nextCall()).resolve(reply(200, revisionView(2)));
+    await reading;
+    expect(s.editor.latest).not.toBeNull();
+    s.editor.dismissLatest();
+    expect(s.editor.latest).toBeNull();
+  });
+  it('reports an unread comparison and ignores an older failed read', async () => {
+    const s = setup();
+    const first = s.editor.compareLatest();
+    const oldRead = await s.nextCall();
+    const second = s.editor.compareLatest();
+    const newRead = await s.nextCall();
+    newRead.resolve(reply(500, { code: 'internal' }));
+    await second;
+    expect(s.editor.message).toMatchObject({
+      title: 'This resume changed elsewhere',
+      body: 'Nothing was saved, and the newer revision could not be read.',
+      action: { label: 'Try Again' }
+    });
+    const third = s.editor.compareLatest();
+    const latestRead = await s.nextCall();
+    latestRead.resolve(reply(200, revisionView(3)));
+    await third;
+    oldRead.reject(new TypeError('offline'));
+    await first;
+    expect(s.editor.message?.body).toBe(
+      'Revision 3 is newer than your draft, so nothing was saved.'
+    );
+    expect(s.editor.latest?.document.version).toBe(3);
+  });
+  it('allows a comparison answered after destroy to finish', async () => {
+    const s = setup();
+    const reading = s.editor.compareLatest();
+    const read = await s.nextCall();
+    s.editor.destroy();
+    read.resolve(reply(200, revisionView(2)));
+    await reading;
+    expect(s.editor.latest?.document.version).toBe(2);
+  });
+  it('retains earlier dropped highlights while adding newly dropped highlights', async () => {
+    const s = setup();
+    s.editor.change({ type: 'refresh', unit: 'entry', entryId: ROBOTICS });
+    s.editor.change({
+      type: 'override',
+      kind: 'highlight',
+      entryId: ROBOTICS,
+      highlightId: BATCH,
+      value: 'Mine'
+    });
+    const saving = s.editor.save();
+    const post = await s.nextCall();
+    const body = await s.sentJson(post.request);
+    const section = body.content.sections.findIndex((item) => item.section_id === WORK);
+    const entry = body.content.sections[section].entries.findIndex(
+      (item) => item.entry_id === ROBOTICS
+    );
+    const field = `content.sections[${section}].entries[${entry}]`;
+    post.resolve(
+      reply(409, { code: 'conflict', message: 'changed', details: [{ field, message: 'changed' }] })
+    );
+    const first = await s.nextCall();
+    const firstProfile = profile();
+    const firstEntry = liveEntry(firstProfile, ROBOTICS);
+    firstEntry.data.highlights = (firstEntry.data.highlights as { id: string }[]).filter(
+      (h) => h.id !== BATCH
+    );
+    first.resolve(reply(200, firstProfile));
+    await saving;
+    expect(s.editor.lost.map((drop) => drop.highlightId)).toEqual([BATCH]);
+    const next = s.editor.explain({ kind: 'conflict', fields: [field], body }, () => {});
+    const second = await s.nextCall();
+    const secondProfile = profile();
+    const secondEntry = liveEntry(secondProfile, ROBOTICS);
+    secondEntry.data.highlights = (secondEntry.data.highlights as { id: string }[]).filter(
+      (h) => h.id !== STREAMING
+    );
+    second.resolve(reply(200, secondProfile));
+    await next;
+    expect(s.editor.lost.map((drop) => drop.highlightId)).toEqual([BATCH, STREAMING]);
   });
   it('does not apply a profile conflict after another request is refused', async () => {
     const s = setup();
