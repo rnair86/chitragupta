@@ -24,28 +24,18 @@
     type ResumeContent,
     type Unit
   } from './draft-state.ts';
-  import {
-    describeUnit,
-    draftContent,
-    introductionValues,
-    titleError,
-    unprovenJdText
-  } from './editor-view.ts';
-  import { isRefused } from '../api/refused.svelte.ts';
+  import { draftContent, introductionValues, titleError, unprovenJdText } from './editor-view.ts';
   import { savedTarget } from '../documents/export.ts';
   import { createExportRunner } from '../documents/export-runner.svelte.ts';
   import { createEditorController, storedDraft } from './editor-controller.svelte.ts';
-  import { documentSender, SaveController, type SaveResult } from './save-controller.ts';
+  import { documentSender, SaveController } from './save-controller.ts';
   import {
-    compareReadyMessage,
-    compareUnreadMessage,
     draftNotOpenedMessage,
     movedInOtherTabMessage,
-    profileConflictMessage,
     saveStatusText,
     unconfirmedSaveMessage
   } from './save-messages.ts';
-  import { conflictRows, droppedUnderSave, reviewRows } from './profile-changes.ts';
+  import { reviewRows } from './profile-changes.ts';
   import ProfileChangesPanel from './ProfileChangesPanel.svelte';
   import SectionEditor from './SectionEditor.svelte';
   import StaleSaveCompare from './StaleSaveCompare.svelte';
@@ -165,12 +155,6 @@
     return null;
   });
 
-  // A compare that is read after the member closed the editor must not open over the page.
-  let closes = 0;
-  // The newer head a save was refused for, while its comparison is open.
-  let latest = $state.raw<DocumentView | null>(null);
-  // Only the newest read may open the comparison, and a save retires any still out.
-  let reads = 0;
   let titleInput: HTMLInputElement;
 
   const exporter = createExportRunner({
@@ -193,11 +177,7 @@
     focusTitle: () => titleInput.focus(),
     exporting: () => exporter.running,
     dropExport: () => exporter.cancel(),
-    onSaveStart: () => {
-      reads += 1;
-    },
-    onStale: compareLatest,
-    onConflict: handleConflict
+    onReload: () => onReload()
   });
 
   const introduction = $derived(introductionValues(editor.draft, editor.live));
@@ -239,11 +219,6 @@
       }))
     );
 
-  function close() {
-    closes += 1;
-    editor.close();
-  }
-
   // Offered for as long as the request for a new or copied resume is unanswered, whatever the last
   // reply said.
   const discardUnconfirmed = {
@@ -255,71 +230,6 @@
       onReload();
     }
   };
-
-  async function compareLatest() {
-    const read = ++reads;
-    const asked = closes;
-    const failed = compareUnreadMessage(() => void compareLatest());
-    try {
-      const { data } = await client.GET('/api/v1/documents/{document_id}', {
-        params: { path: { document_id: editor.draft.documentId! } }
-      });
-      if (isRefused()) return;
-      if (read !== reads) return;
-      if (!data) {
-        editor.notify(failed);
-        return;
-      }
-      editor.notify(compareReadyMessage(data.document.version, () => void compareLatest()));
-      if (closes === asked) latest = data;
-    } catch {
-      if (read === reads) editor.notify(failed);
-    }
-  }
-
-  function saveMine() {
-    const head = latest!.document.version;
-    latest = null;
-    editor.rebase(head);
-    editor.pressSave();
-  }
-
-  function discardMine() {
-    const id = editor.createdId();
-    latest = null;
-    session.discardWithOriginal();
-    if (id) editor.leaveFor(id);
-    else onReload();
-  }
-
-  async function reloadProfile(): Promise<'read' | 'refused' | 'failed'> {
-    try {
-      const { data } = await client.GET('/api/v1/profile');
-      if (isRefused()) return 'refused';
-      if (data) editor.setLive(data);
-      return data ? 'read' : 'failed';
-    } catch {
-      return 'failed';
-    }
-  }
-
-  async function handleConflict(result: Extract<SaveResult, { kind: 'conflict' }>) {
-    const { fields, body } = result;
-    const rows = editor.rows;
-    // Named before the reread, while the rows still show what was sent.
-    const names = new Map(fields.map((f) => [f, describeUnit(f, body, rows)]));
-    const profileRead = await reloadProfile();
-    if (profileRead === 'refused') return;
-    const read = profileRead === 'read';
-    if (read) {
-      const conflicts = conflictRows(body, editor.live, fields, (f) => names.get(f)!);
-      const found = droppedUnderSave(body, editor.live, (f) => describeUnit(f, body, editor.rows));
-      const again = new Set(found.map((d) => d.highlightId));
-      const lost = [...editor.lost.filter((d) => !again.has(d.highlightId)), ...found];
-      editor.flag(conflicts, lost);
-    }
-    editor.notify(profileConflictMessage(read, [...names.values()]));
-  }
 
   // Set from a press of Download PDF until its export is answered.
   const downloading = $derived(exporter.running);
@@ -515,7 +425,7 @@
         Redo
       </button>
       <span class="spacer"></span>
-      <button type="button" class="button" onclick={close}>
+      <button type="button" class="button" onclick={editor.close}>
         {onCreated ? 'Cancel' : 'Close'}
       </button>
       <button
@@ -605,21 +515,21 @@
   </div>
 </div>
 
-{#if latest}
+{#if editor.latest}
   <StaleSaveCompare
-    {latest}
+    latest={editor.latest}
     draft={{
       content_schema_version: 1,
       content: draftContent(editor.draft, editor.live),
-      template: editor.base?.template ?? latest.revision.template,
-      theme: editor.base ? editor.base.theme : latest.revision.theme
+      template: editor.base?.template ?? editor.latest.revision.template,
+      theme: editor.base ? editor.base.theme : editor.latest.revision.theme
     }}
     baseVersion={editor.draft.baseVersion!}
     jdEdited={editor.draft.draft.metadata.jdText !== editor.draft.saved.metadata.jdText}
     busy={editor.busy}
-    onSaveMine={saveMine}
-    onDiscard={discardMine}
-    onClose={() => (latest = null)}
+    onSaveMine={editor.saveMine}
+    onDiscard={editor.discardMine}
+    onClose={editor.dismissLatest}
   />
 {/if}
 

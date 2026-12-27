@@ -1,5 +1,6 @@
 // Owns the resume editor's draft state, edits, saves and saved-revision read-back.
-// No DOM access here; the component supplies callbacks for focus, exports and CHIT-115 seams.
+// No DOM access here; the component supplies callbacks for focus and exports.
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ApiClient, DocumentView, ProfileData } from '#lib/api/client.ts';
 import { isRefused } from '#lib/api/refused.svelte.ts';
 import type { ExportTarget } from '../documents/export.ts';
@@ -22,9 +23,18 @@ import {
   isStaleVersion,
   titleError
 } from './editor-view.ts';
-import { unresolvedDrops, type Drop, type ReviewRow } from './profile-changes.ts';
+import {
+  conflictRows,
+  droppedUnderSave,
+  unresolvedDrops,
+  type Drop,
+  type ReviewRow
+} from './profile-changes.ts';
 import type { SaveController, SaveResult } from './save-controller.ts';
 import {
+  compareReadyMessage,
+  compareUnreadMessage,
+  profileConflictMessage,
   missingUnitsMessage,
   readSavedFailedMessage,
   rejectedSaveMessage,
@@ -61,10 +71,7 @@ export type EditorControllerDeps = {
   focusTitle: () => void;
   exporting: () => boolean;
   dropExport: () => void;
-  // Temporary seam for compare and profile-conflict handling until CHIT-115.
-  onSaveStart: () => void;
-  onStale: () => Promise<void> | void;
-  onConflict: (result: Extract<SaveResult, { kind: 'conflict' }>) => Promise<void> | void;
+  onReload: () => void;
 };
 
 export function storedDraft(state: DraftState) {
@@ -78,6 +85,9 @@ export function storedDraft(state: DraftState) {
 }
 
 export function createEditorController(deps: EditorControllerDeps) {
+  let latest = $state.raw<DocumentView | null>(null);
+  let reads = 0;
+  let closes = 0;
   let draft = $state.raw<DraftState>(deps.initialDraft);
   let live = $state.raw<ProfileData>(deps.profile);
   // The revision the draft is built on, which a stale save keeps the template and theme of.
@@ -165,6 +175,7 @@ export function createEditorController(deps: EditorControllerDeps) {
   }
 
   function close() {
+    closes += 1;
     const id = createdId();
     if (id) return leaveFor(id);
     left = true;
@@ -247,10 +258,10 @@ export function createEditorController(deps: EditorControllerDeps) {
       if (result.reason === 'member' || result.reason === 'signed_out') return;
       message = retainedSaveMessage(result.reason);
     } else if (result.kind === 'conflict') {
-      await deps.onConflict(result);
+      await handleConflict(result);
     } else if (result.kind === 'rejected') {
       const { status: code, error, body } = result;
-      if (isStaleVersion(code, error)) await deps.onStale();
+      if (isStaleVersion(code, error)) await compareLatest();
       else {
         const details = (error?.details ?? []).map((d) => ({
           name: describeUnit(d.field ?? '', body, rows),
@@ -269,7 +280,7 @@ export function createEditorController(deps: EditorControllerDeps) {
       return null;
     }
     busy = true;
-    deps.onSaveStart();
+    reads += 1;
     typingKey = undefined;
     message = null;
     conflicts = [];
@@ -293,26 +304,80 @@ export function createEditorController(deps: EditorControllerDeps) {
     void save();
   }
 
-  // Temporary seam methods for compare and profile-conflict handling until CHIT-115.
-  function notify(next: Message | null) {
-    message = next;
+  async function compareLatest() {
+    const read = ++reads;
+    const asked = closes;
+    const failed = compareUnreadMessage(() => void compareLatest());
+    try {
+      const { data } = await deps.client.GET('/api/v1/documents/{document_id}', {
+        params: { path: { document_id: draft.documentId! } }
+      });
+      if (isRefused()) return;
+      if (read !== reads) return;
+      if (!data) {
+        message = failed;
+        return;
+      }
+      message = compareReadyMessage(data.document.version, () => void compareLatest());
+      if (closes === asked) latest = data;
+    } catch {
+      if (!isRefused() && read === reads) message = failed;
+    }
   }
 
-  function setLive(next: ProfileData) {
-    live = next;
-  }
-
-  function flag(nextConflicts: ReviewRow[], nextLost: Drop[]) {
-    conflicts = nextConflicts;
-    lost = nextLost;
-  }
-
-  function rebase(version: number) {
-    draft = withExpectedVersion(draft, version);
+  function saveMine() {
+    const head = latest!.document.version;
+    latest = null;
+    draft = withExpectedVersion(draft, head);
     deps.session.edit(storedDraft(draft));
+    pressSave();
+  }
+
+  function discardMine() {
+    const id = createdId();
+    latest = null;
+    deps.session.discardWithOriginal();
+    if (id) leaveFor(id);
+    else deps.onReload();
+  }
+
+  async function reloadProfile(): Promise<'read' | 'refused' | 'failed'> {
+    try {
+      const { data } = await deps.client.GET('/api/v1/profile');
+      if (isRefused()) return 'refused';
+      if (data) live = data;
+      return data ? 'read' : 'failed';
+    } catch {
+      return isRefused() ? 'refused' : 'failed';
+    }
+  }
+
+  async function handleConflict(result: Extract<SaveResult, { kind: 'conflict' }>) {
+    const { fields, body } = result;
+    // Named before the reread, while the rows still show what was sent.
+    const names = new SvelteMap(fields.map((f) => [f, describeUnit(f, body, rows)]));
+    const profileRead = await reloadProfile();
+    if (profileRead === 'refused') return;
+    const read = profileRead === 'read';
+    if (read) {
+      const nextConflicts = conflictRows(body, live, fields, (f) => names.get(f)!);
+      const found = droppedUnderSave(body, live, (f) => describeUnit(f, body, rows));
+      const again = new SvelteSet(found.map((d) => d.highlightId));
+      const nextLost = [...lost.filter((d) => !again.has(d.highlightId)), ...found];
+      conflicts = nextConflicts;
+      lost = nextLost;
+    }
+    message = profileConflictMessage(read, [...names.values()]);
+  }
+
+  function dismissLatest() {
+    latest = null;
   }
 
   return {
+    get latest() {
+      return latest;
+    },
     get draft() {
       return draft;
     },
@@ -401,9 +466,10 @@ export function createEditorController(deps: EditorControllerDeps) {
     leaveFor,
     close,
     destroy,
-    notify,
-    setLive,
-    flag,
-    rebase
+    compareLatest,
+    saveMine,
+    discardMine,
+    reloadProfile,
+    dismissLatest
   };
 }
