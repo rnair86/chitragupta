@@ -313,7 +313,7 @@
     const read = profileRead === 'read';
     if (read) {
       const conflicts = conflictRows(body, editor.live, fields, (f) => names.get(f)!);
-      const found = droppedUnderSave(body, editor.live, (f) => describeUnit(f, body, rows));
+      const found = droppedUnderSave(body, editor.live, (f) => describeUnit(f, body, editor.rows));
       const again = new Set(found.map((d) => d.highlightId));
       const lost = [...editor.lost.filter((d) => !again.has(d.highlightId)), ...found];
       editor.flag(conflicts, lost);

@@ -433,19 +433,28 @@ describe('createEditorController save and read-back races', () => {
     expect(s.onCreated).not.toHaveBeenCalled();
 
     account.refused = false;
-    const s2 = setup();
-    s2.editor.type('title', { type: 'metadata', changes: { title: 'Refused read' } });
+    const s2 = setup({ mode: 'create' });
+    s2.editor.type('title', { type: 'metadata', changes: { title: 'New resume' } });
     const saving2 = s2.editor.save();
     const post2 = await s2.nextCall();
-    post2.resolve(reply(200, { document: { id: DOC }, revision: { version: 2 } }));
+    s2.editor.type('title', { type: 'metadata', changes: { title: 'Typed while saving' } });
+    post2.resolve(reply(201, { document: { id: NEW_DOC }, revision: { version: 1 } }));
     const read2 = await s2.nextCall();
-    read2.resolve(reply(401, { code: 'unauthorized', message: 'signed out' }));
+    const draftBeforeRead = s2.editor.draft;
+    // A separate request refused the session before the successful read-back arrived.
+    account.refused = true;
+    read2.resolve(reply(200, revisionView(1, created(), 'Server JD', NEW_DOC)));
     await saving2;
 
-    expect(leaveRefused).toHaveBeenCalledTimes(2);
-    expect(s2.editor.unread?.version).toBe(2);
+    expect(s2.editor.draft).toBe(draftBeforeRead);
+    expect(s2.editor.draft.draft.metadata.title).toBe('Typed while saving');
+    expect(s2.editor.draft.operation).toBe('create');
+    expect(s2.editor.draft.baseVersion).toBeNull();
+    expect(s2.editor.unread).toMatchObject({ documentId: NEW_DOC, version: 1 });
+    expect(s2.editor.message).toBeNull();
     expect(s2.editor.status).toBe('');
     expect(s2.onSaveCallback).not.toHaveBeenCalled();
+    expect(s2.onCreated).not.toHaveBeenCalled();
   });
 });
 

@@ -279,6 +279,28 @@ test('a highlight deleted under a save is not dropped until the member says so',
   guards.assertClean();
 });
 
+test('a renamed role with a deleted highlight names the new role in the warning', async ({
+  page
+}, testInfo) => {
+  const guards = await guard(page);
+  const member = await setUp(page, name(testInfo.project.name, 'r'));
+  await member.change({ position: 'Principal Engineer' });
+  await member.edit();
+
+  const editor = page.getByTestId('resume-editor');
+  await editor.getByRole('button', { name: /^Take change/ }).click();
+  await editor.getByRole('textbox', { name: 'Highlight 1' }).fill('My own pipeline line');
+  await member.change({
+    position: 'Distinguished Engineer',
+    highlights: [member.entry.data.highlights[1]]
+  });
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor.getByTestId('save-notice')).toContainText('Your profile changed');
+  await expect(editor.getByTestId('profile-drops')).toContainText('Distinguished Engineer');
+  await expect(editor.getByTestId('profile-drops')).not.toContainText('Principal Engineer');
+  guards.assertClean();
+});
+
 test('Download PDF exports nothing after a refused or held save', async ({ page }, testInfo) => {
   const guards = await guard(page);
   const member = await setUp(page, name(testInfo.project.name, 'x'));
