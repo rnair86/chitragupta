@@ -17,56 +17,35 @@
   import Notice from '../ui/Notice.svelte';
   import {
     createDraft,
-    isDirty,
     openRevision,
     redo,
     undo,
-    withExpectedVersion,
     type DraftState,
-    type Edit,
     type ResumeContent,
     type Unit
   } from './draft-state.ts';
   import {
-    afterSave,
     describeUnit,
     draftContent,
-    editAll,
-    editDraft,
-    editorRows,
-    unprovenJdText,
-    hasErrors,
     introductionValues,
-    isStaleVersion,
-    titleError
+    titleError,
+    unprovenJdText
   } from './editor-view.ts';
   import { isRefused } from '../api/refused.svelte.ts';
-  import { savedTarget, type ExportTarget } from '../documents/export.ts';
+  import { savedTarget } from '../documents/export.ts';
   import { createExportRunner } from '../documents/export-runner.svelte.ts';
+  import { createEditorController, storedDraft } from './editor-controller.svelte.ts';
   import { documentSender, SaveController, type SaveResult } from './save-controller.ts';
   import {
     compareReadyMessage,
     compareUnreadMessage,
     draftNotOpenedMessage,
-    missingUnitsMessage,
     movedInOtherTabMessage,
     profileConflictMessage,
-    readSavedFailedMessage,
-    rejectedSaveMessage,
-    retainedSaveMessage,
-    savedStatus,
     saveStatusText,
-    unconfirmedSaveMessage,
-    type Message
+    unconfirmedSaveMessage
   } from './save-messages.ts';
-  import {
-    conflictRows,
-    droppedUnderSave,
-    reviewRows,
-    unresolvedDrops,
-    type Drop,
-    type ReviewRow
-  } from './profile-changes.ts';
+  import { conflictRows, droppedUnderSave, reviewRows } from './profile-changes.ts';
   import ProfileChangesPanel from './ProfileChangesPanel.svelte';
   import SectionEditor from './SectionEditor.svelte';
   import StaleSaveCompare from './StaleSaveCompare.svelte';
@@ -142,7 +121,7 @@
   );
 
   function useKeptJdText() {
-    commit(editDraft(draft, { type: 'metadata', changes: { jdText: keptJdText! } }, live));
+    editor.useKeptJdText(keptJdText!);
     keptJdText = null;
   }
 
@@ -163,19 +142,6 @@
     };
   }
 
-  let draft = $state.raw<DraftState>(recovered());
-  let live = $state.raw(opened.profile);
-
-  function stored(state: DraftState) {
-    const { metadata, ...content } = state.draft;
-    return {
-      metadata,
-      content,
-      opened_jd_text: state.saved.metadata.jdText,
-      ...(state.expectedVersion !== null && { expected_version: state.expectedVersion })
-    };
-  }
-
   const session =
     resumed ??
     newDraft(
@@ -187,66 +153,64 @@
         base_version: initial.baseVersion,
         expected_version: initial.expectedVersion
       },
-      stored(initial)
+      storedDraft(initial)
     );
   session.keptJdText = untrack(() => keptJdText);
-  const controller = new SaveController(session, documentSender(client));
+  const saveController = new SaveController(session, documentSender(client));
 
-  let busy = $state(false);
-  let pending = $state(controller.pending);
-  let autosaveOff = $state(session.autosaveUnavailable);
-  let status = $state('');
-  let message = $state.raw<Message | null>(null);
-  // A save that succeeded. `generation` is the draft's when the reply arrived, so anything typed
-  // while reading the revision back, or before trying again, counts as newer.
-  type Saved = {
-    documentId: string;
-    version: number;
-    unchanged: boolean;
-    generation: number;
-    // Only the job description is still unsaved.
-    jdTextLeft?: true;
-    jdSent?: true;
-    shown: () => void;
-  };
-  // Set when that revision could not be read back.
-  let unread = $state.raw<Saved | null>(null);
-  let typingKey: string | undefined;
+  const initialMessage = untrack(() => {
+    if (opened.draftId && !resumed) return draftNotOpenedMessage();
+    if (unanswered?.moved) return movedInOtherTabMessage();
+    if (record?.pending_request) return unconfirmedSaveMessage(Boolean(onCreated));
+    return null;
+  });
 
-  const rows = $derived(editorRows(draft, live));
-  const introduction = $derived(introductionValues(draft, live));
-  const changes = $derived(reviewRows(draft, live));
-  // What the last save was refused for.
-  let conflicts = $state.raw<ReviewRow[]>([]);
-  // Highlights lost from the profile while a save was out. Saving waits for an answer on them.
-  let lost = $state.raw<Drop[]>([]);
-  const drops = $derived(unresolvedDrops(draft, live, lost));
-  const flagged = $derived(new Set(conflicts.map((c) => c.key)));
-  const dirty = $derived(isDirty(draft));
-  const invalid = $derived(hasErrors(draft, rows));
-  // A new or copied resume can be saved as it stands.
-  const unsaved = $derived(dirty || draft.operation !== 'append');
-  // A new form is not marked as wrong before the member has touched it or pressed Save.
-  let attempted = $state(false);
-  const showErrors = $derived(draft.operation === 'append' || dirty || attempted);
-  const titleMessage = $derived(showErrors ? titleError(draft.draft.metadata.title) : undefined);
-  // Set on leaving for the saved document. The new page is still loading, and the draft here
-  // would create a second resume if it were sent again.
-  let leftFor = $state<string | null>(null);
-  // Save waits for an answer on deleted highlights, and so does Download PDF.
-  const held = $derived(drops.length > 0 && !pending);
-  // A stored request is replayed as it is, whatever is on screen now.
-  const canSave = $derived(
-    !busy && !unread && !leftFor && (pending || (unsaved && !invalid && drops.length === 0))
-  );
+  // A compare that is read after the member closed the editor must not open over the page.
+  let closes = 0;
+  // The newer head a save was refused for, while its comparison is open.
+  let latest = $state.raw<DocumentView | null>(null);
+  // Only the newest read may open the comparison, and a save retires any still out.
+  let reads = 0;
   let titleInput: HTMLInputElement;
-  // Set once the member has left, so a late reply cannot move them.
-  let left = false;
+
+  const exporter = createExportRunner({
+    client: () => client,
+    keepPage: () => hasUnsavedEdits(),
+    gate: () => goto(resolve('/change-password'))
+  });
+
+  const editor = createEditorController({
+    client,
+    session,
+    saveController,
+    initialDraft: recovered(),
+    profile: opened.profile,
+    baseRevision: opened.view?.revision,
+    initialMessage,
+    onSave: untrack(() => onSave),
+    onCreated: untrack(() => onCreated),
+    onClose: untrack(() => onClose),
+    focusTitle: () => titleInput.focus(),
+    exporting: () => exporter.running,
+    dropExport: () => exporter.cancel(),
+    onSaveStart: () => {
+      reads += 1;
+    },
+    onStale: compareLatest,
+    onConflict: handleConflict
+  });
+
+  const introduction = $derived(introductionValues(editor.draft, editor.live));
+  const changes = $derived(reviewRows(editor.draft, editor.live));
+  const flagged = $derived(new Set(editor.conflicts.map((c) => c.key)));
+  const titleMessage = $derived(
+    editor.showErrors ? titleError(editor.draft.draft.metadata.title) : undefined
+  );
 
   // Edits or an unanswered save that leaving the page would lose. `inMemory` asks only about
   // those that never reached storage.
   export function hasUnsavedEdits(inMemory = false): boolean {
-    return (dirty || pending) && (!inMemory || session.unstored);
+    return (editor.dirty || editor.pending) && (!inMemory || session.unstored);
   }
 
   onMount(() => {
@@ -255,39 +219,18 @@
       onClose(false);
     });
     return () => {
-      left = true;
+      editor.destroy();
       exporter.cancel();
       stop();
-      controller.close();
     };
   });
 
-  function commit(next: DraftState) {
-    if (next === draft) return false;
-    draft = next;
-    session.edit(stored(next));
-    autosaveOff = session.autosaveUnavailable;
-    status = '';
-    return true;
-  }
-
-  function change(edit: Edit, key?: string) {
-    const merge = key !== undefined && key === typingKey;
-    if (commit(editDraft(draft, edit, live, merge))) typingKey = key;
-  }
-
-  const type = (key: string, edit: Edit) => change(edit, key);
-
-  function applyAll(edits: Edit[]) {
-    typingKey = undefined;
-    commit(editAll(draft, edits, live));
-  }
-
-  const take = (units: Unit[]) => applyAll(units.map((unit) => ({ type: 'refresh', ...unit })));
+  const take = (units: Unit[]) =>
+    editor.applyAll(units.map((unit) => ({ type: 'refresh', ...unit })));
 
   const dropHighlights = () =>
-    applyAll(
-      drops.map(({ sectionId, entryId, highlightId }) => ({
+    editor.applyAll(
+      editor.drops.map(({ sectionId, entryId, highlightId }) => ({
         type: 'toggle',
         sectionId,
         entryId,
@@ -296,32 +239,9 @@
       }))
     );
 
-  function step(move: typeof undo) {
-    typingKey = undefined;
-    commit(move(draft));
-  }
-
-  // The document this new or copied resume was saved as, if it was.
-  const createdId = () =>
-    onCreated
-      ? (leftFor ?? unread?.documentId ?? (draft.operation === 'append' ? draft.documentId : null))
-      : null;
-
-  function leaveFor(documentId: string) {
-    leftFor = documentId;
-    onCreated?.(documentId);
-  }
-
-  // A compare that is read after the member closed the editor must not open over the page.
-  let closes = 0;
-
   function close() {
     closes += 1;
-    const id = createdId();
-    if (id) return leaveFor(id);
-    left = true;
-    dropExport();
-    onClose(dirty || pending);
+    editor.close();
   }
 
   // Offered for as long as the request for a new or copied resume is unanswered, whatever the last
@@ -336,48 +256,39 @@
     }
   };
 
-  // The revision the draft is built on, which a stale save keeps the template and theme of.
-  let base = $state.raw(opened.view?.revision);
-  // The newer head a save was refused for, while its comparison is open.
-  let latest = $state.raw<DocumentView | null>(null);
-
-  // Only the newest read may open the comparison, and a save retires any still out.
-  let reads = 0;
-
   async function compareLatest() {
     const read = ++reads;
     const asked = closes;
     const failed = compareUnreadMessage(() => void compareLatest());
     try {
       const { data } = await client.GET('/api/v1/documents/{document_id}', {
-        params: { path: { document_id: draft.documentId! } }
+        params: { path: { document_id: editor.draft.documentId! } }
       });
       if (isRefused()) return;
       if (read !== reads) return;
       if (!data) {
-        message = failed;
+        editor.notify(failed);
         return;
       }
-      message = compareReadyMessage(data.document.version, () => void compareLatest());
+      editor.notify(compareReadyMessage(data.document.version, () => void compareLatest()));
       if (closes === asked) latest = data;
     } catch {
-      if (read === reads) message = failed;
+      if (read === reads) editor.notify(failed);
     }
   }
 
   function saveMine() {
     const head = latest!.document.version;
     latest = null;
-    draft = withExpectedVersion(draft, head);
-    session.edit(stored(draft));
-    pressSave();
+    editor.rebase(head);
+    editor.pressSave();
   }
 
   function discardMine() {
-    const id = createdId();
+    const id = editor.createdId();
     latest = null;
     session.discardWithOriginal();
-    if (id) leaveFor(id);
+    if (id) editor.leaveFor(id);
     else onReload();
   }
 
@@ -385,73 +296,31 @@
     try {
       const { data } = await client.GET('/api/v1/profile');
       if (isRefused()) return 'refused';
-      if (data) live = data;
+      if (data) editor.setLive(data);
       return data ? 'read' : 'failed';
     } catch {
       return 'failed';
     }
   }
 
-  // Moves the editor onto the saved revision, which only the server has the content of.
-  async function readSaved(saved: Saved) {
-    unread = saved;
-    const failed = readSavedFailedMessage(saved.version, () => void retryRead());
-    try {
-      const { data } = await client.GET('/api/v1/documents/{document_id}', {
-        params: { path: { document_id: saved.documentId }, query: { version: saved.version } }
-      });
-      if (isRefused()) return;
-      if (!data) {
-        message = failed;
-        return;
-      }
-      const untyped = draft.draftGeneration === saved.generation;
-      const jdTextLeft = untyped && saved.jdTextLeft;
-      const { jdText } = draft.draft.metadata;
-      draft = afterSave(
-        draft,
-        {
-          documentId: saved.documentId,
-          version: saved.version,
-          content: data.revision.content as ResumeContent,
-          jdText: data.document.jd_text,
-          jdSent: saved.jdSent
-        },
-        Boolean(untyped && (saved.unchanged || jdTextLeft))
-      );
-      base = data.revision;
-      if (jdTextLeft) {
-        draft = editDraft(draft, { type: 'metadata', changes: { jdText } }, live);
-      }
-      // Stored again against the revision just read, so a reload recovers only what is unsaved.
-      if (isDirty(draft)) session.edit(stored(draft));
-      unread = null;
-      message = null;
-      status = savedStatus(
-        saved.version,
-        isDirty(draft) ? (jdTextLeft ? 'jdText' : 'edits') : null
-      );
-      saved.shown();
-      if (onCreated && !left && !isDirty(draft)) leaveFor(saved.documentId);
-    } catch {
-      message = failed;
+  async function handleConflict(result: Extract<SaveResult, { kind: 'conflict' }>) {
+    const { fields, body } = result;
+    const rows = editor.rows;
+    // Named before the reread, while the rows still show what was sent.
+    const names = new Map(fields.map((f) => [f, describeUnit(f, body, rows)]));
+    const profileRead = await reloadProfile();
+    if (profileRead === 'refused') return;
+    const read = profileRead === 'read';
+    if (read) {
+      const conflicts = conflictRows(body, editor.live, fields, (f) => names.get(f)!);
+      const found = droppedUnderSave(body, editor.live, (f) => describeUnit(f, body, editor.rows));
+      const again = new Set(found.map((d) => d.highlightId));
+      const lost = [...editor.lost.filter((d) => !again.has(d.highlightId)), ...found];
+      editor.flag(conflicts, lost);
     }
+    editor.notify(profileConflictMessage(read, [...names.values()]));
   }
 
-  async function retryRead() {
-    if (busy || !unread) return;
-    busy = true;
-    await readSaved({ ...unread, shown: onSave() });
-    busy = false;
-  }
-
-  // Until the saved revision is read back, the draft still looks unsaved unless typed in since.
-  const newerEdits = $derived(unread ? draft.draftGeneration !== unread.generation : dirty);
-  const exporter = createExportRunner({
-    client: () => client,
-    keepPage: () => hasUnsavedEdits(),
-    gate: () => goto(resolve('/change-password'))
-  });
   // Set from a press of Download PDF until its export is answered.
   const downloading = $derived(exporter.running);
   // The revision being exported, or whose export failed and can be tried again.
@@ -465,115 +334,41 @@
 
   // Saves first if anything is unsaved, then exports the revision that save returned.
   function downloadPdf() {
-    if (busy || downloading || unread || held) return;
+    if (editor.busy || downloading || editor.unread || editor.held) return;
     void exporter.run((stopped) =>
       savedTarget({
-        pending: () => pending,
-        dirty: () => dirty,
+        pending: () => editor.pending,
+        dirty: () => editor.dirty,
         stopped,
-        save,
-        current: () => ({ documentId: draft.documentId!, version: draft.baseVersion! })
+        save: () => editor.save(),
+        current: () => ({
+          documentId: editor.draft.documentId!,
+          version: editor.draft.baseVersion!
+        })
       })
     );
   }
 
   function retryExport() {
-    if (!busy) void exporter.retry();
-  }
-
-  async function explain(
-    result: SaveResult,
-    shown: () => void
-  ): Promise<ExportTarget | null | void> {
-    if (result.kind === 'saved') {
-      // A save answered after Cancel is settled, and leaves the member where they chose to go.
-      if (onCreated && left) return;
-      // Nothing was typed since, so the new document's own page can show what was saved.
-      if (onCreated && result.unchanged) return leaveFor(result.documentId);
-      await readSaved({ ...result, generation: draft.draftGeneration, shown });
-      return { documentId: result.documentId, version: result.version };
-    } else if (result.kind === 'missing') {
-      message = missingUnitsMessage(result.units.map((unit) => describeUnit(unit, null, rows)));
-    } else if (result.kind === 'retained') {
-      if (result.reason === 'member' || result.reason === 'signed_out') return;
-      message = retainedSaveMessage(result.reason);
-    } else if (result.kind === 'conflict') {
-      const { fields, body } = result;
-      // Named before the reread, while the rows still show what was sent.
-      const names = new Map(fields.map((f) => [f, describeUnit(f, body, rows)]));
-      const profileRead = await reloadProfile();
-      if (profileRead === 'refused') return;
-      const read = profileRead === 'read';
-      if (read) {
-        conflicts = conflictRows(body, live, fields, (f) => names.get(f)!);
-        const found = droppedUnderSave(body, live, (f) => describeUnit(f, body, rows));
-        const again = new Set(found.map((d) => d.highlightId));
-        lost = [...lost.filter((d) => !again.has(d.highlightId)), ...found];
-      }
-      message = profileConflictMessage(read, [...names.values()]);
-    } else if (result.kind === 'rejected') {
-      const { status: code, error, body } = result;
-      if (isStaleVersion(code, error)) await compareLatest();
-      else {
-        const details = (error?.details ?? []).map((d) => ({
-          name: describeUnit(d.field ?? '', body, rows),
-          message: d.message
-        }));
-        message = rejectedSaveMessage(details, error?.message, code);
-      }
-    }
-  }
-
-  // Returns the revision the server confirmed, if it did.
-  async function save(): Promise<ExportTarget | null> {
-    attempted = true;
-    if (!canSave) {
-      if (titleError(draft.draft.metadata.title)) titleInput.focus();
-      return null;
-    }
-    busy = true;
-    reads += 1;
-    typingKey = undefined;
-    message = null;
-    conflicts = [];
-    status = 'Saving…';
-    const shown = onSave();
-    const request = controller.save(draft, live);
-    pending = controller.pending;
-    const result = await request;
-    status = '';
-    autosaveOff = session.autosaveUnavailable;
-    pending = controller.pending;
-    const saved = await explain(result, shown);
-    busy = false;
-    return saved ?? null;
-  }
-
-  function pressSave() {
-    if (downloading) return;
-    // A press that saves nothing keeps the offer to retry the export.
-    if (canSave) dropExport();
-    void save();
-  }
-
-  if (untrack(() => opened.draftId) && !resumed) {
-    message = draftNotOpenedMessage();
-  } else if (unanswered?.moved) {
-    message = movedInOtherTabMessage();
-  } else if (record?.pending_request) {
-    message = unconfirmedSaveMessage(Boolean(untrack(() => onCreated)));
+    if (!editor.busy) void exporter.retry();
   }
 
   const value = (event: Event) =>
     (event.currentTarget as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
 
   const metadata = (key: 'title' | 'company' | 'role' | 'jdText', event: Event) =>
-    type(key, { type: 'metadata', changes: { [key]: value(event) } });
+    editor.type(key, { type: 'metadata', changes: { [key]: value(event) } });
 </script>
 
 <!-- Inert once left: the next page is loading, and anything typed here would be lost with it. -->
-<div class="editor" data-testid="resume-editor" inert={leftFor !== null}>
-  <ProfileChangesPanel {changes} {conflicts} {drops} onTake={take} onDrop={dropHighlights} />
+<div class="editor" data-testid="resume-editor" inert={editor.leftFor !== null}>
+  <ProfileChangesPanel
+    {changes}
+    conflicts={editor.conflicts}
+    drops={editor.drops}
+    onTake={take}
+    onDrop={dropHighlights}
+  />
 
   <section class="panel group" aria-labelledby="details-heading">
     <h2 id="details-heading">Details</h2>
@@ -586,7 +381,7 @@
         autocomplete="off"
         type="text"
         maxlength="200"
-        value={draft.draft.metadata.title}
+        value={editor.draft.draft.metadata.title}
         aria-invalid={titleMessage !== undefined}
         oninput={(event) => metadata('title', event)}
       />
@@ -601,7 +396,7 @@
           autocomplete="off"
           type="text"
           maxlength="200"
-          value={draft.draft.metadata.company}
+          value={editor.draft.draft.metadata.company}
           oninput={(event) => metadata('company', event)}
         />
       </label>
@@ -613,7 +408,7 @@
           autocomplete="off"
           type="text"
           maxlength="200"
-          value={draft.draft.metadata.role}
+          value={editor.draft.draft.metadata.role}
           oninput={(event) => metadata('role', event)}
         />
       </label>
@@ -625,7 +420,7 @@
         name="jd_text"
         autocomplete="off"
         rows="4"
-        value={draft.draft.metadata.jdText}
+        value={editor.draft.draft.metadata.jdText}
         oninput={(event) => metadata('jdText', event)}></textarea>
     </label>
   </section>
@@ -643,16 +438,19 @@
       <select
         class="input"
         name="introduction"
-        value={draft.draft.summaryVariantId ?? ''}
+        value={editor.draft.draft.summaryVariantId ?? ''}
         onchange={(event) =>
-          change({ type: 'summaryVariant', id: value(event) === '' ? undefined : value(event) })}
+          editor.change({
+            type: 'summaryVariant',
+            id: value(event) === '' ? undefined : value(event)
+          })}
       >
         <option value="">None (profile headline only)</option>
-        {#each live.basics.summary_variants as variant (variant.id)}
+        {#each editor.live.basics.summary_variants as variant (variant.id)}
           <option value={variant.id}>{variant.name}</option>
         {/each}
         {#if introduction.missingVariant}
-          <option value={draft.draft.summaryVariantId}>Removed from your profile</option>
+          <option value={editor.draft.draft.summaryVariantId}>Removed from your profile</option>
         {/if}
       </select>
     </label>
@@ -670,8 +468,7 @@
               aria-disabled={!row.canReset}
               onclick={() => {
                 if (!row.canReset) return;
-                typingKey = undefined;
-                change({ type: 'override', kind, value: undefined });
+                editor.resetOverride(kind);
                 document.getElementById(id)?.focus();
               }}
             >
@@ -689,13 +486,14 @@
           value={row.value}
           onkeydown={(event) =>
             kind === 'headline' && event.key === 'Enter' && event.preventDefault()}
-          oninput={(event) => type(id, { type: 'override', kind, value: value(event) })}></textarea>
+          oninput={(event) => editor.type(id, { type: 'override', kind, value: value(event) })}
+        ></textarea>
       </div>
     {/each}
   </section>
 
-  {#each rows as section (section.id)}
-    <SectionEditor {section} {flagged} onEdit={change} onType={type} />
+  {#each editor.rows as section (section.id)}
+    <SectionEditor {section} {flagged} onEdit={editor.change} onType={editor.type} />
   {/each}
 
   <div class="bar">
@@ -703,16 +501,16 @@
       <button
         type="button"
         class="button button--quiet"
-        aria-disabled={draft.past.length === 0}
-        onclick={() => step(undo)}
+        aria-disabled={editor.draft.past.length === 0}
+        onclick={() => editor.step(undo)}
       >
         Undo
       </button>
       <button
         type="button"
         class="button button--quiet"
-        aria-disabled={draft.future.length === 0}
-        onclick={() => step(redo)}
+        aria-disabled={editor.draft.future.length === 0}
+        onclick={() => editor.step(redo)}
       >
         Redo
       </button>
@@ -723,9 +521,9 @@
       <button
         type="button"
         class="button button--primary"
-        aria-disabled={!canSave || downloading}
-        aria-busy={busy}
-        onclick={pressSave}
+        aria-disabled={!editor.canSave || downloading}
+        aria-busy={editor.busy}
+        onclick={editor.pressSave}
       >
         Save
       </button>
@@ -733,7 +531,7 @@
         <button
           type="button"
           class="button download"
-          aria-disabled={busy || downloading || unread !== null || held}
+          aria-disabled={editor.busy || downloading || editor.unread !== null || editor.held}
           aria-busy={downloading}
           onclick={downloadPdf}
         >
@@ -744,28 +542,30 @@
     <p class="field-hint" role="status" data-testid="save-status">
       {saveStatusText({
         exportVersion: exportTarget?.version ?? null,
-        dropCount: drops.length,
-        invalidShown: invalid && showErrors,
-        newerEdits,
-        status,
-        dirty
+        dropCount: editor.drops.length,
+        invalidShown: editor.invalid && editor.showErrors,
+        newerEdits: editor.newerEdits,
+        status: editor.status,
+        dirty: editor.dirty
       })}
     </p>
-    {#if message}
+    {#if editor.message}
       <Notice
-        kind={message.kind}
+        kind={editor.message.kind}
         testId="save-notice"
-        title={message.title}
-        body={message.body}
-        actionLabel={message.action?.label}
-        onAction={message.action?.run}
-        secondaryLabel={onCreated && pending && !busy ? discardUnconfirmed.label : undefined}
+        title={editor.message.title}
+        body={editor.message.body}
+        actionLabel={editor.message.action?.label}
+        onAction={editor.message.action?.run}
+        secondaryLabel={onCreated && editor.pending && !editor.busy
+          ? discardUnconfirmed.label
+          : undefined}
         onSecondary={discardUnconfirmed.run}
       >
-        {#if message.items}
+        {#if editor.message.items}
           <ul class="conflicts">
             <!-- Keyed by place: two entries can share a name. -->
-            {#each message.items as item, i (i)}<li>{item}</li>{/each}
+            {#each editor.message.items as item, i (i)}<li>{item}</li>{/each}
           </ul>
         {/if}
       </Notice>
@@ -778,7 +578,7 @@
         body="It changed since this draft was stored, so the newer one is shown. The stored draft keeps its own until you save that or discard the draft."
         actionLabel="Use This Job Description"
         onAction={useKeptJdText}
-        actionDisabled={busy}
+        actionDisabled={editor.busy}
       >
         <p class="kept-jd">{keptJdText || 'The draft has an empty job description.'}</p>
       </Notice>
@@ -790,11 +590,11 @@
         title="PDF download failed"
         body={exportError}
         actionLabel="Retry Export"
-        actionDisabled={busy}
+        actionDisabled={editor.busy}
         onAction={retryExport}
       />
     {/if}
-    {#if autosaveOff}
+    {#if editor.autosaveOff}
       <Notice
         kind="warning"
         testId="autosave-off"
@@ -810,13 +610,13 @@
     {latest}
     draft={{
       content_schema_version: 1,
-      content: draftContent(draft, live),
-      template: base?.template ?? latest.revision.template,
-      theme: base ? base.theme : latest.revision.theme
+      content: draftContent(editor.draft, editor.live),
+      template: editor.base?.template ?? latest.revision.template,
+      theme: editor.base ? editor.base.theme : latest.revision.theme
     }}
-    baseVersion={draft.baseVersion!}
-    jdEdited={draft.draft.metadata.jdText !== draft.saved.metadata.jdText}
-    {busy}
+    baseVersion={editor.draft.baseVersion!}
+    jdEdited={editor.draft.draft.metadata.jdText !== editor.draft.saved.metadata.jdText}
+    busy={editor.busy}
     onSaveMine={saveMine}
     onDiscard={discardMine}
     onClose={() => (latest = null)}
