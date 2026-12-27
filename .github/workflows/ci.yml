@@ -172,21 +172,31 @@ jobs:
           path: ~/playwright-debs
           key: ${{ steps.debs-key.outputs.key }}
       - name: End-to-end tests against the image
+        id: e2e
         if: matrix.arch == 'amd64'
         run: |
-          pnpm test:e2e
-          echo 'Playwright (Chromium, WebKit) with CSP checks against the image: passed' >>"$GITHUB_STEP_SUMMARY"
+          status=0
+          pnpm test:e2e || status=$?
+          if [ "$status" -ne 0 ] || [ -n "$(find test-results -name '*.zip' -print -quit 2>/dev/null)" ]; then
+            echo "upload=true" >>"$GITHUB_OUTPUT"
+          fi
+          if [ "$status" -eq 0 ]; then
+            echo 'Playwright (Chromium, WebKit) with CSP checks against the image: passed' >>"$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
         working-directory: frontend
         env:
           E2E_IMAGE: chitragupta:ci
           E2E_BASE_URL: http://chitragupta.test:8090
-      - name: Upload browser traces
-        if: failure() && matrix.arch == 'amd64'
+          E2E_SERVER_LOG: ${{ runner.temp }}/e2e-server.log
+      - name: Upload browser traces and server logs
+        if: always() && matrix.arch == 'amd64' && (failure() || steps.e2e.outputs.upload == 'true')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: |
             frontend/playwright-report
             frontend/test-results
+            ${{ runner.temp }}/e2e-server.log
           if-no-files-found: ignore
           retention-days: 7
