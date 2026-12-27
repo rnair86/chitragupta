@@ -21,7 +21,7 @@
   import { isRefused } from '#lib/api/refused.svelte.ts';
   import type { DocumentView, ProfileData } from '#lib/api/client.ts';
   import { createMemberClient } from '#lib/api/member-client.ts';
-  import { openDownload, requestExport } from '#lib/documents/export.ts';
+  import { createExportRunner } from '#lib/documents/export-runner.svelte.ts';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -70,9 +70,7 @@
   function showOpened() {
     editorOpen = true;
     // An export of the revision shown, still unanswered, would navigate away from the editor.
-    attempt += 1;
-    exporting = false;
-    exportError = null;
+    exporter.cancel();
   }
 
   function closeEditor(keep: boolean) {
@@ -192,37 +190,24 @@
     await goto(resolve('/documents/[id]', { id: page.params.id! }), { refreshAll: true });
   }
 
-  let exporting = $state(false);
-  let exportError = $state<string | null>(null);
-  // Bumped whenever the page shows another revision or is left, so a late reply is ignored.
-  let attempt = 0;
+  const exporter = createExportRunner({
+    client: () => createMemberClient(data.memberId),
+    keepPage: () => unsavedEdits(),
+    gate: () => goto(resolve('/change-password'))
+  });
+  const exporting = $derived(exporter.running);
+  const exportError = $derived(exporter.error);
 
+  // Showing another revision, or leaving the page, drops the export of this one.
   $effect(() => {
     void view?.revision.id;
-    exporting = false;
-    exportError = null;
-    return () => {
-      attempt += 1;
-    };
+    return () => exporter.cancel();
   });
 
-  // The flag is set before the first await, so a second click in the same tick sends nothing.
-  async function downloadPdf() {
-    if (exporting || !view) return;
-    const mine = ++attempt;
-    exporting = true;
-    exportError = null;
-    const result = await requestExport(
-      { documentId: view.document.id, version: view.revision.version },
-      createMemberClient(data.memberId)
-    );
-    if (result.kind === 'refused') return;
-    // A link answered after a refusal is never redeemed.
-    if (mine !== attempt || isRefused()) return;
-    exporting = false;
-    if (result.kind === 'gate') await goto(resolve('/change-password'));
-    else if (result.kind === 'failed') exportError = result.message;
-    else openDownload(result.url, unsavedEdits());
+  function downloadPdf() {
+    if (!view) return;
+    const { document, revision } = view;
+    void exporter.run(() => ({ documentId: document.id, version: revision.version }));
   }
 </script>
 

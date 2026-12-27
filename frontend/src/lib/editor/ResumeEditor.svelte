@@ -41,12 +41,8 @@
     titleError
   } from './editor-view.ts';
   import { isRefused } from '../api/refused.svelte.ts';
-  import {
-    openDownload,
-    requestExport,
-    savedTarget,
-    type ExportTarget
-  } from '../documents/export.ts';
+  import { savedTarget, type ExportTarget } from '../documents/export.ts';
+  import { createExportRunner } from '../documents/export-runner.svelte.ts';
   import { documentSender, SaveController, type SaveResult } from './save-controller.ts';
   import {
     conflictRows,
@@ -253,7 +249,7 @@
     });
     return () => {
       left = true;
-      exportAttempt += 1;
+      exporter.cancel();
       stop();
       controller.close();
     };
@@ -459,60 +455,38 @@
 
   // Until the saved revision is read back, the draft still looks unsaved unless typed in since.
   const newerEdits = $derived(unread ? draft.draftGeneration !== unread.generation : dirty);
+  const exporter = createExportRunner({
+    client: () => client,
+    keepPage: () => hasUnsavedEdits(),
+    gate: () => goto(resolve('/change-password'))
+  });
   // Set from a press of Download PDF until its export is answered.
-  let downloading = $state(false);
+  const downloading = $derived(exporter.running);
   // The revision being exported, or whose export failed and can be tried again.
-  let exportTarget = $state.raw<ExportTarget | null>(null);
-  let exportError = $state<string | null>(null);
-  // Bumped when the member leaves the export, so a late reply downloads nothing.
-  let exportAttempt = 0;
+  const exportTarget = $derived(exporter.target);
+  const exportError = $derived(exporter.error);
 
   // Also called by the page, which keeps the editor when the member moves to another revision.
   export function dropExport() {
-    exportAttempt += 1;
-    downloading = false;
-    exportTarget = null;
-    exportError = null;
-  }
-
-  async function runExport(target: ExportTarget) {
-    const mine = exportAttempt;
-    downloading = true;
-    exportTarget = target;
-    exportError = null;
-    const result = await requestExport(target, client);
-    if (result.kind === 'refused') return;
-    // A link answered after a refusal is never redeemed.
-    if (mine !== exportAttempt || isRefused()) return;
-    downloading = false;
-    if (result.kind === 'gate') await goto(resolve('/change-password'));
-    else if (result.kind === 'failed') exportError = result.message;
-    else {
-      exportTarget = null;
-      openDownload(result.url, hasUnsavedEdits());
-    }
+    exporter.cancel();
   }
 
   // Saves first if anything is unsaved, then exports the revision that save returned.
-  async function downloadPdf() {
+  function downloadPdf() {
     if (busy || downloading || unread || held) return;
-    dropExport();
-    const mine = exportAttempt;
-    downloading = true;
-    const target = await savedTarget({
-      pending: () => pending,
-      dirty: () => dirty,
-      stopped: () => mine !== exportAttempt || isRefused(),
-      save,
-      current: () => ({ documentId: draft.documentId!, version: draft.baseVersion! })
-    });
-    if (mine !== exportAttempt || isRefused()) return;
-    if (target) await runExport(target);
-    else downloading = false;
+    void exporter.run((stopped) =>
+      savedTarget({
+        pending: () => pending,
+        dirty: () => dirty,
+        stopped,
+        save,
+        current: () => ({ documentId: draft.documentId!, version: draft.baseVersion! })
+      })
+    );
   }
 
   function retryExport() {
-    if (!busy && !downloading && exportTarget) void runExport(exportTarget);
+    if (!busy) void exporter.retry();
   }
 
   async function explain(
