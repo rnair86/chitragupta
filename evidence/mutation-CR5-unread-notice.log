@@ -1,0 +1,41 @@
+
+ RUN  v5.1.2 <local-path>/frontend
+
+ ❯ src/lib/editor/editor-controller.test.ts (25 tests | 1 failed) 1006ms
+   ❯ compare controller ordering (13)
+     × reports an unread comparison and ignores an older failed read 20ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 24 passed (25)
+   Start at  12:23:33
+   Duration  1.79s (tests 66%, transform 20%, import 14%, worker 1%)
+
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/editor/editor-controller.test.ts > compare controller ordering > reports an unread comparison and ignores an older failed read
+AssertionError: expected null to match object { …(3) }
+
+- Expected:
+{
+  "action": {
+    "label": "Try Again",
+  },
+  "body": "Nothing was saved, and the newer revision could not be read.",
+  "title": "This resume changed elsewhere",
+}
+
++ Received:
+null
+
+ ❯ src/lib/editor/editor-controller.test.ts:678:30
+    676|     newRead.resolve(reply(500, { code: 'internal' }));
+    677|     await second;
+    678|     expect(s.editor.message).toMatchObject({
+       |                              ^
+    679|       title: 'This resume changed elsewhere',
+    680|       body: 'Nothing was saved, and the newer revision could not be re…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+

@@ -1,0 +1,32 @@
+
+ RUN  v5.1.2 <local-path>/frontend
+
+ ❯ src/lib/editor/editor-controller.test.ts (25 tests | 1 failed) 988ms
+   ❯ compare controller ordering (13)
+     × reports an unread comparison and ignores an older failed read 12ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 24 passed (25)
+   Start at  12:23:38
+   Duration  1.81s (tests 65%, transform 22%, import 12%, worker 1%)
+
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/editor/editor-controller.test.ts > compare controller ordering > reports an unread comparison and ignores an older failed read
+AssertionError: expected 'Nothing was saved, and the newer revi…' to be 'Revision 3 is newer than your draft, …' // Object.is equality
+
+Expected: "Revision 3 is newer than your draft, so nothing was saved."
+Received: "Nothing was saved, and the newer revision could not be read."
+
+ ❯ src/lib/editor/editor-controller.test.ts:689:36
+    687|     oldRead.reject(new TypeError('offline'));
+    688|     await first;
+    689|     expect(s.editor.message?.body).toBe(
+       |                                    ^
+    690|       'Revision 3 is newer than your draft, so nothing was saved.'
+    691|     );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+

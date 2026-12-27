@@ -1,0 +1,35 @@
+
+ RUN  v5.1.2 <local-path>/frontend
+
+ ❯ src/lib/editor/editor-controller.test.ts (25 tests | 1 failed) 989ms
+   ❯ compare controller ordering (13)
+     × allows a comparison answered after destroy to finish 8ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 24 passed (25)
+   Start at  12:23:46
+   Duration  1.77s (tests 67%, transform 22%, import 11%, worker 1%)
+
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/editor/editor-controller.test.ts > compare controller ordering > allows a comparison answered after destroy to finish
+AssertionError: expected undefined to be 2 // Object.is equality
+
+- Expected:
+2
+
++ Received:
+undefined
+
+ ❯ src/lib/editor/editor-controller.test.ts:701:47
+    699|     read.resolve(reply(200, revisionView(2)));
+    700|     await reading;
+    701|     expect(s.editor.latest?.document.version).toBe(2);
+       |                                               ^
+    702|   });
+    703|   it('retains earlier dropped highlights while adding newly dropped hi…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+

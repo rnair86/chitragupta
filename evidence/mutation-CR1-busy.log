@@ -1,0 +1,35 @@
+
+ RUN  v5.1.2 <local-path>/frontend
+
+ ❯ src/lib/editor/editor-controller.test.ts (25 tests | 1 failed) 962ms
+   ❯ compare controller ordering (13)
+     × rebases but sends nothing when Save Mine is pressed during export 11ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 24 passed (25)
+   Start at  12:23:25
+   Duration  1.65s (tests 69%, transform 19%, import 12%)
+
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/editor/editor-controller.test.ts > compare controller ordering > rebases but sends nothing when Save Mine is pressed during export
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ src/lib/editor/editor-controller.test.ts:599:27
+    597|     expect(s.session.record?.expected_version).toBe(2);
+    598|     expect(s.editor.latest).toBeNull();
+    599|     expect(s.editor.busy).toBe(false);
+       |                           ^
+    600|     expect(s.onSave).not.toHaveBeenCalled();
+    601|     expect(s.calls).toHaveLength(0);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+

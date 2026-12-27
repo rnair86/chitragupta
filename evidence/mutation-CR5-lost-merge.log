@@ -1,0 +1,37 @@
+
+ RUN  v5.1.2 <local-path>/frontend
+
+ ❯ src/lib/editor/editor-controller.test.ts (25 tests | 1 failed) 974ms
+   ❯ compare controller ordering (13)
+     × retains earlier dropped highlights while adding newly dropped highlights 64ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 24 passed (25)
+   Start at  12:23:42
+   Duration  1.72s (tests 66%, transform 21%, import 12%, worker 1%)
+
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/editor/editor-controller.test.ts > compare controller ordering > retains earlier dropped highlights while adding newly dropped highlights
+AssertionError: expected [ Array(1) ] to deeply equal [ …(2) ]
+
+- Expected
++ Received
+
+  [
+-   "01960a3e-a000-7c00-8000-000000000301",
+    "01960a3e-a000-7c00-8000-000000000303",
+  ]
+
+ ❯ src/lib/editor/editor-controller.test.ts:742:59
+    740|     second.resolve(reply(200, secondProfile));
+    741|     await next;
+    742|     expect(s.editor.lost.map((drop) => drop.highlightId)).toEqual([BAT…
+       |                                                           ^
+    743|   });
+    744|   it('does not apply a profile conflict after another request is refus…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+

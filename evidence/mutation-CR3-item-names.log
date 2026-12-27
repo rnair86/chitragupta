@@ -1,0 +1,37 @@
+
+ RUN  v5.1.2 <local-path>/frontend
+
+ ❯ src/lib/editor/editor-controller.test.ts (25 tests | 1 failed | 24 skipped) 118ms
+   ❯ compare controller ordering (13)
+     × reports a profile conflict and holds highlights removed under the save 111ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 24 skipped (25)
+   Start at  12:24:17
+   Duration  841ms (import 40%, transform 37%, tests 22%, worker 2%)
+
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/editor/editor-controller.test.ts > compare controller ordering > reports a profile conflict and holds highlights removed under the save
+AssertionError: expected [ 'wrong name' ] to deeply equal [ Array(1) ]
+
+- Expected
++ Received
+
+  [
+-   "Work: Data Engineer · Example Robotics",
++   "wrong name",
+  ]
+
+ ❯ src/lib/editor/editor-controller.test.ts:654:37
+    652|     expect(s.editor.live).toEqual(updated);
+    653|     expect(s.editor.message?.title).toBe('Your profile changed');
+    654|     expect(s.editor.message?.items).toEqual(['Work: Data Engineer · Ex…
+       |                                     ^
+    655|     expect(s.editor.conflicts).toMatchObject([
+    656|       { key: `entry:${ROBOTICS}`, label: 'Work: Data Engineer · Exampl…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+

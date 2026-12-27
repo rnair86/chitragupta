@@ -1,0 +1,132 @@
+
+ RUN  v5.1.2 <local-path>/frontend
+
+ ❯ src/lib/editor/editor-controller.test.ts (25 tests | 1 failed) 981ms
+   ❯ compare controller ordering (13)
+     × dismisses an open comparison 12ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 24 passed (25)
+   Start at  12:22:50
+   Duration  1.71s (tests 68%, transform 20%, import 11%, worker 1%)
+
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/editor/editor-controller.test.ts > compare controller ordering > dismisses an open comparison
+AssertionError: expected { document: { …(3) }, …(1) } to be null
+
+- Expected:
+null
+
++ Received:
+{
+  "document": {
+    "id": "01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e61",
+    "jd_text": "Old JD",
+    "version": 2,
+  },
+  "revision": {
+    "content": {
+      "basics": {
+        "custom": {
+          "monogram": "JE",
+        },
+        "email": "jordan@example.com",
+        "headline": "Platform Data Engineer",
+        "links": [
+          {
+            "label": "Portfolio",
+            "url": "https://example.com/jordan",
+          },
+        ],
+        "location": {
+          "city": "Springfield",
+          "countryCode": "US",
+          "region": "IL",
+        },
+        "name": "Jordan Example",
+        "phone": "+1 555 0100",
+        "summary": "Designs streaming data platforms that product teams can trust.",
+        "summary_variant_id": "01960a3e-b000-7d00-8000-000000000402",
+      },
+      "content_schema_version": 1,
+      "document": {
+        "company": "Acme Corp",
+        "role": "Senior Data Engineer",
+        "title": "Acme Corp - Senior Data Engineer",
+      },
+      "sections": [
+        {
+          "entries": [
+            {
+              "data": {
+                "employment_type": "full_time",
+                "highlights": [Array],
+                "location": "Springfield, IL",
+                "name": "Example Robotics",
+                "position": "Data Engineer",
+                "startDate": "2022-03",
+                "summary": "Led data platform reliability for telemetry pipelines.",
+              },
+              "display_style": "full",
+              "entry_id": "01960a3e-9000-7b00-8000-000000000201",
+              "entry_version": 7,
+              "is_featured": false,
+            },
+            {
+              "data": {
+                "employment_type": "full_time",
+                "endDate": "2022-02",
+                "name": "Sample Analytics",
+                "position": "Data Analyst",
+                "startDate": "2019-06",
+              },
+              "display_style": "full",
+              "entry_id": "01960a3e-9000-7b00-8000-000000000203",
+              "entry_version": 2,
+              "is_featured": false,
+            },
+          ],
+          "entry_type": "work",
+          "section_id": "01960a3e-8000-7a00-8000-000000000101",
+          "slug": "work",
+          "title": "Work",
+        },
+        {
+          "entries": [
+            {
+              "data": {
+                "keywords": [Array],
+                "name": "Data",
+              },
+              "display_style": "full",
+              "entry_id": "01960a3e-9000-7b00-8000-000000000205",
+              "entry_version": 1,
+              "is_featured": true,
+            },
+          ],
+          "entry_type": "skill",
+          "section_id": "01960a3e-8000-7a00-8000-000000000104",
+          "slug": "skills",
+          "title": "Skills",
+        },
+      ],
+    },
+    "template": "classic",
+    "theme": null,
+    "version": 2,
+  },
+}
+
+ ❯ src/lib/editor/editor-controller.test.ts:668:29
+    666|     expect(s.editor.latest).not.toBeNull();
+    667|     s.editor.dismissLatest();
+    668|     expect(s.editor.latest).toBeNull();
+       |                             ^
+    669|   });
+    670|   it('reports an unread comparison and ignores an older failed read', …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+

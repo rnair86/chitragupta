@@ -1,0 +1,35 @@
+
+ RUN  v5.1.2 <local-path>/frontend
+
+ ❯ src/lib/editor/editor-controller.test.ts (25 tests | 1 failed) 996ms
+   ❯ compare controller ordering (13)
+     × rebases but sends nothing when Save Mine is pressed during export 12ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 24 passed (25)
+   Start at  12:22:37
+   Duration  1.81s (tests 65%, transform 22%, import 13%)
+
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/editor/editor-controller.test.ts > compare controller ordering > rebases but sends nothing when Save Mine is pressed during export
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ src/lib/editor/editor-controller.test.ts:597:48
+    595|     s.editor.saveMine();
+    596|     expect(s.editor.draft.expectedVersion).toBe(2);
+    597|     expect(s.session.record?.expected_version).toBe(2);
+       |                                                ^
+    598|     expect(s.editor.latest).toBeNull();
+    599|     expect(s.onSave).not.toHaveBeenCalled();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+

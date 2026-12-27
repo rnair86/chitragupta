@@ -1,0 +1,9 @@
+
+ RUN  v5.1.2 <local-path>/frontend
+
+
+ Test Files  1 passed (1)
+      Tests  25 passed (25)
+   Start at  12:24:21
+   Duration  1.71s (tests 69%, import 16%, transform 15%, worker 1%)
+

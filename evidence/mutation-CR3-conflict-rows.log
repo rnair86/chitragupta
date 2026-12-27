@@ -1,0 +1,40 @@
+
+ RUN  v5.1.2 <local-path>/frontend
+
+ ❯ src/lib/editor/editor-controller.test.ts (25 tests | 1 failed) 977ms
+   ❯ compare controller ordering (13)
+     × reports a profile conflict and holds highlights removed under the save 80ms
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 24 passed (25)
+   Start at  12:22:41
+   Duration  1.72s (tests 67%, transform 20%, import 13%, worker 1%)
+
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/editor/editor-controller.test.ts > compare controller ordering > reports a profile conflict and holds highlights removed under the save
+AssertionError: expected [] to match object [ { …(2) } ]
+
+- Expected
++ Received
+
+- [
+-   {
+-     "key": "entry:01960a3e-9000-7b00-8000-000000000201",
+-     "label": "Work: Data Engineer · Example Robotics",
+-   },
+- ]
++ []
+
+ ❯ src/lib/editor/editor-controller.test.ts:655:32
+    653|     expect(s.editor.message?.title).toBe('Your profile changed');
+    654|     expect(s.editor.message?.items).toEqual(['Work: Data Engineer · Ex…
+    655|     expect(s.editor.conflicts).toMatchObject([
+       |                                ^
+    656|       { key: `entry:${ROBOTICS}`, label: 'Work: Data Engineer · Exampl…
+    657|     ]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
