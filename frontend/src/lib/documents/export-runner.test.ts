@@ -37,6 +37,12 @@ beforeEach(() => {
 const target: ExportTarget = { documentId: '01960a3e-7c1b-7d2a-8f4e-3b9c5a1d2e61', version: 3 };
 const url = '/dl/abc';
 const ready = () => reply(200, { download_url: url });
+const gated = () =>
+  reply(403, {
+    code: 'forbidden',
+    message: 'no',
+    details: [{ field: 'must_change_password', message: 'no' }]
+  });
 
 function reply(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -190,9 +196,10 @@ describe('createExportRunner', () => {
 
   it.each([
     ['success', ready],
-    ['failure', () => reply(500, { code: 'internal', message: 'no' })]
+    ['failure', () => reply(500, { code: 'internal', message: 'no' })],
+    ['password gate', gated]
   ])('ignores a %s answered after cancel', async (_, response) => {
-    const { runner, sent, answer } = setup();
+    const { runner, gate, sent, answer } = setup();
     const done = runner.run(() => target);
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     runner.cancel();
@@ -200,6 +207,7 @@ describe('createExportRunner', () => {
     await answer(response());
     await done;
     expectNoDownload();
+    expect(gate).not.toHaveBeenCalled();
     expect(runner.error).toBeNull();
   });
 
@@ -239,13 +247,7 @@ describe('createExportRunner', () => {
   it('goes to the password gate', async () => {
     const { runner, gate, answer } = setup();
     const done = runner.run(() => target);
-    await answer(
-      reply(403, {
-        code: 'forbidden',
-        message: 'no',
-        details: [{ field: 'must_change_password', message: 'no' }]
-      })
-    );
+    await answer(gated());
     await done;
     expect(gate).toHaveBeenCalledOnce();
     // The editor's status still names the revision that was saved for this export.
