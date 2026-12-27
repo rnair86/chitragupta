@@ -175,6 +175,23 @@ function dockerResourceExists(kind: 'container' | 'volume', name: string): boole
   }
 }
 
+function saveDockerLogs(containerName: string, logPath: string | undefined): void {
+  if (!logPath || !dockerResourceExists('container', containerName)) {
+    return;
+  }
+  fs.mkdirSync(path.dirname(logPath), { recursive: true });
+  const fd = fs.openSync(logPath, 'a');
+  try {
+    execFileSync('docker', ['logs', containerName], {
+      stdio: ['ignore', fd, fd]
+    });
+  } catch {
+    // best-effort when saving container logs for debugging
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function cleanupDocker(containerName: string, volumeName: string): void {
   const errors: string[] = [];
   if (dockerResourceExists('container', containerName)) {
@@ -209,6 +226,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
   const baseURL = target.origin;
   const readyURL = `${baseURL}/ready`;
+  const serverLogPath = process.env.E2E_SERVER_LOG?.trim() || undefined;
   process.env.E2E_BASE_URL = baseURL;
 
   const e2eImage = process.env.E2E_IMAGE?.trim();
@@ -276,6 +294,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       ).trim();
       await exposeSeededResume(baseURL);
     } catch (err) {
+      saveDockerLogs(containerName, serverLogPath);
       try {
         execFileSync('docker', ['logs', containerName], { stdio: 'inherit' });
       } catch {
@@ -289,6 +308,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     }
 
     return async () => {
+      saveDockerLogs(containerName, serverLogPath);
       cleanupDocker(containerName, volumeName);
     };
   }
@@ -312,6 +332,12 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
   let tempDir: string | null = null;
   let child: ChildProcess | null = null;
+  let serverLog: fs.WriteStream | null = null;
+  const closeServerLog = async () => {
+    if (serverLog && !serverLog.writableEnded) {
+      await new Promise<void>((resolve) => serverLog!.end(resolve));
+    }
+  };
   const onBuildSignal = () => {
     restorePlaceholder();
     process.exit(1);
@@ -365,12 +391,18 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     });
 
     // Drain both stdout (slog request logs) and stderr so the pipe buffer never blocks HTTP keep-alive.
+    if (serverLogPath) {
+      fs.mkdirSync(path.dirname(serverLogPath), { recursive: true });
+      serverLog = fs.createWriteStream(serverLogPath, { flags: 'a' });
+    }
     let outputTail = '';
     child.stdout?.on('data', (chunk: Buffer) => {
       outputTail = appendTail(outputTail, chunk);
+      serverLog?.write(chunk);
     });
     child.stderr?.on('data', (chunk: Buffer) => {
       outputTail = appendTail(outputTail, chunk);
+      serverLog?.write(chunk);
     });
 
     try {
@@ -389,6 +421,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     process.off('SIGINT', onBuildSignal);
     process.off('SIGTERM', onBuildSignal);
     await stopChild(child);
+    await closeServerLog();
     if (tempDir) {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
@@ -398,6 +431,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
   return async () => {
     await stopChild(child);
+    await closeServerLog();
     if (tempDir) {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
