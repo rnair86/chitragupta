@@ -1,0 +1,90 @@
+Command exited with code 1.
+
+Command output:
+$ vitest run -- src/lib/editor/editor-controller.test.ts
+
+ RUN  v5.1.2 D:/Projects/orca-workspace/Chitragupta/chit-114-save-controller/frontend
+
+ ✓ src/lib/profile/basics-form.test.ts (14 tests) 20ms
+ ✓ src/lib/history/burst.test.ts (14 tests) 26ms
+ ✓ src/lib/editor/save-messages.test.ts (23 tests) 21ms
+ ✓ src/lib/profile/definition-form.test.ts (22 tests) 33ms
+ ✓ src/lib/history/checkpoints.test.ts (6 tests) 11ms
+ ✓ src/lib/documents/diff.test.ts (12 tests) 38ms
+ ✓ src/lib/profile/profile-merge.test.ts (7 tests) 16ms
+ ✓ src/lib/tokens/token-form.test.ts (6 tests) 14ms
+ ✓ src/lib/theme.test.ts (4 tests) 11ms
+ ✓ src/lib/ready.test.ts (3 tests) 10ms
+ ✓ src/lib/api/client.test.ts (19 tests) 25ms
+ ✓ src/lib/documents/export.test.ts (19 tests) 29ms
+ ✓ src/lib/history/restore-preview.test.ts (25 tests) 55ms
+ ✓ src/lib/api/member-client.test.ts (9 tests) 39ms
+ ✓ src/lib/profile/entry-display.test.ts (4 tests) 11ms
+ ✓ src/routes/tokens/page-load.test.ts (6 tests) 18ms
+ ✓ src/lib/profile/reorder.test.ts (13 tests) 14ms
+ ✓ src/lib/editor/request-builder.test.ts (17 tests) 39ms
+ ✓ src/lib/drafts/signout.test.ts (18 tests) 36ms
+ ✓ src/routes/admin/page-load.test.ts (7 tests) 19ms
+ ✓ src/lib/documents/resume-view.test.ts (7 tests) 14ms
+ ✓ src/lib/editor/draft-state.test.ts (33 tests) 63ms
+ ✓ src/routes/documents/page-load.test.ts (20 tests) 31ms
+ ✓ src/lib/drafts/storage.test.ts (47 tests) 67ms
+ ✓ src/lib/editor/profile-changes.test.ts (25 tests) 59ms
+ ✓ src/lib/editor/editor-view.test.ts (38 tests) 64ms
+ ✓ src/lib/history/diff.test.ts (33 tests) 193ms
+ ✓ src/lib/profile/section-response.test.ts (6 tests) 10ms
+ ✓ src/routes/profile/page-load.test.ts (7 tests) 19ms
+ ✓ src/lib/editor/save-controller.test.ts (27 tests) 69ms
+ ❯ src/lib/editor/editor-controller.test.ts (12 tests | 1 failed) 569ms
+   ❯ createEditorController save and read-back races (8)
+     ✓ replays a retained request unchanged, then saves newer edits with a new request_key 157ms
+     ✓ keeps text typed during or after a failed read-back, and retryRead sends no POST 63ms
+     ✓ keeps an edited job description left out of a stale save unsaved after read-back 61ms
+     ✓ calls onSave before POST and again for retryRead, running the returned callback after read-back 64ms
+     ✓ still settles and reads back a late save after close() on an existing document 60ms
+     ✓ does not call onCreated on a late save after close() on a new resume 2ms
+     ✓ leaves a request stored as pending on destroy() and does not settle, read back, or navigate 2ms
+     × keeps the request pending on a refused save and applies nothing on a refused read-back 80ms
+   ✓ createEditorController editing, guards, and CHIT-115 seams (4)
+     ✓ merges typing under the same key and resets typingKey on applyAll, resetOverride, and step 3ms
+     ✓ focuses title when save is blocked by empty title, and pressSave respects exporting() 1ms
+     ✓ drops export when pressSave can save, and reports missing/conflict/rejected results 68ms
+     ✓ exposes CHIT-115 seam methods and navigates immediately on unchanged new resume save 2ms
+ ✓ src/lib/documents/export-runner.test.ts (15 tests) 706ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/editor/editor-controller.test.ts > createEditorController save and read-back races > keeps the request pending on a refused save and applies nothing on a refused read-back
+AssertionError: expected { operation: 'append', …(10) } to be { operation: 'create', …(10) } // Object.is equality
+
+- Expected
+              "refresh": false,
+            },
+          ],
+          "id": "01960a3e-8000-7a00-8000-000000000104",
+          "included": true,
+          "refreshTitle": false,
+        },
+      ],
++     "summaryVariantId": "01960a3e-b000-7d00-8000-000000000402",
+    },
+    "sourceDocumentId": null,
+  }
+
+ ❯ src/lib/editor/editor-controller.test.ts:449:29
+    447|     await saving2;
+    448|
+    449|     expect(s2.editor.draft).toBe(draftBeforeRead);
+       |                             ^
+    450|     expect(s2.editor.draft.draft.metadata.title).toBe('Typed while sav…
+    451|     expect(s2.editor.draft.operation).toBe('create');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 31 passed (32)
+      Tests  1 failed | 517 passed (518)
+   Start at  21:17:54
+   Duration  2.14s (transform 40%, import 34%, tests 19%, worker 7%)
+
+[ELIFECYCLE] Test failed. See above for more details.

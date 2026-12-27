@@ -1,0 +1,45 @@
+✔ done
+
+Running 1 test using 1 worker
+
+  x  1 [chromium] › e2e\profile-changes.spec.ts:282:1 › a renamed role with a deleted highlight names the new role in the warning (10.3s)
+
+
+  1) [chromium] › e2e\profile-changes.spec.ts:282:1 › a renamed role with a deleted highlight names the new role in the warning 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('resume-editor').getByTestId('profile-drops')
+    Timeout: 5000ms
+    - Expected substring  - 1
+    + Received string     + 2
+
+    - Distinguished Engineer
+    + Deleted while you were saving These highlights are no longer in your profile. Nothing has been removed from this draft.
+    +           Drop them to save, or uncheck their entry. Work: Principal Engineer · Northwind Labs: My own pipeline line (your wording) Drop Highlights
+
+    Call log:
+      - Expect "toContainText" getByTestId('resume-editor').getByTestId('profile-drops') with timeout 5000ms
+      - waiting for getByTestId('resume-editor').getByTestId('profile-drops')
+        14 × locator resolved to <div data-testid="profile-drops" class="row drops svelte-z3ppct">…</div>
+           - unexpected value "Deleted while you were saving These highlights are no longer in your profile. Nothing has been removed from this draft.
+              Drop them to save, or uncheck their entry. Work: Principal Engineer · Northwind Labs: My own pipeline line (your wording) Drop Highlights"
+
+
+      297 |   await editor.getByRole('button', { name: 'Save' }).click();
+      298 |   await expect(editor.getByTestId('save-notice')).toContainText('Your profile changed');
+    > 299 |   await expect(editor.getByTestId('profile-drops')).toContainText('Distinguished Engineer');
+          |                                                     ^
+      300 |   await expect(editor.getByTestId('profile-drops')).not.toContainText('Principal Engineer');
+      301 |   guards.assertClean();
+      302 | });
+        at D:\Projects\orca-workspace\Chitragupta\chit-114-save-controller\frontend\e2e\profile-changes.spec.ts:299:53
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\profile-changes-a-renamed--86fda-the-new-role-in-the-warning-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\profile-changes-a-renamed--86fda-the-new-role-in-the-warning-chromium\error-context.md
+
+  1 failed
+    [chromium] › e2e\profile-changes.spec.ts:282:1 › a renamed role with a deleted highlight names the new role in the warning 
