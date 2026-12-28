@@ -18,7 +18,8 @@ Both MCP `render_document` and REST `POST /api/v1/documents/{document_id}/export
 | 2 | Per-user `RENDER_RATE` limiter (default 30/min, shared by MCP and REST; every call reaching this step consumes one token, including stored-artifact hits and `404`/`503`/`500` outcomes; REST requests rejected at step 1 do not) | `rate_limited` with `[{ "retry_after_s": N }]` (REST 429 + `Retry-After`) |
 | 3 | MCP input validation (unknown keys, `document_id` UUID format, `version >= 1`, `include_file` boolean; REST body validation already ran in step 1, and a malformed REST `{document_id}` path resolves to `not_found` in step 4) | `invalid_input` with `field` and `message`, first failure only |
 | 4 | Document and revision lookup in one read snapshot, scoped to the authenticated `user_id`; omitted `version` resolves to the document's latest saved revision | `not_found` (REST 404, no `details`; MCP lists the failing `document_id` or `version`) |
-| 5 | **Stored artifact** lookup in `document_artifacts` for `(document_revision_id, "pdf")` on a reader connection | **Hit:** skip steps 6–7 and proceed to step 8 without entering the render queue or acquiring a worker |
+| 5 | **Stored artifact** lookup in `document_artifacts` for `(document_revision_id, "pdf")` on a reader connection | **Hit:** skip steps 5a–7 and proceed to step 8 without entering the render queue or acquiring a worker |
+| 5a | **Font availability check (Phase 11):** verify the revision's frozen `theme_snapshot_json` `fonts.body` and `fonts.heading` exist in the server's discovered font list (`BUNDLED_FONTS_DIR` + `CUSTOM_FONTS_DIR`) before entering the render queue | `render_failed` with `[{ "category": "missing_font", "message": "font family \"<name>\" is not available" }]` (REST 500) |
 | 6 | Render admission control: bounded queue `RENDER_QUEUE` (default 8), exports prioritized over previews, worker pool `RENDER_WORKERS` (default 2) | Queue full: `busy` with `[{ "retry_after_s": N }]` (REST 503 + `Retry-After`) |
 | 7 | Compile via `chitragupta sandbox-exec` with `--creation-timestamp <revision.created_at unix seconds>` and persist into `document_artifacts` via insert-or-ignore followed by re-read | Known render failure: `render_failed` with `[{ "category": "<category>" }]` (REST 500); any other unexpected exit or signal: `internal_error` (REST 500) |
 | 8 | Mint **signed link** valid for `LINK_TTL` (default `15m`) and return response | `internal_error` (REST 500) |
@@ -220,7 +221,7 @@ All failures follow `errors.v1.md`. MCP returns HTTP `200 OK` with `isError: tru
 | `misdirected_request` | 421 | `Host` does not match `APP_BASE_URL` | | none |
 | `rate_limited` | 429 | Per-user `RENDER_RATE` exceeded | `Retry-After` | `[{ "retry_after_s": N }]` |
 | `busy` | 503 | `RENDER_QUEUE` is full, or on `/dl/` every one of the 8 download slots is taken (a verified link only) | `Retry-After` | `[{ "retry_after_s": N }]` |
-| `render_failed` | 500 | Typst render failed in `sandbox-exec` | | `[{ "category": "<category>" }]` |
+| `render_failed` | 500 | Typst render failed in `sandbox-exec`, or (Phase 11) frozen theme names a missing font | | `[{ "category": "<category>" }]` (plus `"message"` naming the font for `missing_font`) |
 | `internal_error` | 500 | Unexpected server or storage failure | | none |
 
 ### `render_failed` categories (`errors.v1.md` section 1)

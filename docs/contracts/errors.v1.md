@@ -51,7 +51,7 @@ The body has no other fields. A response never sets `details` to an object, a st
 | `misdirected_request` | 421 | `Host` does not match `APP_BASE_URL` (except `/health` and `/ready`). | | none |
 | `rate_limited` | 429 | A throttle refused the request. | `Retry-After` | `[{ "retry_after_s": N }]` |
 | `busy` | 503 | Render queue or admission control is full. Phase 7 and later. | `Retry-After` | `[{ "retry_after_s": N }]` |
-| `render_failed` | 500 | The renderer failed. Phase 7 and later. | | `[{ "category": "..." }]` |
+| `render_failed` | 500 | The renderer failed, or (Phase 11) an uncached export's frozen theme names an unavailable font. Phase 7 and later. | | `[{ "category": "..." }]` (plus server-written `"message"` naming the missing font for `missing_font`; never compiler stderr) |
 | `internal_error` | 500 | Unexpected failure. Logged with the request ID; the cause is never returned. | | none |
 
 Notes:
