@@ -3,7 +3,7 @@
 * **Status:** Approved through Phase 10 (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (core rules), §9.2 and §9.3 (contract rules and files), §10 (security), §11.5 (limits) and §11.6 (user lifecycle). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** every failure uses the body in `errors.v1.md`. This file says which status and code a route returns; that file defines the shape.
-* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9 and Phase 10 (section 10) routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
+* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10 (section 10) and Phase 11 (section 11, awaiting approval) routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
 
 ## 1. Conventions
 
@@ -448,7 +448,7 @@ Every route can also return 413, 421 and 500.
 
 ### 6.2 `GET /documents/{document_id}?version=N`
 
-* Returns 200 with the same object as the `get_document` result (`save_resume.v1.md` section 6): the head with `jd_text`, the requested revision with its frozen `content` and `theme`, and every revision's metadata newest first.
+* Returns 200 with the same object as the `get_document` result (`save_resume.v1.md` section 6): the head with `jd_text`, the requested revision with its frozen `content` and `theme`, and every revision's metadata newest first, plus the REST-only Phase 11 additions in section 11.3 (`document.theme_overrides`, `revision.theme_overrides`, `revision.template_default_theme`, `revision.toolchain_stale`).
 * `version` is optional, an integer of at least 1; omitted means the latest revision. A non-integer or a value below 1 is 400 `invalid_input` on `field: version`.
 * An unknown, another member's document, or a `version` the document does not have, is 404 `not_found`. A signed-in `admin` gets 403 `forbidden`.
 * The SPA prints `content` and `jd_text` as text only, never as HTML (`AGENTS.md`, Never).
@@ -1152,7 +1152,7 @@ Compiles an unsaved browser resume draft (or an existing revision with proposed 
 1. **Debounce:** the browser debounces preview requests by 300 ms after an edit.
 2. **Latest wins per `(user_id, draft_id)`:** when a new valid preview request arrives for a `(user_id, draft_id)` that already has a queued or running preview, the server immediately cancels the older request's context. A queued preview is removed from the preview queue; a running preview's `sandbox-exec` Typst subprocess is killed immediately so its render worker slot is released without waiting for it to finish. If the older request's HTTP connection is still open, the server returns `409 conflict` with `details: [{ "field": "draft_id", "message": "preview superseded by a newer request" }]`. The browser ignores superseded responses. A preview from another tab (different `draft_id`) is never cancelled.
 3. **Per-user cap:** at most **2** running or waiting previews per user at once (replacing an existing `(user_id, draft_id)` does not double-count against the cap). Exceeding the cap returns `503 busy` with `Retry-After` and `details: [{ "retry_after_s": N }]`.
-4. **Separate preview queue and export priority:** waiting previews use their own bounded queue of capacity `floor(RENDER_QUEUE / 2)` (default 4 when `RENDER_QUEUE = 8`), counted apart from the export queue (`RENDER_QUEUE`). Whenever a render worker frees up, any waiting PDF export is dequeued ahead of waiting previews, so queued previews never starve or cause `busy` on an export. A full preview queue returns `503 busy` with `Retry-After` and `details: [{ "retry_after_s": N }]`.
+4. **Separate preview queue and export priority:** waiting previews use their own bounded queue of capacity `max(1, floor(RENDER_QUEUE / 2))` (default 4 when `RENDER_QUEUE = 8`, and still 1 when `RENDER_QUEUE = 1`), counted apart from the export queue (`RENDER_QUEUE`). Whenever a render worker frees up, any waiting PDF export is dequeued ahead of waiting previews, so queued previews never starve or cause `busy` on an export. A full preview queue returns `503 busy` with `Retry-After` and `details: [{ "retry_after_s": N }]`. Phase 11 measurement also evaluates tight-loop `draft_id` replacement churn when deciding whether a separate preview rate limit is needed.
 
 **SVG compilation, size counting and response:**
 
@@ -1267,24 +1267,24 @@ Returns the font families installed on the server's Typst font path (`BUNDLED_FO
 ### 11.3 Phase 11 extensions to document read, save and draft contracts
 
 * **`GET /documents` and `GET /documents/{document_id}` (section 6):**
-  * `document.template` adds `latest_version` (integer `>= version`), the newest version of that template on the server. When `latest_version > version`, the editor shows "Update available" with a before/after preview comparing `version` and `latest_version` via `POST /documents/preview`.
-  * `GET /documents/{document_id}` adds:
+  * `document.template` adds `latest_version` (integer `>= version`, shared with `save_resume.v1.md` section 7.1), the newest version of that template on the server. When `latest_version > version`, the editor shows "Update available" with a before/after preview comparing `version` and `latest_version` via `POST /documents/preview`.
+  * `GET /documents/{document_id}` adds four REST-only fields (not added to MCP `get_document` or `save_resume.v1.outputs.schema.json`):
     * `document.theme_overrides` (object, `{}` when none): the head's explicit `theme_overrides_json`.
-    * `document.template_default_theme` (object, complete `theme.json`): the default theme of `document.template.version`, used by the browser theme panel for inherited defaults and Reset actions.
-    * `revision.theme_overrides` (object, `{}` when none): the revision's explicit `theme_overrides_json` (falling back to head if `NULL` on pre-Phase 10 revisions).
+    * `revision.theme_overrides` (object, `{}` when none): the requested revision's explicit `theme_overrides_json` (falling back to head if `NULL` on pre-Phase 10 revisions).
+    * `revision.template_default_theme` (object, complete `theme.json`): the default theme of `revision.template.version`, used by the browser theme panel for inherited defaults and Reset actions (including when viewing or copying an older revision whose template version differs from head).
     * `revision.toolchain_stale` (boolean): `true` when a stored PDF artifact exists for this revision and its `typst_version` or `font_fingerprint` differs from the current renderer toolchain (design §7.4), else `false`. When `true`, the UI shows an older-toolchain notice and still offers the stored PDF unchanged.
 * **Browser save routes (`POST /documents`, `POST /documents/{document_id}/copy`, `POST /documents/{document_id}/revisions`, section 10.5):**
   * Add optional `theme_overrides` (`$defs.partial_theme`): whole-object replacement. On `create`, omitted or `{}` stores `{}`; non-empty stores overrides. On `copy` and `append` (including stale save `base_version < expected_version`), omitted keeps `base_version`'s `theme_overrides_json` (falling back to head if `NULL`), `{}` clears overrides to `{}`, and a non-empty object replaces the entire `theme_overrides` object. Validated against `partial_theme` and the discovered font list; a missing font returns 400 `invalid_input` on `theme_overrides.fonts.body` or `theme_overrides.fonts.heading` naming the missing font.
   * Add optional `template_version` (integer `>= 1`, on `copy` and `append` only; unknown key on `create`): omitted keeps `base_version`'s `template_version` (never auto-upgrades); supplied switches the new revision (and document head on `append`) to that version of the same template. Unknown version returns 404 `not_found`.
   * Both fields are covered automatically by `request_hash` (section 10.2).
-* **Local draft storage (section 10.7):** the draft record persists optional `theme_overrides` and `template_version` alongside `metadata` and `content` so theme edits and a pending template update survive tab reload and stale-save compare (`C10`).
+* **Local draft storage (section 10.7):** the draft record persists optional `theme_overrides` and `template_version` alongside `metadata` and `content` so theme edits and a pending template update survive tab reload and stale-save compare.
 
 ### 11.4 Required checks and CI timing benchmark
 
 * **Auth and isolation:** anonymous (401), password-gated (403), admin (403), missing or mismatched `X-Chitragupta-Member` (409 on `member`), cross-origin `POST /documents/preview` (403), unknown or foreign `document_id` / `base_version` / `template_version` / profile IDs (404).
-* **Admission and cancellation:** full preview queue still accepts and prioritizes PDF exports; per-user preview cap (2) returns 503 `busy` with `Retry-After`; a newer preview for the same `draft_id` cancels the older queued or running compile immediately and returns 409 on `draft_id`; another tab's `draft_id` is never cancelled.
+* **Admission and cancellation:** full preview queue still accepts and prioritizes PDF exports; per-user preview cap (2) returns 503 `busy` with `Retry-After`; a newer preview for the same `draft_id` cancels the older queued or running compile immediately and returns 409 on `draft_id`; another tab's `draft_id` is never cancelled; `RENDER_QUEUE = 1` still gives a preview queue capacity of 1.
 * **Parity, fonts and caps:** SVG preview and PDF export use the same resolve output and match page count; missing custom font returns 400 naming the missing font; multi-page SVG output exceeding 20 MB returns 500 `render_failed` (`output_too_large`) without reading files into memory; temp directories are removed after success, error, timeout and cancellation.
-* **CI timing benchmark (`C7`):** runs in its own CI step on the `arm64` runner **without `-race`**, with default `RENDER_WORKERS` (2) and nothing else running or queued, compiling a fictional 3-page resume from preview request receipt to complete JSON SVG response: 1 warm-up run followed by 20 sequential runs, asserting **p95 < 500 ms**. Contention and export priority are verified in separate unit/integration tests.
+* **CI timing benchmark:** runs in its own CI step on the `arm64` runner **without `-race`**, with default `RENDER_WORKERS` (2) and nothing else running or queued, compiling a fictional 3-page resume from preview request receipt to complete JSON SVG response: 1 warm-up run followed by 20 sequential runs, asserting **p95 < 500 ms**. Contention, export priority and tight-loop `draft_id` churn are verified in separate unit/integration tests and Phase 11 measurement.
 
 ## 12. Test-only route
 
