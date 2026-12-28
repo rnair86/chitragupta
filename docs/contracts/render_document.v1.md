@@ -225,7 +225,7 @@ All failures follow `errors.v1.md`. MCP returns HTTP `200 OK` with `isError: tru
 
 ### `render_failed` categories (`errors.v1.md` section 1)
 
-`details` carries exactly one object `{ "category": "<category>" }`. Neither `message` nor `details` ever exposes raw Typst stderr, file paths, profile text or job descriptions. Any compile failure that matches none of these five categories (such as an unexpected exit status or signal) maps to `internal_error` (REST 500, no `details`, logged against `X-Request-ID`).
+`details` carries one object `{ "category": "<category>" }` (plus `"message"` naming the unavailable font family for `missing_font`). Neither `message` nor `details` ever exposes raw Typst stderr, file paths, profile text or job descriptions. Any compile failure that matches none of these categories (such as an unexpected exit status or signal) maps to `internal_error` (REST 500, no `details`, logged against `X-Request-ID`).
 
 | `category` | Cause (design §7.3) |
 | --- | --- |
@@ -233,7 +233,8 @@ All failures follow `errors.v1.md`. MCP returns HTTP `200 OK` with `isError: tru
 | `memory_limit` | Allocation failure under `RENDER_MEM_MB` (`setrlimit`). |
 | `template_error` | Typst exited with status 1 with template or data diagnostics. |
 | `missing_binary` | Typst binary missing (`sandbox-exec` exited 127). |
-| `output_too_large` | `SIGXFSZ` or compiled PDF exceeds the 20 MB output cap (checked before reading into memory). |
+| `output_too_large` | `SIGXFSZ`, a compiled PDF over 20 MB, or (Phase 11) a multi-page SVG preview whose raw page files sum to over 20 MB (checked before reading into memory). |
+| `missing_font` | Phase 11: an uncached PDF export's frozen `theme_snapshot_json` names a font family not present on the current font path (`BUNDLED_FONTS_DIR` + `CUSTOM_FONTS_DIR`), checked before invoking Typst so a wrong-font PDF is never stored. `details[0].message` names the missing font (`font family "<name>" is not available`). |
 
 ## 7. Examples
 
@@ -458,3 +459,4 @@ Proposed together with the Phase 7 updates to `rest-routes.md`, `mcp-tools.md` a
 | Reviewer | Decision | Date |
 | --- | --- | --- |
 | rnair86 (maintainer) | pending | |
+| rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-71 contract PR (Phase 11 `missing_font` category and SVG `output_too_large` wording) | |

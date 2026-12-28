@@ -314,4 +314,4 @@ Phase 3 baseline approved together with `rest-routes.md`. Phase 5 MCP extension 
 | rnair86 (maintainer) | approved (Phase 5 MCP extension), by merging https://github.com/rnair86/chitragupta/pull/45 | 2026-12-12 |
 | rnair86 (maintainer) | pending (Phase 8 member check and rejection order) | |
 | rnair86 (maintainer) | approved (Phase 10 browser source conflict and retry-key reuse wording) | 2026-12-24 |
-| rnair86 (maintainer) | pending (Phase 11 superseded preview conflict wording) | |
+| rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-71 contract PR (Phase 11 superseded preview conflict wording) | |
