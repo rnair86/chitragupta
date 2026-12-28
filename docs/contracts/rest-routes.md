@@ -3,7 +3,7 @@
 * **Status:** Approved through Phase 10 (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (core rules), §9.2 and §9.3 (contract rules and files), §10 (security), §11.5 (limits) and §11.6 (user lifecycle). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** every failure uses the body in `errors.v1.md`. This file says which status and code a route returns; that file defines the shape.
-* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9 and Phase 10 (section 10) routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
+* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10 (section 10) and Phase 11 (section 11, awaiting approval) routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
 
 ## 1. Conventions
 
@@ -443,12 +443,12 @@ Every route can also return 413, 421 and 500.
 
 ### 6.1 `GET /documents`
 
-* Returns 200 with the same object as the `list_documents` result (`save_resume.v1.md` section 5): `{ "documents": [ <document head> ] }`, newest `updated_at` first, then `id` descending. No pagination in 1.0.
+* Returns 200 with the same object as the `list_documents` result (`save_resume.v1.md` section 5): `{ "documents": [ <document head> ] }`, newest `updated_at` first, then `id` descending, plus the REST-only Phase 11 `document.template.latest_version` field (section 11.3). No pagination in 1.0.
 * Only the signed-in member's documents are returned. A signed-in `admin` gets 403 `forbidden`.
 
 ### 6.2 `GET /documents/{document_id}?version=N`
 
-* Returns 200 with the same object as the `get_document` result (`save_resume.v1.md` section 6): the head with `jd_text`, the requested revision with its frozen `content` and `theme`, and every revision's metadata newest first.
+* Returns 200 with the same object as the `get_document` result (`save_resume.v1.md` section 6): the head with `jd_text`, the requested revision with its frozen `content` and `theme`, and every revision's metadata newest first, plus the REST-only Phase 11 additions in section 11.3 (`document.template.latest_version`, `document.theme_overrides`, `revision.theme_overrides`, `revision.template_default_theme`, `revision.toolchain_stale`).
 * `version` is optional, an integer of at least 1; omitted means the latest revision. A non-integer or a value below 1 is 400 `invalid_input` on `field: version`.
 * An unknown, another member's document, or a `version` the document does not have, is 404 `not_found`. A signed-in `admin` gets 403 `forbidden`.
 * The SPA prints `content` and `jd_text` as text only, never as HTML (`AGENTS.md`, Never).
@@ -475,7 +475,7 @@ Renders (or reuses the stored PDF artifact for) one saved revision of the signed
 * `version` is optional, an integer of at least 1; omitted means the document's latest saved revision. Non-integer or `< 1` fails with 400 `invalid_input` on `field: version`. Unknown JSON fields fail with 400 `invalid_input` (section 2).
 * Request validation runs before `RENDER_RATE` (matching `errors.v1.md` section 3), so requests rejected with 400 do not consume rate tokens. Once input is valid, the per-user `RENDER_RATE` limiter (default 30/min, shared with MCP `render_document`) runs before stored-artifact and document lookup; throttled requests return 429 `rate_limited` with `Retry-After` and `details: [{ "retry_after_s": N }]`.
 * A malformed, unknown or another member's `document_id`, or a `version` the document does not have, returns 404 `not_found` with no `details` (matching `GET /documents/{document_id}`). A signed-in `admin` gets 403 `forbidden`.
-* A stored-artifact hit returns without entering `RENDER_QUEUE`. A miss compiles through `sandbox-exec`; a full queue returns 503 `busy` with `Retry-After` and `details: [{ "retry_after_s": N }]`, and a compile failure returns 500 `render_failed` with `details: [{ "category": "<category>" }]` (`render_document.v1.md` section 6).
+* A stored-artifact hit returns without entering `RENDER_QUEUE`. On a miss, from Phase 11 the server verifies the revision's frozen theme font families against the discovered font list before entering `RENDER_QUEUE` (returning 500 `render_failed` with `details: [{ "category": "missing_font", "message": "font family \"<name>\" is not available" }]` if missing). Otherwise it compiles through `sandbox-exec`; a full queue returns 503 `busy` with `Retry-After` and `details: [{ "retry_after_s": N }]`, and a compile failure returns 500 `render_failed` with `details: [{ "category": "<category>" }]` (`render_document.v1.md` section 6).
 * **Response.** 200 with `Cache-Control: no-store`:
 
 ```json
@@ -984,16 +984,16 @@ All four routes return a browser document write result `{ "outcome", "document",
 Validation and untrusted-text rules for `title`, `company`, `role` and `jd_text` follow `save_resume.v1.md` section 2.1 (200-character trimmed single line for `title`, `company` and `role`; 65,536-byte UTF-8 cap with CRLF normalization for `jd_text`, never logged, never rendered as HTML and never passed to templates).
 
 * **`POST /documents` (create, 201):**
-  * Request: `{ request_key, title, company?, role?, jd_text?, content }`. `title` is required; omitted `company`, `role` or `jd_text` defaults to `""`.
-  * Creates a new resume on the built-in `resume-classic` latest version with `theme_overrides_json: "{}"` and `outcome: "created"`. All units resolve from the live profile; `source_profile_revision_id` is the member's latest profile revision (or `null` if none).
+  * Request: `{ request_key, title, company?, role?, jd_text?, theme_overrides?, content }`. `title` is required; omitted `company`, `role` or `jd_text` defaults to `""`.
+  * Creates a new resume on the built-in `resume-classic` latest version with `theme_overrides_json: "{}"` (or from Phase 11, the supplied `theme_overrides` merged into `theme_snapshot_json`, section 11.3) and `outcome: "created"`. All units resolve from the live profile; `source_profile_revision_id` is the member's latest profile revision (or `null` if none).
 * **`POST /documents/{document_id}/copy` (copy, 201):**
-  * Request: `{ request_key, base_version, title, company?, role?, jd_text?, content }`. `title` is required; omitted `company`, `role` or `jd_text` defaults to `""` (nothing is copied from the source head's `jd_text`).
-  * Creates a new resume (`outcome: "copied"`) copying `template_id`, `template_version`, `theme_overrides_json` (falling back to head `theme_overrides_json` if `NULL`) and `theme_snapshot_json` from `base_version` of `{document_id}`. Carries frozen text from `base_version`; source document is unchanged.
+  * Request: `{ request_key, base_version, title, company?, role?, jd_text?, template_version?, theme_overrides?, content }`. `title` is required; omitted `company`, `role` or `jd_text` defaults to `""` (nothing is copied from the source head's `jd_text`).
+  * Creates a new resume (`outcome: "copied"`) using `base_version`'s `template_id`, `template_version` and `theme_overrides_json` (falling back to head `theme_overrides_json` if `NULL`) when `template_version` and `theme_overrides` are omitted, reusing `base_version`'s `theme_snapshot_json`. From Phase 11 (section 11.3), supplying `template_version` or `theme_overrides` overrides those defaults and re-merges `theme_snapshot_json` from the resolved template version's default theme and effective overrides. Carries frozen text from `base_version`; source document is unchanged.
 * **`POST /documents/{document_id}/revisions` (append, 200):**
-  * Request: `{ request_key, base_version, expected_version, title, company?, role?, jd_text?, content }`. `title` is required; omitted `company` or `role` defaults to `""` (so clearing them in the draft always clears them on the saved head). On a normal append (`base_version == expected_version`), omitted `jd_text` keeps the head's `jd_text` and a supplied value replaces it.
+  * Request: `{ request_key, base_version, expected_version, title, company?, role?, jd_text?, template_version?, theme_overrides?, content }`. `title` is required; omitted `company` or `role` defaults to `""` (so clearing them in the draft always clears them on the saved head). On a normal append (`base_version == expected_version`), omitted `jd_text` keeps the head's `jd_text` and a supplied value replaces it.
   * Appends revision `expected_version + 1` (`outcome: "appended"`). Carries frozen text from `base_version`.
-  * **Normal append template and theme (`base_version == expected_version`):** keeps the document head's current `template_id`, `template_version` and `theme_overrides_json`, and freezes `theme_snapshot_json` from that template version's default theme merged with `theme_overrides_json` (the head's template version never auto-upgrades on save).
-  * **Stale save (`base_version < expected_version`):** when the user chooses "Save mine as vN+1" after comparing against a newer version, the new revision takes `title`, `company` and `role` from the request, and takes `template_id`, `template_version`, `theme_overrides_json` (falling back to head if `NULL`) and `theme_snapshot_json` from `base_version`, updating the document head's `template_id`, `template_version` and `theme_overrides_json` to match. `documents.jd_text` stays as on the current head: `jd_text` must be omitted when `base_version < expected_version` (supplying `jd_text` on a stale append is 400 `invalid_input` on `field: jd_text`).
+  * **Normal append template and theme (`base_version == expected_version`):** when `template_version` and `theme_overrides` are omitted, keeps the document head's current `template_id`, `template_version` and `theme_overrides_json` (the head's template version never auto-upgrades on save); from Phase 11 (section 11.3), supplying `template_version` or `theme_overrides` updates the head and revision accordingly, and freezes `theme_snapshot_json` from the resolved template version's default theme merged with the effective `theme_overrides_json`.
+  * **Stale save (`base_version < expected_version`):** when the user chooses "Save mine as vN+1" after comparing against a newer version, the new revision takes `title`, `company` and `role` from the request, and defaults `template_id`, `template_version` and `theme_overrides_json` (falling back to head if `NULL`) from `base_version`, reusing `base_version`'s `theme_snapshot_json` when both `template_version` and `theme_overrides` are omitted. From Phase 11 (section 11.3), supplying `template_version` or `theme_overrides` overrides those defaults and re-merges `theme_snapshot_json`. In either case, the document head's `template_id`, `template_version` and `theme_overrides_json` update to match the new revision. `documents.jd_text` stays as on the current head: `jd_text` must be omitted when `base_version < expected_version` (supplying `jd_text` on a stale append is 400 `invalid_input` on `field: jd_text`).
   * A stale `expected_version` returns 409 `conflict`:
 
 ```http
@@ -1103,11 +1103,195 @@ Unsaved editor drafts live only in the browser's `localStorage` (plain HTTP has 
 * Stale head (`expected_version` 409), source conflict (409 listing each changed unit, and reorder-only profile version bumps do not trigger 409), reused retry key (`idempotency_key_reused` 409), and lost-response exact replay (200 returning original `revision.version` without creating a second revision).
 * Local draft tests: two tabs editing or recovering the same document never overwrite each other's key, sign out racing a tab write leaves no draft behind, and sign out still deletes drafts when writing the epoch marker throws `QuotaExceededError`.
 
-## 11. Test-only route
+## 11. Phase 11 routes (live preview, fonts and theme controls)
+
+Live multi-page SVG preview, available font listing, browser theme overrides and opt-in template version updates. Both new routes are `session`, role `user`, require `X-Chitragupta-Member` (section 1), are not gate exempt and return `Cache-Control: no-store`. `POST /documents/preview` is wrapped by `CrossOriginProtection`. Preview requests do not consume `RENDER_RATE` (no separate preview rate limit unless Phase 11 measurement shows a need) and never write to SQLite.
+
+| Method and path | Auth | Role | Gate exempt | Success | Failures |
+| --- | --- | --- | --- | --- | --- |
+| `POST /documents/preview` | `session` | user | no | 200 | 400, 401, 403, 404, 409, 500, 503 |
+| `GET /fonts` | `session` | user | no | 200 | 401, 403, 409, 500 |
+
+Every route can also return 413, 421 and a cross-origin 403 (on `POST`). A signed-in `admin` gets 403 `forbidden`.
+
+### 11.1 `POST /documents/preview`
+
+Compiles an unsaved browser resume draft (or an existing revision with proposed theme or template-version changes) into SVG pages through `chitragupta sandbox-exec` and returns them in JSON without storing any revision or artifact.
+
+**Request body:**
+
+```json
+{
+  "draft_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "document_id": "01960a40-2000-7000-8000-000000000801",
+  "base_version": 2,
+  "title": "Acme Corp - Senior Data Engineer",
+  "company": "Acme Corp",
+  "role": "Senior Data Engineer",
+  "template_version": 2,
+  "theme_overrides": {
+    "page": { "margins_mm": { "top": 14, "bottom": 14 } },
+    "fonts": { "body": "Inter", "heading": "IBM Plex Serif", "size_pt": 10 },
+    "colors": { "accent": "#1e3a5f" },
+    "layout": { "company_grouping": true }
+  },
+  "content": { "...same shape as section 10.3..." }
+}
+```
+
+* `draft_id` (string, required): 1 to 128 characters from `A-Z a-z 0-9 . _ : -`. Identifies the browser tab's active draft so latest-wins cancellation scopes to `(user_id, draft_id)` only and never cancels another tab's preview.
+* `document_id` (UUID, optional) and `base_version` (integer >= 1, optional): must be supplied together or both omitted (supplying only one is 400 `invalid_input` on the missing or unexpected field). Omit both when previewing a new unsaved resume. When supplied, `document_id` must name one of the member's `resume` documents (unknown or foreign is 404 `not_found`; another document kind is 400 `invalid_input` on `document_id`), and `base_version` must exist on it (404 `not_found`).
+* `title` (string, required): trimmed single line, 1 to 200 characters. `company` and `role` (optional strings): trimmed single lines, at most 200 characters, defaulting to `""`. `jd_text` is never accepted on preview (unknown key is 400 `invalid_input`).
+* `template_version` (integer >= 1, optional): allowed only when `document_id` (and `base_version`) is supplied; supplying `template_version` without `document_id` is 400 `invalid_input` on `template_version`. When omitted, uses `base_version`'s template version (when `document_id` is set) or the latest built-in `resume-classic` version (when creating). When supplied, selects that version of the same template (allowing before/after preview when a template update is available); an unknown version is 404 `not_found`.
+* `theme_overrides` (object, optional): partial theme (`template-data.v1.theme.schema.json#/$defs/partial_theme`). When omitted, uses `base_version`'s `theme_overrides_json` (falling back to head `theme_overrides_json` if `NULL`) or `{}` for a new resume. When supplied, `{}` clears overrides to the template default and a non-empty object replaces the entire overrides object. Merged with the selected template version's default theme and validated against the full theme schema and available font families (`template-data.v1.md` section 3.2–3.3). Both `fonts.body` and `fonts.heading` of the **merged** theme are checked even when `theme_overrides` is omitted (catching a custom font removed from `CUSTOM_FONTS_DIR` after an earlier save); a missing font family returns 400 `invalid_input` on `theme_overrides.fonts.body`/`heading` (or `theme.fonts.body`/`heading` when inherited) naming the missing font.
+* `content` (object, required): exact browser draft shape of section 10.3, resolved by the **same server resolve function** as browser save in a single read snapshot (`Store.View`) so SVG preview and PDF export receive identical `data.json` and `theme.json` inputs.
+* **Source conflicts:** if any unit with `refresh*` set to `true` (or any unit on a new resume) changed since the editor loaded it (section 10.4), preview returns 409 `conflict` listing every changed item. The editor keeps the last good preview pages marked out of date and lists the changes.
+
+**Admission control and cancellation (starting targets, finalized after Phase 11 measurement):**
+
+1. **Debounce:** the browser debounces preview requests by 300 ms after an edit.
+2. **Latest wins per `(user_id, draft_id)`:** when a new valid preview request arrives for a `(user_id, draft_id)` that already has a queued or running preview, the server immediately cancels the older request's context. A queued preview is removed from the preview queue; a running preview's `sandbox-exec` Typst subprocess is killed immediately so its render worker slot is released without waiting for it to finish. If the older request's HTTP connection is still open, the server returns `409 conflict` with `details: [{ "field": "draft_id", "message": "preview superseded by a newer request" }]`. The browser ignores superseded responses. A preview from another tab (different `draft_id`) is never cancelled.
+3. **Per-user cap and response write bound:** at most **2** active previews per user at once, held from admission until the handler returns and its response buffer is released. Only a replaced `(user_id, draft_id)` request that is still queued or compiling (not yet writing its response) is exempt from double-counting; if the prior request has already started writing its response, it keeps its slot until the write finishes or its 30-second write deadline fires, so a new request for that `draft_id` consumes the second slot (or returns `503 busy` if both slots are occupied). Each preview response write is bounded by a 30-second write deadline so a slow reader cannot accumulate unbounded SVG buffers in server memory. Exceeding the cap returns `503 busy` with `Retry-After` and `details: [{ "retry_after_s": N }]`.
+4. **Separate preview queue and export priority:** waiting previews use their own bounded queue of capacity `max(1, floor(RENDER_QUEUE / 2))` (default 4 when `RENDER_QUEUE = 8`, and still 1 when `RENDER_QUEUE = 1`), counted apart from the export queue (`RENDER_QUEUE`). Whenever a render worker frees up, any waiting PDF export is dequeued ahead of waiting previews, so queued previews never starve or cause `busy` on an export. A full preview queue returns `503 busy` with `Retry-After` and `details: [{ "retry_after_s": N }]`. Phase 11 measurement also evaluates tight-loop `draft_id` replacement churn when deciding whether a separate preview rate limit is needed.
+
+**SVG compilation, size counting and response:**
+
+* Compiles through `chitragupta sandbox-exec` using `typst compile --format svg` to numbered page files (`page-{p}.svg`) in a fresh per-compile temp root (removed on return, including on cancellation or timeout). Uses the same `--ignore-system-fonts`, `--font-path`, empty read-only `--package-path` and `--package-cache-path`, `--jobs 2`, and `RENDER_TIMEOUT` / `RENDER_MEM_MB` limits as PDF export.
+* **Multi-page size counting:** after Typst exits 0, the renderer lists all generated `page-*.svg` files in numeric page order (`1..N`) and sums their raw byte sizes via `os.Stat` **before reading any file into memory**. If the sum exceeds 20 MB (`MaxArtifactBytes = 20,971,520` bytes) — or if any page hits `SIGXFSZ` — the renderer removes the temp directory without reading the files and returns `500 render_failed` with `details: [{ "category": "output_too_large" }]`. Other compile failures map to the remaining compile `render_failed` categories in `render_document.v1.md` section 6 (`timeout`, `memory_limit`, `template_error`, `missing_binary`; `missing_font` is rejected earlier with 400 `invalid_input`).
+* **Success (`200 OK`, `Cache-Control: no-store`):**
+
+```json
+{
+  "pages": [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 612 792\">...</svg>",
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 612 792\">...</svg>"
+  ],
+  "page_count": 2,
+  "theme": {
+    "theme_version": 1,
+    "page": { "paper": "us-letter", "margins_mm": { "top": 14, "right": 15, "bottom": 14, "left": 15 } },
+    "fonts": { "body": "Inter", "heading": "IBM Plex Serif", "size_pt": 10 },
+    "colors": { "text": "#1a1c1e", "accent": "#1e3a5f" },
+    "layout": { "company_grouping": true }
+  },
+  "template": {
+    "id": "01960a3f-1000-7000-8000-000000000a01",
+    "builtin_key": "resume-classic",
+    "name": "Classic",
+    "version": 2
+  }
+}
+```
+
+* `pages` holds raw UTF-8 SVG strings (not base64) in page order; `page_count` equals `len(pages)`.
+* **Browser rendering rule (`AGENTS.md`, Never):** the SPA converts each SVG string into a `Blob` (`image/svg+xml`) and renders it solely through `<img src={blobUrl}>` on white paper, revoking previous `blob:` URLs on update or unmount. Never inject SVG via `{@html}`, inline `<svg>`, `<object>` or `<iframe>`.
+* **Failure UX:** on `503 busy`, `500 render_failed`, `409` source conflict or network error, the editor keeps the last good preview pages marked out of date with a Retry action (or lists changed profile items on source conflict) and never discards draft edits.
+
+**Error examples:**
+
+Superseded preview (older request still connected when a newer preview for the same `draft_id` arrives):
+
+```http
+409 Conflict
+Cache-Control: no-store
+
+{
+  "code": "conflict",
+  "message": "Preview was replaced by a newer request",
+  "details": [{ "field": "draft_id", "message": "preview superseded by a newer request" }]
+}
+```
+
+Preview queue full or per-user preview cap reached (PDF exports are still accepted):
+
+```http
+503 Service Unavailable
+Cache-Control: no-store
+Retry-After: 5
+
+{
+  "code": "busy",
+  "message": "Preview queue is full. Try again shortly",
+  "details": [{ "retry_after_s": 5 }]
+}
+```
+
+Oversized multi-page SVG output (sum of raw SVG files exceeds 20 MB):
+
+```http
+500 Internal Server Error
+Cache-Control: no-store
+
+{
+  "code": "render_failed",
+  "message": "The document could not be rendered",
+  "details": [{ "category": "output_too_large" }]
+}
+```
+
+Missing custom font in `theme_overrides`:
+
+```http
+400 Bad Request
+Cache-Control: no-store
+
+{
+  "code": "invalid_input",
+  "message": "Some fields are not valid",
+  "details": [{ "field": "theme_overrides.fonts.body", "message": "font family \"Garamond Custom\" is not available" }]
+}
+```
+
+### 11.2 `GET /fonts`
+
+Returns the font families installed on the server's Typst font path (`BUNDLED_FONTS_DIR` plus optional `CUSTOM_FONTS_DIR`, default `/fonts`).
+
+* **Discovery:** discovered once at startup via `typst fonts --ignore-system-fonts --font-path ...` through `sandbox-exec` and cached alongside `font_fingerprint` (which hashes both directories when `CUSTOM_FONTS_DIR` is present). If `CUSTOM_FONTS_DIR` does not exist or contains no font files, the server starts normally with bundled fonts only.
+* **Response (`200 OK`, `Cache-Control: no-store`):**
+
+```json
+{
+  "fonts": [
+    { "family": "IBM Plex Serif", "source": "bundled" },
+    { "family": "Inter", "source": "bundled" },
+    { "family": "Lato", "source": "bundled" },
+    { "family": "Newsreader", "source": "custom" },
+    { "family": "Source Sans 3", "source": "bundled" },
+    { "family": "Source Serif 4", "source": "bundled" }
+  ]
+}
+```
+
+* Sorted alphabetically by `family`. If a custom font shares a family name with a bundled font, the family appears once with `"source": "bundled"`.
+
+### 11.3 Phase 11 extensions to document read, save and draft contracts
+
+* **`GET /documents` and `GET /documents/{document_id}` (section 6):**
+  * All five Phase 11 response additions below are **REST-only** (not added to MCP `list_documents`, `get_document`, or `save_resume.v1.outputs.schema.json`, so MCP schemas and pre-Phase 11 idempotent replays remain unchanged):
+    * `document.template.latest_version` (integer `>= version`, on both `GET /documents` and `GET /documents/{document_id}`): the newest version of that template on the server. When `latest_version > version`, the UI shows "Update available" with a before/after preview. To avoid self-cancellation on `(user_id, draft_id)` and stay within the per-user cap of 2 even when another tab is open, the before/after comparison issues its two `POST /documents/preview` requests **sequentially** (pinned version first, then `latest_version`) using one ephemeral in-memory `draft_id` generated via `crypto.getRandomValues` (never persisted to `localStorage` for an unedited document).
+    * `document.theme_overrides` (object, `{}` when none, on `GET /documents/{document_id}`): the head's explicit `theme_overrides_json`.
+    * `revision.theme_overrides` (object, `{}` when none, on `GET /documents/{document_id}`): the requested revision's explicit `theme_overrides_json` (falling back to head if `NULL` on pre-Phase 10 revisions).
+    * `revision.template_default_theme` (object, complete `theme.json`, on `GET /documents/{document_id}`): the default theme of `revision.template.version`, used by the browser theme panel for inherited defaults and Reset actions (including when viewing or copying an older revision whose template version differs from head).
+    * `revision.toolchain_stale` (boolean, on `GET /documents/{document_id}`): `true` when a stored PDF artifact exists for this revision and its `typst_version` or `font_fingerprint` differs from the current renderer toolchain (design §7.4), else `false`. When `true`, the UI shows an older-toolchain notice and still offers the stored PDF unchanged.
+* **Browser save routes (`POST /documents`, `POST /documents/{document_id}/copy`, `POST /documents/{document_id}/revisions`, section 10.5):**
+  * Add optional `theme_overrides` (`$defs.partial_theme`): whole-object replacement. On `create`, omitted or `{}` stores `{}`; non-empty stores overrides. On `copy` and `append` (including stale save `base_version < expected_version`), omitted keeps `base_version`'s `theme_overrides_json` (falling back to head if `NULL`), `{}` clears overrides to `{}`, and a non-empty object replaces the entire `theme_overrides` object.
+  * Add optional `template_version` (integer `>= 1`, on `copy` and `append` only; unknown key on `create`): omitted keeps `base_version`'s `template_version` (never auto-upgrades); supplied switches the new revision (and document head on `append`) to that version of the same template. Unknown version returns 404 `not_found`.
+  * **Re-merging `theme_snapshot_json` and font check:** whenever `theme_overrides` or `template_version` is supplied (or on `create`), the server re-merges `theme_snapshot_json` from the resolved template version's `default_theme_json` and effective `theme_overrides_json`; `copy` and stale save reuse `base_version`'s `theme_snapshot_json` only when both are omitted. On every browser save (after the section 10.2 `request_key` replay check), the server validates the **merged** theme's `fonts.body` and `fonts.heading` against the discovered font list so an inherited removed custom font is also refused with 400 `invalid_input` naming the missing font (`theme_overrides.fonts.body`/`heading` when supplied, or `theme.fonts.body`/`heading` when inherited).
+  * Both fields are covered automatically by `request_hash` (section 10.2).
+* **Local draft storage (section 10.7):** the draft record persists optional `theme_overrides` and `template_version` alongside `metadata` and `content` so theme edits and a pending template update survive tab reload and stale-save compare.
+
+### 11.4 Required checks and CI timing benchmark
+
+* **Auth and isolation:** anonymous (401), password-gated (403), admin (403), missing or mismatched `X-Chitragupta-Member` (409 on `member`), cross-origin `POST /documents/preview` (403), unknown or foreign `document_id` / `base_version` / `template_version` / profile IDs (404), and `template_version` without `document_id` on preview (400).
+* **Admission and cancellation:** full preview queue still accepts and prioritizes PDF exports; per-user preview cap (2, held until handler returns with a 30-second write deadline) returns 503 `busy` with `Retry-After`, including when a prior request for the same `draft_id` is already writing its response; a newer preview for the same `draft_id` cancels an older queued or compiling preview immediately and returns 409 on `draft_id`; another tab's `draft_id` is never cancelled; `RENDER_QUEUE = 1` still gives a preview queue capacity of 1; sequential before/after template comparison previews render without self-cancellation.
+* **Parity, fonts and caps:** SVG preview and PDF export use the same resolve output and match page count; supplying `theme_overrides` or `template_version` on `create`, `copy`, normal `append` or stale save re-merges `theme_snapshot_json`; missing custom font (supplied or inherited after removal from `CUSTOM_FONTS_DIR`) returns 400 naming the missing font on preview and save, and `render_failed` (`missing_font`) naming the font on uncached PDF export; multi-page SVG output exceeding 20 MB returns 500 `render_failed` (`output_too_large`) without reading files into memory; temp directories are removed after success, error, timeout and cancellation.
+* **CI timing benchmark:** runs in its own CI step on the `arm64` runner **without `-race`**, with default `RENDER_WORKERS` (2) and nothing else running or queued, compiling a fictional 3-page resume from preview request receipt to complete JSON SVG response: 1 warm-up run followed by 20 sequential runs, asserting **p95 < 500 ms**. Contention, export priority and tight-loop `draft_id` churn are verified in separate unit/integration tests and Phase 11 measurement.
+
+## 12. Test-only route
 
 Phase 3's exit requires "admin gets 403 on a user-only test route". That route is registered only in test builds, is not part of this contract, and never appears in `openapi.json`.
 
-## 12. Later routes by phase (planned, not binding)
+## 13. Later routes by phase (planned, not binding)
 
 Paths are fixed by each phase's own contract. Every route here follows the conventions in section 1.
 
@@ -1118,7 +1302,7 @@ Paths are fixed by each phase's own contract. Every route here follows the conve
 
 `/mcp` is not a REST route: `POST` only, `bearer` only, every other method is 405 with `Allow: POST` (design §10). Its tools are defined in `mcp-tools.md` (Phase 5).
 
-## 13. Rules for implementers
+## 14. Rules for implementers
 
 * Handlers are registered with Huma; the OpenAPI document and the TypeScript client are generated from these types and a CI diff check fails when they drift.
 * Role checks and the gate run in middleware before handlers; no handler repeats them.
@@ -1137,3 +1321,4 @@ Approved together with `errors.v1.md`. Phase 3 implementation may begin. Any lat
 | rnair86 (maintainer) | approved (Phase 9 section, reorder and entry-flag routes, together with `profile-write.v1.md`) | 2026-12-22 |
 | rnair86 (maintainer) | approved (Phase 10 browser document save routes and local draft contract, together with `resume-content.v1.md` and `save_resume.v1.md`) | 2026-12-24 |
 | rnair86 (maintainer) | approved (deselecting an overridden highlight needs no refresh, together with `resume-content.v1.md`; by merging https://github.com/rnair86/chitragupta/pull/116) | 2026-12-25 |
+| rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-71 contract PR (Phase 11 preview, fonts, theme overrides and template update routes, together with `template-data.v1.md`, `save_resume.v1.md`, `render_document.v1.md` and `errors.v1.md`) | |
