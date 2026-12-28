@@ -46,7 +46,7 @@ The body has no other fields. A response never sets `details` to an object, a st
 | `forbidden` | 403 | Not allowed: a failed cross-origin check (made before credentials are checked), the `must_change_password` gate, or the wrong role; or on `/mcp` `tools/call`, a registered tool outside the token's scopes (returned as an MCP tool error with `isError: true`, not HTTP 403). | | see section 4 for the gate |
 | `not_found` | 404 | Unknown ID, another user's ID, or an unmatched `/api/*` path. Unknown and foreign IDs are indistinguishable. | | none for REST. An MCP call that rejects bad IDs (design §9.2 rule 1) lists each one as `{ "field": "<input name>", "message": "<id> not found" }`, with `index` for list input, worded the same for unknown and foreign IDs |
 | `method_not_allowed` | 405 | Known path, wrong method. | `Allow` | none |
-| `conflict` | 409 | Version mismatch (`expected_version`), a stale restore preview, a browser save whose newly added or refreshed profile source changed since displayed (`rest-routes.md` section 10.4), a uniqueness clash such as a duplicate username, or a member header that does not match the session (section 5.16). | | `field` and `message` for each field or item at fault |
+| `conflict` | 409 | Version mismatch (`expected_version`), a stale restore preview, a browser save or preview whose newly added or refreshed profile source changed since displayed (`rest-routes.md` section 10.4), a live preview superseded by a newer request for the same `draft_id` (`rest-routes.md` section 11.1), a uniqueness clash such as a duplicate username, or a member header that does not match the session (section 5.16). | | `field` and `message` for each field or item at fault |
 | `idempotency_key_reused` | 409 | Phase 6 and later (MCP `idempotency_key` and Phase 10 browser document `request_key`). Same key, different payload. | | none |
 | `misdirected_request` | 421 | `Host` does not match `APP_BASE_URL` (except `/health` and `/ready`). | | none |
 | `rate_limited` | 429 | A throttle refused the request. | `Retry-After` | `[{ "retry_after_s": N }]` |
@@ -314,3 +314,4 @@ Phase 3 baseline approved together with `rest-routes.md`. Phase 5 MCP extension 
 | rnair86 (maintainer) | approved (Phase 5 MCP extension), by merging https://github.com/rnair86/chitragupta/pull/45 | 2026-12-12 |
 | rnair86 (maintainer) | pending (Phase 8 member check and rejection order) | |
 | rnair86 (maintainer) | approved (Phase 10 browser source conflict and retry-key reuse wording) | 2026-12-24 |
+| rnair86 (maintainer) | pending (Phase 11 superseded preview conflict wording) | |

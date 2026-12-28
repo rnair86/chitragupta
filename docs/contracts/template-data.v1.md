@@ -88,15 +88,17 @@ Every key is always present. These are the theme controls of Phase 11 (font, acc
 
 * The bundled fonts (`build/fonts.lock`) provide five families: `Inter`, `IBM Plex Serif`, `Lato`, `Source Sans 3` and `Source Serif 4`.
 * **Phases 6 to 10:** a family name must be one of those five, exactly. The server checks the built-in default themes against this fixed list (a Go constant kept beside `build/fonts.lock`) at startup sync. It reads no font files and runs no Typst, so the check works even where the fonts have not been fetched.
-* **From Phase 11** the list comes from the fonts actually on the font path (`BUNDLED_FONTS_DIR` plus `CUSTOM_FONTS_DIR`), and theme overrides are checked against it when they are saved.
+* **From Phase 11** the available font list is discovered at startup from the fonts actually on the font path (`BUNDLED_FONTS_DIR` plus optional `CUSTOM_FONTS_DIR`, default `/fonts`) via `typst fonts --ignore-system-fonts --font-path ...` through `sandbox-exec`, and cached alongside `font_fingerprint` (which hashes both directories when `CUSTOM_FONTS_DIR` is present). If `CUSTOM_FONTS_DIR` does not exist or has no font files, the server starts normally with bundled fonts only. `GET /api/v1/fonts` exposes the sorted list (`bundled` or `custom`; if a custom font shares a family name with a bundled font, the family appears once as `bundled`).
+* **Missing font refusal (Phase 11):** any browser save, preview or MCP `save_resume` call whose `theme_overrides.fonts.body` or `theme_overrides.fonts.heading` names a font family not in the discovered list is rejected with `invalid_input` (REST 400) on that field path, naming the missing font (`font family "<name>" is not available`).
 * A template must not name any other font in its source.
 
 ### 3.3 Defaults and overrides
 
 * Each template version ships a complete default `theme.json` (`template_versions.default_theme_json`). A built-in whose default theme is not valid against `schemas/template-data.v1.theme.schema.json` fails the startup sync.
-* Document theme overrides (`documents.theme_overrides_json`; set from Phase 11) are a partial theme: the same keys, each optional, without `theme_version` (`$defs.partial_theme` in the schema).
-* **Merge:** start from the default theme; for each key in the overrides, an object merges key by key and any other value replaces the default. Only keys that exist in the default may be overridden. The result must be valid against the full theme schema.
-* The merged theme is frozen on the revision when it is saved. A later change to the template's default theme or to the document's overrides never changes a saved revision.
+* Document theme overrides (`documents.theme_overrides_json` and `document_revisions.theme_overrides_json`; set from Phase 11) are a partial theme: the same keys, each optional, without `theme_version` (`$defs.partial_theme` in the schema).
+* **Whole-object replacement (Phase 11):** across browser saves, preview and MCP `save_resume`, `theme_overrides` replaces the entire overrides object rather than deep-merging onto prior overrides. Supplying `{}` clears all overrides back to template defaults; omitting `theme_overrides` keeps the current or base overrides (or `{}` on create).
+* **Merge:** start from the template version's default theme; for each key in the overrides, an object merges key by key and any other value replaces the default. Only keys that exist in the default may be overridden. The result must be valid against the full theme schema and available font list.
+* The merged theme is frozen on the revision when it is saved (`document_revisions.theme_snapshot_json`). A later change to the template's default theme or to the document's overrides never changes a saved revision. `POST /api/v1/documents/preview` applies the exact same merge and validation rules without writing to storage.
 
 ## 4. Rules for templates
 
@@ -130,3 +132,4 @@ Proposed together with `save_resume.v1.md` and `resume-content.v1.md`. Any later
 | Reviewer | Decision | Date |
 | --- | --- | --- |
 | rnair86 (maintainer) | pending | |
+| rnair86 (maintainer) | pending (Phase 11 custom font discovery, missing-font refusal and whole-object override rules) | |

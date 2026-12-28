@@ -39,7 +39,7 @@
 | `role` | string, optional | 6 | Single line, trimmed, at most 200 characters. |
 | `jd_text` | string, optional | 6 | The job description. CRLF becomes LF and outer whitespace is trimmed; at most 65,536 bytes of UTF-8 (design §11.5). Untrusted text: never logged, never rendered as HTML, never passed to a template. |
 | `content` | object, required | 6 | The resume selection (section 2.3). The whole selection is sent on every save; there is no partial update. |
-| `theme_overrides` | object, optional | 11 | Partial theme (`template-data.v1.md` section 3.3). |
+| `theme_overrides` | object, optional | 11 | Partial theme (`template-data.v1.md` section 3.3, `$defs.partial_theme`). Whole-object semantics: on create, omitted or `{}` stores `{}`; on copy, omitted copies the base document's `theme_overrides`, `{}` clears to `{}`, and a non-empty object replaces it; on append, omitted keeps the document's current `theme_overrides`, `{}` clears all overrides back to template defaults, and a non-empty object replaces the entire `theme_overrides` object. Font families must exist in the server's discovered font list (`BUNDLED_FONTS_DIR` + `CUSTOM_FONTS_DIR`); an unavailable font fails with `invalid_input` on `theme_overrides.fonts.body` or `theme_overrides.fonts.heading` naming the missing font. |
 
 **Metadata on each target.** On create and copy, an omitted `company`, `role` or `jd_text` is stored as `""`; nothing is copied from the base document. On append, an omitted field keeps its current value and a supplied field replaces it: `""` clears `company`, `role` or `jd_text`, while a supplied `title` must still have 1 to 200 characters. The document head's metadata changes only in the transaction that appends a revision (design §7.1), and each revision freezes its own `title`, `company` and `role` (`resume-content.v1.md` section 1), so an append never changes what an earlier revision prints.
 
@@ -49,9 +49,9 @@ Exactly one of three targets applies. The table is the whole rule; any other com
 
 | `document_id` | `expected_version` | `base_document_id` | Target | Result |
 | --- | --- | --- | --- | --- |
-| absent | absent | absent | **Create** | A new resume document on the built-in resume template's latest version (`builtin_key: "resume-classic"`) with no theme overrides, version 1. `outcome: "created"`. |
-| present | present | absent | **Append** | A new revision on that document, version `expected_version + 1`. Its template version and theme overrides do not change. `outcome: "appended"`. |
-| absent | absent | present | **Copy** | A new document with the base document's `template_id`, `template_version` and theme overrides, version 1. The base document is not changed and its revisions are not copied. `outcome: "copied"`. |
+| absent | absent | absent | **Create** | A new resume document on the built-in resume template's latest version (`builtin_key: "resume-classic"`), version 1. `theme_overrides` defaults to `{}` when omitted (from Phase 11, a supplied object sets overrides). `outcome: "created"`. |
+| present | present | absent | **Append** | A new revision on that document, version `expected_version + 1`. Its template version does not change; from Phase 11, `theme_overrides` is kept when omitted, cleared to `{}` when `{}`, or replaced when non-empty. `outcome: "appended"`. |
+| absent | absent | present | **Copy** | A new document with the base document's `template_id` and `template_version`, version 1. From Phase 11, `theme_overrides` copies the base's overrides when omitted, clears to `{}` when `{}`, or replaces when non-empty. The base document is not changed and its revisions are not copied. `outcome: "copied"`. |
 | present | any | present | none | `invalid_input` on `base_document_id`: "Use document_id or base_document_id, not both". |
 | present | absent | absent | none | `invalid_input` on `expected_version`: "is required with document_id". |
 | absent | present | any | none | `invalid_input` on `expected_version`: "is only allowed with document_id". |
@@ -95,7 +95,7 @@ Every field marked Phase 10 or 11 above has a fixed shape now, so agents and the
 * Until its phase ships, a later-phase field that is **present** (any value, including `null`) is rejected with `unsupported_field`, `field` set to its path, message "This field is not supported yet".
 * A key that this contract does not define at all is `invalid_input` with `field` set to its path, message "Unknown field" (`rest-routes.md` section 2).
 * **One failure is reported.** Keys are checked in a fixed order: the top-level keys in the order of section 2.1, then `content`'s keys in the order of section 2.3, then each section and entry in array order, each in the order of its table. The first unknown key wins; if there is none, the first later-phase key. Unknown keys appear in no table, so within one object they are taken in UTF-8 byte order of their names (of `"zeta"` and `"alpha"`, `alpha` is reported). The check does not look inside the value of a later-phase key, so `"theme_overrides": { "bogus": 1 }` is `unsupported_field` on `theme_overrides`. The fixed order means the result never depends on how a decoder orders object keys.
-* When a phase ships, its fields start being accepted with no `schema_version` change, and this file's phase column is the record of when. From Phase 10, `headline_override`, `summary_override`, `title_override`, `display_style`, `is_featured`, `field_overrides` and `highlight_overrides` are accepted; only `theme_overrides` (Phase 11) remains rejected with `unsupported_field`.
+* When a phase ships, its fields start being accepted with no `schema_version` change, and this file's phase column is the record of when. From Phase 10, `headline_override`, `summary_override`, `title_override`, `display_style`, `is_featured`, `field_overrides` and `highlight_overrides` are accepted. From Phase 11, `theme_overrides` is accepted as well, activating every field in this contract.
 
 ### 2.5 `schema_version`
 
@@ -125,7 +125,7 @@ The first failing step decides the response. Nothing is written unless every ste
 | 2. `WRITE_RATE` per user (replays count too) | `internal/app`, before the transaction | `rate_limited` with `[{ "retry_after_s": N }]` |
 | 3. `schema_version` | before the transaction | `invalid_input` or `unsupported_schema_version` |
 | 4. Unknown keys, then later-phase keys, in the order of section 2.4 | before the transaction | `invalid_input` ("Unknown field") or `unsupported_field`, first failure only |
-| 5. Shape and value rules (types, lengths after trimming, targeting combinations, duplicate IDs including duplicate `highlight_overrides[k].id` at its indexed `.id` path) | before the transaction | `invalid_input`, **first failure only** |
+| 5. Shape and value rules (types, lengths after trimming, targeting combinations, duplicate IDs including duplicate `highlight_overrides[k].id` at its indexed `.id` path, and from Phase 11 `theme_overrides` shape, bounds and available font families) | before the transaction | `invalid_input`, **first failure only** |
 | 6. Idempotency lookup | inside the transaction | replay, or `idempotency_key_reused` |
 | 7. Target: `document_id` or `base_document_id` exists, is the member's and is a resume; then `expected_version` | inside the transaction | `not_found`, `invalid_input`, `conflict` |
 | 8. Reference resolution against the live profile, then the checks that need the entries' types and sections | inside the transaction | `not_found` listing **every** bad profile ID, or `invalid_input`, first failure only |
@@ -154,7 +154,7 @@ The files under `schemas/` are the reference for implementers, tests and fixture
 
 * **Self-contained.** Every schema in `tools/list` is one JSON object: external `$ref`s are resolved and their `$defs` hoisted to the root. No client has to fetch another file.
 * **Registration.** The three tools are registered with the SDK's low-level `Server.AddTool`, as `get_profile` is (`backend/internal/transport/mcp/server.go`). That form never validates arguments against the advertised schema; the handler receives the raw arguments and applies every rule itself, in the order of section 2.7, with the reference schema checked at step 5. The typed `mcp.AddTool` form, which validates before the handler runs, must not be used: it would turn `schema_version: 2` or a later-phase field into a protocol error instead of `unsupported_schema_version` or `unsupported_field`.
-* **`save_resume` `inputSchema`.** `schemas/save_resume.v1.input.schema.json`, made self-contained, with its `required`, `const`, `pattern` and `additionalProperties: false` kept, so agents see the real constraints. Its descriptions name the later-phase fields and say they are rejected until their phase (updated together with the handler when the Phase 10 implementation ticket removes the `later` gate).
+* **`save_resume` `inputSchema`.** `schemas/save_resume.v1.input.schema.json`, made self-contained, with its `required`, `const`, `pattern` and `additionalProperties: false` kept, so agents see the real constraints. Its descriptions name any remaining later-phase fields and say they are rejected until their phase (updated together with the handler when the Phase 11 implementation ticket removes the `later` gate on `theme_overrides`).
 * **`list_documents` and `get_document` `inputSchema`.** The input tables in sections 5 and 6 as strict schemas with `additionalProperties: false`.
 * **`outputSchema`.** `{ "type": "object", "oneOf": [<result>, <error>] }` from `schemas/save_resume.v1.outputs.schema.json` (`mcp-tools.md` section 5.2). In `get_document`'s, `revision.content` is `{ "type": "object", "additionalProperties": true }`, as `get_profile` keeps entry `data` open (`get_profile.v1.md` section 4); the per-type `schemas/resume-content.v1.schema.json` is for storage checks and tests, not for `tools/list`.
 * **Probe gate.** The `oneOf` output schema and `structuredContent` on `isError` results still await the non-Go client check in design §16. If that check adopts a fallback from `mcp-tools.md` section 5.3, these three tools follow it, and the result and error objects in this file do not change.
@@ -162,7 +162,7 @@ The files under `schemas/` are the reference for implementers, tests and fixture
 ## 3. What a save does
 
 1. **Resolve and freeze.** The selection is resolved against the member's live profile inside the save transaction and frozen into `content_json` (`resume-content.v1.md`), together with the document's `title`, `company` and `role` after this save. The revision records `source_profile_revision_id`: the member's latest profile revision at that moment, or `null` if they have none.
-2. **Template and theme.** The revision records the document's `template_id`, `template_version`, `theme_overrides_json` (from Phase 10, `rest-routes.md` section 10.1; `{}` when none) and `theme_snapshot_json`: the template version's default theme merged with the document's theme overrides (`template-data.v1.md` section 3.3). In Phases 6 to 10 the overrides are `{}`.
+2. **Template and theme.** The revision records the document's `template_id`, `template_version`, `theme_overrides_json` (from Phase 10, `rest-routes.md` section 10.1; `{}` when none) and `theme_snapshot_json`: the template version's default theme merged with the document's theme overrides (`template-data.v1.md` section 3.3). In Phases 6 to 10 the overrides are `{}`; from Phase 11 `theme_overrides` updates `documents.theme_overrides_json` and the new revision's `theme_overrides_json` and `theme_snapshot_json` per section 2.1.
 3. **Append.** One `document_revisions` row (`created_by: "agent"`, `api_token_id`, `content_schema_version: 1`) and the document head (`version`, `title`, `company`, `role`, `jd_text`, `updated_at`) are written in one transaction (design §3.4). The head's `version` always equals its latest revision's.
 4. **Every save appends.** Unlike profile saves, a save whose content equals the latest revision's still appends a revision. Retries are made safe by `idempotency_key`, not by content comparison.
 5. **No rendering.** `save_resume` never compiles the template. Compile errors surface in Phase 7 from `render_document`.
@@ -216,7 +216,7 @@ Unknown keys are `invalid_input` ("Unknown field").
 | `kind` | `"resume"` or `"cover_letter"` | Only `resume` before Phase 12. |
 | `title` | string | 1 to 200 characters. |
 | `company`, `role` | string | `""` when unset. |
-| `template` | object | `{ "id", "builtin_key", "name", "version" }`: the template version the document is on. `builtin_key` is `null` for custom templates (Phase 18). |
+| `template` | object | `{ "id", "builtin_key", "name", "version" }` (and from Phase 11, `latest_version` >= `version`): the template version the document is on. `builtin_key` is `null` for custom templates (Phase 18). |
 | `version` | integer >= 1 | Equals the latest revision's `version`. Send it as `expected_version` to append. |
 | `updated_at` | RFC 3339 UTC | Time of the latest revision. |
 
@@ -242,7 +242,7 @@ Every failure uses `errors.v1.md`. On MCP it is a tool result with `isError: tru
 | --- | --- | --- | --- |
 | `forbidden` | `save_resume` | The token lacks `documents:write`. | none |
 | `rate_limited` | `save_resume` | `WRITE_RATE` refused the call. | `[{ "retry_after_s": N }]` |
-| `invalid_input` | all | Wrong type, failed rule, unknown key, invalid target combination, duplicate ID, `highlight_ids` on a type without highlights, entry not in its section, document of another kind, an empty `field_overrides` value on a required field. | `[{ "field", "message" }]`, first failure only |
+| `invalid_input` | all | Wrong type, failed rule, unknown key, invalid target combination, duplicate ID, `highlight_ids` on a type without highlights, entry not in its section, document of another kind, an empty `field_overrides` value on a required field, or (from Phase 11) invalid `theme_overrides` or an unavailable font family. | `[{ "field", "message" }]`, first failure only |
 | `unsupported_schema_version` | `save_resume` | `schema_version` is an integer other than 1. | `[{ "field": "schema_version", "message": "Supported versions: 1" }]` |
 | `unsupported_field` | `save_resume` | A later-phase field is present. | `[{ "field", "message" }]` |
 | `idempotency_key_reused` | `save_resume` | Same key, different input. | none |
@@ -432,6 +432,48 @@ Input: the create input with the same `idempotency_key` but `"title": "Acme Corp
 
 `list_documents` with `{}` returns `fixtures/documents/list_documents.result.json`: the copy `…0802` first (newest `updated_at`), then `…0801` at version 2. `get_document` with `{ "document_id": "01960a40-2000-7000-8000-000000000801" }` returns `fixtures/documents/get_document.result.json`: the head with `jd_text`, revision 2 with its frozen `content` and `theme`, and both revisions newest first.
 
+### 9.11 `theme_overrides` replace, clear and missing font (Phase 11)
+
+Replace overrides on append (omitting `theme_overrides` instead would keep the prior overrides):
+
+```json
+{
+  "schema_version": 1,
+  "document_id": "01960a40-2000-7000-8000-000000000801",
+  "expected_version": 2,
+  "theme_overrides": {
+    "fonts": { "body": "Inter", "heading": "IBM Plex Serif" },
+    "colors": { "accent": "#1e3a5f" },
+    "layout": { "company_grouping": true }
+  },
+  "content": { "sections": [] }
+}
+```
+
+Clear all overrides back to the template version's defaults on append:
+
+```json
+{
+  "schema_version": 1,
+  "document_id": "01960a40-2000-7000-8000-000000000801",
+  "expected_version": 3,
+  "theme_overrides": {},
+  "content": { "sections": [] }
+}
+```
+
+Missing custom font in `theme_overrides` (`isError: true`, HTTP `200 OK`):
+
+```json
+{
+  "error": {
+    "code": "invalid_input",
+    "message": "Some fields are not valid",
+    "details": [{ "field": "theme_overrides.fonts.body", "message": "font family \"Garamond Custom\" is not available" }]
+  }
+}
+```
+
 ## 10. Rules for implementers
 
 * Keep resolution, freezing and phase gating in `internal/domain` and `internal/app`. The MCP and REST transports decode, call the use case and encode; they never touch SQLite.
@@ -453,3 +495,4 @@ Proposed together with `resume-content.v1.md`, `template-data.v1.md` and the Pha
 | --- | --- | --- |
 | rnair86 (maintainer) | pending (Phase 6 baseline) | |
 | rnair86 (maintainer) | approved (Phase 10 MCP content overrides activation) | 2026-12-24 |
+| rnair86 (maintainer) | pending (Phase 11 MCP `theme_overrides` semantics and `template.latest_version`) | |
