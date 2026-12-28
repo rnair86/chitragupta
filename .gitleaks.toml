@@ -1,0 +1,16 @@
+# Extend the default gitleaks rules. The only allowlist below suppresses a
+# generic-api-key finding when the entire match is the server's api_token_id
+# field holding a UUIDv7 record ID (domain.NewID -> uuid.NewV7().String()).
+# Other keys or tokens on the same line still produce their own findings.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+  [[rules.allowlists]]
+  description = "Ignore api_token_id UUIDv7 record IDs in server and e2e logs"
+  regexTarget = "match"
+  regexes = [
+    '''^"?api_token_id"[ \t]*:[ \t]*"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"$''',
+  ]
