@@ -132,6 +132,21 @@ func TestRenderSVGOverCapBeforeReading(t *testing.T) {
 	}
 }
 
+func TestRenderSVGWithGlobCharactersInTempRoot(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tmp[render]")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(key, dir)
+	}
+	pages, err := New(fake(t, "svg-pages")).RenderSVG(context.Background(), input())
+	assertEmpty(t, dir)
+	if err != nil || len(pages) != 3 {
+		t.Fatalf("RenderSVG = %d pages, %v; want 3 pages", len(pages), err)
+	}
+}
+
 func TestRenderSVGCompilesPagesInNumericOrder(t *testing.T) {
 	pages, err := renderSVG(t, fake(t, "svg-pages"), input())
 	if err != nil {
@@ -255,6 +270,25 @@ func TestSlowSVGRenderTimesOut(t *testing.T) {
 	}
 }
 
+func waitForRenderStart(t *testing.T, tempDir string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		entries, err := os.ReadDir(tempDir)
+		if err == nil {
+			for _, entry := range entries {
+				if _, err := os.Stat(filepath.Join(tempDir, entry.Name(), "root", "started")); err == nil {
+					return
+				}
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the fake helper did not start")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 // A caller that cancels while Typst compiles gets its own context error and the work folder goes.
 func TestCancelledSVGCallerGetsItsContextError(t *testing.T) {
 	dir := tempRoot(t)
@@ -264,13 +298,13 @@ func TestCancelledSVGCallerGetsItsContextError(t *testing.T) {
 		err   error
 	}, 1)
 	go func() {
-		pages, err := New(fake(t, "hang")).RenderSVG(ctx, input())
+		pages, err := New(fake(t, "hang-started")).RenderSVG(ctx, input())
 		result <- struct {
 			pages []string
 			err   error
 		}{pages, err}
 	}()
-	time.Sleep(150 * time.Millisecond)
+	waitForRenderStart(t, dir)
 	cancel()
 	select {
 	case got := <-result:

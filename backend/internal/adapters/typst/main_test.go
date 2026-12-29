@@ -58,6 +58,13 @@ func fakeHelper(mode string, args []string) int {
 		}
 		return 0
 	}
+	var root string
+	for i, arg := range args {
+		if arg == "--root" && i+1 < len(args) {
+			root = args[i+1]
+			break
+		}
+	}
 	svgPath := func(page int) string {
 		return strings.ReplaceAll(out, "{p}", strconv.Itoa(page))
 	}
@@ -111,6 +118,12 @@ func fakeHelper(mode string, args []string) int {
 		return write(domain.MaxArtifactBytes + 1)
 	case "no-output":
 	case "hang":
+		time.Sleep(time.Minute)
+	case "hang-started":
+		if err := os.WriteFile(filepath.Join(root, "started"), nil, 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 3
+		}
 		time.Sleep(time.Minute)
 	case "svg-pages":
 		for _, page := range []int{10, 2, 1} {

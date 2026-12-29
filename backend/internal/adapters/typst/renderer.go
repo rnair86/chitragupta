@@ -142,18 +142,21 @@ type svgPage struct {
 
 // readSVGPages returns the generated pages in numeric page order.
 func readSVGPages(root string) ([]string, error) {
-	paths, err := filepath.Glob(filepath.Join(root, "page-*.svg"))
+	entries, err := os.ReadDir(root)
 	if err != nil {
 		return nil, fmt.Errorf("listing the SVG pages: %w", err)
 	}
-	pages := make([]svgPage, 0, len(paths))
-	for _, path := range paths {
-		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), "page-"), ".svg")
-		number, err := strconv.Atoi(name)
-		if err != nil || number < 1 {
-			return nil, fmt.Errorf("unexpected SVG page file %q", filepath.Base(path))
+	pages := make([]svgPage, 0, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, "page-") || !strings.HasSuffix(name, ".svg") {
+			continue
 		}
-		pages = append(pages, svgPage{path: path, number: number})
+		number, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(name, "page-"), ".svg"))
+		if err != nil || number < 1 {
+			return nil, fmt.Errorf("unexpected SVG page file %q", name)
+		}
+		pages = append(pages, svgPage{path: filepath.Join(root, name), number: number})
 	}
 	if len(pages) == 0 {
 		return nil, errors.New("typst wrote no SVG pages")
