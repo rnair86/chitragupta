@@ -56,7 +56,6 @@ type admission struct {
 	maxWorkers      int
 	exportQueueCap  int
 	previewQueueCap int
-	maxUserPreviews int
 
 	mu                   sync.Mutex
 	workersInUse         int
@@ -73,7 +72,6 @@ func newAdmission(workers, queue int) *admission {
 		maxWorkers:           workers,
 		exportQueueCap:       queue,
 		previewQueueCap:      max(1, queue/2),
-		maxUserPreviews:      maxUserPreviews,
 		activePreviewsByUser: make(map[string]int),
 		draftSlot:            make(map[draftKey]*previewEntry),
 	}
@@ -192,10 +190,9 @@ func (q *admission) acquirePreview(ctx context.Context, userID, draftID string) 
 		cancel(nil)
 		return nil, fmt.Errorf("waiting for a preview slot: %w", err)
 	}
+	// A preview in its response-writing phase detaches from draftSlot but keeps its per-user
+	// slot until Done, so draftSlot only ever holds a queued or compiling entry.
 	old := q.draftSlot[key]
-	if old != nil && old.writing {
-		old = nil
-	}
 
 	if old != nil && old.queued {
 		// Replace the queued request in place: the queue length and FIFO position stay the same,
@@ -235,7 +232,7 @@ func (q *admission) acquirePreview(ctx context.Context, userID, draftID string) 
 	}
 
 	// A fresh preview needs its own per-user slot and a worker or queue place.
-	if q.activePreviewsByUser[userID] >= q.maxUserPreviews ||
+	if q.activePreviewsByUser[userID] >= maxUserPreviews ||
 		(q.workersInUse >= q.maxWorkers && len(q.previewWaiters) >= q.previewQueueCap) {
 		q.mu.Unlock()
 		cancel(nil)
