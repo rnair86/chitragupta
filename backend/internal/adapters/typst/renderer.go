@@ -166,32 +166,13 @@ func (r *Renderer) Fonts(ctx context.Context) ([]domain.FontFamily, error) {
 		return nil, fmt.Errorf("discovering bundled fonts: %w", err)
 	}
 	seen := make(map[string]struct{}, len(bundled))
-	fonts := make([]domain.FontFamily, 0, len(bundled))
-	for _, family := range bundled {
-		if family == "" {
-			continue
-		}
-		if _, ok := seen[family]; ok {
-			continue
-		}
-		seen[family] = struct{}{}
-		fonts = append(fonts, domain.FontFamily{Family: family, Source: domain.FontBundled})
-	}
+	fonts := appendFamilies(make([]domain.FontFamily, 0, len(bundled)), seen, bundled, domain.FontBundled)
 	if set.customDir != "" {
 		custom, err := r.listFamilies(ctx, set.customDir)
 		if err != nil {
 			return nil, fmt.Errorf("discovering custom fonts: %w", err)
 		}
-		for _, family := range custom {
-			if family == "" {
-				continue
-			}
-			if _, ok := seen[family]; ok {
-				continue
-			}
-			seen[family] = struct{}{}
-			fonts = append(fonts, domain.FontFamily{Family: family, Source: domain.FontCustom})
-		}
+		fonts = appendFamilies(fonts, seen, custom, domain.FontCustom)
 	}
 	slices.SortFunc(fonts, func(a, b domain.FontFamily) int { return strings.Compare(a.Family, b.Family) })
 
@@ -202,6 +183,21 @@ func (r *Renderer) Fonts(ctx context.Context) ([]domain.FontFamily, error) {
 	fonts = slices.Clone(r.fonts)
 	r.mu.Unlock()
 	return fonts, nil
+}
+
+// appendFamilies adds each unseen non-empty family from names, keeping the first source seen.
+func appendFamilies(fonts []domain.FontFamily, seen map[string]struct{}, names []string, source domain.FontSource) []domain.FontFamily {
+	for _, family := range names {
+		if family == "" {
+			continue
+		}
+		if _, ok := seen[family]; ok {
+			continue
+		}
+		seen[family] = struct{}{}
+		fonts = append(fonts, domain.FontFamily{Family: family, Source: source})
+	}
+	return fonts
 }
 
 func (r *Renderer) listFamilies(ctx context.Context, dir string) ([]string, error) {

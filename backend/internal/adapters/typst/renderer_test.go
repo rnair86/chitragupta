@@ -496,7 +496,7 @@ func TestRealFontsIncludesCustomFontsAndKeepsBundledOnCollision(t *testing.T) {
 			if tc.symlink {
 				link := filepath.Join(t.TempDir(), "custom-fonts")
 				if err := os.Symlink(custom, link); err != nil {
-					t.Skipf("cannot create a directory symlink on this host: %v", err)
+					t.Fatalf("creating a directory symlink: %v", err)
 				}
 				dir = link
 			}

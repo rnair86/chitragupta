@@ -122,8 +122,9 @@ func TestFontFingerprintIncludesCustomFonts(t *testing.T) {
 
 	link := filepath.Join(t.TempDir(), "fonts-link")
 	if err := os.Symlink(customDir, link); err != nil {
-		t.Logf("skipping symlink fingerprint check: %v", err)
-	} else if linked, err := fontFingerprint(bundledDir, link); err != nil || linked != withCustom {
+		t.Fatalf("creating a directory symlink: %v", err)
+	}
+	if linked, err := fontFingerprint(bundledDir, link); err != nil || linked != withCustom {
 		t.Errorf("fingerprint through symlink = %s, %v; want %s", linked, err, withCustom)
 	}
 
