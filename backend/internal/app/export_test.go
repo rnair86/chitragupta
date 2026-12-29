@@ -73,7 +73,7 @@ type exportEnv struct {
 
 func newExportEnv(t *testing.T, opts Options) *exportEnv {
 	t.Helper()
-	renderer := &fakeRenderer{}
+	renderer := &fakeRenderer{fonts: []domain.FontFamily{{Family: "Lato", Source: domain.FontBundled}}}
 	opts.Renderer = renderer
 	opts.BaseURL = "http://chitragupta.test:8090"
 	env := &exportEnv{saveEnv: newSaveEnv(t, opts), renderer: renderer}
@@ -152,6 +152,143 @@ func TestExportStoresTheFirstRenderAndReusesIt(t *testing.T) {
 	}
 	if !bytes.Equal(a.PDF, b.PDF) || string(a.PDF) != "%PDF-call-1" || a.Filename != first.Filename {
 		t.Errorf("downloads = %q / %q, name %q", a.PDF, b.PDF, a.Filename)
+	}
+}
+
+func TestExportRefusesUnavailableFrozenFontsBeforeRendering(t *testing.T) {
+	cases := []struct {
+		name    string
+		body    string
+		heading string
+		want    string
+	}{
+		{"body missing", "Garamond Custom", "Lato", "Garamond Custom"},
+		{"heading missing", "Lato", "Garamond Custom", "Garamond Custom"},
+		{"body checked before heading", "Missing Body", "Missing Heading", "Missing Body"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newExportEnv(t, Options{})
+			id := env.newDocument("Acme")
+			revision := env.store.revisions[documentVersionKey{id, 1}]
+			revision.ThemeSnapshotJSON = strings.NewReplacer(
+				`"body":"Lato"`, `"body":"`+tc.body+`"`,
+				`"heading":"Lato"`, `"heading":"`+tc.heading+`"`,
+			).Replace(themeA)
+			env.store.revisions[documentVersionKey{id, 1}] = revision
+
+			got, err := env.export(id, 0)
+			de := wantErrorCode(t, err, domain.CodeRenderFailed)
+			if got.DownloadURL != "" || len(de.Details) != 1 ||
+				de.Details[0].Category != string(domain.RenderMissingFont) ||
+				de.Details[0].Message != fmt.Sprintf("font family %q is not available", tc.want) {
+				t.Errorf("Export = %+v, error %+v", got, de)
+			}
+			if env.renderer.callCount() != 0 || len(env.store.artifacts) != 0 {
+				t.Errorf("missing font reached RenderPDF %d times or stored artifacts: %d", env.renderer.callCount(), len(env.store.artifacts))
+			}
+			if env.renderer.fontCalls != 1 {
+				t.Errorf("renderer Fonts called %d times, want 1", env.renderer.fontCalls)
+			}
+			if workersInUseCount(env.app.admission) != 0 {
+				t.Errorf("a missing-font refusal held %d render workers", workersInUseCount(env.app.admission))
+			}
+		})
+	}
+}
+
+func TestExportRefusesAnUncachedMissingFontBeforeTheFullQueue(t *testing.T) {
+	env := newExportEnv(t, Options{RenderWorkers: 1, RenderQueue: 1})
+	id := env.newDocument("Acme")
+	revision := env.store.revisions[documentVersionKey{id, 1}]
+	revision.ThemeSnapshotJSON = strings.Replace(themeA, `"body":"Lato"`, `"body":"Garamond Custom"`, 1)
+	env.store.revisions[documentVersionKey{id, 1}] = revision
+
+	held := acquirePreviewOK(t, env.app.admission, env.auth.User.ID, "hold-worker")
+	queuedCtx, cancel := context.WithCancel(t.Context())
+	queued := startExport(queuedCtx, env.app.admission)
+	defer func() {
+		cancel()
+		if res := waitExport(t, queued); res.err == nil {
+			t.Error("queued export was admitted instead of cancelled")
+		} else if res.release != nil {
+			res.release()
+		}
+		held.ReleaseWorker()
+		held.Done()
+	}()
+	waitForAdmission(t, "an export waiting in the full export queue", func() bool {
+		return env.app.admission.waiting() == 1
+	})
+
+	_, err := env.export(id, 0)
+	de := wantErrorCode(t, err, domain.CodeRenderFailed)
+	if len(de.Details) != 1 || de.Details[0].Category != string(domain.RenderMissingFont) ||
+		de.Details[0].Message != `font family "Garamond Custom" is not available` {
+		t.Errorf("full-queue missing-font details = %+v", de.Details)
+	}
+	if env.renderer.callCount() != 0 || len(env.store.artifacts) != 0 {
+		t.Errorf("compiled %d times with %d stored artifacts", env.renderer.callCount(), len(env.store.artifacts))
+	}
+	if env.renderer.fontCalls != 1 {
+		t.Errorf("renderer Fonts called %d times, want 1", env.renderer.fontCalls)
+	}
+}
+
+func TestExportStoredArtifactBypassesTheFrozenFontCheck(t *testing.T) {
+	env := newExportEnv(t, Options{})
+	env.renderer.fonts = []domain.FontFamily{{Family: "Custom Serif", Source: domain.FontCustom}}
+	id := env.newDocument("Acme")
+	revision := env.store.revisions[documentVersionKey{id, 1}]
+	revision.ThemeSnapshotJSON = strings.NewReplacer(
+		`"body":"Lato"`, `"body":"Custom Serif"`,
+		`"heading":"Lato"`, `"heading":"Custom Serif"`,
+	).Replace(themeA)
+	env.store.revisions[documentVersionKey{id, 1}] = revision
+
+	first, err := env.export(id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.renderer.fonts = []domain.FontFamily{{Family: "Lato", Source: domain.FontBundled}}
+	second, err := env.export(id, 0)
+	if err != nil {
+		t.Fatalf("stored artifact with removed custom font: %v", err)
+	}
+	if first.SHA256 != second.SHA256 || env.renderer.callCount() != 1 || env.renderer.fontCalls != 1 {
+		t.Errorf("first %+v second %+v, compiles %d, font checks %d", first, second, env.renderer.callCount(), env.renderer.fontCalls)
+	}
+	if len(env.store.artifacts) != 1 {
+		t.Errorf("stored artifacts = %d, want 1", len(env.store.artifacts))
+	}
+}
+
+func TestExportPropagatesFontDiscoveryFailuresAndBadFrozenThemes(t *testing.T) {
+	t.Run("font discovery error", func(t *testing.T) {
+		env := newExportEnv(t, Options{})
+		id := env.newDocument("Acme")
+		env.renderer.fontsErr = errInjected
+		_, err := env.export(id, 0)
+		if !errors.Is(err, errInjected) || env.renderer.callCount() != 0 || len(env.store.artifacts) != 0 {
+			t.Errorf("error = %v, compiles %d, artifacts %d", err, env.renderer.callCount(), len(env.store.artifacts))
+		}
+	})
+	for name, theme := range map[string]string{
+		"malformed frozen theme":     `{`,
+		"frozen theme without fonts": `{"theme_version":1}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newExportEnv(t, Options{})
+			id := env.newDocument("Acme")
+			revision := env.store.revisions[documentVersionKey{id, 1}]
+			revision.ThemeSnapshotJSON = theme
+			env.store.revisions[documentVersionKey{id, 1}] = revision
+			_, err := env.export(id, 0)
+			if err == nil || errors.Is(err, domain.ErrInvalidInput) ||
+				env.renderer.callCount() != 0 || len(env.store.artifacts) != 0 {
+				t.Errorf("error = %v, compiles %d, artifacts %d", err, env.renderer.callCount(), len(env.store.artifacts))
+			}
+		})
 	}
 }
 

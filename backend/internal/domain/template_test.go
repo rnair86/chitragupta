@@ -113,6 +113,43 @@ func TestBundledFontFamiliesMatchTheFontLock(t *testing.T) {
 	}
 }
 
+func TestThemeFontFamiliesReadsBodyAndHeading(t *testing.T) {
+	theme := strings.Replace(validTheme, `"heading": "Source Sans 3"`, `"heading": "Lato"`, 1)
+	body, heading, err := ThemeFontFamilies([]byte(theme))
+	if err != nil || body != "Source Sans 3" || heading != "Lato" {
+		t.Errorf("ThemeFontFamilies = %q, %q, %v", body, heading, err)
+	}
+}
+
+func TestThemeFontFamiliesRejectsThemesWithoutBothFonts(t *testing.T) {
+	replace := func(old, new string) string {
+		t.Helper()
+		if !strings.Contains(validTheme, old) {
+			t.Fatalf("fixture has no %q", old)
+		}
+		return strings.Replace(validTheme, old, new, 1)
+	}
+	cases := map[string]string{
+		"not json":        `{`,
+		"not an object":   `[]`,
+		"missing fonts":   `{"theme_version":1}`,
+		"null fonts":      replace(`"fonts": { "body": "Source Sans 3", "heading": "Source Sans 3", "size_pt": 10.5 }`, `"fonts": null`),
+		"missing body":    replace(`"body": "Source Sans 3", `, ``),
+		"null heading":    replace(`"heading": "Source Sans 3"`, `"heading": null`),
+		"empty heading":   replace(`"heading": "Source Sans 3"`, `"heading": ""`),
+		"number as body":  replace(`"body": "Source Sans 3"`, `"body": 3`),
+		"missing heading": replace(`, "heading": "Source Sans 3"`, ``),
+	}
+	for name, theme := range cases {
+		t.Run(name, func(t *testing.T) {
+			body, heading, err := ThemeFontFamilies([]byte(theme))
+			if err == nil || body != "" || heading != "" || errors.Is(err, ErrInvalidInput) {
+				t.Errorf("ThemeFontFamilies = %q, %q, %v; want an error that is not invalid input", body, heading, err)
+			}
+		})
+	}
+}
+
 func TestMergeThemeRefusesUnreadableJSON(t *testing.T) {
 	for label, pair := range map[string][2]string{
 		"default theme": {`{`, `{}`},

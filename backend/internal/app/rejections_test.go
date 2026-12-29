@@ -66,7 +66,7 @@ func TestExportNeedsARendererAndASigningKey(t *testing.T) {
 		t.Error("exported without a renderer")
 	}
 
-	unloaded := newSaveEnv(t, Options{Renderer: &fakeRenderer{}})
+	unloaded := newSaveEnv(t, Options{Renderer: &fakeRenderer{fonts: []domain.FontFamily{{Family: "Lato", Source: domain.FontBundled}}}})
 	syncOne(t, unloaded.app, builtin("v1", themeA))
 	saved, _ := unloaded.mustSave(createInput(""))
 	got, err := unloaded.app.Export(t.Context(), ExportRequest{UserID: unloaded.auth.User.ID, DocumentID: saved.Document.ID})

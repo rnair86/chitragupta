@@ -47,7 +47,7 @@ func newTestMCPEnvWith(t *testing.T, appOpts app.Options, opts ...mcptransport.O
 	}
 	t.Cleanup(func() { _ = store.Close() })
 
-	renderer := &fakeRenderer{}
+	renderer := &fakeRenderer{fonts: []domain.FontFamily{{Family: "Source Sans 3", Source: domain.FontBundled}}}
 	appOpts.Renderer, appOpts.BaseURL = renderer, "http://app.test"
 	application := app.NewWithOptions(store, argon2.New(), appOpts)
 	if err := application.LoadSigningKey(ctx); err != nil {

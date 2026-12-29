@@ -19,6 +19,7 @@ type exportBody struct {
 func exportEnv(t *testing.T) (env *authTestEnv, docID string, owner *http.Cookie, ownerID string) {
 	t.Helper()
 	env = newAuthTestEnv(t, false, 50, nil)
+	env.renderer.fonts = []domain.FontFamily{{Family: "Source Sans 3", Source: domain.FontBundled}}
 	if _, err := env.app.SyncBuiltinTemplates(t.Context(), templates.Builtins()); err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +128,53 @@ func TestExportAnswersRateLimitedAndBusyWithRetryAfter(t *testing.T) {
 	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") == "" ||
 		!strings.Contains(w.Body.String(), `"code":"rate_limited"`) || !strings.Contains(w.Body.String(), `"retry_after_s"`) {
 		t.Errorf("rate limited = %d %v %s", w.Code, w.Header(), w.Body)
+	}
+}
+
+func TestExportRefusesAnUncachedRevisionWithAMissingFont(t *testing.T) {
+	env, id, owner, _ := exportEnv(t)
+	env.renderer.fonts = []domain.FontFamily{{Family: "Lato", Source: domain.FontBundled}}
+	w := doJSON(env.handler, http.MethodPost, testBase+"/api/v1/documents/"+id+"/export", `{}`, sameOrigin, owner)
+	var body APIError
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("export = %d %s", w.Code, w.Body)
+	}
+	if w.Code != http.StatusInternalServerError || body.Code != domain.CodeRenderFailed ||
+		body.Message != "The document could not be rendered" || len(body.Details) != 1 ||
+		body.Details[0].Category != string(domain.RenderMissingFont) ||
+		body.Details[0].Message != `font family "Source Sans 3" is not available` {
+		t.Errorf("missing font = %d %s", w.Code, w.Body)
+	}
+	if env.renderer.calls != 0 {
+		t.Errorf("missing font compiled %d times", env.renderer.calls)
+	}
+
+	// The refusal stored nothing: restoring the font compiles on the next export.
+	env.renderer.fonts = []domain.FontFamily{{Family: "Source Sans 3", Source: domain.FontBundled}}
+	w = doJSON(env.handler, http.MethodPost, testBase+"/api/v1/documents/"+id+"/export", `{}`, sameOrigin, owner)
+	if w.Code != http.StatusOK || env.renderer.calls != 1 {
+		t.Errorf("after restoring the font: %d %s, compiles %d", w.Code, w.Body, env.renderer.calls)
+	}
+}
+
+func TestExportServesAStoredArtifactAfterItsFrozenFontIsRemoved(t *testing.T) {
+	env, id, owner, _ := exportEnv(t)
+	first := doJSON(env.handler, http.MethodPost, testBase+"/api/v1/documents/"+id+"/export", `{"version":2}`, sameOrigin, owner)
+	if first.Code != http.StatusOK || env.renderer.calls != 1 {
+		t.Fatalf("first export = %d %s, compiles %d", first.Code, first.Body, env.renderer.calls)
+	}
+	env.renderer.fonts = nil
+	second := doJSON(env.handler, http.MethodPost, testBase+"/api/v1/documents/"+id+"/export", `{"version":2}`, sameOrigin, owner)
+	var out exportBody
+	if second.Code != http.StatusOK || json.Unmarshal(second.Body.Bytes(), &out) != nil || out.DownloadURL == "" {
+		t.Fatalf("stored export = %d %s", second.Code, second.Body)
+	}
+	_, path, _ := strings.Cut(out.DownloadURL, "http://app.test:8090")
+	if d := get(env.handler, testBase+path); d.Code != http.StatusOK || d.Body.String() != "%PDF-1.7 stored bytes" {
+		t.Errorf("download = %d %q", d.Code, d.Body)
+	}
+	if env.renderer.calls != 1 {
+		t.Errorf("stored export compiled again: %d calls", env.renderer.calls)
 	}
 }
 

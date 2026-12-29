@@ -146,9 +146,35 @@ func (a *App) exportSource(ctx context.Context, req ExportRequest) (exportSource
 	return src, nil
 }
 
+// checkFrozenThemeFonts verifies an uncached revision's frozen fonts exist before entering the
+// render queue, so Typst never silently substitutes another font and stores a wrong-font PDF.
+func (a *App) checkFrozenThemeFonts(ctx context.Context, theme string) error {
+	body, heading, err := domain.ThemeFontFamilies([]byte(theme))
+	if err != nil {
+		return fmt.Errorf("reading the frozen theme: %w", err)
+	}
+	fonts, err := a.renderer.Fonts(ctx)
+	if err != nil {
+		return fmt.Errorf("discovering fonts: %w", err)
+	}
+	available := make(map[string]struct{}, len(fonts))
+	for _, font := range fonts {
+		available[font.Family] = struct{}{}
+	}
+	for _, family := range []string{body, heading} {
+		if _, ok := available[family]; !ok {
+			return domain.RenderFailedMissingFont(family)
+		}
+	}
+	return nil
+}
+
 // compile renders a revision outside any transaction and keeps whichever artifact was stored
 // first, so concurrent callers all return the same bytes.
 func (a *App) compile(ctx context.Context, src exportSource, requestID string) (domain.Artifact, error) {
+	if err := a.checkFrozenThemeFonts(ctx, src.revision.ThemeSnapshotJSON); err != nil {
+		return domain.Artifact{}, fmt.Errorf("exporting: %w", err)
+	}
 	if err := checkContentVersion(src.revision); err != nil {
 		return domain.Artifact{}, fmt.Errorf("exporting: %w", err)
 	}

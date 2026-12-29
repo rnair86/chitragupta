@@ -23,8 +23,11 @@ type fakeRenderer struct {
 	calls  int
 	failAs domain.RenderCategory
 	// started and release, when set, hold every compile until release is closed.
-	started chan struct{}
-	release chan struct{}
+	started   chan struct{}
+	release   chan struct{}
+	fonts     []domain.FontFamily
+	fontsErr  error
+	fontCalls int
 }
 
 func (r *fakeRenderer) RenderPDF(context.Context, domain.RenderInput) ([]byte, error) {
@@ -52,8 +55,14 @@ func (r *fakeRenderer) Toolchain(context.Context) (domain.Toolchain, error) {
 	return domain.Toolchain{TypstVersion: "0.15.1", FontFingerprint: "fp"}, nil
 }
 
-func (*fakeRenderer) Fonts(context.Context) ([]domain.FontFamily, error) {
-	return nil, nil
+func (r *fakeRenderer) Fonts(context.Context) ([]domain.FontFamily, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.fontCalls++
+	if r.fontsErr != nil {
+		return nil, r.fontsErr
+	}
+	return r.fonts, nil
 }
 
 type exported struct {
@@ -178,6 +187,82 @@ func TestRenderDocumentErrors(t *testing.T) {
 	want := `{"error":{"code":"render_failed","message":"The document could not be rendered","details":[{"category":"timeout"}]}}`
 	if !isError || text != want {
 		t.Errorf("failed render: got %s, want %s", text, want)
+	}
+}
+
+func TestRenderDocumentRefusesAMissingFontBeforeRendering(t *testing.T) {
+	env := newSaveToolEnv(t)
+	created, _ := env.save(t, env.args(map[string]any{"title": "Acme"}))
+	reader := env.sessionFor(t, env.alice.ID, "read")
+	env.renderer.fonts = []domain.FontFamily{{Family: "Lato", Source: domain.FontBundled}}
+
+	args := map[string]any{"document_id": created.Document.ID}
+	text, isError := env.read(t, reader, "render_document", args)
+	if !isError {
+		t.Fatalf("missing font returned a result: %s", text)
+	}
+	var body struct {
+		Error struct {
+			Code    string          `json:"code"`
+			Message string          `json:"message"`
+			Details []domain.Detail `json:"details"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(text), &body); err != nil {
+		t.Fatalf("error body %s: %v", text, err)
+	}
+	if body.Error.Code != domain.CodeRenderFailed || body.Error.Message != "The document could not be rendered" ||
+		len(body.Error.Details) != 1 || body.Error.Details[0].Category != string(domain.RenderMissingFont) ||
+		body.Error.Details[0].Message != `font family "Source Sans 3" is not available` ||
+		body.Error.Details[0].Field != "" || body.Error.Details[0].RetryAfterS != nil {
+		t.Errorf("missing font error = %s", text)
+	}
+	if env.renderer.calls != 0 || env.renderer.fontCalls != 1 {
+		t.Errorf("missing font renderer calls = %d, font calls = %d", env.renderer.calls, env.renderer.fontCalls)
+	}
+
+	// The refusal stored nothing: restoring the font compiles on the next call.
+	env.renderer.fonts = []domain.FontFamily{{Family: "Source Sans 3", Source: domain.FontBundled}}
+	if text, isError := env.read(t, reader, "render_document", args); isError {
+		t.Fatalf("after restoring the font: %s", text)
+	}
+	if env.renderer.calls != 1 {
+		t.Errorf("compiles after restoring the font = %d, want 1", env.renderer.calls)
+	}
+}
+
+func TestRenderDocumentServesAStoredArtifactAfterItsFrozenFontIsRemoved(t *testing.T) {
+	env := newSaveToolEnv(t)
+	created, _ := env.save(t, env.args(map[string]any{"title": "Acme"}))
+	reader := env.sessionFor(t, env.alice.ID, "read")
+	args := map[string]any{"document_id": created.Document.ID}
+
+	firstText, isError := env.read(t, reader, "render_document", args)
+	if isError {
+		t.Fatalf("first render_document = %s", firstText)
+	}
+	var first exported
+	if err := json.Unmarshal([]byte(firstText), &first); err != nil {
+		t.Fatal(err)
+	}
+	env.renderer.fonts = nil
+	secondText, isError := env.read(t, reader, "render_document", args)
+	if isError {
+		t.Fatalf("stored render_document = %s", secondText)
+	}
+	var second exported
+	if err := json.Unmarshal([]byte(secondText), &second); err != nil {
+		t.Fatal(err)
+	}
+	if first.SHA256 != second.SHA256 || second.DownloadURL == "" || first.Version != second.Version {
+		t.Errorf("first = %+v, second = %+v", first, second)
+	}
+	if env.renderer.calls != 1 || env.renderer.fontCalls != 1 {
+		t.Errorf("stored hit compiles = %d, font calls = %d; want 1 each", env.renderer.calls, env.renderer.fontCalls)
+	}
+	file, err := env.app.Download(t.Context(), strings.TrimPrefix(second.DownloadURL, "http://app.test/dl/"))
+	if err != nil || string(file.PDF) != "%PDF-1.7 call 1" {
+		t.Errorf("download = %q, %v", file.PDF, err)
 	}
 }
 

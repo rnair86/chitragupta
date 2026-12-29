@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -88,6 +89,24 @@ func CanonicalTheme(data []byte) (string, error) {
 		return "", fmt.Errorf("encoding theme: %w", err)
 	}
 	return string(out), nil
+}
+
+// ThemeFontFamilies extracts the body and heading font families from a canonical theme snapshot.
+func ThemeFontFamilies(themeJSON []byte) (body, heading string, err error) {
+	var theme struct {
+		Fonts *struct {
+			Body    *string `json:"body"`
+			Heading *string `json:"heading"`
+		} `json:"fonts"`
+	}
+	if err := json.Unmarshal(themeJSON, &theme); err != nil {
+		return "", "", fmt.Errorf("decoding theme fonts: %w", err)
+	}
+	if theme.Fonts == nil || theme.Fonts.Body == nil || theme.Fonts.Heading == nil ||
+		*theme.Fonts.Body == "" || *theme.Fonts.Heading == "" {
+		return "", "", errors.New("theme fonts: fonts needs body and heading")
+	}
+	return *theme.Fonts.Body, *theme.Fonts.Heading, nil
 }
 
 // MergeTheme applies a partial theme to a template's default theme, objects key by key, and

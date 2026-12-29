@@ -48,6 +48,7 @@ func (r *fakeRenderer) Fonts(context.Context) ([]domain.FontFamily, error) {
 // exportLink saves a resume titled title for a new member and returns the signed path.
 func (e *authTestEnv) exportLink(t *testing.T, title string) string {
 	t.Helper()
+	e.renderer.fonts = []domain.FontFamily{{Family: "Source Sans 3", Source: domain.FontBundled}}
 	if _, err := e.app.SyncBuiltinTemplates(t.Context(), templates.Builtins()); err != nil {
 		t.Fatal(err)
 	}
