@@ -14,8 +14,11 @@ import (
 
 type fakeRenderer struct {
 	// err, when set, fails every compile.
-	err   error
-	calls int
+	err       error
+	calls     int
+	fonts     []domain.FontFamily
+	fontsErr  error
+	fontCalls int
 }
 
 func (r *fakeRenderer) RenderPDF(context.Context, domain.RenderInput) ([]byte, error) {
@@ -28,6 +31,14 @@ func (r *fakeRenderer) RenderPDF(context.Context, domain.RenderInput) ([]byte, e
 
 func (*fakeRenderer) Toolchain(context.Context) (domain.Toolchain, error) {
 	return domain.Toolchain{TypstVersion: "0.15.1", FontFingerprint: "fp"}, nil
+}
+
+func (r *fakeRenderer) Fonts(context.Context) ([]domain.FontFamily, error) {
+	r.fontCalls++
+	if r.fontsErr != nil {
+		return nil, r.fontsErr
+	}
+	return r.fonts, nil
 }
 
 // exportLink saves a resume titled title for a new member and returns the signed path.

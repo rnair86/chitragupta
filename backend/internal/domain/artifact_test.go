@@ -1,11 +1,28 @@
 package domain_test
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
+
+func TestFontFamilyJSONAndSources(t *testing.T) {
+	for source, want := range map[domain.FontSource]string{
+		domain.FontBundled: `{"family":"Fictional Sans","source":"bundled"}`,
+		domain.FontCustom:  `{"family":"Fictional Serif","source":"custom"}`,
+	} {
+		family := "Fictional Sans"
+		if source == domain.FontCustom {
+			family = "Fictional Serif"
+		}
+		got, err := json.Marshal(domain.FontFamily{Family: family, Source: source})
+		if err != nil || string(got) != want {
+			t.Errorf("FontFamily %q = %s, %v; want %s", source, got, err, want)
+		}
+	}
+}
 
 func TestNewArtifactRecordsTheDigestSizeAndToolchain(t *testing.T) {
 	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)

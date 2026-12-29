@@ -96,9 +96,90 @@ func fakeHelper(mode string, args []string) int {
 		time.Sleep(time.Minute)
 	case "record":
 		return record(out, args)
+	case "fonts":
+		return fakeFonts(args, false)
+	case "fonts-error":
+		fmt.Fprintln(os.Stderr, "error: unknown font directory")
+		return 1
+	case "fonts-custom-error":
+		return fakeFonts(args, true)
+	case "fonts-gate":
+		return fakeFontsGate(args, false)
+	case "fonts-gate-error":
+		return fakeFontsGate(args, true)
 	default:
 		return fakeSignal(mode)
 	}
+	return 0
+}
+
+// fakeFonts stands in for `typst fonts`, answering by the name of the directory it is given.
+func fakeFonts(args []string, failCustom bool) int {
+	if !slices.Contains(args, "fonts") || !slices.Contains(args, "--ignore-system-fonts") ||
+		!slices.Contains(args, "--ignore-embedded-fonts") {
+		fmt.Fprintln(os.Stderr, "error: unexpected fonts arguments")
+		return 2
+	}
+	dir := ""
+	for i, arg := range args {
+		if arg == "--font-path" && i+1 < len(args) {
+			dir = args[i+1]
+		}
+	}
+	if failCustom && filepath.Base(dir) == "custom" {
+		fmt.Fprintln(os.Stderr, "error: unreadable custom font directory")
+		return 1
+	}
+	for _, family := range map[string][]string{
+		"bundled": {"Zeta Sans", "Shared Family", "Alpha Serif"},
+		"custom":  {"Custom Display", "Shared Family"},
+	}[filepath.Base(dir)] {
+		fmt.Println(family)
+	}
+	return 0
+}
+
+// fakeFontsGate records that it started and waits for a release file, so tests can observe
+// whether concurrent callers started a second discovery while the first was in flight.
+func fakeFontsGate(args []string, fail bool) int {
+	if !slices.Contains(args, "fonts") || !slices.Contains(args, "--ignore-system-fonts") ||
+		!slices.Contains(args, "--ignore-embedded-fonts") {
+		fmt.Fprintln(os.Stderr, "error: unexpected fonts arguments")
+		return 2
+	}
+	dir := ""
+	for i, arg := range args {
+		if arg == "--font-path" && i+1 < len(args) {
+			dir = args[i+1]
+		}
+	}
+	if dir == "" {
+		fmt.Fprintln(os.Stderr, "error: no font path")
+		return 2
+	}
+	marker, err := os.CreateTemp(dir, "started-*")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 3
+	}
+	marker.Close()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "release")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			fmt.Fprintln(os.Stderr, "error: timed out waiting for release")
+			return 1
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if fail {
+		fmt.Fprintln(os.Stderr, "error: gated font discovery failure")
+		return 1
+	}
+	fmt.Println("Gate Serif")
+	fmt.Println("Gate Sans")
 	return 0
 }
 

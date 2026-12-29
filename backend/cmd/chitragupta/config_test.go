@@ -155,16 +155,19 @@ func TestRenderSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.render.Timeout != 5*time.Second || cfg.render.MemoryBytes != 512<<20 ||
-		cfg.render.FontDir != "/usr/share/chitragupta/fonts" || cfg.render.Proxy != "http://127.0.0.1:9" {
+		cfg.render.FontDir != "/usr/share/chitragupta/fonts" || cfg.render.CustomFontDir != "/fonts" ||
+		cfg.render.Proxy != "http://127.0.0.1:9" {
 		t.Errorf("render defaults = %+v", cfg.render)
 	}
 
 	cfg, err = loadServeConfig(env(map[string]string{"APP_BASE_URL": "http://localhost",
-		"RENDER_TIMEOUT": "12s", "RENDER_MEM_MB": "768", "BUNDLED_FONTS_DIR": "/elsewhere"}))
+		"RENDER_TIMEOUT": "12s", "RENDER_MEM_MB": "768", "BUNDLED_FONTS_DIR": "/elsewhere",
+		"CUSTOM_FONTS_DIR": "/custom-fonts"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.render.Timeout != 12*time.Second || cfg.render.MemoryBytes != 768<<20 || cfg.render.FontDir != "/elsewhere" {
+	if cfg.render.Timeout != 12*time.Second || cfg.render.MemoryBytes != 768<<20 ||
+		cfg.render.FontDir != "/elsewhere" || cfg.render.CustomFontDir != "/custom-fonts" {
 		t.Errorf("render overrides = %+v", cfg.render)
 	}
 

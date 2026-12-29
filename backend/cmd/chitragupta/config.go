@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	defaultMemoryLimit = 100 << 20
-	defaultFontDir     = "/usr/share/chitragupta/fonts"
+	defaultMemoryLimit   = 100 << 20
+	defaultFontDir       = "/usr/share/chitragupta/fonts"
+	defaultCustomFontDir = "/fonts"
 )
 
 type serveConfig struct {
@@ -150,7 +151,14 @@ func renderSettings(getenv func(string) string) (typst.Config, error) {
 	if fonts == "" {
 		fonts = defaultFontDir
 	}
-	return typst.Config{FontDir: fonts, Timeout: timeout, MemoryBytes: uint64(memoryMB) << 20, Proxy: typst.DefaultProxy}, nil
+	customFonts := getenv("CUSTOM_FONTS_DIR")
+	if customFonts == "" {
+		customFonts = defaultCustomFontDir
+	}
+	return typst.Config{
+		FontDir: fonts, CustomFontDir: customFonts,
+		Timeout: timeout, MemoryBytes: uint64(memoryMB) << 20, Proxy: typst.DefaultProxy,
+	}, nil
 }
 
 func dataDirectory(getenv func(string) string) string {

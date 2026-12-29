@@ -2,6 +2,9 @@
 package app
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -136,4 +139,16 @@ func (a *App) SessionTTL() time.Duration {
 // ProfileTokenTTL returns the configured default and maximum lifetime for tokens with profile:write.
 func (a *App) ProfileTokenTTL() time.Duration {
 	return a.profileTokenTTL
+}
+
+// ListFonts returns the font families available to templates, sorted by family.
+func (a *App) ListFonts(ctx context.Context) ([]domain.FontFamily, error) {
+	if a.renderer == nil {
+		return nil, errors.New("listing fonts: no renderer is configured")
+	}
+	fonts, err := a.renderer.Fonts(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing fonts: %w", err)
+	}
+	return fonts, nil
 }

@@ -21,6 +21,9 @@ type fakeRenderer struct {
 	// render runs for every compile; the default returns a PDF numbered by call.
 	render       func(call int, in domain.RenderInput) ([]byte, error)
 	toolchainErr error
+	fonts        []domain.FontFamily
+	fontsErr     error
+	fontCalls    int
 }
 
 func (r *fakeRenderer) RenderPDF(_ context.Context, in domain.RenderInput) ([]byte, error) {
@@ -41,6 +44,16 @@ func (r *fakeRenderer) Toolchain(context.Context) (domain.Toolchain, error) {
 		return domain.Toolchain{}, r.toolchainErr
 	}
 	return domain.Toolchain{TypstVersion: "0.15.1", FontFingerprint: "fp"}, nil
+}
+
+func (r *fakeRenderer) Fonts(context.Context) ([]domain.FontFamily, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.fontCalls++
+	if r.fontsErr != nil {
+		return nil, r.fontsErr
+	}
+	return r.fonts, nil
 }
 
 func (r *fakeRenderer) callCount() int {
