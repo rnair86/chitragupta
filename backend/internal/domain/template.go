@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -103,7 +104,7 @@ func ThemeFontFamilies(themeJSON []byte) (body, heading string, err error) {
 	}
 	if theme.Fonts == nil || theme.Fonts.Body == nil || theme.Fonts.Heading == nil ||
 		*theme.Fonts.Body == "" || *theme.Fonts.Heading == "" {
-		return "", "", fmt.Errorf("theme fonts: %w: fonts needs body and heading", ErrInvalidInput)
+		return "", "", errors.New("theme fonts: fonts needs body and heading")
 	}
 	return *theme.Fonts.Body, *theme.Fonts.Heading, nil
 }

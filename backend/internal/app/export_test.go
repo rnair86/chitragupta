@@ -273,17 +273,23 @@ func TestExportPropagatesFontDiscoveryFailuresAndBadFrozenThemes(t *testing.T) {
 			t.Errorf("error = %v, compiles %d, artifacts %d", err, env.renderer.callCount(), len(env.store.artifacts))
 		}
 	})
-	t.Run("malformed frozen theme", func(t *testing.T) {
-		env := newExportEnv(t, Options{})
-		id := env.newDocument("Acme")
-		revision := env.store.revisions[documentVersionKey{id, 1}]
-		revision.ThemeSnapshotJSON = `{`
-		env.store.revisions[documentVersionKey{id, 1}] = revision
-		_, err := env.export(id, 0)
-		if err == nil || env.renderer.callCount() != 0 || len(env.store.artifacts) != 0 {
-			t.Errorf("error = %v, compiles %d, artifacts %d", err, env.renderer.callCount(), len(env.store.artifacts))
-		}
-	})
+	for name, theme := range map[string]string{
+		"malformed frozen theme":     `{`,
+		"frozen theme without fonts": `{"theme_version":1}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newExportEnv(t, Options{})
+			id := env.newDocument("Acme")
+			revision := env.store.revisions[documentVersionKey{id, 1}]
+			revision.ThemeSnapshotJSON = theme
+			env.store.revisions[documentVersionKey{id, 1}] = revision
+			_, err := env.export(id, 0)
+			if err == nil || errors.Is(err, domain.ErrInvalidInput) ||
+				env.renderer.callCount() != 0 || len(env.store.artifacts) != 0 {
+				t.Errorf("error = %v, compiles %d, artifacts %d", err, env.renderer.callCount(), len(env.store.artifacts))
+			}
+		})
+	}
 }
 
 func TestExportFeedsTheRendererTheRevisionAndItsTime(t *testing.T) {

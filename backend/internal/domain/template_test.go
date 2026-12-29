@@ -143,8 +143,8 @@ func TestThemeFontFamiliesRejectsThemesWithoutBothFonts(t *testing.T) {
 	for name, theme := range cases {
 		t.Run(name, func(t *testing.T) {
 			body, heading, err := ThemeFontFamilies([]byte(theme))
-			if err == nil || body != "" || heading != "" {
-				t.Errorf("ThemeFontFamilies = %q, %q, %v; want an error", body, heading, err)
+			if err == nil || body != "" || heading != "" || errors.Is(err, ErrInvalidInput) {
+				t.Errorf("ThemeFontFamilies = %q, %q, %v; want an error that is not invalid input", body, heading, err)
 			}
 		})
 	}
