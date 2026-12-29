@@ -42,6 +42,13 @@ type Config struct {
 	Logger        *slog.Logger // nil means slog.Default
 }
 
+// fontCall is one in-flight font discovery shared by concurrent Fonts callers.
+type fontCall struct {
+	done  chan struct{}
+	fonts []domain.FontFamily
+	err   error
+}
+
 // Renderer implements domain.Renderer.
 type Renderer struct {
 	cfg Config
@@ -52,6 +59,7 @@ type Renderer struct {
 	fontSetOK  bool
 	fonts      []domain.FontFamily
 	fontsReady bool
+	fontsCall  *fontCall
 }
 
 var _ domain.Renderer = (*Renderer)(nil)
@@ -147,7 +155,7 @@ func (r *Renderer) Toolchain(ctx context.Context) (domain.Toolchain, error) {
 
 // Fonts discovers the families installed on the font path once and caches them
 // (rest-routes.md section 11.2). Typst's embedded fonts are excluded, and a bundled family wins
-// over a custom font with the same name.
+// over a custom font with the same name. Concurrent callers share one in-flight discovery.
 func (r *Renderer) Fonts(ctx context.Context) ([]domain.FontFamily, error) {
 	r.mu.Lock()
 	if r.fontsReady {
@@ -155,8 +163,39 @@ func (r *Renderer) Fonts(ctx context.Context) ([]domain.FontFamily, error) {
 		r.mu.Unlock()
 		return fonts, nil
 	}
+	if call := r.fontsCall; call != nil {
+		r.mu.Unlock()
+		select {
+		case <-call.done:
+			if call.err != nil {
+				return nil, call.err
+			}
+			return slices.Clone(call.fonts), nil
+		case <-ctx.Done():
+			return nil, fmt.Errorf("discovering fonts: %w", ctx.Err())
+		}
+	}
+	call := &fontCall{done: make(chan struct{})}
+	r.fontsCall = call
 	r.mu.Unlock()
 
+	call.fonts, call.err = r.discoverFonts(ctx)
+
+	r.mu.Lock()
+	if call.err == nil {
+		r.fonts, r.fontsReady = call.fonts, true
+	}
+	r.fontsCall = nil
+	r.mu.Unlock()
+	close(call.done)
+
+	if call.err != nil {
+		return nil, call.err
+	}
+	return slices.Clone(call.fonts), nil
+}
+
+func (r *Renderer) discoverFonts(ctx context.Context) ([]domain.FontFamily, error) {
 	set, err := r.fontsSet()
 	if err != nil {
 		return nil, fmt.Errorf("discovering fonts: %w", err)
@@ -175,13 +214,6 @@ func (r *Renderer) Fonts(ctx context.Context) ([]domain.FontFamily, error) {
 		fonts = appendFamilies(fonts, seen, custom, domain.FontCustom)
 	}
 	slices.SortFunc(fonts, func(a, b domain.FontFamily) int { return strings.Compare(a.Family, b.Family) })
-
-	r.mu.Lock()
-	if !r.fontsReady {
-		r.fonts, r.fontsReady = fonts, true
-	}
-	fonts = slices.Clone(r.fonts)
-	r.mu.Unlock()
 	return fonts, nil
 }
 

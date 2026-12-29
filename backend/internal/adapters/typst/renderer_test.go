@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -247,6 +249,140 @@ func TestFontsReportsDiscoveryFailuresWithoutCachingThem(t *testing.T) {
 			t.Error("Fonts succeeded without bundled fonts")
 		}
 	})
+}
+
+func countFontFiles(t *testing.T, dir, pattern string) int {
+	t.Helper()
+	matches, err := filepath.Glob(filepath.Join(dir, pattern))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(matches)
+}
+
+func waitFontFiles(t *testing.T, dir, pattern string, want int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for countFontFiles(t, dir, pattern) < want {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %d %s in %s", want, pattern, dir)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestFontsCoalescesConcurrentDiscoveries(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		mode    string
+		wantErr bool
+	}{
+		{"success", "fonts-gate", false},
+		{"failure", "fonts-gate-error", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := fake(t, tc.mode)
+			cfg.FontDir = fontDirectoryNamed(t, t.TempDir(), "bundled")
+			r := New(cfg)
+
+			leader := make(chan error, 1)
+			go func() {
+				_, err := r.Fonts(context.Background())
+				leader <- err
+			}()
+			waitFontFiles(t, cfg.FontDir, "started-*", 1)
+
+			const callers = 5
+			start := make(chan struct{})
+			results := make([][]domain.FontFamily, callers)
+			errs := make([]error, callers)
+			var wg sync.WaitGroup
+			wg.Add(callers)
+			for i := range callers {
+				go func() {
+					defer wg.Done()
+					<-start
+					results[i], errs[i] = r.Fonts(context.Background())
+				}()
+			}
+			close(start)
+			time.Sleep(150 * time.Millisecond)
+			if got := countFontFiles(t, cfg.FontDir, "started-*"); got != 1 {
+				t.Fatalf("started %d discoveries while one was in flight, want 1", got)
+			}
+			if err := os.WriteFile(filepath.Join(cfg.FontDir, "release"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-leader; (err != nil) != tc.wantErr {
+				t.Fatalf("leader error = %v, want error %v", err, tc.wantErr)
+			}
+			wg.Wait()
+			if got := countFontFiles(t, cfg.FontDir, "started-*"); got != 1 {
+				t.Errorf("started %d discoveries, want 1", got)
+			}
+			if tc.wantErr {
+				for i, err := range errs {
+					if err == nil {
+						t.Errorf("caller %d error = nil, want the shared discovery error", i)
+					}
+				}
+				if _, err := r.Fonts(context.Background()); err == nil {
+					t.Error("a later call succeeded, want a fresh failed attempt")
+				}
+				if got := countFontFiles(t, cfg.FontDir, "started-*"); got != 2 {
+					t.Errorf("retry started %d extra discoveries, want 1 more", got-1)
+				}
+				return
+			}
+			want := []domain.FontFamily{
+				{Family: "Gate Sans", Source: domain.FontBundled},
+				{Family: "Gate Serif", Source: domain.FontBundled},
+			}
+			for i := range callers {
+				if errs[i] != nil || !slices.Equal(results[i], want) {
+					t.Errorf("caller %d = %+v, %v; want %+v", i, results[i], errs[i], want)
+				}
+			}
+		})
+	}
+}
+
+func TestFontsWaiterStopsWhenItsContextIsCancelled(t *testing.T) {
+	cfg := fake(t, "fonts-gate")
+	cfg.FontDir = fontDirectoryNamed(t, t.TempDir(), "bundled")
+	r := New(cfg)
+	leader := make(chan error, 1)
+	go func() {
+		_, err := r.Fonts(context.Background())
+		leader <- err
+	}()
+	waitFontFiles(t, cfg.FontDir, "started-*", 1)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	started := make(chan struct{})
+	waiter := make(chan error, 1)
+	go func() {
+		close(started)
+		_, err := r.Fonts(ctx)
+		waiter <- err
+	}()
+	<-started
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-waiter:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("waiting Fonts error = %v, want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancelled waiter did not return")
+	}
+	if err := os.WriteFile(filepath.Join(cfg.FontDir, "release"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-leader; err != nil {
+		t.Errorf("leader Fonts error = %v", err)
+	}
 }
 
 // Typst silently falls back to other fonts, and the first export is stored for good.
