@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,30 @@ func fakeHelper(mode string, args []string) int {
 		}
 		return 0
 	}
+	var root string
+	for i, arg := range args {
+		if arg == "--root" && i+1 < len(args) {
+			root = args[i+1]
+			break
+		}
+	}
+	svgPath := func(page int) string {
+		return strings.ReplaceAll(out, "{p}", strconv.Itoa(page))
+	}
+	writeSVGPages := func(sizes map[int]int) int {
+		for page, size := range sizes {
+			path := svgPath(page)
+			if err := os.WriteFile(path, []byte("<svg>"), 0o600); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 3
+			}
+			if err := os.Truncate(path, int64(size)); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 3
+			}
+		}
+		return 0
+	}
 	switch mode {
 	case "version":
 		fmt.Println("typst 0.15.1 (9dfd3a08)")
@@ -94,7 +119,48 @@ func fakeHelper(mode string, args []string) int {
 	case "no-output":
 	case "hang":
 		time.Sleep(time.Minute)
+	case "hang-started":
+		if err := os.WriteFile(filepath.Join(root, "started"), nil, 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 3
+		}
+		time.Sleep(time.Minute)
+	case "svg-pages":
+		for _, page := range []int{10, 2, 1} {
+			path := svgPath(page)
+			content := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg">page %d — résumé</svg>`, page)
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 3
+			}
+		}
+	case "svg-cap":
+		return writeSVGPages(map[int]int{1: domain.MaxArtifactBytes / 2, 2: domain.MaxArtifactBytes / 2})
+	case "svg-over-cap":
+		return writeSVGPages(map[int]int{1: domain.MaxArtifactBytes/2 + 1, 2: domain.MaxArtifactBytes/2 + 1})
+	case "svg-over-cap-unreadable":
+		if err := os.Mkdir(svgPath(1), 0o700); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 3
+		}
+		path := svgPath(2)
+		if err := os.WriteFile(path, []byte("<svg>"), 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 3
+		}
+		if err := os.Truncate(path, domain.MaxArtifactBytes+1); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 3
+		}
+	case "svg-bad-name":
+		if err := os.WriteFile(filepath.Join(filepath.Dir(out), "page-x.svg"), []byte("<svg/>"), 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 3
+		}
 	case "record":
+		if strings.Contains(out, "{p}") {
+			out = strings.ReplaceAll(out, "{p}", "1")
+		}
 		return record(out, args)
 	case "fonts":
 		return fakeFonts(args, false)
@@ -296,4 +362,12 @@ func render(t *testing.T, cfg Config, in domain.RenderInput) ([]byte, error) {
 	pdf, err := New(cfg).RenderPDF(context.Background(), in)
 	assertEmpty(t, dir)
 	return pdf, err
+}
+
+func renderSVG(t *testing.T, cfg Config, in domain.RenderInput) ([]string, error) {
+	t.Helper()
+	dir := tempRoot(t)
+	pages, err := New(cfg).RenderSVG(context.Background(), in)
+	assertEmpty(t, dir)
+	return pages, err
 }
