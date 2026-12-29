@@ -545,6 +545,20 @@
         "required": ["key", "label", "kind", "required"],
         "type": "object"
       },
+      "FontFamily": {
+        "additionalProperties": false,
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "source": {
+            "enum": ["bundled", "custom"],
+            "type": "string"
+          }
+        },
+        "required": ["family", "source"],
+        "type": "object"
+      },
       "GetDocumentOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -614,6 +628,19 @@
           }
         },
         "required": ["documents"],
+        "type": "object"
+      },
+      "ListFontsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "fonts": {
+            "items": {
+              "$ref": "#/components/schemas/FontFamily"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["fonts"],
         "type": "object"
       },
       "ListRevisionsOutputBody": {
@@ -2750,6 +2777,93 @@
         },
         "summary": "Restore an older revision of a resume as its next revision",
         "tags": ["documents"]
+      }
+    },
+    "/api/v1/fonts": {
+      "get": {
+        "operationId": "list-fonts",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListFontsOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "List the font families available to templates",
+        "tags": ["fonts"]
       }
     },
     "/api/v1/profile": {

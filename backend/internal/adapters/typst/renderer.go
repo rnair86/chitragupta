@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,21 +32,26 @@ const (
 
 // Config is set by the composition root.
 type Config struct {
-	HelperPath  string
-	HelperArgs  []string // what turns HelperPath into the helper, e.g. "sandbox-exec"
-	FontDir     string
-	Timeout     time.Duration
-	MemoryBytes uint64
-	Proxy       string
-	Logger      *slog.Logger // nil means slog.Default
+	HelperPath    string
+	HelperArgs    []string // what turns HelperPath into the helper, e.g. "sandbox-exec"
+	FontDir       string
+	CustomFontDir string // optional; absent when missing or without font files
+	Timeout       time.Duration
+	MemoryBytes   uint64
+	Proxy         string
+	Logger        *slog.Logger // nil means slog.Default
 }
 
 // Renderer implements domain.Renderer.
 type Renderer struct {
 	cfg Config
 
-	mu        sync.Mutex
-	toolchain domain.Toolchain // filled in as each part is first read
+	mu         sync.Mutex
+	toolchain  domain.Toolchain // version is filled in on first read
+	fontSet    fontSet
+	fontSetOK  bool
+	fonts      []domain.FontFamily
+	fontsReady bool
 }
 
 var _ domain.Renderer = (*Renderer)(nil)
@@ -60,7 +66,8 @@ func New(cfg Config) *Renderer {
 // RenderPDF compiles one document in a work folder of its own, which it removes.
 func (r *Renderer) RenderPDF(ctx context.Context, in domain.RenderInput) ([]byte, error) {
 	// Typst falls back to other fonts with only a warning, and the first export is kept for good.
-	if _, err := r.fingerprint(); err != nil {
+	set, err := r.fontsSet()
+	if err != nil {
 		return nil, err
 	}
 	work, err := os.MkdirTemp("", "chitragupta-render-*")
@@ -88,10 +95,13 @@ func (r *Renderer) RenderPDF(ctx context.Context, in domain.RenderInput) ([]byte
 	}
 
 	out := filepath.Join(root, "out.pdf")
-	err = r.run(ctx, in.RequestID, nil, "compile", "--root", root, "--ignore-system-fonts", "--font-path", r.cfg.FontDir,
-		"--package-path", packages, "--package-cache-path", cache, "--jobs", "2",
+	args := []string{"compile", "--root", root, "--ignore-system-fonts"}
+	for _, dir := range set.paths {
+		args = append(args, "--font-path", dir)
+	}
+	args = append(args, "--package-path", packages, "--package-cache-path", cache, "--jobs", "2",
 		"--creation-timestamp", strconv.FormatInt(in.CreatedAt.Unix(), 10), filepath.Join(root, "main.typ"), out)
-	if err != nil {
+	if err := r.run(ctx, in.RequestID, nil, args...); err != nil {
 		return nil, err
 	}
 	// The size is checked first, so an oversized file is never read into memory.
@@ -111,7 +121,7 @@ func (r *Renderer) RenderPDF(ctx context.Context, in domain.RenderInput) ([]byte
 
 // Toolchain reports the Typst version and font fingerprint artifacts are recorded with.
 func (r *Renderer) Toolchain(ctx context.Context) (domain.Toolchain, error) {
-	fonts, err := r.fingerprint()
+	set, err := r.fontsSet()
 	if err != nil {
 		return domain.Toolchain{}, err
 	}
@@ -132,20 +142,95 @@ func (r *Renderer) Toolchain(ctx context.Context) (domain.Toolchain, error) {
 		r.toolchain.TypstVersion = version
 		r.mu.Unlock()
 	}
-	return domain.Toolchain{TypstVersion: version, FontFingerprint: fonts}, nil
+	return domain.Toolchain{TypstVersion: version, FontFingerprint: set.fingerprint}, nil
 }
 
-func (r *Renderer) fingerprint() (string, error) {
+// Fonts discovers the families installed on the font path once and caches them
+// (rest-routes.md section 11.2). Typst's embedded fonts are excluded, and a bundled family wins
+// over a custom font with the same name.
+func (r *Renderer) Fonts(ctx context.Context) ([]domain.FontFamily, error) {
+	r.mu.Lock()
+	if r.fontsReady {
+		fonts := slices.Clone(r.fonts)
+		r.mu.Unlock()
+		return fonts, nil
+	}
+	r.mu.Unlock()
+
+	set, err := r.fontsSet()
+	if err != nil {
+		return nil, fmt.Errorf("discovering fonts: %w", err)
+	}
+	bundled, err := r.listFamilies(ctx, r.cfg.FontDir)
+	if err != nil {
+		return nil, fmt.Errorf("discovering bundled fonts: %w", err)
+	}
+	seen := make(map[string]struct{}, len(bundled))
+	fonts := make([]domain.FontFamily, 0, len(bundled))
+	for _, family := range bundled {
+		if family == "" {
+			continue
+		}
+		if _, ok := seen[family]; ok {
+			continue
+		}
+		seen[family] = struct{}{}
+		fonts = append(fonts, domain.FontFamily{Family: family, Source: domain.FontBundled})
+	}
+	if set.customDir != "" {
+		custom, err := r.listFamilies(ctx, set.customDir)
+		if err != nil {
+			return nil, fmt.Errorf("discovering custom fonts: %w", err)
+		}
+		for _, family := range custom {
+			if family == "" {
+				continue
+			}
+			if _, ok := seen[family]; ok {
+				continue
+			}
+			seen[family] = struct{}{}
+			fonts = append(fonts, domain.FontFamily{Family: family, Source: domain.FontCustom})
+		}
+	}
+	slices.SortFunc(fonts, func(a, b domain.FontFamily) int { return strings.Compare(a.Family, b.Family) })
+
+	r.mu.Lock()
+	if !r.fontsReady {
+		r.fonts, r.fontsReady = fonts, true
+	}
+	fonts = slices.Clone(r.fonts)
+	r.mu.Unlock()
+	return fonts, nil
+}
+
+func (r *Renderer) listFamilies(ctx context.Context, dir string) ([]string, error) {
+	var out bytes.Buffer
+	if err := r.run(ctx, "", &out, "fonts", "--ignore-system-fonts", "--ignore-embedded-fonts", "--font-path", dir); err != nil {
+		return nil, err
+	}
+	var families []string
+	for line := range strings.Lines(out.String()) {
+		if family := strings.TrimSpace(line); family != "" {
+			families = append(families, family)
+		}
+	}
+	return families, nil
+}
+
+// fontsSet resolves and hashes the font directories once.
+func (r *Renderer) fontsSet() (fontSet, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.toolchain.FontFingerprint == "" {
-		sum, err := fontFingerprint(r.cfg.FontDir)
-		if err != nil {
-			return "", err
-		}
-		r.toolchain.FontFingerprint = sum
+	if r.fontSetOK {
+		return r.fontSet, nil
 	}
-	return r.toolchain.FontFingerprint, nil
+	set, err := resolveFontSet(r.cfg.FontDir, r.cfg.CustomFontDir)
+	if err != nil {
+		return fontSet{}, err
+	}
+	r.fontSet, r.fontSetOK = set, true
+	return set, nil
 }
 
 // run starts the helper and waits for it, mapping its failure to a category.

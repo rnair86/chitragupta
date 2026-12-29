@@ -237,9 +237,11 @@ type Store interface {
 	InTx(ctx context.Context, fn func(Tx) error) error
 }
 
-// Renderer compiles saved documents (design 7.3). A categorised failure is an *Error with
-// CodeRenderFailed.
+// Renderer compiles saved documents and discovers the fonts available to them (design 7.3). A
+// categorised render failure is an *Error with CodeRenderFailed. Fonts returns the families
+// available on the font path, sorted by family.
 type Renderer interface {
 	RenderPDF(ctx context.Context, in RenderInput) ([]byte, error)
 	Toolchain(ctx context.Context) (Toolchain, error)
+	Fonts(ctx context.Context) ([]FontFamily, error)
 }

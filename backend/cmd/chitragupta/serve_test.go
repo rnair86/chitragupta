@@ -139,3 +139,20 @@ func TestServeStartsWithoutARenderer(t *testing.T) {
 		t.Errorf("logs = %s", logs)
 	}
 }
+
+func TestServeWarmsFontDiscoveryAtStartup(t *testing.T) {
+	fonts := t.TempDir()
+	if err := os.WriteFile(filepath.Join(fonts, "Some.ttf"), []byte("font"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logs := serveOnce(t, "v0.1.0", map[string]string{
+		"APP_BASE_URL": "http://localhost", "LISTEN_ADDR": "127.0.0.1:0", "DATA_DIR": t.TempDir(), "GOMEMLIMIT": "off",
+		"ADMIN_USERNAME": "admin", "ADMIN_PASSWORD": "correct-horse-battery",
+		"BUNDLED_FONTS_DIR": fonts, "CUSTOM_FONTS_DIR": filepath.Join(t.TempDir(), "missing"),
+	})
+	for _, want := range []string{`"msg":"renderer ready"`, `"msg":"discovered fonts","count":2`} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("logs missing %s: %s", want, logs)
+		}
+	}
+}

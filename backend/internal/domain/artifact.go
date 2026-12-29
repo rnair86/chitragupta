@@ -26,6 +26,21 @@ type Toolchain struct {
 	FontFingerprint string
 }
 
+// FontSource says whether a font family comes from the bundled font directory or a custom one
+// (rest-routes.md section 11.2).
+type FontSource string
+
+const (
+	FontBundled FontSource = "bundled"
+	FontCustom  FontSource = "custom"
+)
+
+// FontFamily is one font family available to templates and the directory it came from.
+type FontFamily struct {
+	Family string     `json:"family"`
+	Source FontSource `json:"source" enum:"bundled,custom"`
+}
+
 // RenderCategory says why a render failed (render_document.v1 section 6).
 type RenderCategory string
 

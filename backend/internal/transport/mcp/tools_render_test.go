@@ -48,6 +48,10 @@ func (r *fakeRenderer) Toolchain(context.Context) (domain.Toolchain, error) {
 	return domain.Toolchain{TypstVersion: "0.15.1", FontFingerprint: "fp"}, nil
 }
 
+func (*fakeRenderer) Fonts(context.Context) ([]domain.FontFamily, error) {
+	return nil, nil
+}
+
 type exported struct {
 	DocumentID  string `json:"document_id"`
 	Version     int    `json:"version"`

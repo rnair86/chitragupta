@@ -96,8 +96,41 @@ func fakeHelper(mode string, args []string) int {
 		time.Sleep(time.Minute)
 	case "record":
 		return record(out, args)
+	case "fonts":
+		return fakeFonts(args, false)
+	case "fonts-error":
+		fmt.Fprintln(os.Stderr, "error: unknown font directory")
+		return 1
+	case "fonts-custom-error":
+		return fakeFonts(args, true)
 	default:
 		return fakeSignal(mode)
+	}
+	return 0
+}
+
+// fakeFonts stands in for `typst fonts`, answering by the name of the directory it is given.
+func fakeFonts(args []string, failCustom bool) int {
+	if !slices.Contains(args, "fonts") || !slices.Contains(args, "--ignore-system-fonts") ||
+		!slices.Contains(args, "--ignore-embedded-fonts") {
+		fmt.Fprintln(os.Stderr, "error: unexpected fonts arguments")
+		return 2
+	}
+	dir := ""
+	for i, arg := range args {
+		if arg == "--font-path" && i+1 < len(args) {
+			dir = args[i+1]
+		}
+	}
+	if failCustom && filepath.Base(dir) == "custom" {
+		fmt.Fprintln(os.Stderr, "error: unreadable custom font directory")
+		return 1
+	}
+	for _, family := range map[string][]string{
+		"bundled": {"Zeta Sans", "Shared Family", "Alpha Serif"},
+		"custom":  {"Custom Display", "Shared Family"},
+	}[filepath.Base(dir)] {
+		fmt.Println(family)
 	}
 	return 0
 }

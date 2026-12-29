@@ -32,6 +32,11 @@ func newRenderer(ctx context.Context, cfg typst.Config, logger *slog.Logger) (*t
 		logger.Warn("PDF rendering is unavailable", "error", err)
 	} else {
 		logger.Info("renderer ready", "typst_version", toolchain.TypstVersion, "font_fingerprint", toolchain.FontFingerprint)
+		if fonts, err := renderer.Fonts(ctx); err != nil {
+			logger.Warn("discovering fonts failed", "error", err)
+		} else {
+			logger.Info("discovered fonts", "count", len(fonts))
+		}
 	}
 	return renderer, nil
 }
