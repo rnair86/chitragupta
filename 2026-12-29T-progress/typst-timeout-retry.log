@@ -1,0 +1,5 @@
+--- FAIL: TestTimeoutKillsTheWholeTree (6.93s)
+    renderer_windows_test.go:22: the helper's child outlived the timeout
+FAIL
+FAIL	github.com/rnair86/chitragupta/backend/internal/adapters/typst	9.243s
+FAIL
