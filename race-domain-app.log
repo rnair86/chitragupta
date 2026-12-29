@@ -1,0 +1,2358 @@
+=== RUN   TestDisplayFlagsCheck
+=== RUN   TestDisplayFlagsCheck/nothing_sent
+=== RUN   TestDisplayFlagsCheck/compact_work
+=== RUN   TestDisplayFlagsCheck/full_volunteer
+=== RUN   TestDisplayFlagsCheck/featured_skill
+=== RUN   TestDisplayFlagsCheck/style_on_a_skill
+=== RUN   TestDisplayFlagsCheck/featured_false_on_work
+=== RUN   TestDisplayFlagsCheck/unknown_style
+=== RUN   TestDisplayFlagsCheck/empty_style
+--- PASS: TestDisplayFlagsCheck (0.00s)
+    --- PASS: TestDisplayFlagsCheck/nothing_sent (0.00s)
+    --- PASS: TestDisplayFlagsCheck/compact_work (0.00s)
+    --- PASS: TestDisplayFlagsCheck/full_volunteer (0.00s)
+    --- PASS: TestDisplayFlagsCheck/featured_skill (0.00s)
+    --- PASS: TestDisplayFlagsCheck/style_on_a_skill (0.00s)
+    --- PASS: TestDisplayFlagsCheck/featured_false_on_work (0.00s)
+    --- PASS: TestDisplayFlagsCheck/unknown_style (0.00s)
+    --- PASS: TestDisplayFlagsCheck/empty_style (0.00s)
+=== RUN   TestDisplayFlagsApplyKeepsWhatWasLeftOut
+--- PASS: TestDisplayFlagsApplyKeepsWhatWasLeftOut (0.00s)
+=== RUN   TestDecodeTypedViewWork
+--- PASS: TestDecodeTypedViewWork (0.00s)
+=== RUN   TestDecodeTypedViewEachHandWrittenType
+--- PASS: TestDecodeTypedViewEachHandWrittenType (0.00s)
+=== RUN   TestDecodeTypedViewRejectsDataOutsideTheType
+--- PASS: TestDecodeTypedViewRejectsDataOutsideTheType (0.00s)
+=== RUN   TestDecodeTypedViewSkipsDefinitionOnlyTypes
+--- PASS: TestDecodeTypedViewSkipsDefinitionOnlyTypes (0.00s)
+=== RUN   TestValidateEntryDataNormalizesWork
+--- PASS: TestValidateEntryDataNormalizesWork (0.00s)
+=== RUN   TestValidateEntryDataKeepsListOrder
+--- PASS: TestValidateEntryDataKeepsListOrder (0.00s)
+=== RUN   TestValidateEntryDataDropsEmptyList
+--- PASS: TestValidateEntryDataDropsEmptyList (0.00s)
+=== RUN   TestValidateEntryDataTreatsAnyEmptyValueAsAbsent
+--- PASS: TestValidateEntryDataTreatsAnyEmptyValueAsAbsent (0.00s)
+=== RUN   TestValidateEntryDataTreatsBlankListAsAbsent
+--- PASS: TestValidateEntryDataTreatsBlankListAsAbsent (0.00s)
+=== RUN   TestValidateEntryDataTreatsEmptyCustomAsAbsent
+--- PASS: TestValidateEntryDataTreatsEmptyCustomAsAbsent (0.00s)
+=== RUN   TestValidateEntryDataRequiresFieldSentEmptyInAnyShape
+--- PASS: TestValidateEntryDataRequiresFieldSentEmptyInAnyShape (0.00s)
+=== RUN   TestValidateEntryDataAcceptsPartialDates
+--- PASS: TestValidateEntryDataAcceptsPartialDates (0.00s)
+=== RUN   TestValidateEntryDataRejects
+=== RUN   TestValidateEntryDataRejects/unknown_key
+=== RUN   TestValidateEntryDataRejects/unknown_key_before_bad_value
+=== RUN   TestValidateEntryDataRejects/missing_required
+=== RUN   TestValidateEntryDataRejects/blank_required
+=== RUN   TestValidateEntryDataRejects/text_wrong_type
+=== RUN   TestValidateEntryDataRejects/text_multi-line
+=== RUN   TestValidateEntryDataRejects/text_too_long
+=== RUN   TestValidateEntryDataRejects/longtext_too_long
+=== RUN   TestValidateEntryDataRejects/impossible_day
+=== RUN   TestValidateEntryDataRejects/month_13
+=== RUN   TestValidateEntryDataRejects/two-digit_year
+=== RUN   TestValidateEntryDataRejects/full_timestamp
+=== RUN   TestValidateEntryDataRejects/single-digit_month
+=== RUN   TestValidateEntryDataRejects/bad_enum
+=== RUN   TestValidateEntryDataRejects/relative_url
+=== RUN   TestValidateEntryDataRejects/ftp_url
+=== RUN   TestValidateEntryDataRejects/list_not_array
+=== RUN   TestValidateEntryDataRejects/list_blank_item
+=== RUN   TestValidateEntryDataRejects/list_number_item
+=== RUN   TestValidateEntryDataRejects/highlights_not_array
+=== RUN   TestValidateEntryDataRejects/highlight_blank_text
+=== RUN   TestValidateEntryDataRejects/highlight_unknown_key
+=== RUN   TestValidateEntryDataRejects/highlight_bad_id
+=== RUN   TestValidateEntryDataRejects/highlight_repeated_id
+=== RUN   TestValidateEntryDataRejects/custom_not_object
+=== RUN   TestValidateEntryDataRejects/custom_huge_integer
+--- PASS: TestValidateEntryDataRejects (0.01s)
+    --- PASS: TestValidateEntryDataRejects/unknown_key (0.00s)
+    --- PASS: TestValidateEntryDataRejects/unknown_key_before_bad_value (0.00s)
+    --- PASS: TestValidateEntryDataRejects/missing_required (0.00s)
+    --- PASS: TestValidateEntryDataRejects/blank_required (0.00s)
+    --- PASS: TestValidateEntryDataRejects/text_wrong_type (0.00s)
+    --- PASS: TestValidateEntryDataRejects/text_multi-line (0.00s)
+    --- PASS: TestValidateEntryDataRejects/text_too_long (0.00s)
+    --- PASS: TestValidateEntryDataRejects/longtext_too_long (0.00s)
+    --- PASS: TestValidateEntryDataRejects/impossible_day (0.00s)
+    --- PASS: TestValidateEntryDataRejects/month_13 (0.00s)
+    --- PASS: TestValidateEntryDataRejects/two-digit_year (0.00s)
+    --- PASS: TestValidateEntryDataRejects/full_timestamp (0.00s)
+    --- PASS: TestValidateEntryDataRejects/single-digit_month (0.00s)
+    --- PASS: TestValidateEntryDataRejects/bad_enum (0.00s)
+    --- PASS: TestValidateEntryDataRejects/relative_url (0.00s)
+    --- PASS: TestValidateEntryDataRejects/ftp_url (0.00s)
+    --- PASS: TestValidateEntryDataRejects/list_not_array (0.00s)
+    --- PASS: TestValidateEntryDataRejects/list_blank_item (0.00s)
+    --- PASS: TestValidateEntryDataRejects/list_number_item (0.00s)
+    --- PASS: TestValidateEntryDataRejects/highlights_not_array (0.00s)
+    --- PASS: TestValidateEntryDataRejects/highlight_blank_text (0.00s)
+    --- PASS: TestValidateEntryDataRejects/highlight_unknown_key (0.00s)
+    --- PASS: TestValidateEntryDataRejects/highlight_bad_id (0.00s)
+    --- PASS: TestValidateEntryDataRejects/highlight_repeated_id (0.00s)
+    --- PASS: TestValidateEntryDataRejects/custom_not_object (0.00s)
+    --- PASS: TestValidateEntryDataRejects/custom_huge_integer (0.00s)
+=== RUN   TestValidateEntryDataLimitsListLength
+--- PASS: TestValidateEntryDataLimitsListLength (0.00s)
+=== RUN   TestValidateEntryDataRejectsUnknownType
+--- PASS: TestValidateEntryDataRejectsUnknownType (0.00s)
+=== RUN   TestValidateEntryDataRejectsValuesOfTheWrongShape
+=== RUN   TestValidateEntryDataRejectsValuesOfTheWrongShape/long_text_as_a_number
+=== RUN   TestValidateEntryDataRejectsValuesOfTheWrongShape/date_as_a_number
+=== RUN   TestValidateEntryDataRejectsValuesOfTheWrongShape/date_of_an_impossible_length
+=== RUN   TestValidateEntryDataRejectsValuesOfTheWrongShape/URL_as_a_number
+=== RUN   TestValidateEntryDataRejectsValuesOfTheWrongShape/enum_as_a_number
+=== RUN   TestValidateEntryDataRejectsValuesOfTheWrongShape/highlight_as_text
+=== RUN   TestValidateEntryDataRejectsValuesOfTheWrongShape/highlight_ID_as_a_number
+=== RUN   TestValidateEntryDataRejectsValuesOfTheWrongShape/highlight_text_as_a_number
+=== RUN   TestValidateEntryDataRejectsValuesOfTheWrongShape/custom_number_out_of_range
+=== RUN   TestValidateEntryDataRejectsValuesOfTheWrongShape/custom_number_out_of_range_in_a_list
+--- PASS: TestValidateEntryDataRejectsValuesOfTheWrongShape (0.00s)
+    --- PASS: TestValidateEntryDataRejectsValuesOfTheWrongShape/long_text_as_a_number (0.00s)
+    --- PASS: TestValidateEntryDataRejectsValuesOfTheWrongShape/date_as_a_number (0.00s)
+    --- PASS: TestValidateEntryDataRejectsValuesOfTheWrongShape/date_of_an_impossible_length (0.00s)
+    --- PASS: TestValidateEntryDataRejectsValuesOfTheWrongShape/URL_as_a_number (0.00s)
+    --- PASS: TestValidateEntryDataRejectsValuesOfTheWrongShape/enum_as_a_number (0.00s)
+    --- PASS: TestValidateEntryDataRejectsValuesOfTheWrongShape/highlight_as_text (0.00s)
+    --- PASS: TestValidateEntryDataRejectsValuesOfTheWrongShape/highlight_ID_as_a_number (0.00s)
+    --- PASS: TestValidateEntryDataRejectsValuesOfTheWrongShape/highlight_text_as_a_number (0.00s)
+    --- PASS: TestValidateEntryDataRejectsValuesOfTheWrongShape/custom_number_out_of_range (0.00s)
+    --- PASS: TestValidateEntryDataRejectsValuesOfTheWrongShape/custom_number_out_of_range_in_a_list (0.00s)
+=== RUN   TestValidateEntryDataKeepsAnAbsoluteURL
+--- PASS: TestValidateEntryDataKeepsAnAbsoluteURL (0.00s)
+=== RUN   TestCheckCustomNumbersRejectsATokenThatIsNotANumber
+--- PASS: TestCheckCustomNumbersRejectsATokenThatIsNotANumber (0.00s)
+=== RUN   TestValidateEntryDataRejectsALetterInADate
+--- PASS: TestValidateEntryDataRejectsALetterInADate (0.00s)
+=== RUN   TestDetailKeepsZeroValues
+--- PASS: TestDetailKeepsZeroValues (0.00s)
+=== RUN   TestCodedErrorSurvivesWrapping
+--- PASS: TestCodedErrorSurvivesWrapping (0.00s)
+=== RUN   TestSentinelsAreDistinct
+--- PASS: TestSentinelsAreDistinct (0.00s)
+=== RUN   TestNewIDIsSortableUUIDv7
+--- PASS: TestNewIDIsSortableUUIDv7 (0.00s)
+=== RUN   TestBracketIndexes
+--- PASS: TestBracketIndexes (0.00s)
+=== RUN   TestAtBatchIndex
+--- PASS: TestAtBatchIndex (0.00s)
+=== RUN   TestAtBatchIndexLeavesOtherErrorsAlone
+--- PASS: TestAtBatchIndexLeavesOtherErrorsAlone (0.00s)
+=== RUN   TestCheckOverridePairing
+--- PASS: TestCheckOverridePairing (0.00s)
+=== RUN   TestMergeHighlights
+=== RUN   TestMergeHighlights/removal_with_a_partial_list_never_reorders
+=== RUN   TestMergeHighlights/every_highlight_removed
+=== RUN   TestMergeHighlights/all_removed_and_replaced
+=== RUN   TestMergeHighlights/text_update
+=== RUN   TestMergeHighlights/partial_list_and_new
+=== RUN   TestMergeHighlights/nothing_sent
+=== RUN   TestMergeHighlights/partial_list_never_reorders
+=== RUN   TestMergeHighlights/new_ones_keep_request_order
+=== RUN   TestMergeHighlights/full_list_reorders
+=== RUN   TestMergeHighlights/full_list_of_survivors_places_new
+=== RUN   TestMergeHighlights/removal_only
+=== RUN   TestMergeHighlights/removal_with_a_partial_list
+--- PASS: TestMergeHighlights (0.00s)
+    --- PASS: TestMergeHighlights/removal_with_a_partial_list_never_reorders (0.00s)
+    --- PASS: TestMergeHighlights/every_highlight_removed (0.00s)
+    --- PASS: TestMergeHighlights/all_removed_and_replaced (0.00s)
+    --- PASS: TestMergeHighlights/text_update (0.00s)
+    --- PASS: TestMergeHighlights/partial_list_and_new (0.00s)
+    --- PASS: TestMergeHighlights/nothing_sent (0.00s)
+    --- PASS: TestMergeHighlights/partial_list_never_reorders (0.00s)
+    --- PASS: TestMergeHighlights/new_ones_keep_request_order (0.00s)
+    --- PASS: TestMergeHighlights/full_list_reorders (0.00s)
+    --- PASS: TestMergeHighlights/full_list_of_survivors_places_new (0.00s)
+    --- PASS: TestMergeHighlights/removal_only (0.00s)
+    --- PASS: TestMergeHighlights/removal_with_a_partial_list (0.00s)
+=== RUN   TestDefaultSectionsOrderAndTypes
+--- PASS: TestDefaultSectionsOrderAndTypes (0.00s)
+=== RUN   TestFieldDefinitionsCoverAllElevenEntryTypes
+--- PASS: TestFieldDefinitionsCoverAllElevenEntryTypes (0.00s)
+=== RUN   TestHandWrittenEntryStructsMatchFieldDefinitions
+--- PASS: TestHandWrittenEntryStructsMatchFieldDefinitions (0.00s)
+=== RUN   TestNewDefaultSectionsForUserOwnsTenFreshSections
+--- PASS: TestNewDefaultSectionsForUserOwnsTenFreshSections (0.00s)
+=== RUN   TestDefaultSectionsReturnsACopy
+--- PASS: TestDefaultSectionsReturnsACopy (0.00s)
+=== RUN   TestParseEntryWrite
+--- PASS: TestParseEntryWrite (0.00s)
+=== RUN   TestParseEntryWriteFailures
+=== RUN   TestParseEntryWriteFailures/not_an_object
+=== RUN   TestParseEntryWriteFailures/null
+=== RUN   TestParseEntryWriteFailures/not_JSON
+=== RUN   TestParseEntryWriteFailures/trailing_data
+=== RUN   TestParseEntryWriteFailures/duplicate_key
+=== RUN   TestParseEntryWriteFailures/duplicate_nested_key
+=== RUN   TestParseEntryWriteFailures/no_schema_version
+=== RUN   TestParseEntryWriteFailures/string_schema_version
+=== RUN   TestParseEntryWriteFailures/later_schema_version_wins_over_everything
+=== RUN   TestParseEntryWriteFailures/unknown_keys_in_byte_order
+=== RUN   TestParseEntryWriteFailures/empty_key
+=== RUN   TestParseEntryWriteFailures/unknown_before_update
+=== RUN   TestParseEntryWriteFailures/empty_key_value
+=== RUN   TestParseEntryWriteFailures/key_with_a_space
+=== RUN   TestParseEntryWriteFailures/key_too_long
+=== RUN   TestParseEntryWriteFailures/key_not_text
+=== RUN   TestParseEntryWriteFailures/null_key
+=== RUN   TestParseEntryWriteFailures/expected_version
+=== RUN   TestParseEntryWriteFailures/section_ref_is_for_batches
+=== RUN   TestParseEntryWriteFailures/removed_highlights
+=== RUN   TestParseEntryWriteFailures/no_section
+=== RUN   TestParseEntryWriteFailures/section_not_a_uuid
+=== RUN   TestParseEntryWriteFailures/no_data
+=== RUN   TestParseEntryWriteFailures/null_data
+=== RUN   TestParseEntryWriteFailures/display_style_not_text
+=== RUN   TestParseEntryWriteFailures/unknown_display_style
+=== RUN   TestParseEntryWriteFailures/featured_not_a_boolean
+--- PASS: TestParseEntryWriteFailures (0.01s)
+    --- PASS: TestParseEntryWriteFailures/not_an_object (0.00s)
+    --- PASS: TestParseEntryWriteFailures/null (0.00s)
+    --- PASS: TestParseEntryWriteFailures/not_JSON (0.00s)
+    --- PASS: TestParseEntryWriteFailures/trailing_data (0.00s)
+    --- PASS: TestParseEntryWriteFailures/duplicate_key (0.00s)
+    --- PASS: TestParseEntryWriteFailures/duplicate_nested_key (0.00s)
+    --- PASS: TestParseEntryWriteFailures/no_schema_version (0.00s)
+    --- PASS: TestParseEntryWriteFailures/string_schema_version (0.00s)
+    --- PASS: TestParseEntryWriteFailures/later_schema_version_wins_over_everything (0.00s)
+    --- PASS: TestParseEntryWriteFailures/unknown_keys_in_byte_order (0.00s)
+    --- PASS: TestParseEntryWriteFailures/empty_key (0.00s)
+    --- PASS: TestParseEntryWriteFailures/unknown_before_update (0.00s)
+    --- PASS: TestParseEntryWriteFailures/empty_key_value (0.00s)
+    --- PASS: TestParseEntryWriteFailures/key_with_a_space (0.00s)
+    --- PASS: TestParseEntryWriteFailures/key_too_long (0.00s)
+    --- PASS: TestParseEntryWriteFailures/key_not_text (0.00s)
+    --- PASS: TestParseEntryWriteFailures/null_key (0.00s)
+    --- PASS: TestParseEntryWriteFailures/expected_version (0.00s)
+    --- PASS: TestParseEntryWriteFailures/section_ref_is_for_batches (0.00s)
+    --- PASS: TestParseEntryWriteFailures/removed_highlights (0.00s)
+    --- PASS: TestParseEntryWriteFailures/no_section (0.00s)
+    --- PASS: TestParseEntryWriteFailures/section_not_a_uuid (0.00s)
+    --- PASS: TestParseEntryWriteFailures/no_data (0.00s)
+    --- PASS: TestParseEntryWriteFailures/null_data (0.00s)
+    --- PASS: TestParseEntryWriteFailures/display_style_not_text (0.00s)
+    --- PASS: TestParseEntryWriteFailures/unknown_display_style (0.00s)
+    --- PASS: TestParseEntryWriteFailures/featured_not_a_boolean (0.00s)
+=== RUN   TestParseEntryWriteIdempotencyKey
+--- PASS: TestParseEntryWriteIdempotencyKey (0.00s)
+=== RUN   TestParseEntryWriteLeavesAnUnhashableNumberToDataValidation
+--- PASS: TestParseEntryWriteLeavesAnUnhashableNumberToDataValidation (0.00s)
+=== RUN   TestParseEntryWriteUpdate
+--- PASS: TestParseEntryWriteUpdate (0.00s)
+=== RUN   TestParseEntryWriteUpdateFailures
+=== RUN   TestParseEntryWriteUpdateFailures/entry_id_not_a_uuid
+=== RUN   TestParseEntryWriteUpdateFailures/no_expected_version
+=== RUN   TestParseEntryWriteUpdateFailures/version_zero
+=== RUN   TestParseEntryWriteUpdateFailures/removals_no_list
+=== RUN   TestParseEntryWriteUpdateFailures/101_removals
+=== RUN   TestParseEntryWriteUpdateFailures/sent_twice
+=== RUN   TestParseEntryWriteUpdateFailures/sent_and_removed
+=== RUN   TestParseEntryWriteUpdateFailures/no_data
+=== RUN   TestParseEntryWriteUpdateFailures/section_id
+=== RUN   TestParseEntryWriteUpdateFailures/removal_no_uuid
+=== RUN   TestParseEntryWriteUpdateFailures/removed_twice
+--- PASS: TestParseEntryWriteUpdateFailures (0.01s)
+    --- PASS: TestParseEntryWriteUpdateFailures/entry_id_not_a_uuid (0.00s)
+    --- PASS: TestParseEntryWriteUpdateFailures/no_expected_version (0.00s)
+    --- PASS: TestParseEntryWriteUpdateFailures/version_zero (0.00s)
+    --- PASS: TestParseEntryWriteUpdateFailures/removals_no_list (0.00s)
+    --- PASS: TestParseEntryWriteUpdateFailures/101_removals (0.00s)
+    --- PASS: TestParseEntryWriteUpdateFailures/sent_twice (0.00s)
+    --- PASS: TestParseEntryWriteUpdateFailures/sent_and_removed (0.00s)
+    --- PASS: TestParseEntryWriteUpdateFailures/no_data (0.00s)
+    --- PASS: TestParseEntryWriteUpdateFailures/section_id (0.00s)
+    --- PASS: TestParseEntryWriteUpdateFailures/removal_no_uuid (0.00s)
+    --- PASS: TestParseEntryWriteUpdateFailures/removed_twice (0.00s)
+=== RUN   TestParseEntryWriteLeavesCreateHighlightsToLaterSteps
+--- PASS: TestParseEntryWriteLeavesCreateHighlightsToLaterSteps (0.00s)
+=== RUN   TestParseEntryWriteUpdateHighlights
+=== RUN   TestParseEntryWriteUpdateHighlights/compact_id
+=== RUN   TestParseEntryWriteUpdateHighlights/braced_id
+=== RUN   TestParseEntryWriteUpdateHighlights/urn_id
+=== RUN   TestParseEntryWriteUpdateHighlights/not_an_id
+=== RUN   TestParseEntryWriteUpdateHighlights/number_id
+=== RUN   TestParseEntryWriteUpdateHighlights/101_items
+--- PASS: TestParseEntryWriteUpdateHighlights (0.02s)
+    --- PASS: TestParseEntryWriteUpdateHighlights/compact_id (0.00s)
+    --- PASS: TestParseEntryWriteUpdateHighlights/braced_id (0.00s)
+    --- PASS: TestParseEntryWriteUpdateHighlights/urn_id (0.00s)
+    --- PASS: TestParseEntryWriteUpdateHighlights/not_an_id (0.00s)
+    --- PASS: TestParseEntryWriteUpdateHighlights/number_id (0.00s)
+    --- PASS: TestParseEntryWriteUpdateHighlights/101_items (0.00s)
+=== RUN   TestCheckSchemaVersionUsesTheCallersVersion
+--- PASS: TestCheckSchemaVersionUsesTheCallersVersion (0.00s)
+=== RUN   TestParseBatchWrite
+--- PASS: TestParseBatchWrite (0.00s)
+=== RUN   TestParseBatchWriteCapsEntriesAt200
+--- PASS: TestParseBatchWriteCapsEntriesAt200 (0.02s)
+=== RUN   TestParseBatchWriteFailures
+=== RUN   TestParseBatchWriteFailures/entries_object
+=== RUN   TestParseBatchWriteFailures/shape_before_duplicates
+=== RUN   TestParseBatchWriteFailures/null_entries
+=== RUN   TestParseBatchWriteFailures/update_with_section
+=== RUN   TestParseBatchWriteFailures/no_data
+=== RUN   TestParseBatchWriteFailures/highlight_id_not_a_uuid
+=== RUN   TestParseBatchWriteFailures/highlight_removed_twice
+=== RUN   TestParseBatchWriteFailures/later_schema
+=== RUN   TestParseBatchWriteFailures/basics
+=== RUN   TestParseBatchWriteFailures/bad_key
+=== RUN   TestParseBatchWriteFailures/no_entries
+=== RUN   TestParseBatchWriteFailures/empty_entries
+=== RUN   TestParseBatchWriteFailures/create_with_version
+=== RUN   TestParseBatchWriteFailures/same_entry_twice
+=== RUN   TestParseBatchWriteFailures/a_single-entry_key
+=== RUN   TestParseBatchWriteFailures/item_not_an_object
+=== RUN   TestParseBatchWriteFailures/envelope_key_inside
+=== RUN   TestParseBatchWriteFailures/empty_item_key
+=== RUN   TestParseBatchWriteFailures/removal_not_a_uuid
+=== RUN   TestParseBatchWriteFailures/first_bad_item_only
+=== RUN   TestParseBatchWriteFailures/not_an_object
+--- PASS: TestParseBatchWriteFailures (0.01s)
+    --- PASS: TestParseBatchWriteFailures/entries_object (0.00s)
+    --- PASS: TestParseBatchWriteFailures/shape_before_duplicates (0.00s)
+    --- PASS: TestParseBatchWriteFailures/null_entries (0.00s)
+    --- PASS: TestParseBatchWriteFailures/update_with_section (0.00s)
+    --- PASS: TestParseBatchWriteFailures/no_data (0.00s)
+    --- PASS: TestParseBatchWriteFailures/highlight_id_not_a_uuid (0.00s)
+    --- PASS: TestParseBatchWriteFailures/highlight_removed_twice (0.00s)
+    --- PASS: TestParseBatchWriteFailures/later_schema (0.00s)
+    --- PASS: TestParseBatchWriteFailures/basics (0.00s)
+    --- PASS: TestParseBatchWriteFailures/bad_key (0.00s)
+    --- PASS: TestParseBatchWriteFailures/no_entries (0.00s)
+    --- PASS: TestParseBatchWriteFailures/empty_entries (0.00s)
+    --- PASS: TestParseBatchWriteFailures/create_with_version (0.00s)
+    --- PASS: TestParseBatchWriteFailures/same_entry_twice (0.00s)
+    --- PASS: TestParseBatchWriteFailures/a_single-entry_key (0.00s)
+    --- PASS: TestParseBatchWriteFailures/item_not_an_object (0.00s)
+    --- PASS: TestParseBatchWriteFailures/envelope_key_inside (0.00s)
+    --- PASS: TestParseBatchWriteFailures/empty_item_key (0.00s)
+    --- PASS: TestParseBatchWriteFailures/removal_not_a_uuid (0.00s)
+    --- PASS: TestParseBatchWriteFailures/first_bad_item_only (0.00s)
+    --- PASS: TestParseBatchWriteFailures/not_an_object (0.00s)
+=== RUN   TestParseBatchWriteIdempotencyKey
+--- PASS: TestParseBatchWriteIdempotencyKey (0.00s)
+=== RUN   TestParseBatchWriteSections
+--- PASS: TestParseBatchWriteSections (0.00s)
+=== RUN   TestParseBatchWriteSectionFailures
+=== RUN   TestParseBatchWriteSectionFailures/no_title
+=== RUN   TestParseBatchWriteSectionFailures/long_ref
+=== RUN   TestParseBatchWriteSectionFailures/spaced_ref
+=== RUN   TestParseBatchWriteSectionFailures/both_lists_empty
+=== RUN   TestParseBatchWriteSectionFailures/version_zero
+=== RUN   TestParseBatchWriteSectionFailures/two_line_title
+=== RUN   TestParseBatchWriteSectionFailures/long_title
+=== RUN   TestParseBatchWriteSectionFailures/same_ref_twice
+=== RUN   TestParseBatchWriteSectionFailures/undeclared_ref
+=== RUN   TestParseBatchWriteSectionFailures/sections_object
+=== RUN   TestParseBatchWriteSectionFailures/ref_not_text
+=== RUN   TestParseBatchWriteSectionFailures/update_with_ref
+=== RUN   TestParseBatchWriteSectionFailures/both_ids
+=== RUN   TestParseBatchWriteSectionFailures/empty_ref
+=== RUN   TestParseBatchWriteSectionFailures/shape_before_duplicates
+=== RUN   TestParseBatchWriteSectionFailures/51_sections
+=== RUN   TestParseBatchWriteSectionFailures/neither_id
+=== RUN   TestParseBatchWriteSectionFailures/blank_title
+=== RUN   TestParseBatchWriteSectionFailures/both_targets
+=== RUN   TestParseBatchWriteSectionFailures/create_with_version
+=== RUN   TestParseBatchWriteSectionFailures/section_id_not_uuid
+=== RUN   TestParseBatchWriteSectionFailures/title_not_text
+=== RUN   TestParseBatchWriteSectionFailures/ref_with_no_create
+=== RUN   TestParseBatchWriteSectionFailures/null_sections
+=== RUN   TestParseBatchWriteSectionFailures/unknown_key
+=== RUN   TestParseBatchWriteSectionFailures/item_not_an_object
+=== RUN   TestParseBatchWriteSectionFailures/bad_section_ref
+=== RUN   TestParseBatchWriteSectionFailures/same_section_twice
+=== RUN   TestParseBatchWriteSectionFailures/rename_no_version
+--- PASS: TestParseBatchWriteSectionFailures (0.02s)
+    --- PASS: TestParseBatchWriteSectionFailures/no_title (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/long_ref (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/spaced_ref (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/both_lists_empty (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/version_zero (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/two_line_title (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/long_title (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/same_ref_twice (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/undeclared_ref (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/sections_object (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/ref_not_text (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/update_with_ref (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/both_ids (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/empty_ref (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/shape_before_duplicates (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/51_sections (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/neither_id (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/blank_title (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/both_targets (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/create_with_version (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/section_id_not_uuid (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/title_not_text (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/ref_with_no_create (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/null_sections (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/unknown_key (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/item_not_an_object (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/bad_section_ref (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/same_section_twice (0.00s)
+    --- PASS: TestParseBatchWriteSectionFailures/rename_no_version (0.00s)
+=== RUN   TestBatchWriteResultJSON
+--- PASS: TestBatchWriteResultJSON (0.00s)
+=== RUN   TestSectionResultJSON
+--- PASS: TestSectionResultJSON (0.00s)
+=== RUN   TestParseBatchWriteBasics
+--- PASS: TestParseBatchWriteBasics (0.00s)
+=== RUN   TestParseBatchWriteBasicsShapeFailures
+=== RUN   TestParseBatchWriteBasicsShapeFailures/variant_id_type
+=== RUN   TestParseBatchWriteBasicsShapeFailures/variant_id_spaces
+=== RUN   TestParseBatchWriteBasicsShapeFailures/no_custom
+=== RUN   TestParseBatchWriteBasicsShapeFailures/name_type
+=== RUN   TestParseBatchWriteBasicsShapeFailures/no_location
+=== RUN   TestParseBatchWriteBasicsShapeFailures/link_without_url
+=== RUN   TestParseBatchWriteBasicsShapeFailures/variant_id_blank
+=== RUN   TestParseBatchWriteBasicsShapeFailures/not_an_object
+=== RUN   TestParseBatchWriteBasicsShapeFailures/variant_no_summary
+=== RUN   TestParseBatchWriteBasicsShapeFailures/variant_id_form
+=== RUN   TestParseBatchWriteBasicsShapeFailures/variant_id_padded
+=== RUN   TestParseBatchWriteBasicsShapeFailures/custom_type
+=== RUN   TestParseBatchWriteBasicsShapeFailures/null
+=== RUN   TestParseBatchWriteBasicsShapeFailures/unknown_key
+=== RUN   TestParseBatchWriteBasicsShapeFailures/no_version
+=== RUN   TestParseBatchWriteBasicsShapeFailures/negative_version
+=== RUN   TestParseBatchWriteBasicsShapeFailures/location_key
+=== RUN   TestParseBatchWriteBasicsShapeFailures/location_value
+=== RUN   TestParseBatchWriteBasicsShapeFailures/links_type
+=== RUN   TestParseBatchWriteBasicsShapeFailures/variant_key
+=== RUN   TestParseBatchWriteBasicsShapeFailures/no_variants
+=== RUN   TestParseBatchWriteBasicsShapeFailures/fraction_version
+=== RUN   TestParseBatchWriteBasicsShapeFailures/no_name
+=== RUN   TestParseBatchWriteBasicsShapeFailures/link_type
+=== RUN   TestParseBatchWriteBasicsShapeFailures/variant_type
+--- PASS: TestParseBatchWriteBasicsShapeFailures (0.02s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/variant_id_type (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/variant_id_spaces (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/no_custom (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/name_type (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/no_location (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/link_without_url (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/variant_id_blank (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/not_an_object (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/variant_no_summary (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/variant_id_form (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/variant_id_padded (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/custom_type (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/null (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/unknown_key (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/no_version (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/negative_version (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/location_key (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/location_value (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/links_type (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/variant_key (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/no_variants (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/fraction_version (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/no_name (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/link_type (0.00s)
+    --- PASS: TestParseBatchWriteBasicsShapeFailures/variant_type (0.00s)
+=== RUN   TestParseBatchWriteBasicsNamesALeftOutObject
+--- PASS: TestParseBatchWriteBasicsNamesALeftOutObject (0.00s)
+=== RUN   TestAtBasics
+--- PASS: TestAtBasics (0.00s)
+=== RUN   TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges
+=== RUN   TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges/swap
+=== RUN   TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges/swap_before_a_gap_renumbers_the_third
+=== RUN   TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges/swap_of_a_tie
+=== RUN   TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges/unchanged
+=== RUN   TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges/unchanged_order_over_a_gap_writes_nothing
+=== RUN   TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges/empty_scope
+--- PASS: TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges (0.00s)
+    --- PASS: TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges/swap (0.00s)
+    --- PASS: TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges/swap_before_a_gap_renumbers_the_third (0.00s)
+    --- PASS: TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges/swap_of_a_tie (0.00s)
+    --- PASS: TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges/unchanged (0.00s)
+    --- PASS: TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges/unchanged_order_over_a_gap_writes_nothing (0.00s)
+    --- PASS: TestPlanReorderRenumbersOnlyRowsWhoseStoredValueChanges/empty_scope (0.00s)
+=== RUN   TestPlanReorderRefusals
+=== RUN   TestPlanReorderRefusals/ID_twice_in_order
+=== RUN   TestPlanReorderRefusals/ID_twice_in_moved
+=== RUN   TestPlanReorderRefusals/moved_ID_not_in_order
+=== RUN   TestPlanReorderRefusals/unknown_ID
+=== RUN   TestPlanReorderRefusals/unknown_ID_wins_over_a_missing_row
+=== RUN   TestPlanReorderRefusals/row_added_since_the_page_loaded
+=== RUN   TestPlanReorderRefusals/every_stale_version_is_listed
+=== RUN   TestPlanReorderRefusals/a_stale_version_wins_over_a_row_left_out
+=== RUN   TestPlanReorderRefusals/moved_row_left_out
+=== RUN   TestPlanReorderRefusals/renumbered_row_left_out
+=== RUN   TestPlanReorderRefusals/unchanged_order_over_a_gap_without_the_row
+--- PASS: TestPlanReorderRefusals (0.00s)
+    --- PASS: TestPlanReorderRefusals/ID_twice_in_order (0.00s)
+    --- PASS: TestPlanReorderRefusals/ID_twice_in_moved (0.00s)
+    --- PASS: TestPlanReorderRefusals/moved_ID_not_in_order (0.00s)
+    --- PASS: TestPlanReorderRefusals/unknown_ID (0.00s)
+    --- PASS: TestPlanReorderRefusals/unknown_ID_wins_over_a_missing_row (0.00s)
+    --- PASS: TestPlanReorderRefusals/row_added_since_the_page_loaded (0.00s)
+    --- PASS: TestPlanReorderRefusals/every_stale_version_is_listed (0.00s)
+    --- PASS: TestPlanReorderRefusals/a_stale_version_wins_over_a_row_left_out (0.00s)
+    --- PASS: TestPlanReorderRefusals/moved_row_left_out (0.00s)
+    --- PASS: TestPlanReorderRefusals/renumbered_row_left_out (0.00s)
+    --- PASS: TestPlanReorderRefusals/unchanged_order_over_a_gap_without_the_row (0.00s)
+=== RUN   TestPlanReorderChecksShapeBeforeReadingTheScope
+--- PASS: TestPlanReorderChecksShapeBeforeReadingTheScope (0.00s)
+=== RUN   TestSectionTitle
+=== RUN   TestSectionTitle/trimmed
+=== RUN   TestSectionTitle/one_character
+=== RUN   TestSectionTitle/200_characters,_not_bytes
+=== RUN   TestSectionTitle/outer_newline_is_trimmed
+=== RUN   TestSectionTitle/carriage_return
+=== RUN   TestSectionTitle/201_characters
+=== RUN   TestSectionTitle/empty
+=== RUN   TestSectionTitle/blank
+=== RUN   TestSectionTitle/two_lines
+--- PASS: TestSectionTitle (0.00s)
+    --- PASS: TestSectionTitle/trimmed (0.00s)
+    --- PASS: TestSectionTitle/one_character (0.00s)
+    --- PASS: TestSectionTitle/200_characters,_not_bytes (0.00s)
+    --- PASS: TestSectionTitle/outer_newline_is_trimmed (0.00s)
+    --- PASS: TestSectionTitle/carriage_return (0.00s)
+    --- PASS: TestSectionTitle/201_characters (0.00s)
+    --- PASS: TestSectionTitle/empty (0.00s)
+    --- PASS: TestSectionTitle/blank (0.00s)
+    --- PASS: TestSectionTitle/two_lines (0.00s)
+=== RUN   TestSectionSlug
+=== RUN   TestSectionSlug/words
+=== RUN   TestSectionSlug/runs_collapse_and_edges_trim
+=== RUN   TestSectionSlug/digits_stay
+=== RUN   TestSectionSlug/non-ASCII_is_outside_a-z0-9
+=== RUN   TestSectionSlug/only_ASCII_letters_lowercase
+=== RUN   TestSectionSlug/nothing_usable
+=== RUN   TestSectionSlug/cut_to_50
+=== RUN   TestSectionSlug/trim_again_after_the_cut
+=== RUN   TestSectionSlug/used_slug
+=== RUN   TestSectionSlug/next_free_suffix
+=== RUN   TestSectionSlug/gap_is_filled
+=== RUN   TestSectionSlug/empty_title_slug_suffixes
+=== RUN   TestSectionSlug/suffix_follows_the_50_cut
+--- PASS: TestSectionSlug (0.00s)
+    --- PASS: TestSectionSlug/words (0.00s)
+    --- PASS: TestSectionSlug/runs_collapse_and_edges_trim (0.00s)
+    --- PASS: TestSectionSlug/digits_stay (0.00s)
+    --- PASS: TestSectionSlug/non-ASCII_is_outside_a-z0-9 (0.00s)
+    --- PASS: TestSectionSlug/only_ASCII_letters_lowercase (0.00s)
+    --- PASS: TestSectionSlug/nothing_usable (0.00s)
+    --- PASS: TestSectionSlug/cut_to_50 (0.00s)
+    --- PASS: TestSectionSlug/trim_again_after_the_cut (0.00s)
+    --- PASS: TestSectionSlug/used_slug (0.00s)
+    --- PASS: TestSectionSlug/next_free_suffix (0.00s)
+    --- PASS: TestSectionSlug/gap_is_filled (0.00s)
+    --- PASS: TestSectionSlug/empty_title_slug_suffixes (0.00s)
+    --- PASS: TestSectionSlug/suffix_follows_the_50_cut (0.00s)
+=== RUN   TestSnapshotMatchesContractVector51
+--- PASS: TestSnapshotMatchesContractVector51 (0.00s)
+=== RUN   TestSnapshotReorderedHighlightsChangeTheHash
+--- PASS: TestSnapshotReorderedHighlightsChangeTheHash (0.00s)
+=== RUN   TestSnapshotIgnoresInputKeyOrder
+--- PASS: TestSnapshotIgnoresInputKeyOrder (0.00s)
+=== RUN   TestSnapshotExcludesMetadataAndTreatsClearedAsNeverSet
+--- PASS: TestSnapshotExcludesMetadataAndTreatsClearedAsNeverSet (0.00s)
+=== RUN   TestSnapshotEmptyProfile
+--- PASS: TestSnapshotEmptyProfile (0.00s)
+=== RUN   TestSnapshotCanonicalStringsKeysAndNumbers
+--- PASS: TestSnapshotCanonicalStringsKeysAndNumbers (0.00s)
+=== RUN   TestDecodeProfileSnapshotReadsVector
+--- PASS: TestDecodeProfileSnapshotReadsVector (0.00s)
+=== RUN   TestDecodeProfileSnapshotFillsAbsentKeys
+--- PASS: TestDecodeProfileSnapshotFillsAbsentKeys (0.00s)
+=== RUN   TestDecodeProfileSnapshotKeepsNumberTokens
+--- PASS: TestDecodeProfileSnapshotKeepsNumberTokens (0.00s)
+=== RUN   TestDecodeProfileSnapshotRejectsBadRows
+=== RUN   TestDecodeProfileSnapshotRejectsBadRows/unknown_version_both
+=== RUN   TestDecodeProfileSnapshotRejectsBadRows/missing_version
+=== RUN   TestDecodeProfileSnapshotRejectsBadRows/trailing_data
+=== RUN   TestDecodeProfileSnapshotRejectsBadRows/basics_missing
+=== RUN   TestDecodeProfileSnapshotRejectsBadRows/basics_null
+=== RUN   TestDecodeProfileSnapshotRejectsBadRows/sections_null
+=== RUN   TestDecodeProfileSnapshotRejectsBadRows/column_disagrees_with_json
+=== RUN   TestDecodeProfileSnapshotRejectsBadRows/json_field_disagrees
+=== RUN   TestDecodeProfileSnapshotRejectsBadRows/not_json
+=== RUN   TestDecodeProfileSnapshotRejectsBadRows/wrong_shape
+=== RUN   TestDecodeProfileSnapshotRejectsBadRows/sections_missing
+--- PASS: TestDecodeProfileSnapshotRejectsBadRows (0.00s)
+    --- PASS: TestDecodeProfileSnapshotRejectsBadRows/unknown_version_both (0.00s)
+    --- PASS: TestDecodeProfileSnapshotRejectsBadRows/missing_version (0.00s)
+    --- PASS: TestDecodeProfileSnapshotRejectsBadRows/trailing_data (0.00s)
+    --- PASS: TestDecodeProfileSnapshotRejectsBadRows/basics_missing (0.00s)
+    --- PASS: TestDecodeProfileSnapshotRejectsBadRows/basics_null (0.00s)
+    --- PASS: TestDecodeProfileSnapshotRejectsBadRows/sections_null (0.00s)
+    --- PASS: TestDecodeProfileSnapshotRejectsBadRows/column_disagrees_with_json (0.00s)
+    --- PASS: TestDecodeProfileSnapshotRejectsBadRows/json_field_disagrees (0.00s)
+    --- PASS: TestDecodeProfileSnapshotRejectsBadRows/not_json (0.00s)
+    --- PASS: TestDecodeProfileSnapshotRejectsBadRows/wrong_shape (0.00s)
+    --- PASS: TestDecodeProfileSnapshotRejectsBadRows/sections_missing (0.00s)
+=== RUN   TestCompareUTF16
+--- PASS: TestCompareUTF16 (0.00s)
+=== RUN   TestCanonicalEntryContentJSONWritesTheSnapshotForm
+--- PASS: TestCanonicalEntryContentJSONWritesTheSnapshotForm (0.00s)
+=== RUN   TestCanonicalContentOfNothingIsAnEmptyObject
+--- PASS: TestCanonicalContentOfNothingIsAnEmptyObject (0.00s)
+=== RUN   TestSnapshotRefusesValuesThatJSONCannotHold
+--- PASS: TestSnapshotRefusesValuesThatJSONCannotHold (0.00s)
+=== RUN   TestSnapshotOrdersTiesByIDAndKeepsAnEntryWithoutData
+--- PASS: TestSnapshotOrdersTiesByIDAndKeepsAnEntryWithoutData (0.00s)
+=== RUN   TestDecodeProfileSnapshotGivesASectionWithoutEntriesAnEmptyList
+--- PASS: TestDecodeProfileSnapshotGivesASectionWithoutEntriesAnEmptyList (0.00s)
+=== RUN   TestSameContentIgnoresOwnerAndVersionOnly
+--- PASS: TestSameContentIgnoresOwnerAndVersionOnly (0.00s)
+=== RUN   TestSnapshotOrdersEntriesWithOneSortOrderByID
+--- PASS: TestSnapshotOrdersEntriesWithOneSortOrderByID (0.00s)
+=== RUN   TestCanonicalThemeIgnoresFormatting
+--- PASS: TestCanonicalThemeIgnoresFormatting (0.00s)
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/duplicate_key
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/null_margin
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/margin_too_small
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/margin_too_large
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/size_too_small
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/not_json
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/not_an_object
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/unknown_paper
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/size_too_large
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/size_as_string
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/uppercase_color
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/color_with_newline
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/missing_grouping
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/version_2
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/unknown_key
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/missing_margin
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/short_color
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/font_not_bundled
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/font_in_other_case
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/grouping_as_integer
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/missing_colors
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/two_values
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/missing_version
+=== RUN   TestCanonicalThemeRejectsThemesOutsideTheContract/key_in_other_case
+--- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract (0.01s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/duplicate_key (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/null_margin (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/margin_too_small (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/margin_too_large (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/size_too_small (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/not_json (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/not_an_object (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/unknown_paper (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/size_too_large (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/size_as_string (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/uppercase_color (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/color_with_newline (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/missing_grouping (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/version_2 (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/unknown_key (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/missing_margin (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/short_color (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/font_not_bundled (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/font_in_other_case (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/grouping_as_integer (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/missing_colors (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/two_values (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/missing_version (0.00s)
+    --- PASS: TestCanonicalThemeRejectsThemesOutsideTheContract/key_in_other_case (0.00s)
+=== RUN   TestBundledFontFamiliesMatchTheFontLock
+--- PASS: TestBundledFontFamiliesMatchTheFontLock (0.01s)
+=== RUN   TestMergeThemeRefusesUnreadableJSON
+--- PASS: TestMergeThemeRefusesUnreadableJSON (0.00s)
+=== RUN   TestMergeThemeRefusesAResultWithoutItsSections
+--- PASS: TestMergeThemeRefusesAResultWithoutItsSections (0.00s)
+=== RUN   TestValidateUsername
+--- PASS: TestValidateUsername (0.00s)
+=== RUN   TestValidatePassword
+--- PASS: TestValidatePassword (0.00s)
+=== RUN   TestValidateRole
+--- PASS: TestValidateRole (0.00s)
+=== RUN   TestMergeVariants
+--- PASS: TestMergeVariants (0.00s)
+=== RUN   TestRetryErrorsCarryTheDelay
+--- PASS: TestRetryErrorsCarryTheDelay (0.00s)
+=== RUN   TestPreviewSupersededWrapsConflictOnDraftID
+--- PASS: TestPreviewSupersededWrapsConflictOnDraftID (0.00s)
+=== RUN   TestPreviewBusyCarriesTheDelay
+--- PASS: TestPreviewBusyCarriesTheDelay (0.00s)
+=== RUN   TestFontFamilyJSONAndSources
+--- PASS: TestFontFamilyJSONAndSources (0.00s)
+=== RUN   TestNewArtifactRecordsTheDigestSizeAndToolchain
+--- PASS: TestNewArtifactRecordsTheDigestSizeAndToolchain (0.00s)
+=== RUN   TestRenderFailedCarriesOnlyTheCategory
+--- PASS: TestRenderFailedCarriesOnlyTheCategory (0.00s)
+=== RUN   TestDownloadBusyAsksForARetryOfAtLeastASecond
+--- PASS: TestDownloadBusyAsksForARetryOfAtLeastASecond (0.00s)
+=== RUN   TestResolveBrowserDraftReorderOnlyKeepsCarriedTextByteForByte
+--- PASS: TestResolveBrowserDraftReorderOnlyKeepsCarriedTextByteForByte (0.01s)
+=== RUN   TestResolveBrowserDraftCarriesOverriddenContentAfterSourcesAreDeleted
+--- PASS: TestResolveBrowserDraftCarriesOverriddenContentAfterSourcesAreDeleted (0.01s)
+=== RUN   TestResolveBrowserDraftCreateMatchesFreezeResume
+--- PASS: TestResolveBrowserDraftCreateMatchesFreezeResume (0.01s)
+=== RUN   TestResolveBrowserDraftRefreshTakesLiveTextAndKeepsOverrides
+--- PASS: TestResolveBrowserDraftRefreshTakesLiveTextAndKeepsOverrides (0.01s)
+=== RUN   TestResolveBrowserDraftRefreshesOneUnitAtATime
+--- PASS: TestResolveBrowserDraftRefreshesOneUnitAtATime (0.01s)
+=== RUN   TestResolveBrowserDraftCarriedHighlightSelection
+--- PASS: TestResolveBrowserDraftCarriedHighlightSelection (0.01s)
+=== RUN   TestResolveBrowserDraftDropsDeletedHighlightsOnRefresh
+--- PASS: TestResolveBrowserDraftDropsDeletedHighlightsOnRefresh (0.01s)
+=== RUN   TestResolveBrowserDraftProfileReorderDoesNotConflict
+--- PASS: TestResolveBrowserDraftProfileReorderDoesNotConflict (0.00s)
+=== RUN   TestResolveBrowserDraftRefreshesAMovedEntryInPlace
+--- PASS: TestResolveBrowserDraftRefreshesAMovedEntryInPlace (0.01s)
+=== RUN   TestResolveBrowserDraftCollectsEverySourceConflict
+--- PASS: TestResolveBrowserDraftCollectsEverySourceConflict (0.01s)
+=== RUN   TestResolveBrowserDraftConflictsMatchTheContractExample
+--- PASS: TestResolveBrowserDraftConflictsMatchTheContractExample (0.00s)
+=== RUN   TestResolveBrowserDraftConflictsOnRemovedSourcesProvenByTheBase
+--- PASS: TestResolveBrowserDraftConflictsOnRemovedSourcesProvenByTheBase (0.00s)
+=== RUN   TestResolveBrowserDraftExpectedCustomFieldsCompareCanonically
+--- PASS: TestResolveBrowserDraftExpectedCustomFieldsCompareCanonically (0.00s)
+=== RUN   TestResolveBrowserDraftUnknownIDs
+--- PASS: TestResolveBrowserDraftUnknownIDs (0.00s)
+=== RUN   TestResolveBrowserDraftPlacement
+--- PASS: TestResolveBrowserDraftPlacement (0.00s)
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/variant_changed
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/variant_removed
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/headline_override_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/contact_expectation
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/introduction_expectation
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/title_override_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/title_expectation
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/new_section
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/new_entry
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/new_highlight
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/display_style_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/field_override_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/highlight_override_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/entry_expectation
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/featured_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/summary_override_cleared
+=== RUN   TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/create
+--- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations (0.01s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/variant_changed (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/variant_removed (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/headline_override_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/contact_expectation (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/introduction_expectation (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/title_override_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/title_expectation (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/new_section (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/new_entry (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/new_highlight (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/display_style_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/field_override_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/highlight_override_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/entry_expectation (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/featured_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/summary_override_cleared (0.00s)
+    --- PASS: TestResolveBrowserDraftRequiresRefreshFlagsAndExpectations/create (0.00s)
+=== RUN   TestResolveBrowserDraftValidatesOverridesOnCarriedEntries
+--- PASS: TestResolveBrowserDraftValidatesOverridesOnCarriedEntries (0.00s)
+=== RUN   TestResolveBrowserDraftRejectsAnOverrideOfAnUnselectedHighlightOnRefresh
+--- PASS: TestResolveBrowserDraftRejectsAnOverrideOfAnUnselectedHighlightOnRefresh (0.00s)
+=== RUN   TestParseBrowserDraftReadsEveryField
+--- PASS: TestParseBrowserDraftReadsEveryField (0.00s)
+=== RUN   TestParseBrowserDraftRejectsBadShapes
+=== RUN   TestParseBrowserDraftRejectsBadShapes/not_JSON
+=== RUN   TestParseBrowserDraftRejectsBadShapes/not_an_object
+=== RUN   TestParseBrowserDraftRejectsBadShapes/duplicate_name
+=== RUN   TestParseBrowserDraftRejectsBadShapes/unknown_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/basics_missing
+=== RUN   TestParseBrowserDraftRejectsBadShapes/basics_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/unknown_basics_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/refresh_contact_missing
+=== RUN   TestParseBrowserDraftRejectsBadShapes/refresh_introduction_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/variant
+=== RUN   TestParseBrowserDraftRejectsBadShapes/headline
+=== RUN   TestParseBrowserDraftRejectsBadShapes/summary
+=== RUN   TestParseBrowserDraftRejectsBadShapes/contact_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/contact_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/introduction_headline
+=== RUN   TestParseBrowserDraftRejectsBadShapes/sections_missing
+=== RUN   TestParseBrowserDraftRejectsBadShapes/section_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/unknown_section_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/section_id
+=== RUN   TestParseBrowserDraftRejectsBadShapes/section_repeated
+=== RUN   TestParseBrowserDraftRejectsBadShapes/refresh_title
+=== RUN   TestParseBrowserDraftRejectsBadShapes/expected_title
+=== RUN   TestParseBrowserDraftRejectsBadShapes/title_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/title_empty
+=== RUN   TestParseBrowserDraftRejectsBadShapes/entries_missing
+=== RUN   TestParseBrowserDraftRejectsBadShapes/entry_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/unknown_entry_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/unknown_highlight_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/entry_id
+=== RUN   TestParseBrowserDraftRejectsBadShapes/refresh
+=== RUN   TestParseBrowserDraftRejectsBadShapes/expected_entry_type
+=== RUN   TestParseBrowserDraftRejectsBadShapes/expected_entry_parts
+=== RUN   TestParseBrowserDraftRejectsBadShapes/expected_entry_key
+=== RUN   TestParseBrowserDraftRejectsBadShapes/too_many_sections
+--- PASS: TestParseBrowserDraftRejectsBadShapes (0.01s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/not_JSON (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/not_an_object (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/duplicate_name (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/unknown_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/basics_missing (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/basics_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/unknown_basics_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/refresh_contact_missing (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/refresh_introduction_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/variant (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/headline (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/summary (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/contact_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/contact_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/introduction_headline (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/sections_missing (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/section_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/unknown_section_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/section_id (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/section_repeated (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/refresh_title (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/expected_title (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/title_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/title_empty (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/entries_missing (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/entry_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/unknown_entry_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/unknown_highlight_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/entry_id (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/refresh (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/expected_entry_type (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/expected_entry_parts (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/expected_entry_key (0.00s)
+    --- PASS: TestParseBrowserDraftRejectsBadShapes/too_many_sections (0.00s)
+=== RUN   TestResolveBrowserDraftCarriesCustomNumbers
+--- PASS: TestResolveBrowserDraftCarriesCustomNumbers (0.00s)
+=== RUN   TestParseBrowserDraftRejectsNumbersItCannotCompare
+--- PASS: TestParseBrowserDraftRejectsNumbersItCannotCompare (0.00s)
+=== RUN   TestResolveBrowserDraftReportsEachKindOfCarriedUnit
+=== RUN   TestResolveBrowserDraftReportsEachKindOfCarriedUnit/entry
+=== RUN   TestResolveBrowserDraftReportsEachKindOfCarriedUnit/contact
+=== RUN   TestResolveBrowserDraftReportsEachKindOfCarriedUnit/introduction
+=== RUN   TestResolveBrowserDraftReportsEachKindOfCarriedUnit/title
+--- PASS: TestResolveBrowserDraftReportsEachKindOfCarriedUnit (0.01s)
+    --- PASS: TestResolveBrowserDraftReportsEachKindOfCarriedUnit/entry (0.00s)
+    --- PASS: TestResolveBrowserDraftReportsEachKindOfCarriedUnit/contact (0.00s)
+    --- PASS: TestResolveBrowserDraftReportsEachKindOfCarriedUnit/introduction (0.00s)
+    --- PASS: TestResolveBrowserDraftReportsEachKindOfCarriedUnit/title (0.00s)
+=== RUN   TestResolveBrowserDraftDeselectsAnOverriddenHighlightOfADeletedEntry
+--- PASS: TestResolveBrowserDraftDeselectsAnOverriddenHighlightOfADeletedEntry (0.00s)
+=== RUN   TestParseBrowserWriteReadsEachOperation
+--- PASS: TestParseBrowserWriteReadsEachOperation (0.00s)
+=== RUN   TestParseBrowserWriteHashesTheCanonicalUntrimmedBody
+--- PASS: TestParseBrowserWriteHashesTheCanonicalUntrimmedBody (0.00s)
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/not_an_object
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/repeated_name
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/unknown_field
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/no_key
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/bad_key
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/long_key
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/no_base
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/no_expected
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/zero_expected
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/no_title
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/blank_title
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/company_lines
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/long_role
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/jd_type
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/jd_size
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/stale_jd
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/no_content
+=== RUN   TestParseBrowserWriteNamesTheFirstBadField/bad_content
+--- PASS: TestParseBrowserWriteNamesTheFirstBadField (0.02s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/not_an_object (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/repeated_name (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/unknown_field (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/no_key (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/bad_key (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/long_key (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/no_base (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/no_expected (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/zero_expected (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/no_title (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/blank_title (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/company_lines (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/long_role (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/jd_type (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/jd_size (0.01s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/stale_jd (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/no_content (0.00s)
+    --- PASS: TestParseBrowserWriteNamesTheFirstBadField/bad_content (0.00s)
+=== RUN   TestParseBrowserRestore
+--- PASS: TestParseBrowserRestore (0.00s)
+=== RUN   TestParseBrowserRestoreUnreadableVersion
+--- PASS: TestParseBrowserRestoreUnreadableVersion (0.00s)
+=== RUN   TestParseBrowserRestoreNamesTheFirstBadField
+--- PASS: TestParseBrowserRestoreNamesTheFirstBadField (0.00s)
+=== RUN   TestValidateCheckpointNameTrimsAndAcceptsTheLongestName
+--- PASS: TestValidateCheckpointNameTrimsAndAcceptsTheLongestName (0.00s)
+=== RUN   TestValidateCheckpointNameRejects
+--- PASS: TestValidateCheckpointNameRejects (0.00s)
+=== RUN   TestCheckpointLimitErrorIsAConflictNamingTheField
+--- PASS: TestCheckpointLimitErrorIsAConflictNamingTheField (0.00s)
+=== RUN   TestPDFFilename
+--- PASS: TestPDFFilename (0.00s)
+=== RUN   TestFreezeResumeMatchesTheOverrideFixtureByteForByte
+--- PASS: TestFreezeResumeMatchesTheOverrideFixtureByteForByte (0.01s)
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/style_on_a_skill
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/featured_on_work
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/highlight_overrides_on_a_skill,_even_empty
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/unknown_field
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/empty_key
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/custom
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/highlights
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/list_field
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/empty_required
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/bad_date
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/bad_url
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/bad_enum
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/two_line_text
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/highlight_left_off
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/highlight_with_none_selected
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/highlight_of_another_entry
+=== RUN   TestFreezeResumeRejectsMisplacedOverrides/first_rule_wins
+--- PASS: TestFreezeResumeRejectsMisplacedOverrides (0.03s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/style_on_a_skill (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/featured_on_work (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/highlight_overrides_on_a_skill,_even_empty (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/unknown_field (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/empty_key (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/custom (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/highlights (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/list_field (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/empty_required (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/bad_date (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/bad_url (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/bad_enum (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/two_line_text (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/highlight_left_off (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/highlight_with_none_selected (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/highlight_of_another_entry (0.00s)
+    --- PASS: TestFreezeResumeRejectsMisplacedOverrides/first_rule_wins (0.00s)
+=== RUN   TestFreezeResumeFieldAndHighlightOverrides
+--- PASS: TestFreezeResumeFieldAndHighlightOverrides (0.00s)
+=== RUN   TestFreezeResumeRecordsNoOverridesForEmptyContainers
+--- PASS: TestFreezeResumeRecordsNoOverridesForEmptyContainers (0.00s)
+=== RUN   TestFreezeResumeIsFeaturedOverrideAndBlankedBasics
+--- PASS: TestFreezeResumeIsFeaturedOverrideAndBlankedBasics (0.00s)
+=== RUN   TestFreezeResumeMatchesTheContractFixtures
+=== RUN   TestFreezeResumeMatchesTheContractFixtures/create
+=== RUN   TestFreezeResumeMatchesTheContractFixtures/append
+--- PASS: TestFreezeResumeMatchesTheContractFixtures (0.02s)
+    --- PASS: TestFreezeResumeMatchesTheContractFixtures/create (0.01s)
+    --- PASS: TestFreezeResumeMatchesTheContractFixtures/append (0.01s)
+=== RUN   TestFreezeResumeHeadlineSummaryAndEmptyValues
+--- PASS: TestFreezeResumeHeadlineSummaryAndEmptyValues (0.00s)
+=== RUN   TestFreezeResumeDoesNotShareProfileData
+--- PASS: TestFreezeResumeDoesNotShareProfileData (0.00s)
+=== RUN   TestFreezeResumeRejectsReferences
+--- PASS: TestFreezeResumeRejectsReferences (0.01s)
+=== RUN   TestMergeTheme
+--- PASS: TestMergeTheme (0.00s)
+=== RUN   TestFreezeResumeSelectsAHiddenSection
+--- PASS: TestFreezeResumeSelectsAHiddenSection (0.00s)
+=== RUN   TestFreezeResumeLeavesOutADeletedSection
+--- PASS: TestFreezeResumeLeavesOutADeletedSection (0.00s)
+=== RUN   TestFreezeResumeTreatsBadStoredDataAsAServerFault
+--- PASS: TestFreezeResumeTreatsBadStoredDataAsAServerFault (0.00s)
+=== RUN   TestCanonicalJSONRefusesContentThatJSONCannotHold
+--- PASS: TestCanonicalJSONRefusesContentThatJSONCannotHold (0.00s)
+=== RUN   TestParseSaveResumeReadsOverrides
+--- PASS: TestParseSaveResumeReadsOverrides (0.00s)
+=== RUN   TestParseSaveResumeRejectsBadOverrides
+=== RUN   TestParseSaveResumeRejectsBadOverrides/null_headline
+=== RUN   TestParseSaveResumeRejectsBadOverrides/two_line_headline
+=== RUN   TestParseSaveResumeRejectsBadOverrides/long_headline
+=== RUN   TestParseSaveResumeRejectsBadOverrides/summary_not_text
+=== RUN   TestParseSaveResumeRejectsBadOverrides/long_summary
+=== RUN   TestParseSaveResumeRejectsBadOverrides/blank_title
+=== RUN   TestParseSaveResumeRejectsBadOverrides/null_title
+=== RUN   TestParseSaveResumeRejectsBadOverrides/long_title
+=== RUN   TestParseSaveResumeRejectsBadOverrides/unknown_style
+=== RUN   TestParseSaveResumeRejectsBadOverrides/null_style
+=== RUN   TestParseSaveResumeRejectsBadOverrides/featured_not_a_bool
+=== RUN   TestParseSaveResumeRejectsBadOverrides/fields_not_an_object
+=== RUN   TestParseSaveResumeRejectsBadOverrides/field_not_text
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlights_not_a_list
+=== RUN   TestParseSaveResumeRejectsBadOverrides/too_many_highlights
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_not_an_object
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_without_id
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_bad_id
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_twice
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_without_text
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_blank_text
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_text_not_text
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_two_lines
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_too_long
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_unknown_key
+=== RUN   TestParseSaveResumeRejectsBadOverrides/unknown_highlight_key_before_theme
+--- PASS: TestParseSaveResumeRejectsBadOverrides (0.02s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/null_headline (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/two_line_headline (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/long_headline (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/summary_not_text (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/long_summary (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/blank_title (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/null_title (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/long_title (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/unknown_style (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/null_style (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/featured_not_a_bool (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/fields_not_an_object (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/field_not_text (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlights_not_a_list (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/too_many_highlights (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_not_an_object (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_without_id (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_bad_id (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_twice (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_without_text (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_blank_text (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_text_not_text (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_two_lines (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_too_long (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_unknown_key (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/unknown_highlight_key_before_theme (0.00s)
+=== RUN   TestParseSaveResumeAcceptsTheContractFixtures
+--- PASS: TestParseSaveResumeAcceptsTheContractFixtures (0.00s)
+=== RUN   TestParseSaveResumeNormalizesText
+--- PASS: TestParseSaveResumeNormalizesText (0.00s)
+=== RUN   TestRequestHash
+--- PASS: TestRequestHash (0.00s)
+=== RUN   TestParseSaveResumeFailures
+=== RUN   TestParseSaveResumeFailures/not_an_object
+=== RUN   TestParseSaveResumeFailures/trailing_data
+=== RUN   TestParseSaveResumeFailures/duplicate_key
+=== RUN   TestParseSaveResumeFailures/duplicate_nested_key
+=== RUN   TestParseSaveResumeFailures/lone_surrogate
+=== RUN   TestParseSaveResumeFailures/no_schema_version
+=== RUN   TestParseSaveResumeFailures/future_schema_version_wins_over_everything
+=== RUN   TestParseSaveResumeFailures/fractional_schema_version
+=== RUN   TestParseSaveResumeFailures/fraction_that_float64_rounds_away
+=== RUN   TestParseSaveResumeFailures/fractional_expected_version
+=== RUN   TestParseSaveResumeFailures/both_targets_with_a_bad_version
+=== RUN   TestParseSaveResumeFailures/schema_version_beyond_float64
+=== RUN   TestParseSaveResumeFailures/schema_version_below_float64
+=== RUN   TestParseSaveResumeFailures/both_targets,_one_null
+=== RUN   TestParseSaveResumeFailures/string_schema_version
+=== RUN   TestParseSaveResumeFailures/unknown_keys_in_byte_order
+=== RUN   TestParseSaveResumeFailures/unknown_before_later_phase
+=== RUN   TestParseSaveResumeFailures/unknown_nested
+=== RUN   TestParseSaveResumeFailures/theme_overrides
+=== RUN   TestParseSaveResumeFailures/bad_idempotency_key
+=== RUN   TestParseSaveResumeFailures/long_idempotency_key
+=== RUN   TestParseSaveResumeFailures/document_id_not_a_uuid
+=== RUN   TestParseSaveResumeFailures/both_targets
+=== RUN   TestParseSaveResumeFailures/document_id_alone
+=== RUN   TestParseSaveResumeFailures/version_alone
+=== RUN   TestParseSaveResumeFailures/version_zero
+=== RUN   TestParseSaveResumeFailures/create_without_title
+=== RUN   TestParseSaveResumeFailures/blank_title
+=== RUN   TestParseSaveResumeFailures/long_title
+=== RUN   TestParseSaveResumeFailures/two_line_company
+=== RUN   TestParseSaveResumeFailures/null_role
+=== RUN   TestParseSaveResumeFailures/long_jd
+=== RUN   TestParseSaveResumeFailures/no_content
+=== RUN   TestParseSaveResumeFailures/no_sections
+=== RUN   TestParseSaveResumeFailures/bad_variant_id
+=== RUN   TestParseSaveResumeFailures/too_many_sections
+=== RUN   TestParseSaveResumeFailures/section_twice
+=== RUN   TestParseSaveResumeFailures/entry_twice
+=== RUN   TestParseSaveResumeFailures/highlight_twice
+=== RUN   TestParseSaveResumeFailures/highlights_not_a_list
+=== RUN   TestParseSaveResumeFailures/missing_entries
+--- PASS: TestParseSaveResumeFailures (0.03s)
+    --- PASS: TestParseSaveResumeFailures/not_an_object (0.00s)
+    --- PASS: TestParseSaveResumeFailures/trailing_data (0.00s)
+    --- PASS: TestParseSaveResumeFailures/duplicate_key (0.00s)
+    --- PASS: TestParseSaveResumeFailures/duplicate_nested_key (0.00s)
+    --- PASS: TestParseSaveResumeFailures/lone_surrogate (0.00s)
+    --- PASS: TestParseSaveResumeFailures/no_schema_version (0.00s)
+    --- PASS: TestParseSaveResumeFailures/future_schema_version_wins_over_everything (0.00s)
+    --- PASS: TestParseSaveResumeFailures/fractional_schema_version (0.00s)
+    --- PASS: TestParseSaveResumeFailures/fraction_that_float64_rounds_away (0.00s)
+    --- PASS: TestParseSaveResumeFailures/fractional_expected_version (0.00s)
+    --- PASS: TestParseSaveResumeFailures/both_targets_with_a_bad_version (0.00s)
+    --- PASS: TestParseSaveResumeFailures/schema_version_beyond_float64 (0.00s)
+    --- PASS: TestParseSaveResumeFailures/schema_version_below_float64 (0.00s)
+    --- PASS: TestParseSaveResumeFailures/both_targets,_one_null (0.00s)
+    --- PASS: TestParseSaveResumeFailures/string_schema_version (0.00s)
+    --- PASS: TestParseSaveResumeFailures/unknown_keys_in_byte_order (0.00s)
+    --- PASS: TestParseSaveResumeFailures/unknown_before_later_phase (0.00s)
+    --- PASS: TestParseSaveResumeFailures/unknown_nested (0.00s)
+    --- PASS: TestParseSaveResumeFailures/theme_overrides (0.00s)
+    --- PASS: TestParseSaveResumeFailures/bad_idempotency_key (0.00s)
+    --- PASS: TestParseSaveResumeFailures/long_idempotency_key (0.00s)
+    --- PASS: TestParseSaveResumeFailures/document_id_not_a_uuid (0.00s)
+    --- PASS: TestParseSaveResumeFailures/both_targets (0.00s)
+    --- PASS: TestParseSaveResumeFailures/document_id_alone (0.00s)
+    --- PASS: TestParseSaveResumeFailures/version_alone (0.00s)
+    --- PASS: TestParseSaveResumeFailures/version_zero (0.00s)
+    --- PASS: TestParseSaveResumeFailures/create_without_title (0.00s)
+    --- PASS: TestParseSaveResumeFailures/blank_title (0.00s)
+    --- PASS: TestParseSaveResumeFailures/long_title (0.00s)
+    --- PASS: TestParseSaveResumeFailures/two_line_company (0.00s)
+    --- PASS: TestParseSaveResumeFailures/null_role (0.00s)
+    --- PASS: TestParseSaveResumeFailures/long_jd (0.01s)
+    --- PASS: TestParseSaveResumeFailures/no_content (0.00s)
+    --- PASS: TestParseSaveResumeFailures/no_sections (0.00s)
+    --- PASS: TestParseSaveResumeFailures/bad_variant_id (0.00s)
+    --- PASS: TestParseSaveResumeFailures/too_many_sections (0.00s)
+    --- PASS: TestParseSaveResumeFailures/section_twice (0.00s)
+    --- PASS: TestParseSaveResumeFailures/entry_twice (0.00s)
+    --- PASS: TestParseSaveResumeFailures/highlight_twice (0.00s)
+    --- PASS: TestParseSaveResumeFailures/highlights_not_a_list (0.00s)
+    --- PASS: TestParseSaveResumeFailures/missing_entries (0.00s)
+=== RUN   TestParseSaveResumeRejectsAnEmptyKey
+--- PASS: TestParseSaveResumeRejectsAnEmptyKey (0.00s)
+=== RUN   TestParseSaveResumeReadsWholeNumbers
+--- PASS: TestParseSaveResumeReadsWholeNumbers (0.00s)
+=== RUN   TestParseSaveResumeReadsALongNumberCheaply
+--- PASS: TestParseSaveResumeReadsALongNumberCheaply (0.06s)
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/base_document_not_a_UUID
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/job_description_not_text
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/content_not_an_object
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/section_not_an_object
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/null_section_ID
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/section_ID_not_a_UUID
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/entry_not_an_object
+--- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/base_document_not_a_UUID (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/job_description_not_text (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/content_not_an_object (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/section_not_an_object (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/null_section_ID (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/section_ID_not_a_UUID (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/entry_not_an_object (0.00s)
+=== RUN   TestIsUUID
+--- PASS: TestIsUUID (0.00s)
+=== RUN   TestTemplateDataIsATotalProjectionOfTheFrozenContent
+--- PASS: TestTemplateDataIsATotalProjectionOfTheFrozenContent (0.00s)
+=== RUN   TestTemplateDataBytesAreStable
+--- PASS: TestTemplateDataBytesAreStable (0.00s)
+=== RUN   TestTemplateDataRefusesAnUnknownEntryType
+--- PASS: TestTemplateDataRefusesAnUnknownEntryType (0.00s)
+=== RUN   TestTemplateDataGivesAbsentCollectionsTheirEmptyForm
+--- PASS: TestTemplateDataGivesAbsentCollectionsTheirEmptyForm (0.00s)
+=== RUN   TestTemplateDataRefusesContentItWouldHaveToGuess
+--- PASS: TestTemplateDataRefusesContentItWouldHaveToGuess (0.00s)
+=== RUN   TestNormalizeScopes
+=== RUN   TestNormalizeScopes/read_only
+=== RUN   TestNormalizeScopes/documents_write_implies_read
+=== RUN   TestNormalizeScopes/profile_write_implies_read
+=== RUN   TestNormalizeScopes/deduplicated_and_canonical_order
+--- PASS: TestNormalizeScopes (0.00s)
+    --- PASS: TestNormalizeScopes/read_only (0.00s)
+    --- PASS: TestNormalizeScopes/documents_write_implies_read (0.00s)
+    --- PASS: TestNormalizeScopes/profile_write_implies_read (0.00s)
+    --- PASS: TestNormalizeScopes/deduplicated_and_canonical_order (0.00s)
+=== RUN   TestNormalizeScopesInvalid
+=== RUN   TestNormalizeScopesInvalid/empty_slice
+=== RUN   TestNormalizeScopesInvalid/unknown_scope_reports_index
+=== RUN   TestNormalizeScopesInvalid/uppercase_scope_rejected_at_index_0
+--- PASS: TestNormalizeScopesInvalid (0.00s)
+    --- PASS: TestNormalizeScopesInvalid/empty_slice (0.00s)
+    --- PASS: TestNormalizeScopesInvalid/unknown_scope_reports_index (0.00s)
+    --- PASS: TestNormalizeScopesInvalid/uppercase_scope_rejected_at_index_0 (0.00s)
+=== RUN   TestValidateTokenName
+--- PASS: TestValidateTokenName (0.00s)
+=== RUN   TestResolveTokenExpiry
+=== RUN   TestResolveTokenExpiry/non-profile_token_omitted_never_expires
+=== RUN   TestResolveTokenExpiry/non-profile_token_explicit_lifetime
+=== RUN   TestResolveTokenExpiry/non-profile_token_over_365_days_rejected
+=== RUN   TestResolveTokenExpiry/profile:write_omitted_defaults_to_PROFILE_TOKEN_TTL
+=== RUN   TestResolveTokenExpiry/profile:write_shorter_than_cap_allowed
+=== RUN   TestResolveTokenExpiry/profile:write_exceeding_cap_rejected
+=== RUN   TestResolveTokenExpiry/non-positive_lifetime_rejected
+--- PASS: TestResolveTokenExpiry (0.00s)
+    --- PASS: TestResolveTokenExpiry/non-profile_token_omitted_never_expires (0.00s)
+    --- PASS: TestResolveTokenExpiry/non-profile_token_explicit_lifetime (0.00s)
+    --- PASS: TestResolveTokenExpiry/non-profile_token_over_365_days_rejected (0.00s)
+    --- PASS: TestResolveTokenExpiry/profile:write_omitted_defaults_to_PROFILE_TOKEN_TTL (0.00s)
+    --- PASS: TestResolveTokenExpiry/profile:write_shorter_than_cap_allowed (0.00s)
+    --- PASS: TestResolveTokenExpiry/profile:write_exceeding_cap_rejected (0.00s)
+    --- PASS: TestResolveTokenExpiry/non-positive_lifetime_rejected (0.00s)
+=== RUN   TestGenerateAndHashAPIToken
+--- PASS: TestGenerateAndHashAPIToken (0.00s)
+=== RUN   TestValidateTokenNameRejectsInvalidUTF8
+--- PASS: TestValidateTokenNameRejectsInvalidUTF8 (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	2.748s
+=== RUN   TestExportGetsWorkerBeforeQueuedPreviewsAndIsNotBlockedByPreviewQueue
+--- PASS: TestExportGetsWorkerBeforeQueuedPreviewsAndIsNotBlockedByPreviewQueue (0.00s)
+=== RUN   TestPreviewQueueCapacityFloorAndBusyAnswer
+--- PASS: TestPreviewQueueCapacityFloorAndBusyAnswer (0.00s)
+=== RUN   TestPerUserPreviewCapIncludesWritingRequest
+--- PASS: TestPerUserPreviewCapIncludesWritingRequest (0.00s)
+=== RUN   TestSupersedingCompilingPreviewTransfersSlotAndCancelsOld
+--- PASS: TestSupersedingCompilingPreviewTransfersSlotAndCancelsOld (0.00s)
+=== RUN   TestSupersedingQueuedPreviewKeepsQueueSlotAndOrder
+--- PASS: TestSupersedingQueuedPreviewKeepsQueueSlotAndOrder (0.00s)
+=== RUN   TestSupersedingCompilingPreviewTakesAFreeWorkerDirectly
+--- PASS: TestSupersedingCompilingPreviewTakesAFreeWorkerDirectly (0.00s)
+=== RUN   TestSupersedingCompilingPreviewAtUserCapTransfersItsSlot
+--- PASS: TestSupersedingCompilingPreviewAtUserCapTransfersItsSlot (0.00s)
+=== RUN   TestPreviewDoneWithoutReleaseWorkerFreesItsHoldings
+--- PASS: TestPreviewDoneWithoutReleaseWorkerFreesItsHoldings (0.00s)
+=== RUN   TestCompilingPreviewIsNotSupersededWhenPreviewQueueIsFull
+--- PASS: TestCompilingPreviewIsNotSupersededWhenPreviewQueueIsFull (0.00s)
+=== RUN   TestPreviewCancellationIsScopedPerDraftAndUser
+=== RUN   TestPreviewCancellationIsScopedPerDraftAndUser/different_draft_of_the_same_user
+=== RUN   TestPreviewCancellationIsScopedPerDraftAndUser/same_draft_id_of_another_user
+--- PASS: TestPreviewCancellationIsScopedPerDraftAndUser (0.00s)
+    --- PASS: TestPreviewCancellationIsScopedPerDraftAndUser/different_draft_of_the_same_user (0.00s)
+    --- PASS: TestPreviewCancellationIsScopedPerDraftAndUser/same_draft_id_of_another_user (0.00s)
+=== RUN   TestCancelledQueuedPreviewReleasesItsSlotAndQueueSpace
+--- PASS: TestCancelledQueuedPreviewReleasesItsSlotAndQueueSpace (0.00s)
+=== RUN   TestExportHandoffRacingCancellationNeverLeaksWorker
+--- PASS: TestExportHandoffRacingCancellationNeverLeaksWorker (0.10s)
+=== RUN   TestPreviewHandoffRacingCancellationNeverLeaksSlots
+--- PASS: TestPreviewHandoffRacingCancellationNeverLeaksSlots (0.10s)
+=== RUN   TestLoginSessionLifecycleAndRenewal
+--- PASS: TestLoginSessionLifecycleAndRenewal (0.00s)
+=== RUN   TestLoginRejectionsAndThrottleOrder
+--- PASS: TestLoginRejectionsAndThrottleOrder (0.00s)
+=== RUN   TestShortSessionTTLRenewalThreshold
+--- PASS: TestShortSessionTTLRenewalThreshold (0.00s)
+=== RUN   TestLoginTimingParityAndDisabledAccount
+--- PASS: TestLoginTimingParityAndDisabledAccount (0.00s)
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/deleted_session
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/expired_session
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/session_at_its_exact_expiry_instant
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/removed_account
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/disabled_account
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/must_change_password
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/admin_role
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/deleted_session_wins_over_account_state_and_role
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/expired_session_wins_over_the_gate
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/disabled_account_wins_over_the_gate
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/removed_account_wins_over_the_gate
+=== RUN   TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/gate_wins_over_the_role
+--- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction (0.01s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/deleted_session (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/expired_session (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/removed_account (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/disabled_account (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/must_change_password (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/admin_role (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestSaveProfileBasicsRechecksTheSessionInsideTheTransaction/gate_wins_over_the_role (0.00s)
+=== RUN   TestSaveSeedProfileBasicsNeedsNoSession
+--- PASS: TestSaveSeedProfileBasicsNeedsNoSession (0.00s)
+=== RUN   TestSaveBasicsFirstSaveWritesVersionOneAndTheStartingProfilePlusOneRevision
+--- PASS: TestSaveBasicsFirstSaveWritesVersionOneAndTheStartingProfilePlusOneRevision (0.00s)
+=== RUN   TestSaveBasicsEqualContentIsANoOp
+--- PASS: TestSaveBasicsEqualContentIsANoOp (0.00s)
+=== RUN   TestSaveBasicsChangeAppendsTheNextRevision
+--- PASS: TestSaveBasicsChangeAppendsTheNextRevision (0.00s)
+=== RUN   TestSaveBasicsStaleVersionConflictsAndWritesNothing
+--- PASS: TestSaveBasicsStaleVersionConflictsAndWritesNothing (0.00s)
+=== RUN   TestSaveBasicsFailedRevisionAppendCommitsNothing
+--- PASS: TestSaveBasicsFailedRevisionAppendCommitsNothing (0.00s)
+=== RUN   TestSaveBasicsNormalizesInput
+--- PASS: TestSaveBasicsNormalizesInput (0.00s)
+=== RUN   TestSaveBasicsRejectsInvalidInput
+=== RUN   TestSaveBasicsRejectsInvalidInput/name_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/title_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/email_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/email_without_at
+=== RUN   TestSaveBasicsRejectsInvalidInput/email_with_two_ats
+=== RUN   TestSaveBasicsRejectsInvalidInput/email_empty_side
+=== RUN   TestSaveBasicsRejectsInvalidInput/phone_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/name_on_two_lines
+=== RUN   TestSaveBasicsRejectsInvalidInput/city_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/country_code_shape
+=== RUN   TestSaveBasicsRejectsInvalidInput/too_many_links
+=== RUN   TestSaveBasicsRejectsInvalidInput/link_label_empty
+=== RUN   TestSaveBasicsRejectsInvalidInput/link_url_relative
+=== RUN   TestSaveBasicsRejectsInvalidInput/link_url_scheme
+=== RUN   TestSaveBasicsRejectsInvalidInput/too_many_variants
+=== RUN   TestSaveBasicsRejectsInvalidInput/variant_name_empty
+=== RUN   TestSaveBasicsRejectsInvalidInput/variant_summary_empty
+=== RUN   TestSaveBasicsRejectsInvalidInput/variant_summary_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/variant_headline_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/variant_id_not_a_uuid
+=== RUN   TestSaveBasicsRejectsInvalidInput/variant_ids_repeat
+=== RUN   TestSaveBasicsRejectsInvalidInput/monogram_too_long
+=== RUN   TestSaveBasicsRejectsInvalidInput/monogram_not_text
+=== RUN   TestSaveBasicsRejectsInvalidInput/seeking_not_text
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_number_out_of_range
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_integer_too_big
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_negative_integer_too_big
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_not_an_object
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_null
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_malformed
+=== RUN   TestSaveBasicsRejectsInvalidInput/custom_trailing_data
+--- PASS: TestSaveBasicsRejectsInvalidInput (0.02s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/name_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/title_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/email_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/email_without_at (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/email_with_two_ats (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/email_empty_side (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/phone_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/name_on_two_lines (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/city_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/country_code_shape (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/too_many_links (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/link_label_empty (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/link_url_relative (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/link_url_scheme (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/too_many_variants (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/variant_name_empty (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/variant_summary_empty (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/variant_summary_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/variant_headline_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/variant_id_not_a_uuid (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/variant_ids_repeat (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/monogram_too_long (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/monogram_not_text (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/seeking_not_text (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_number_out_of_range (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_integer_too_big (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_negative_integer_too_big (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_not_an_object (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_null (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_malformed (0.00s)
+    --- PASS: TestSaveBasicsRejectsInvalidInput/custom_trailing_data (0.00s)
+=== RUN   TestSaveBasicsAcceptsBoundaryValues
+--- PASS: TestSaveBasicsAcceptsBoundaryValues (0.00s)
+=== RUN   TestSaveBasicsNoOpStillAppendsARevisionWhenTheLatestSnapshotDiffers
+--- PASS: TestSaveBasicsNoOpStillAppendsARevisionWhenTheLatestSnapshotDiffers (0.00s)
+=== RUN   TestSaveBasicsWrittenButUnchangedSnapshotAppendsNoRevision
+--- PASS: TestSaveBasicsWrittenButUnchangedSnapshotAppendsNoRevision (0.00s)
+=== RUN   TestSaveBasicsEmptyVariantIDMeansNew
+--- PASS: TestSaveBasicsEmptyVariantIDMeansNew (0.00s)
+=== RUN   TestSaveBasicsKeepsRewrittenNumberTokens
+--- PASS: TestSaveBasicsKeepsRewrittenNumberTokens (0.00s)
+=== RUN   TestSaveBasicsAllEmptyFirstSaveAppendsNoRevisionThenTheNextChangeAppendsBoth
+--- PASS: TestSaveBasicsAllEmptyFirstSaveAppendsNoRevisionThenTheNextChangeAppendsBoth (0.00s)
+=== RUN   TestSaveBasicsFailureAfterTheStartingRevisionStoresNeitherRevision
+--- PASS: TestSaveBasicsFailureAfterTheStartingRevisionStoresNeitherRevision (0.00s)
+=== RUN   TestCreateBrowserResume
+--- PASS: TestCreateBrowserResume (0.01s)
+=== RUN   TestCreateBrowserResumeWithoutProfileRevision
+--- PASS: TestCreateBrowserResumeWithoutProfileRevision (0.01s)
+=== RUN   TestAppendBrowserResumeCarriesStoredText
+--- PASS: TestAppendBrowserResumeCarriesStoredText (0.01s)
+=== RUN   TestAppendBrowserResumeTemplateAndTheme
+=== RUN   TestAppendBrowserResumeTemplateAndTheme/normal_save_keeps_the_head
+=== RUN   TestAppendBrowserResumeTemplateAndTheme/stale_save_takes_the_base
+=== RUN   TestAppendBrowserResumeTemplateAndTheme/stale_legacy_base_falls_back
+--- PASS: TestAppendBrowserResumeTemplateAndTheme (0.03s)
+    --- PASS: TestAppendBrowserResumeTemplateAndTheme/normal_save_keeps_the_head (0.01s)
+    --- PASS: TestAppendBrowserResumeTemplateAndTheme/stale_save_takes_the_base (0.01s)
+    --- PASS: TestAppendBrowserResumeTemplateAndTheme/stale_legacy_base_falls_back (0.01s)
+=== RUN   TestCopyBrowserResume
+--- PASS: TestCopyBrowserResume (0.01s)
+=== RUN   TestBrowserSaveReplaysItsRequestKey
+--- PASS: TestBrowserSaveReplaysItsRequestKey (0.02s)
+=== RUN   TestBrowserSaveKeysBelongToOneMember
+--- PASS: TestBrowserSaveKeysBelongToOneMember (0.02s)
+=== RUN   TestBrowserSaveRechecksTheSession
+=== RUN   TestBrowserSaveRechecksTheSession/expired
+=== RUN   TestBrowserSaveRechecksTheSession/disabled
+=== RUN   TestBrowserSaveRechecksTheSession/password_gate
+=== RUN   TestBrowserSaveRechecksTheSession/admin
+=== RUN   TestBrowserSaveRechecksTheSession/signed_out
+--- PASS: TestBrowserSaveRechecksTheSession (0.04s)
+    --- PASS: TestBrowserSaveRechecksTheSession/expired (0.01s)
+    --- PASS: TestBrowserSaveRechecksTheSession/disabled (0.01s)
+    --- PASS: TestBrowserSaveRechecksTheSession/password_gate (0.01s)
+    --- PASS: TestBrowserSaveRechecksTheSession/admin (0.01s)
+    --- PASS: TestBrowserSaveRechecksTheSession/signed_out (0.01s)
+=== RUN   TestBrowserSaveTargetAndVersionChecks
+=== RUN   TestBrowserSaveTargetAndVersionChecks/append_foreign
+=== RUN   TestBrowserSaveTargetAndVersionChecks/copy_unknown
+=== RUN   TestBrowserSaveTargetAndVersionChecks/append_cover_letter
+=== RUN   TestBrowserSaveTargetAndVersionChecks/copy_cover_letter
+=== RUN   TestBrowserSaveTargetAndVersionChecks/missing_append_base
+=== RUN   TestBrowserSaveTargetAndVersionChecks/missing_copy_base
+=== RUN   TestBrowserSaveTargetAndVersionChecks/changed_profile_text
+=== RUN   TestBrowserSaveTargetAndVersionChecks/bad_body
+=== RUN   TestBrowserSaveTargetAndVersionChecks/stale_head
+=== RUN   TestBrowserSaveTargetAndVersionChecks/bad_create_body
+=== RUN   TestBrowserSaveTargetAndVersionChecks/bad_copy_body
+--- PASS: TestBrowserSaveTargetAndVersionChecks (0.03s)
+    --- PASS: TestBrowserSaveTargetAndVersionChecks/append_foreign (0.00s)
+    --- PASS: TestBrowserSaveTargetAndVersionChecks/copy_unknown (0.00s)
+    --- PASS: TestBrowserSaveTargetAndVersionChecks/append_cover_letter (0.00s)
+    --- PASS: TestBrowserSaveTargetAndVersionChecks/copy_cover_letter (0.00s)
+    --- PASS: TestBrowserSaveTargetAndVersionChecks/missing_append_base (0.00s)
+    --- PASS: TestBrowserSaveTargetAndVersionChecks/missing_copy_base (0.00s)
+    --- PASS: TestBrowserSaveTargetAndVersionChecks/changed_profile_text (0.00s)
+    --- PASS: TestBrowserSaveTargetAndVersionChecks/bad_body (0.00s)
+    --- PASS: TestBrowserSaveTargetAndVersionChecks/stale_head (0.00s)
+    --- PASS: TestBrowserSaveTargetAndVersionChecks/bad_create_body (0.00s)
+    --- PASS: TestBrowserSaveTargetAndVersionChecks/bad_copy_body (0.00s)
+=== RUN   TestBrowserSaveConflictsOnSoftDeletedSources
+=== RUN   TestBrowserSaveConflictsOnSoftDeletedSources/entry
+=== RUN   TestBrowserSaveConflictsOnSoftDeletedSources/section
+--- PASS: TestBrowserSaveConflictsOnSoftDeletedSources (0.01s)
+    --- PASS: TestBrowserSaveConflictsOnSoftDeletedSources/entry (0.00s)
+    --- PASS: TestBrowserSaveConflictsOnSoftDeletedSources/section (0.00s)
+=== RUN   TestBrowserSaveFindsUppercaseIDs
+--- PASS: TestBrowserSaveFindsUppercaseIDs (0.00s)
+=== RUN   TestBrowserSaveReportsStoreFailures
+=== RUN   TestBrowserSaveReportsStoreFailures/replay
+=== RUN   TestBrowserSaveReportsStoreFailures/restore
+=== RUN   TestBrowserSaveReportsStoreFailures/create
+=== RUN   TestBrowserSaveReportsStoreFailures/copy
+=== RUN   TestBrowserSaveReportsStoreFailures/append
+--- PASS: TestBrowserSaveReportsStoreFailures (0.45s)
+    --- PASS: TestBrowserSaveReportsStoreFailures/replay (0.05s)
+    --- PASS: TestBrowserSaveReportsStoreFailures/restore (0.06s)
+    --- PASS: TestBrowserSaveReportsStoreFailures/create (0.15s)
+    --- PASS: TestBrowserSaveReportsStoreFailures/copy (0.09s)
+    --- PASS: TestBrowserSaveReportsStoreFailures/append (0.10s)
+=== RUN   TestBrowserSaveRejectsAnUnreadableBaseRevision
+--- PASS: TestBrowserSaveRejectsAnUnreadableBaseRevision (0.01s)
+=== RUN   TestAppendBrowserResumeReorderOnly
+--- PASS: TestAppendBrowserResumeReorderOnly (0.02s)
+=== RUN   TestRestoreBrowserResume
+--- PASS: TestRestoreBrowserResume (0.01s)
+=== RUN   TestRestoreBrowserResumeThemeOverridesFallBackToHead
+--- PASS: TestRestoreBrowserResumeThemeOverridesFallBackToHead (0.01s)
+=== RUN   TestRestoreBrowserResumeReplaysItsRequestKey
+--- PASS: TestRestoreBrowserResumeReplaysItsRequestKey (0.01s)
+=== RUN   TestRestoreBrowserResumeRefusals
+=== RUN   TestRestoreBrowserResumeRefusals/bad_body
+=== RUN   TestRestoreBrowserResumeRefusals/foreign
+=== RUN   TestRestoreBrowserResumeRefusals/unknown
+=== RUN   TestRestoreBrowserResumeRefusals/cover_letter
+=== RUN   TestRestoreBrowserResumeRefusals/stale_head
+=== RUN   TestRestoreBrowserResumeRefusals/missing_version
+=== RUN   TestRestoreBrowserResumeRefusals/not_a_version
+--- PASS: TestRestoreBrowserResumeRefusals (0.02s)
+    --- PASS: TestRestoreBrowserResumeRefusals/bad_body (0.00s)
+    --- PASS: TestRestoreBrowserResumeRefusals/foreign (0.00s)
+    --- PASS: TestRestoreBrowserResumeRefusals/unknown (0.00s)
+    --- PASS: TestRestoreBrowserResumeRefusals/cover_letter (0.00s)
+    --- PASS: TestRestoreBrowserResumeRefusals/stale_head (0.00s)
+    --- PASS: TestRestoreBrowserResumeRefusals/missing_version (0.00s)
+    --- PASS: TestRestoreBrowserResumeRefusals/not_a_version (0.00s)
+=== RUN   TestRestoreBrowserResumeRejectsAnUnusableRevision
+=== RUN   TestRestoreBrowserResumeRejectsAnUnusableRevision/unknown_content_schema
+=== RUN   TestRestoreBrowserResumeRejectsAnUnusableRevision/unreadable_content
+--- PASS: TestRestoreBrowserResumeRejectsAnUnusableRevision (0.02s)
+    --- PASS: TestRestoreBrowserResumeRejectsAnUnusableRevision/unknown_content_schema (0.01s)
+    --- PASS: TestRestoreBrowserResumeRejectsAnUnusableRevision/unreadable_content (0.01s)
+=== RUN   TestLoginRefusesAnAccountThatChangedAfterItsPasswordWasChecked
+--- PASS: TestLoginRefusesAnAccountThatChangedAfterItsPasswordWasChecked (0.00s)
+=== RUN   TestBootstrapAdminStepsAsideForAnAdminCreatedMeanwhile
+--- PASS: TestBootstrapAdminStepsAsideForAnAdminCreatedMeanwhile (0.00s)
+=== RUN   TestSessionRenewalFollowsWhatHappenedToTheSessionMeanwhile
+--- PASS: TestSessionRenewalFollowsWhatHappenedToTheSessionMeanwhile (0.00s)
+=== RUN   TestSessionAuthenticationRefusesAUserThatIsGone
+--- PASS: TestSessionAuthenticationRefusesAUserThatIsGone (0.00s)
+=== RUN   TestProfileWriteRechecksTheSessionAndAccountInItsTransaction
+--- PASS: TestProfileWriteRechecksTheSessionAndAccountInItsTransaction (0.00s)
+=== RUN   TestChangePasswordRechecksInItsTransaction
+--- PASS: TestChangePasswordRechecksInItsTransaction (0.00s)
+=== RUN   TestCreateAPITokenRefusesAnOwnerDisabledMeanwhile
+--- PASS: TestCreateAPITokenRefusesAnOwnerDisabledMeanwhile (0.00s)
+=== RUN   TestAuthenticateAPITokenObservesAChangeBetweenItsReads
+--- PASS: TestAuthenticateAPITokenObservesAChangeBetweenItsReads (0.00s)
+=== RUN   TestDownloadAnswersNotFoundWhenTheArtifactIsDeletedBeforeItsBytesAreRead
+--- PASS: TestDownloadAnswersNotFoundWhenTheArtifactIsDeletedBeforeItsBytesAreRead (0.01s)
+=== RUN   TestListDocumentsReturnsOnlyTheMembersHeads
+--- PASS: TestListDocumentsReturnsOnlyTheMembersHeads (0.00s)
+=== RUN   TestGetDocumentReturnsFrozenRevisions
+--- PASS: TestGetDocumentReturnsFrozenRevisions (0.00s)
+=== RUN   TestGetDocumentRejectsMismatchedContentVersion
+--- PASS: TestGetDocumentRejectsMismatchedContentVersion (0.00s)
+=== RUN   TestSaveResumeCreateAppendAndCopy
+--- PASS: TestSaveResumeCreateAppendAndCopy (0.01s)
+=== RUN   TestSaveResumeStoresTheHeadsThemeOverridesOnTheRevision
+--- PASS: TestSaveResumeStoresTheHeadsThemeOverridesOnTheRevision (0.01s)
+=== RUN   TestSaveResumeTargetErrors
+--- PASS: TestSaveResumeTargetErrors (0.00s)
+=== RUN   TestSaveResumeIdempotency
+--- PASS: TestSaveResumeIdempotency (0.02s)
+=== RUN   TestSaveResumeConcurrentSameKey
+--- PASS: TestSaveResumeConcurrentSameKey (0.01s)
+=== RUN   TestSaveResumeRollsBackWhenTheLastWriteFails
+--- PASS: TestSaveResumeRollsBackWhenTheLastWriteFails (0.00s)
+=== RUN   TestSaveResumeRateLimit
+--- PASS: TestSaveResumeRateLimit (0.00s)
+=== RUN   TestSaveResumeRechecksTheToken
+=== RUN   TestSaveResumeRechecksTheToken/revoked
+=== RUN   TestSaveResumeRechecksTheToken/scope_missing
+=== RUN   TestSaveResumeRechecksTheToken/owner_disabled
+--- PASS: TestSaveResumeRechecksTheToken (0.00s)
+    --- PASS: TestSaveResumeRechecksTheToken/revoked (0.00s)
+    --- PASS: TestSaveResumeRechecksTheToken/scope_missing (0.00s)
+    --- PASS: TestSaveResumeRechecksTheToken/owner_disabled (0.00s)
+=== RUN   TestCleanupExpiredIdempotencyKeys
+--- PASS: TestCleanupExpiredIdempotencyKeys (0.01s)
+=== RUN   TestIdempotencyKeyLivesForItsWholeTTL
+--- PASS: TestIdempotencyKeyLivesForItsWholeTTL (0.01s)
+=== RUN   TestSaveResumeFreezesOverridesWithTheirSource
+--- PASS: TestSaveResumeFreezesOverridesWithTheirSource (0.00s)
+=== RUN   TestCreateEntryAssignsIDsVersionAndRevisions
+--- PASS: TestCreateEntryAssignsIDsVersionAndRevisions (0.00s)
+=== RUN   TestCreateEntryRejectsAndWritesNothing
+=== RUN   TestCreateEntryRejectsAndWritesNothing/foreign_section
+=== RUN   TestCreateEntryRejectsAndWritesNothing/unknown_section
+=== RUN   TestCreateEntryRejectsAndWritesNothing/unknown_key
+=== RUN   TestCreateEntryRejectsAndWritesNothing/invalid_date
+=== RUN   TestCreateEntryRejectsAndWritesNothing/invalid_enum
+=== RUN   TestCreateEntryRejectsAndWritesNothing/supplied_highlight_id
+=== RUN   TestCreateEntryRejectsAndWritesNothing/not_an_object
+--- PASS: TestCreateEntryRejectsAndWritesNothing (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/foreign_section (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/unknown_section (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/unknown_key (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/invalid_date (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/invalid_enum (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/supplied_highlight_id (0.00s)
+    --- PASS: TestCreateEntryRejectsAndWritesNothing/not_an_object (0.00s)
+=== RUN   TestUpdateEntryKeepsHighlightIDs
+--- PASS: TestUpdateEntryKeepsHighlightIDs (0.00s)
+=== RUN   TestUpdateEntryIdenticalKeepsVersionAndAddsNoRevision
+--- PASS: TestUpdateEntryIdenticalKeepsVersionAndAddsNoRevision (0.00s)
+=== RUN   TestUpdateEntryRejectsAndWritesNothing
+=== RUN   TestUpdateEntryRejectsAndWritesNothing/stale_version
+=== RUN   TestUpdateEntryRejectsAndWritesNothing/another_member's_entry
+=== RUN   TestUpdateEntryRejectsAndWritesNothing/unknown_entry
+=== RUN   TestUpdateEntryRejectsAndWritesNothing/unknown_key
+=== RUN   TestUpdateEntryRejectsAndWritesNothing/highlight_of_another_entry
+--- PASS: TestUpdateEntryRejectsAndWritesNothing (0.00s)
+    --- PASS: TestUpdateEntryRejectsAndWritesNothing/stale_version (0.00s)
+    --- PASS: TestUpdateEntryRejectsAndWritesNothing/another_member's_entry (0.00s)
+    --- PASS: TestUpdateEntryRejectsAndWritesNothing/unknown_entry (0.00s)
+    --- PASS: TestUpdateEntryRejectsAndWritesNothing/unknown_key (0.00s)
+    --- PASS: TestUpdateEntryRejectsAndWritesNothing/highlight_of_another_entry (0.00s)
+=== RUN   TestDeleteEntrySoftDeletesAndKeepsRevisions
+--- PASS: TestDeleteEntrySoftDeletesAndKeepsRevisions (0.00s)
+=== RUN   TestDeleteEntryOfAnotherMemberIsNotFound
+--- PASS: TestDeleteEntryOfAnotherMemberIsNotFound (0.00s)
+=== RUN   TestEntryFailureAfterTheStartingRevisionStoresNeitherRevision
+--- PASS: TestEntryFailureAfterTheStartingRevisionStoresNeitherRevision (0.00s)
+=== RUN   TestBrowserEntryWritesStayAttributedToTheUser
+--- PASS: TestBrowserEntryWritesStayAttributedToTheUser (0.00s)
+=== RUN   TestBrowserCreateTreatsABlankHighlightIDAsNew
+--- PASS: TestBrowserCreateTreatsABlankHighlightIDAsNew (0.00s)
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/deleted_session
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/expired_session
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/session_at_its_exact_expiry_instant
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/removed_account
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/disabled_account
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/must_change_password
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/admin_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/expired_session_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/disabled_account_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/removed_account_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/gate_wins_over_the_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/deleted_session
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/expired_session
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/session_at_its_exact_expiry_instant
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/removed_account
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/disabled_account
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/must_change_password
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/admin_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/expired_session_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/disabled_account_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/removed_account_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/gate_wins_over_the_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/deleted_session
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/expired_session
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/session_at_its_exact_expiry_instant
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/removed_account
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/disabled_account
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/must_change_password
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/admin_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/expired_session_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/disabled_account_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/removed_account_wins_over_the_gate
+=== RUN   TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/gate_wins_over_the_role
+--- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction (0.06s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/deleted_session (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/expired_session (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/removed_account (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/disabled_account (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/must_change_password (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/admin_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/create/gate_wins_over_the_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/deleted_session (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/expired_session (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/removed_account (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/disabled_account (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/must_change_password (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/admin_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/update/gate_wins_over_the_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/deleted_session (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/expired_session (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/removed_account (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/disabled_account (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/must_change_password (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/admin_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileEntryWritesRecheckTheSessionInsideTheTransaction/delete/gate_wins_over_the_role (0.00s)
+=== RUN   TestCreateSeedProfileEntryNeedsNoSession
+--- PASS: TestCreateSeedProfileEntryNeedsNoSession (0.00s)
+=== RUN   TestEntryWritesStoreDisplayFlagsAndKeepOmittedOnes
+=== RUN   TestEntryWritesStoreDisplayFlagsAndKeepOmittedOnes/compact_work
+=== RUN   TestEntryWritesStoreDisplayFlagsAndKeepOmittedOnes/featured_skill
+--- PASS: TestEntryWritesStoreDisplayFlagsAndKeepOmittedOnes (0.01s)
+    --- PASS: TestEntryWritesStoreDisplayFlagsAndKeepOmittedOnes/compact_work (0.00s)
+    --- PASS: TestEntryWritesStoreDisplayFlagsAndKeepOmittedOnes/featured_skill (0.00s)
+=== RUN   TestFlagOnlyUpdateRaisesVersionAndAddsARevision
+--- PASS: TestFlagOnlyUpdateRaisesVersionAndAddsARevision (0.00s)
+=== RUN   TestEntryWritesRejectAFlagAndWriteNothing
+--- PASS: TestEntryWritesRejectAFlagAndWriteNothing (0.00s)
+=== RUN   TestExportStoresTheFirstRenderAndReusesIt
+--- PASS: TestExportStoresTheFirstRenderAndReusesIt (0.00s)
+=== RUN   TestExportFeedsTheRendererTheRevisionAndItsTime
+--- PASS: TestExportFeedsTheRendererTheRevisionAndItsTime (0.00s)
+=== RUN   TestExportReturnsThePDFOnlyWhenAsked
+--- PASS: TestExportReturnsThePDFOnlyWhenAsked (0.00s)
+=== RUN   TestConcurrentColdExportsAgreeOnTheFirstStoredBytes
+--- PASS: TestConcurrentColdExportsAgreeOnTheFirstStoredBytes (0.00s)
+=== RUN   TestExportRateLimitCountsEveryCallAndGivesTheDelay
+--- PASS: TestExportRateLimitCountsEveryCallAndGivesTheDelay (0.00s)
+=== RUN   TestExportOnlyReachesTheOwnersSavedRevisions
+--- PASS: TestExportOnlyReachesTheOwnersSavedRevisions (0.00s)
+=== RUN   TestFailedRenderStoresNothingAndFreesItsSlot
+--- PASS: TestFailedRenderStoresNothingAndFreesItsSlot (0.01s)
+=== RUN   TestFullQueueRefusesMissesButNotStoredHits
+--- PASS: TestFullQueueRefusesMissesButNotStoredHits (0.01s)
+=== RUN   TestCancelledWaitFreesTheQueue
+--- PASS: TestCancelledWaitFreesTheQueue (0.01s)
+=== RUN   TestDownloadRejectsEveryBadLinkTheSameWay
+=== RUN   TestDownloadRejectsEveryBadLinkTheSameWay/expired_at_the_exact_second
+=== RUN   TestDownloadRejectsEveryBadLinkTheSameWay/disabled_user
+=== RUN   TestDownloadRejectsEveryBadLinkTheSameWay/document_no_longer_the_user's
+=== RUN   TestDownloadRejectsEveryBadLinkTheSameWay/artifact_missing
+--- PASS: TestDownloadRejectsEveryBadLinkTheSameWay (0.01s)
+    --- PASS: TestDownloadRejectsEveryBadLinkTheSameWay/expired_at_the_exact_second (0.00s)
+    --- PASS: TestDownloadRejectsEveryBadLinkTheSameWay/disabled_user (0.00s)
+    --- PASS: TestDownloadRejectsEveryBadLinkTheSameWay/document_no_longer_the_user's (0.00s)
+    --- PASS: TestDownloadRejectsEveryBadLinkTheSameWay/artifact_missing (0.00s)
+=== RUN   TestRotatedKeyInvalidatesLinksAfterRestart
+--- PASS: TestRotatedKeyInvalidatesLinksAfterRestart (0.00s)
+=== RUN   TestSigningKeyIsRandomBase64OfThirtyTwoBytes
+--- PASS: TestSigningKeyIsRandomBase64OfThirtyTwoBytes (0.00s)
+=== RUN   TestDownloadRejectsANoncanonicalSignatureSpelling
+--- PASS: TestDownloadRejectsANoncanonicalSignatureSpelling (0.00s)
+=== RUN   TestExportGetsTheWorkerAheadOfQueuedPreviewsThroughTheApp
+--- PASS: TestExportGetsTheWorkerAheadOfQueuedPreviewsThroughTheApp (0.01s)
+=== RUN   TestExportPassesTheRequestIDToTheRenderer
+--- PASS: TestExportPassesTheRequestIDToTheRenderer (0.00s)
+=== RUN   TestExportRefusesAnOversizedRenderBeforeStoringOrEmbedding
+--- PASS: TestExportRefusesAnOversizedRenderBeforeStoringOrEmbedding (0.03s)
+=== RUN   TestAllowRenderThenExportAdmittedSpendsOneToken
+--- PASS: TestAllowRenderThenExportAdmittedSpendsOneToken (0.00s)
+=== RUN   TestDownloadsShareABoundedNumberOfTransferSlots
+--- PASS: TestDownloadsShareABoundedNumberOfTransferSlots (0.00s)
+=== RUN   TestSaturatedSlotsDoNotTellRejectedLinksFromForgedOnes
+=== RUN   TestSaturatedSlotsDoNotTellRejectedLinksFromForgedOnes/disabled_owner
+=== RUN   TestSaturatedSlotsDoNotTellRejectedLinksFromForgedOnes/artifact_missing
+=== RUN   TestSaturatedSlotsDoNotTellRejectedLinksFromForgedOnes/eligible_link
+--- PASS: TestSaturatedSlotsDoNotTellRejectedLinksFromForgedOnes (0.00s)
+    --- PASS: TestSaturatedSlotsDoNotTellRejectedLinksFromForgedOnes/disabled_owner (0.00s)
+    --- PASS: TestSaturatedSlotsDoNotTellRejectedLinksFromForgedOnes/artifact_missing (0.00s)
+    --- PASS: TestSaturatedSlotsDoNotTellRejectedLinksFromForgedOnes/eligible_link (0.00s)
+=== RUN   TestListFontsReturnsTheRenderersFamilies
+--- PASS: TestListFontsReturnsTheRenderersFamilies (0.00s)
+=== RUN   TestListFontsNeedsARenderer
+--- PASS: TestListFontsNeedsARenderer (0.00s)
+=== RUN   TestListFontsReturnsRendererFailures
+--- PASS: TestListFontsReturnsRendererFailures (0.00s)
+=== RUN   TestListProfileRevisionsPagesByVersionCursor
+--- PASS: TestListProfileRevisionsPagesByVersionCursor (0.00s)
+=== RUN   TestListProfileRevisionsExactlyOnePageHasNoCursor
+--- PASS: TestListProfileRevisionsExactlyOnePageHasNoCursor (0.00s)
+=== RUN   TestGetProfileRevisionDecodesSnapshotAndScopesToMember
+--- PASS: TestGetProfileRevisionDecodesSnapshotAndScopesToMember (0.00s)
+=== RUN   TestGetProfileRevisionRejectsSchemaMismatch
+--- PASS: TestGetProfileRevisionRejectsSchemaMismatch (0.00s)
+=== RUN   TestListProfileRevisionsNamesOnlyTheOwnersToken
+--- PASS: TestListProfileRevisionsNamesOnlyTheOwnersToken (0.00s)
+=== RUN   TestCreateProfileCheckpointStoresTrimmedNameWithoutTouchingTheProfile
+--- PASS: TestCreateProfileCheckpointStoresTrimmedNameWithoutTouchingTheProfile (0.00s)
+=== RUN   TestCreateProfileCheckpointRejectsInvalidNames
+--- PASS: TestCreateProfileCheckpointRejectsInvalidNames (0.00s)
+=== RUN   TestCreateProfileCheckpointScopesToTheOwner
+--- PASS: TestCreateProfileCheckpointScopesToTheOwner (0.00s)
+=== RUN   TestCreateProfileCheckpointDuplicateIsConflictOnName
+--- PASS: TestCreateProfileCheckpointDuplicateIsConflictOnName (0.00s)
+=== RUN   TestHistoryReadsHydrateCheckpointsInOrder
+--- PASS: TestHistoryReadsHydrateCheckpointsInOrder (0.00s)
+=== RUN   TestCreateProfileCheckpointStopsAtThePerRevisionLimit
+--- PASS: TestCreateProfileCheckpointStopsAtThePerRevisionLimit (0.00s)
+=== RUN   TestCleanupExpiredSessionsBatchesUntilExhausted
+--- PASS: TestCleanupExpiredSessionsBatchesUntilExhausted (0.01s)
+=== RUN   TestRunMaintenanceCleansOnEveryTickAndLogsTheOutcome
+=== RUN   TestRunMaintenanceCleansOnEveryTickAndLogsTheOutcome/given_interval
+=== RUN   TestRunMaintenanceCleansOnEveryTickAndLogsTheOutcome/default_interval
+=== RUN   TestRunMaintenanceCleansOnEveryTickAndLogsTheOutcome/failing_store
+--- PASS: TestRunMaintenanceCleansOnEveryTickAndLogsTheOutcome (0.00s)
+    --- PASS: TestRunMaintenanceCleansOnEveryTickAndLogsTheOutcome/given_interval (0.00s)
+    --- PASS: TestRunMaintenanceCleansOnEveryTickAndLogsTheOutcome/default_interval (0.00s)
+    --- PASS: TestRunMaintenanceCleansOnEveryTickAndLogsTheOutcome/failing_store (0.00s)
+=== RUN   TestCleanupStopsWhenItsContextIsDone
+--- PASS: TestCleanupStopsWhenItsContextIsDone (0.00s)
+=== RUN   TestCreateMemberWithTemporaryPassword
+--- PASS: TestCreateMemberWithTemporaryPassword (0.00s)
+=== RUN   TestCreateMemberDuplicateAndInvalid
+--- PASS: TestCreateMemberDuplicateAndInvalid (0.00s)
+=== RUN   TestCreateMemberWithPasswordForCLI
+--- PASS: TestCreateMemberWithPasswordForCLI (0.00s)
+=== RUN   TestListUsersReturnsEveryAccount
+--- PASS: TestListUsersReturnsEveryAccount (0.00s)
+=== RUN   TestSetPasswordForMemberIsTemporary
+--- PASS: TestSetPasswordForMemberIsTemporary (0.00s)
+=== RUN   TestChangePassword
+--- PASS: TestChangePassword (0.00s)
+=== RUN   TestChangePasswordRejections
+=== RUN   TestChangePasswordRejections/wrong_current
+=== RUN   TestChangePasswordRejections/short_new
+=== RUN   TestChangePasswordRejections/same_as_current
+--- PASS: TestChangePasswordRejections (0.00s)
+    --- PASS: TestChangePasswordRejections/wrong_current (0.00s)
+    --- PASS: TestChangePasswordRejections/short_new (0.00s)
+    --- PASS: TestChangePasswordRejections/same_as_current (0.00s)
+=== RUN   TestChangePasswordRejectsARevokedSession
+--- PASS: TestChangePasswordRejectsARevokedSession (0.00s)
+=== RUN   TestChangePasswordRejectsDisabledAndRemovedUsers
+--- PASS: TestChangePasswordRejectsDisabledAndRemovedUsers (0.00s)
+=== RUN   TestDuplicateUsernameSkipsPasswordHashing
+--- PASS: TestDuplicateUsernameSkipsPasswordHashing (0.00s)
+=== RUN   TestAuthenticateSessionRejectsSessionRevokedBetweenReads
+--- PASS: TestAuthenticateSessionRejectsSessionRevokedBetweenReads (0.00s)
+=== RUN   TestRestoreOnlyPutsTheProfileBackAndAppendsOneRevision
+--- PASS: TestRestoreOnlyPutsTheProfileBackAndAppendsOneRevision (0.01s)
+=== RUN   TestRestoreOnlyRepeatAppendsNothing
+--- PASS: TestRestoreOnlyRepeatAppendsNothing (0.01s)
+=== RUN   TestRestoreOnlyToTheLatestRevisionChangesNothing
+--- PASS: TestRestoreOnlyToTheLatestRevisionChangesNothing (0.00s)
+=== RUN   TestRestoreOnlyTreatsEqualCanonicalFormsAsUnchanged
+--- PASS: TestRestoreOnlyTreatsEqualCanonicalFormsAsUnchanged (0.00s)
+=== RUN   TestRestoreOnlyClearsBasicsAndKeepsTheRow
+--- PASS: TestRestoreOnlyClearsBasicsAndKeepsTheRow (0.00s)
+=== RUN   TestRestoreOnlyEmptyTargetLeavesAMissingBasicsRowAlone
+--- PASS: TestRestoreOnlyEmptyTargetLeavesAMissingBasicsRowAlone (0.00s)
+=== RUN   TestRestoreOnlyStaleCurrentRevisionConflictsAndWritesNothing
+--- PASS: TestRestoreOnlyStaleCurrentRevisionConflictsAndWritesNothing (0.01s)
+=== RUN   TestRestoreOnlyRefusesUnknownAndForeignRevisions
+--- PASS: TestRestoreOnlyRefusesUnknownAndForeignRevisions (0.00s)
+=== RUN   TestRestoreOnlyUnknownSnapshotSchemaIsInternalError
+--- PASS: TestRestoreOnlyUnknownSnapshotSchemaIsInternalError (0.00s)
+=== RUN   TestRestoreOnlyValidatesTheRequestShape
+--- PASS: TestRestoreOnlyValidatesTheRequestShape (0.00s)
+=== RUN   TestRestoreOnlyRollsBackEverythingWhenAWriteFails
+--- PASS: TestRestoreOnlyRollsBackEverythingWhenAWriteFails (0.01s)
+=== RUN   TestRestoreOnlyRefusesAFormLoadedBeforeIt
+--- PASS: TestRestoreOnlyRefusesAFormLoadedBeforeIt (0.01s)
+=== RUN   TestRestoreOnlyNeverTouchesAnotherMember
+--- PASS: TestRestoreOnlyNeverTouchesAnotherMember (0.01s)
+=== RUN   TestRestoreOnlyAppendedSnapshotIsTheCanonicalLiveProfileAndKeepsTheHiddenNewerSection
+--- PASS: TestRestoreOnlyAppendedSnapshotIsTheCanonicalLiveProfileAndKeepsTheHiddenNewerSection (0.01s)
+=== RUN   TestRestoreOnlyRecoversADeletedEntryWithItsIDsAndOneVersionBump
+--- PASS: TestRestoreOnlyRecoversADeletedEntryWithItsIDsAndOneVersionBump (0.00s)
+=== RUN   TestRestoreOnlyReversesASectionOnlyMove
+--- PASS: TestRestoreOnlyReversesASectionOnlyMove (0.01s)
+=== RUN   TestRestoreOnlyRestoresDataAndSortOrderChangesSeparately
+=== RUN   TestRestoreOnlyRestoresDataAndSortOrderChangesSeparately/data_only
+=== RUN   TestRestoreOnlyRestoresDataAndSortOrderChangesSeparately/sort_order_only
+--- PASS: TestRestoreOnlyRestoresDataAndSortOrderChangesSeparately (0.01s)
+    --- PASS: TestRestoreOnlyRestoresDataAndSortOrderChangesSeparately/data_only (0.01s)
+    --- PASS: TestRestoreOnlyRestoresDataAndSortOrderChangesSeparately/sort_order_only (0.01s)
+=== RUN   TestRestoreOnlyRecoversASoftDeletedTargetSection
+--- PASS: TestRestoreOnlyRecoversASoftDeletedTargetSection (0.01s)
+=== RUN   TestRestoreOnlyNeverReadsHistoricalDeletedEntriesItDoesNotNeed
+--- PASS: TestRestoreOnlyNeverReadsHistoricalDeletedEntriesItDoesNotNeed (0.01s)
+=== RUN   TestRestoreMergeAppliesPairsConflictsAndKeptOrdering
+--- PASS: TestRestoreMergeAppliesPairsConflictsAndKeptOrdering (0.02s)
+=== RUN   TestRestoreMergeManualPairKeepCurrentAndTieBreakOrdering
+--- PASS: TestRestoreMergeManualPairKeepCurrentAndTieBreakOrdering (0.01s)
+=== RUN   TestRestoreMergeSameIDConflictsAndCanonicalEquality
+=== RUN   TestRestoreMergeSameIDConflictsAndCanonicalEquality/canonical_equal_spelling_creates_no_conflict
+=== RUN   TestRestoreMergeSameIDConflictsAndCanonicalEquality/moved_entry_differing_in_data,_display_style,_or_is_featured_requires_conflict_resolution
+=== RUN   TestRestoreMergeSameIDConflictsAndCanonicalEquality/moved_entry_differing_in_data,_display_style,_or_is_featured_requires_conflict_resolution/data
+=== RUN   TestRestoreMergeSameIDConflictsAndCanonicalEquality/moved_entry_differing_in_data,_display_style,_or_is_featured_requires_conflict_resolution/display_style
+=== RUN   TestRestoreMergeSameIDConflictsAndCanonicalEquality/moved_entry_differing_in_data,_display_style,_or_is_featured_requires_conflict_resolution/is_featured
+=== RUN   TestRestoreMergeSameIDConflictsAndCanonicalEquality/moved_entry_with_identical_canonical_content_is_not_a_conflict
+--- PASS: TestRestoreMergeSameIDConflictsAndCanonicalEquality (0.06s)
+    --- PASS: TestRestoreMergeSameIDConflictsAndCanonicalEquality/canonical_equal_spelling_creates_no_conflict (0.01s)
+    --- PASS: TestRestoreMergeSameIDConflictsAndCanonicalEquality/moved_entry_differing_in_data,_display_style,_or_is_featured_requires_conflict_resolution (0.04s)
+        --- PASS: TestRestoreMergeSameIDConflictsAndCanonicalEquality/moved_entry_differing_in_data,_display_style,_or_is_featured_requires_conflict_resolution/data (0.02s)
+        --- PASS: TestRestoreMergeSameIDConflictsAndCanonicalEquality/moved_entry_differing_in_data,_display_style,_or_is_featured_requires_conflict_resolution/display_style (0.01s)
+        --- PASS: TestRestoreMergeSameIDConflictsAndCanonicalEquality/moved_entry_differing_in_data,_display_style,_or_is_featured_requires_conflict_resolution/is_featured (0.01s)
+    --- PASS: TestRestoreMergeSameIDConflictsAndCanonicalEquality/moved_entry_with_identical_canonical_content_is_not_a_conflict (0.01s)
+=== RUN   TestRestoreMergeValidationRejectsInvalidInputsWithoutWriting
+--- PASS: TestRestoreMergeValidationRejectsInvalidInputsWithoutWriting (0.07s)
+=== RUN   TestRestoreMergeDuplicateCurrentEntryIDInEntryPairs
+--- PASS: TestRestoreMergeDuplicateCurrentEntryIDInEntryPairs (0.01s)
+=== RUN   TestRestoreMergeStaleCurrentRevisionConflictsBeforeMergeValidation
+--- PASS: TestRestoreMergeStaleCurrentRevisionConflictsBeforeMergeValidation (0.01s)
+=== RUN   TestRestoreMergeNoOpWhenMergedStateMatchesLatest
+--- PASS: TestRestoreMergeNoOpWhenMergedStateMatchesLatest (0.01s)
+=== RUN   TestRestoreMergeRollsBackEverythingWhenAWriteFails
+--- PASS: TestRestoreMergeRollsBackEverythingWhenAWriteFails (0.01s)
+=== RUN   TestRestoreResponseCarriesTheLatestRevisionsCheckpoints
+--- PASS: TestRestoreResponseCarriesTheLatestRevisionsCheckpoints (0.00s)
+=== RUN   TestRestoreUndoesAOneCallImport
+--- PASS: TestRestoreUndoesAOneCallImport (0.01s)
+=== RUN   TestRestoreReturnsADeletedSectionWithItsIDsAndHidesItsReplacement
+--- PASS: TestRestoreReturnsADeletedSectionWithItsIDsAndHidesItsReplacement (0.01s)
+=== RUN   TestRestorePastTheSectionCapLeavesOtherWritesWorking
+--- PASS: TestRestorePastTheSectionCapLeavesOtherWritesWorking (0.07s)
+=== RUN   TestCreateMemberSeedsDefaultSectionsAndEmptyBasicsVersionZero
+--- PASS: TestCreateMemberSeedsDefaultSectionsAndEmptyBasicsVersionZero (0.00s)
+=== RUN   TestGetProfileIsolatesMembersAndNestsLiveEntries
+--- PASS: TestGetProfileIsolatesMembersAndNestsLiveEntries (0.00s)
+=== RUN   TestAddProfileEntryWritesTheEntryAndAnAgentRevision
+--- PASS: TestAddProfileEntryWritesTheEntryAndAnAgentRevision (0.00s)
+=== RUN   TestAddProfileEntryRechecksTheToken
+=== RUN   TestAddProfileEntryRechecksTheToken/revoked
+=== RUN   TestAddProfileEntryRechecksTheToken/expired
+=== RUN   TestAddProfileEntryRechecksTheToken/scope_missing
+=== RUN   TestAddProfileEntryRechecksTheToken/owner_disabled
+--- PASS: TestAddProfileEntryRechecksTheToken (0.00s)
+    --- PASS: TestAddProfileEntryRechecksTheToken/revoked (0.00s)
+    --- PASS: TestAddProfileEntryRechecksTheToken/expired (0.00s)
+    --- PASS: TestAddProfileEntryRechecksTheToken/scope_missing (0.00s)
+    --- PASS: TestAddProfileEntryRechecksTheToken/owner_disabled (0.00s)
+=== RUN   TestAddProfileEntryRejectsAndWritesNothing
+=== RUN   TestAddProfileEntryRejectsAndWritesNothing/bad_field
+=== RUN   TestAddProfileEntryRejectsAndWritesNothing/display_style_on_a_skill
+=== RUN   TestAddProfileEntryRejectsAndWritesNothing/highlight_with_a_null_id
+=== RUN   TestAddProfileEntryRejectsAndWritesNothing/parse_failure
+=== RUN   TestAddProfileEntryRejectsAndWritesNothing/featured_work
+=== RUN   TestAddProfileEntryRejectsAndWritesNothing/unknown_section
+=== RUN   TestAddProfileEntryRejectsAndWritesNothing/another_member's_section
+=== RUN   TestAddProfileEntryRejectsAndWritesNothing/unknown_section_before_repeated_highlight_ids
+--- PASS: TestAddProfileEntryRejectsAndWritesNothing (0.01s)
+    --- PASS: TestAddProfileEntryRejectsAndWritesNothing/bad_field (0.00s)
+    --- PASS: TestAddProfileEntryRejectsAndWritesNothing/display_style_on_a_skill (0.00s)
+    --- PASS: TestAddProfileEntryRejectsAndWritesNothing/highlight_with_a_null_id (0.00s)
+    --- PASS: TestAddProfileEntryRejectsAndWritesNothing/parse_failure (0.00s)
+    --- PASS: TestAddProfileEntryRejectsAndWritesNothing/featured_work (0.00s)
+    --- PASS: TestAddProfileEntryRejectsAndWritesNothing/unknown_section (0.00s)
+    --- PASS: TestAddProfileEntryRejectsAndWritesNothing/another_member's_section (0.00s)
+    --- PASS: TestAddProfileEntryRejectsAndWritesNothing/unknown_section_before_repeated_highlight_ids (0.00s)
+=== RUN   TestAddProfileEntryRollsBackOnStorageFailures
+=== RUN   TestAddProfileEntryRollsBackOnStorageFailures/appending_the_revision
+=== RUN   TestAddProfileEntryRollsBackOnStorageFailures/reading_the_latest_revision
+=== RUN   TestAddProfileEntryRollsBackOnStorageFailures/reading_the_section
+--- PASS: TestAddProfileEntryRollsBackOnStorageFailures (0.00s)
+    --- PASS: TestAddProfileEntryRollsBackOnStorageFailures/appending_the_revision (0.00s)
+    --- PASS: TestAddProfileEntryRollsBackOnStorageFailures/reading_the_latest_revision (0.00s)
+    --- PASS: TestAddProfileEntryRollsBackOnStorageFailures/reading_the_section (0.00s)
+=== RUN   TestAddProfileEntryRateLimit
+--- PASS: TestAddProfileEntryRateLimit (0.00s)
+=== RUN   TestUpdateProfileEntryKeepsHighlightsAndClearsFields
+--- PASS: TestUpdateProfileEntryKeepsHighlightsAndClearsFields (0.00s)
+=== RUN   TestUpdateProfileEntryRemovesEveryHighlight
+--- PASS: TestUpdateProfileEntryRemovesEveryHighlight (0.00s)
+=== RUN   TestUpdateProfileEntryKeepsAnOmittedFeaturedFlag
+--- PASS: TestUpdateProfileEntryKeepsAnOmittedFeaturedFlag (0.00s)
+=== RUN   TestUpdateProfileEntryOutcomeFollowsStoredValues
+--- PASS: TestUpdateProfileEntryOutcomeFollowsStoredValues (0.00s)
+=== RUN   TestUpdateProfileEntryEmptyHighlightsAndOmittedCustom
+--- PASS: TestUpdateProfileEntryEmptyHighlightsAndOmittedCustom (0.00s)
+=== RUN   TestBrowserUpdateKeepsTheDisplayFlags
+--- PASS: TestBrowserUpdateKeepsTheDisplayFlags (0.00s)
+=== RUN   TestUpdateProfileEntryRejectsAndWritesNothing
+=== RUN   TestUpdateProfileEntryRejectsAndWritesNothing/unknown_highlights
+=== RUN   TestUpdateProfileEntryRejectsAndWritesNothing/stale_version_before_bad_data
+=== RUN   TestUpdateProfileEntryRejectsAndWritesNothing/101_unknown_highlights
+=== RUN   TestUpdateProfileEntryRejectsAndWritesNothing/malformed_highlight_id_before_a_stale_version
+=== RUN   TestUpdateProfileEntryRejectsAndWritesNothing/missing_required_field
+=== RUN   TestUpdateProfileEntryRejectsAndWritesNothing/unknown_entry
+=== RUN   TestUpdateProfileEntryRejectsAndWritesNothing/another_member's_entry
+=== RUN   TestUpdateProfileEntryRejectsAndWritesNothing/deleted_entry
+=== RUN   TestUpdateProfileEntryRejectsAndWritesNothing/flag_on_the_wrong_type
+=== RUN   TestUpdateProfileEntryRejectsAndWritesNothing/101_merged_highlights
+--- PASS: TestUpdateProfileEntryRejectsAndWritesNothing (0.02s)
+    --- PASS: TestUpdateProfileEntryRejectsAndWritesNothing/unknown_highlights (0.00s)
+    --- PASS: TestUpdateProfileEntryRejectsAndWritesNothing/stale_version_before_bad_data (0.00s)
+    --- PASS: TestUpdateProfileEntryRejectsAndWritesNothing/101_unknown_highlights (0.01s)
+    --- PASS: TestUpdateProfileEntryRejectsAndWritesNothing/malformed_highlight_id_before_a_stale_version (0.00s)
+    --- PASS: TestUpdateProfileEntryRejectsAndWritesNothing/missing_required_field (0.00s)
+    --- PASS: TestUpdateProfileEntryRejectsAndWritesNothing/unknown_entry (0.00s)
+    --- PASS: TestUpdateProfileEntryRejectsAndWritesNothing/another_member's_entry (0.00s)
+    --- PASS: TestUpdateProfileEntryRejectsAndWritesNothing/deleted_entry (0.00s)
+    --- PASS: TestUpdateProfileEntryRejectsAndWritesNothing/flag_on_the_wrong_type (0.00s)
+    --- PASS: TestUpdateProfileEntryRejectsAndWritesNothing/101_merged_highlights (0.00s)
+=== RUN   TestUpdateProfileEntryAcceptsExactly100MergedHighlights
+--- PASS: TestUpdateProfileEntryAcceptsExactly100MergedHighlights (0.01s)
+=== RUN   TestUpdateProfileEntryRollsBackOnStorageFailures
+--- PASS: TestUpdateProfileEntryRollsBackOnStorageFailures (0.00s)
+=== RUN   TestBracketDetailIndexes
+--- PASS: TestBracketDetailIndexes (0.00s)
+=== RUN   TestProfileEntryReplayReturnsTheFirstAnswerAfterLaterChanges
+--- PASS: TestProfileEntryReplayReturnsTheFirstAnswerAfterLaterChanges (0.00s)
+=== RUN   TestProfileEntryKeyReuseIsRefused
+--- PASS: TestProfileEntryKeyReuseIsRefused (0.00s)
+=== RUN   TestFailedProfileEntryWriteLeavesTheKeyFree
+--- PASS: TestFailedProfileEntryWriteLeavesTheKeyFree (0.00s)
+=== RUN   TestProfileEntryReplayRechecksTokenAndRate
+--- PASS: TestProfileEntryReplayRechecksTokenAndRate (0.00s)
+=== RUN   TestProfileEntryKeyExpires
+--- PASS: TestProfileEntryKeyExpires (0.00s)
+=== RUN   TestKeyedProfileEntryWriteRollsBackWhenTheRecordFails
+--- PASS: TestKeyedProfileEntryWriteRollsBackWhenTheRecordFails (0.00s)
+=== RUN   TestKeyedProfileEntryNumberOutOfRangeKeepsTheCheckOrder
+--- PASS: TestKeyedProfileEntryNumberOutOfRangeKeepsTheCheckOrder (0.00s)
+=== RUN   TestBatchUpsertAppliesCreatesAndUpdatesAsOneRevision
+--- PASS: TestBatchUpsertAppliesCreatesAndUpdatesAsOneRevision (0.00s)
+=== RUN   TestBatchUpsertOfUnchangedEntriesAppendsNoRevision
+--- PASS: TestBatchUpsertOfUnchangedEntriesAppendsNoRevision (0.00s)
+=== RUN   TestBatchUpsertAccepts200Entries
+--- PASS: TestBatchUpsertAccepts200Entries (0.08s)
+=== RUN   TestBatchUpsertRefusals
+=== RUN   TestBatchUpsertRefusals/shape_before_duplicates
+=== RUN   TestBatchUpsertRefusals/repeated_entry
+=== RUN   TestBatchUpsertRefusals/all_stale_versions,_ahead_of_bad_data
+=== RUN   TestBatchUpsertRefusals/bad_date
+=== RUN   TestBatchUpsertRefusals/blank_highlight
+=== RUN   TestBatchUpsertRefusals/wrong_flag
+=== RUN   TestBatchUpsertRefusals/empty_entries
+=== RUN   TestBatchUpsertRefusals/basics
+=== RUN   TestBatchUpsertRefusals/all_unknown_ids,_ahead_of_stale_versions
+=== RUN   TestBatchUpsertRefusals/no_entries_key
+=== RUN   TestBatchUpsertRefusals/201_entries
+=== RUN   TestBatchUpsertRefusals/item_not_object
+=== RUN   TestBatchUpsertRefusals/bad_removed_id
+=== RUN   TestBatchUpsertRefusals/repeated_highlight
+=== RUN   TestBatchUpsertRefusals/unsupported_field
+=== RUN   TestBatchUpsertRefusals/entries_not_list
+=== RUN   TestBatchUpsertRefusals/undeclared_ref
+=== RUN   TestBatchUpsertRefusals/missing_data
+--- PASS: TestBatchUpsertRefusals (0.03s)
+    --- PASS: TestBatchUpsertRefusals/shape_before_duplicates (0.00s)
+    --- PASS: TestBatchUpsertRefusals/repeated_entry (0.00s)
+    --- PASS: TestBatchUpsertRefusals/all_stale_versions,_ahead_of_bad_data (0.00s)
+    --- PASS: TestBatchUpsertRefusals/bad_date (0.00s)
+    --- PASS: TestBatchUpsertRefusals/blank_highlight (0.00s)
+    --- PASS: TestBatchUpsertRefusals/wrong_flag (0.00s)
+    --- PASS: TestBatchUpsertRefusals/empty_entries (0.00s)
+    --- PASS: TestBatchUpsertRefusals/basics (0.00s)
+    --- PASS: TestBatchUpsertRefusals/all_unknown_ids,_ahead_of_stale_versions (0.00s)
+    --- PASS: TestBatchUpsertRefusals/no_entries_key (0.00s)
+    --- PASS: TestBatchUpsertRefusals/201_entries (0.01s)
+    --- PASS: TestBatchUpsertRefusals/item_not_object (0.00s)
+    --- PASS: TestBatchUpsertRefusals/bad_removed_id (0.00s)
+    --- PASS: TestBatchUpsertRefusals/repeated_highlight (0.00s)
+    --- PASS: TestBatchUpsertRefusals/unsupported_field (0.00s)
+    --- PASS: TestBatchUpsertRefusals/entries_not_list (0.00s)
+    --- PASS: TestBatchUpsertRefusals/undeclared_ref (0.00s)
+    --- PASS: TestBatchUpsertRefusals/missing_data (0.00s)
+=== RUN   TestBatchUpsertRollsBackWhenApplyingFailsPartway
+--- PASS: TestBatchUpsertRollsBackWhenApplyingFailsPartway (0.00s)
+=== RUN   TestBatchUpsertKeyAndRate
+--- PASS: TestBatchUpsertKeyAndRate (0.00s)
+=== RUN   TestBatchUpsertCreatesASectionAndItsEntries
+--- PASS: TestBatchUpsertCreatesASectionAndItsEntries (0.00s)
+=== RUN   TestBatchUpsertRenamesSections
+--- PASS: TestBatchUpsertRenamesSections (0.00s)
+=== RUN   TestBatchUpsertSectionRefusals
+=== RUN   TestBatchUpsertSectionRefusals/later_bad_entry
+=== RUN   TestBatchUpsertSectionRefusals/wrong_flag_on_a_new_section
+=== RUN   TestBatchUpsertSectionRefusals/stale_rename
+=== RUN   TestBatchUpsertSectionRefusals/all_unknown_ids,_sections_first,_ahead_of_stale_versions
+=== RUN   TestBatchUpsertSectionRefusals/stale_sections_before_stale_entries
+--- PASS: TestBatchUpsertSectionRefusals (0.00s)
+    --- PASS: TestBatchUpsertSectionRefusals/later_bad_entry (0.00s)
+    --- PASS: TestBatchUpsertSectionRefusals/wrong_flag_on_a_new_section (0.00s)
+    --- PASS: TestBatchUpsertSectionRefusals/stale_rename (0.00s)
+    --- PASS: TestBatchUpsertSectionRefusals/all_unknown_ids,_sections_first,_ahead_of_stale_versions (0.00s)
+    --- PASS: TestBatchUpsertSectionRefusals/stale_sections_before_stale_entries (0.00s)
+=== RUN   TestBatchUpsertSectionCap
+--- PASS: TestBatchUpsertSectionCap (0.01s)
+=== RUN   TestBatchUpsertBasicsCustomNumbers
+--- PASS: TestBatchUpsertBasicsCustomNumbers (0.00s)
+=== RUN   TestExportRefusesStoredContentItCannotRender
+--- PASS: TestExportRefusesStoredContentItCannotRender (0.01s)
+=== RUN   TestExportStoresNothingWhenTheToolchainIsUnknown
+--- PASS: TestExportStoresNothingWhenTheToolchainIsUnknown (0.00s)
+=== RUN   TestExportRefusesAStoredArtifactOverTheSizeCapWhenTheFileIsAsked
+--- PASS: TestExportRefusesAStoredArtifactOverTheSizeCapWhenTheFileIsAsked (0.02s)
+=== RUN   TestExportNeedsARendererAndASigningKey
+--- PASS: TestExportNeedsARendererAndASigningKey (0.00s)
+=== RUN   TestDownloadRefusesASignedLinkWithUnusableClaims
+--- PASS: TestDownloadRefusesASignedLinkWithUnusableClaims (0.00s)
+=== RUN   TestLoadSigningKeyRefusesAStoredKeyOfTheWrongSize
+--- PASS: TestLoadSigningKeyRefusesAStoredKeyOfTheWrongSize (0.00s)
+=== RUN   TestEntryDataMustBeOneJSONObject
+--- PASS: TestEntryDataMustBeOneJSONObject (0.00s)
+=== RUN   TestSeedMemberRules
+--- PASS: TestSeedMemberRules (0.00s)
+=== RUN   TestUsernamesAreCheckedAndUnique
+--- PASS: TestUsernamesAreCheckedAndUnique (0.00s)
+=== RUN   TestCreateAPITokenRejectsBadInput
+--- PASS: TestCreateAPITokenRejectsBadInput (0.00s)
+=== RUN   TestOptionsSetTheLifetimesAndDefaultThem
+--- PASS: TestOptionsSetTheLifetimesAndDefaultThem (0.00s)
+=== RUN   TestReorderProfileSectionsSwapsTwoAndRecordsOneRevision
+--- PASS: TestReorderProfileSectionsSwapsTwoAndRecordsOneRevision (0.00s)
+=== RUN   TestReorderProfileEntriesRenumbersAGap
+--- PASS: TestReorderProfileEntriesRenumbersAGap (0.00s)
+=== RUN   TestReorderWithAnUnchangedOrderWritesNothing
+--- PASS: TestReorderWithAnUnchangedOrderWritesNothing (0.00s)
+=== RUN   TestReorderWithAnUnchangedOrderSkipsTheRevisionStep
+--- PASS: TestReorderWithAnUnchangedOrderSkipsTheRevisionStep (0.00s)
+=== RUN   TestReorderRefusalsMoveNothing
+--- PASS: TestReorderRefusalsMoveNothing (0.00s)
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/sections/deleted_session
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/sections/expired_session
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/sections/session_at_its_exact_expiry_instant
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/sections/removed_account
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/sections/disabled_account
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/sections/must_change_password
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/sections/admin_role
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/sections/deleted_session_wins_over_account_state_and_role
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/sections/expired_session_wins_over_the_gate
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/sections/disabled_account_wins_over_the_gate
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/sections/removed_account_wins_over_the_gate
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/sections/gate_wins_over_the_role
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/entries/deleted_session
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/entries/expired_session
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/entries/session_at_its_exact_expiry_instant
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/entries/removed_account
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/entries/disabled_account
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/entries/must_change_password
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/entries/admin_role
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/entries/deleted_session_wins_over_account_state_and_role
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/entries/expired_session_wins_over_the_gate
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/entries/disabled_account_wins_over_the_gate
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/entries/removed_account_wins_over_the_gate
+=== RUN   TestReorderRechecksTheSessionInsideTheTransaction/entries/gate_wins_over_the_role
+--- PASS: TestReorderRechecksTheSessionInsideTheTransaction (0.01s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/sections/deleted_session (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/sections/expired_session (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/sections/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/sections/removed_account (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/sections/disabled_account (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/sections/must_change_password (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/sections/admin_role (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/sections/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/sections/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/sections/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/sections/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/sections/gate_wins_over_the_role (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/entries/deleted_session (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/entries/expired_session (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/entries/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/entries/removed_account (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/entries/disabled_account (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/entries/must_change_password (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/entries/admin_role (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/entries/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/entries/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/entries/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/entries/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestReorderRechecksTheSessionInsideTheTransaction/entries/gate_wins_over_the_role (0.00s)
+=== RUN   TestCreateProfileSectionIsCustomVisibleAndLast
+--- PASS: TestCreateProfileSectionIsCustomVisibleAndLast (0.00s)
+=== RUN   TestCreateProfileSectionNeverReusesADeletedSlugAndIgnoresDeletedOrder
+--- PASS: TestCreateProfileSectionNeverReusesADeletedSlugAndIgnoresDeletedOrder (0.00s)
+=== RUN   TestProfileSectionCapAppliesOnlyToCreating
+--- PASS: TestProfileSectionCapAppliesOnlyToCreating (0.04s)
+=== RUN   TestUpdateProfileSectionRenamesAndHides
+--- PASS: TestUpdateProfileSectionRenamesAndHides (0.00s)
+=== RUN   TestUpdateProfileSectionRejectsAndWritesNothing
+--- PASS: TestUpdateProfileSectionRejectsAndWritesNothing (0.00s)
+=== RUN   TestDeleteProfileSectionKeepsTheRowAndReservesTheSlug
+--- PASS: TestDeleteProfileSectionKeepsTheRowAndReservesTheSlug (0.00s)
+=== RUN   TestDeleteProfileSectionChecksInOrderAndWritesNothing
+--- PASS: TestDeleteProfileSectionChecksInOrderAndWritesNothing (0.00s)
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/deleted_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/expired_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/session_at_its_exact_expiry_instant
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/removed_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/disabled_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/must_change_password
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/admin_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/expired_session_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/disabled_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/removed_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/gate_wins_over_the_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/deleted_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/expired_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/session_at_its_exact_expiry_instant
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/removed_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/disabled_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/must_change_password
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/admin_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/expired_session_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/disabled_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/removed_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/gate_wins_over_the_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/deleted_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/expired_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/session_at_its_exact_expiry_instant
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/removed_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/disabled_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/must_change_password
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/admin_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/expired_session_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/disabled_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/removed_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/gate_wins_over_the_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/deleted_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/expired_session
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/session_at_its_exact_expiry_instant
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/removed_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/disabled_account
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/must_change_password
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/admin_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/deleted_session_wins_over_account_state_and_role
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/expired_session_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/disabled_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/removed_account_wins_over_the_gate
+=== RUN   TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/gate_wins_over_the_role
+--- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction (0.02s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/deleted_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/expired_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/removed_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/disabled_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/must_change_password (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/admin_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/create/gate_wins_over_the_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/deleted_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/expired_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/removed_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/disabled_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/must_change_password (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/admin_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update/gate_wins_over_the_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/deleted_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/expired_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/removed_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/disabled_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/must_change_password (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/admin_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/update_of_an_unknown_section/gate_wins_over_the_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/deleted_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/expired_session (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/session_at_its_exact_expiry_instant (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/removed_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/disabled_account (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/must_change_password (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/admin_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/deleted_session_wins_over_account_state_and_role (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/expired_session_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/disabled_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/removed_account_wins_over_the_gate (0.00s)
+    --- PASS: TestProfileSectionWritesRecheckTheSessionInsideTheTransaction/delete_of_an_unknown_section/gate_wins_over_the_role (0.00s)
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/BootstrapAdmin
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/SetPassword
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/DeleteUser
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/ListUsers
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateSeedMember_over_an_existing_demo
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateMember
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateMemberWithTemporaryPassword
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/Login
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/AuthenticateSession_with_renewal
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/Logout
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/ChangePassword
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/SaveProfileBasics
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/SaveSeedProfileBasics
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/GetProfile
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateProfileEntry
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateSeedProfileEntry
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/UpdateProfileEntry
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/DeleteProfileEntry
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateProfileSection
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/UpdateProfileSection
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/DeleteProfileSection
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/ReorderProfileSections
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/ReorderProfileEntries
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/ListProfileRevisions
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/GetProfileRevision
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateProfileCheckpoint
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/RestoreProfile
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/SyncBuiltinTemplates
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateAPIToken
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateAPITokenByUsername
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/ListAPITokens
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/RevokeAPIToken
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/AuthenticateAPIToken
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/SaveResume_create
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/ListDocuments
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/GetDocument
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/AddOrUpdateProfileEntry_create
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/Export
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/Download
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/CleanupExpiredSessions
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/CleanupExpiredIdempotencyKeys
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/LoadSigningKey
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/RotateSigningKey
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/SaveResume_append
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/SaveResume_from_a_base_document
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/AddOrUpdateProfileEntry_update
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/BatchUpsertProfileEntries
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/BatchUpsertProfileEntries_with_sections
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/BatchUpsertProfileEntries_with_basics
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/AuthenticateAPIToken_used_a_moment_ago
+=== RUN   TestEveryStoreFailureReachesTheCallerAndWritesNothing/LoadSigningKey_with_a_stored_key
+--- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing (0.77s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/BootstrapAdmin (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/SetPassword (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/DeleteUser (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/ListUsers (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateSeedMember_over_an_existing_demo (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateMember (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateMemberWithTemporaryPassword (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/Login (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/AuthenticateSession_with_renewal (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/Logout (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/ChangePassword (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/SaveProfileBasics (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/SaveSeedProfileBasics (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/GetProfile (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateProfileEntry (0.02s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateSeedProfileEntry (0.02s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/UpdateProfileEntry (0.03s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/DeleteProfileEntry (0.03s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateProfileSection (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/UpdateProfileSection (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/DeleteProfileSection (0.02s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/ReorderProfileSections (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/ReorderProfileEntries (0.03s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/ListProfileRevisions (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/GetProfileRevision (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateProfileCheckpoint (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/RestoreProfile (0.14s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/SyncBuiltinTemplates (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateAPIToken (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/CreateAPITokenByUsername (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/ListAPITokens (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/RevokeAPIToken (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/AuthenticateAPIToken (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/SaveResume_create (0.02s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/ListDocuments (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/GetDocument (0.02s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/AddOrUpdateProfileEntry_create (0.02s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/Export (0.04s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/Download (0.03s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/CleanupExpiredSessions (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/CleanupExpiredIdempotencyKeys (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/LoadSigningKey (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/RotateSigningKey (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/SaveResume_append (0.05s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/SaveResume_from_a_base_document (0.06s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/AddOrUpdateProfileEntry_update (0.02s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/BatchUpsertProfileEntries (0.02s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/BatchUpsertProfileEntries_with_sections (0.02s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/BatchUpsertProfileEntries_with_basics (0.01s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/AuthenticateAPIToken_used_a_moment_ago (0.00s)
+    --- PASS: TestEveryStoreFailureReachesTheCallerAndWritesNothing/LoadSigningKey_with_a_stored_key (0.00s)
+=== RUN   TestSyncBuiltinTemplatesInstallsThenReuses
+--- PASS: TestSyncBuiltinTemplatesInstallsThenReuses (0.00s)
+=== RUN   TestSyncBuiltinTemplatesAppendsOnChange
+--- PASS: TestSyncBuiltinTemplatesAppendsOnChange (0.00s)
+=== RUN   TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting
+=== RUN   TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting/bad_theme
+=== RUN   TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting/empty_source
+=== RUN   TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting/empty_key
+=== RUN   TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting/empty_name
+=== RUN   TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting/unknown_kind
+=== RUN   TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting/repeated_key
+--- PASS: TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting (0.00s)
+    --- PASS: TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting/bad_theme (0.00s)
+    --- PASS: TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting/empty_source (0.00s)
+    --- PASS: TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting/empty_key (0.00s)
+    --- PASS: TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting/empty_name (0.00s)
+    --- PASS: TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting/unknown_kind (0.00s)
+    --- PASS: TestSyncBuiltinTemplatesRejectsABadBundleWithoutWriting/repeated_key (0.00s)
+=== RUN   TestThrottleAllowsBurstAndRefills
+--- PASS: TestThrottleAllowsBurstAndRefills (0.00s)
+=== RUN   TestThrottleCapSweepsIdleAndPreservesActive
+--- PASS: TestThrottleCapSweepsIdleAndPreservesActive (0.00s)
+=== RUN   TestNewThrottleFallsBackToDefaults
+--- PASS: TestNewThrottleFallsBackToDefaults (0.00s)
+=== RUN   TestAppAPITokenLifecycleAndPolicy
+=== RUN   TestAppAPITokenLifecycleAndPolicy/admin_is_refused_without_minting
+=== RUN   TestAppAPITokenLifecycleAndPolicy/disabled_member_is_refused
+=== RUN   TestAppAPITokenLifecycleAndPolicy/excessive_profile:write_expiry_refused_without_minting
+=== RUN   TestAppAPITokenLifecycleAndPolicy/tailoring_token_normalizes_scopes,_stores_digest_only,_lists_and_revokes
+--- PASS: TestAppAPITokenLifecycleAndPolicy (0.00s)
+    --- PASS: TestAppAPITokenLifecycleAndPolicy/admin_is_refused_without_minting (0.00s)
+    --- PASS: TestAppAPITokenLifecycleAndPolicy/disabled_member_is_refused (0.00s)
+    --- PASS: TestAppAPITokenLifecycleAndPolicy/excessive_profile:write_expiry_refused_without_minting (0.00s)
+    --- PASS: TestAppAPITokenLifecycleAndPolicy/tailoring_token_normalizes_scopes,_stores_digest_only,_lists_and_revokes (0.00s)
+=== RUN   TestAppAuthenticateAPIToken
+--- PASS: TestAppAuthenticateAPIToken (0.00s)
+=== RUN   TestAppAuthenticateAPITokenConcurrentRevokeAndDisable
+=== RUN   TestAppAuthenticateAPITokenConcurrentRevokeAndDisable/revocation_committing_before_last_used_at_write_rejects_auth
+=== RUN   TestAppAuthenticateAPITokenConcurrentRevokeAndDisable/owner_disable_committing_before_last_used_at_write_rejects_auth
+--- PASS: TestAppAuthenticateAPITokenConcurrentRevokeAndDisable (0.00s)
+    --- PASS: TestAppAuthenticateAPITokenConcurrentRevokeAndDisable/revocation_committing_before_last_used_at_write_rejects_auth (0.00s)
+    --- PASS: TestAppAuthenticateAPITokenConcurrentRevokeAndDisable/owner_disable_committing_before_last_used_at_write_rejects_auth (0.00s)
+=== RUN   TestBootstrapAdminCreatesOnceAndIgnoresLaterEnv
+--- PASS: TestBootstrapAdminCreatesOnceAndIgnoresLaterEnv (0.00s)
+=== RUN   TestBootstrapAdminRejectsMissingOrInvalidInputs
+=== RUN   TestBootstrapAdminRejectsMissingOrInvalidInputs/missing_password
+=== RUN   TestBootstrapAdminRejectsMissingOrInvalidInputs/bad_username
+=== RUN   TestBootstrapAdminRejectsMissingOrInvalidInputs/short_password
+=== RUN   TestBootstrapAdminRejectsMissingOrInvalidInputs/missing_both
+=== RUN   TestBootstrapAdminRejectsMissingOrInvalidInputs/missing_username
+--- PASS: TestBootstrapAdminRejectsMissingOrInvalidInputs (0.00s)
+    --- PASS: TestBootstrapAdminRejectsMissingOrInvalidInputs/missing_password (0.00s)
+    --- PASS: TestBootstrapAdminRejectsMissingOrInvalidInputs/bad_username (0.00s)
+    --- PASS: TestBootstrapAdminRejectsMissingOrInvalidInputs/short_password (0.00s)
+    --- PASS: TestBootstrapAdminRejectsMissingOrInvalidInputs/missing_both (0.00s)
+    --- PASS: TestBootstrapAdminRejectsMissingOrInvalidInputs/missing_username (0.00s)
+=== RUN   TestSetPasswordForAdmin
+--- PASS: TestSetPasswordForAdmin (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/app	5.595s

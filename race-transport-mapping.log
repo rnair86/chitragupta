@@ -1,0 +1,4 @@
+=== RUN   TestPreviewErrorsMapToContractStatuses
+--- PASS: TestPreviewErrorsMapToContractStatuses (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	4.851s

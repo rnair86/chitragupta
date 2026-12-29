@@ -1,0 +1,9 @@
+=== baseline origin/main 0f80879e85683e3da495132937877fb1372fcb97 ===
+--- FAIL: TestTimeoutKillsTheWholeTree (6.90s)
+    renderer_windows_test.go:22: the helper's child outlived the timeout
+FAIL
+FAIL	github.com/rnair86/chitragupta/backend/internal/adapters/typst	9.490s
+FAIL
+baseline typst timeout exit=1
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	2.853s	coverage: 19.6% of statements
+baseline sandbox exit=0
