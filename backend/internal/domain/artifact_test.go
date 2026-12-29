@@ -43,6 +43,18 @@ func TestRenderFailedCarriesOnlyTheCategory(t *testing.T) {
 	}
 }
 
+func TestRenderFailedMissingFontNamesTheFamily(t *testing.T) {
+	got := domain.RenderFailedMissingFont("Garamond Custom")
+	if got.Code != domain.CodeRenderFailed || got.Message != "The document could not be rendered" || len(got.Details) != 1 {
+		t.Fatalf("error = %+v", got)
+	}
+	detail := got.Details[0]
+	if detail.Category != "missing_font" || detail.Message != `font family "Garamond Custom" is not available` ||
+		detail.Field != "" || detail.Index != nil || detail.RetryAfterS != nil {
+		t.Errorf("detail = %+v", detail)
+	}
+}
+
 func TestDownloadBusyAsksForARetryOfAtLeastASecond(t *testing.T) {
 	got := domain.DownloadBusy(0)
 	if got.Code != domain.CodeBusy || got.Message != "Too many downloads in progress. Try again shortly" ||

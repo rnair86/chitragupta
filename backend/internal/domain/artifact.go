@@ -51,6 +51,7 @@ const (
 	RenderTemplateError  RenderCategory = "template_error"
 	RenderMissingBinary  RenderCategory = "missing_binary"
 	RenderOutputTooLarge RenderCategory = "output_too_large"
+	RenderMissingFont    RenderCategory = "missing_font"
 )
 
 // CodeRenderFailed is the contract code of a categorised render failure (errors.v1).
@@ -62,6 +63,19 @@ func RenderFailed(category RenderCategory) *Error {
 		Code:    CodeRenderFailed,
 		Message: "The document could not be rendered",
 		Details: []Detail{{Category: string(category)}},
+	}
+}
+
+// RenderFailedMissingFont refuses an uncached export whose frozen theme names a font the server
+// cannot find, so Typst never falls back to another font and stores a wrong-font PDF (design 7.3).
+func RenderFailedMissingFont(family string) *Error {
+	return &Error{
+		Code:    CodeRenderFailed,
+		Message: "The document could not be rendered",
+		Details: []Detail{{
+			Category: string(RenderMissingFont),
+			Message:  fmt.Sprintf("font family %q is not available", family),
+		}},
 	}
 }
 
