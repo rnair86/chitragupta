@@ -469,6 +469,77 @@ func TestDownloadRejectsANoncanonicalSignatureSpelling(t *testing.T) {
 	}
 }
 
+func TestExportGetsTheWorkerAheadOfQueuedPreviewsThroughTheApp(t *testing.T) {
+	env := newExportEnv(t, Options{RenderWorkers: 1, RenderQueue: 1})
+	id := env.newDocument("Acme")
+	user := env.auth.User.ID
+
+	// One preview owns the only worker and a second fills the preview queue (floor(1/2) -> 1).
+	running := acquirePreviewOK(t, env.app.admission, user, "tab-1")
+	queuedCh := startPreview(t.Context(), env.app.admission, user, "tab-2")
+	waitForAdmission(t, "second preview queued", func() bool {
+		return previewWaiterCount(env.app.admission) == 1
+	})
+
+	started, finish := make(chan struct{}), make(chan struct{})
+	env.renderer.render = func(int, domain.RenderInput) ([]byte, error) {
+		close(started)
+		<-finish
+		return []byte("%PDF-export-ahead-of-preview"), nil
+	}
+	type exportOutcome struct {
+		result ExportResult
+		err    error
+	}
+	exportCh := make(chan exportOutcome, 1)
+	go func() {
+		result, err := env.app.Export(t.Context(), ExportRequest{UserID: user, DocumentID: id})
+		exportCh <- exportOutcome{result: result, err: err}
+	}()
+	waitForAdmission(t, "export accepted beside a full preview queue", func() bool {
+		return env.app.admission.waiting() == 1
+	})
+
+	running.ReleaseWorker()
+	select {
+	case <-started:
+	case <-time.After(admissionTestTimeout):
+		t.Fatal("export did not acquire the freed worker")
+	}
+	select {
+	case res := <-queuedCh:
+		t.Fatalf("queued preview acquired the worker before the export: %+v", res)
+	default:
+	}
+	if got := previewWaiterCount(env.app.admission); got != 1 {
+		t.Fatalf("preview waiters while export compiles = %d, want 1", got)
+	}
+
+	close(finish)
+	var outcome exportOutcome
+	select {
+	case outcome = <-exportCh:
+	case <-time.After(admissionTestTimeout):
+		t.Fatal("export did not finish")
+	}
+	if outcome.err != nil || outcome.result.SHA256 == "" || outcome.result.Version != 1 {
+		t.Fatalf("export outcome = %+v", outcome)
+	}
+
+	queued := waitPreview(t, queuedCh)
+	if queued.err != nil || queued.lease == nil {
+		t.Fatalf("queued preview after the export = %+v", queued)
+	}
+	if err := queued.lease.Context().Err(); err != nil {
+		t.Fatalf("queued preview was cancelled: %v", context.Cause(queued.lease.Context()))
+	}
+	running.Done()
+	queued.lease.ReleaseWorker()
+	queued.lease.Done()
+	waitForAdmission(t, "admission idle", func() bool { return workersInUseCount(env.app.admission) == 0 })
+	assertIdleAdmission(t, env.app.admission)
+}
+
 func TestExportPassesTheRequestIDToTheRenderer(t *testing.T) {
 	env := newExportEnv(t, Options{})
 	id := env.newDocument("Acme")

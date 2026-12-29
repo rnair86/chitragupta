@@ -3,6 +3,7 @@ package domain
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"time"
 )
 
@@ -108,6 +109,21 @@ func Busy(retryAfterS int) *Error {
 // DownloadBusy is every transfer slot taken on a verified download link.
 func DownloadBusy(retryAfterS int) *Error {
 	return retryLater(CodeBusy, "Too many downloads in progress. Try again shortly", retryAfterS)
+}
+
+// PreviewSuperseded is a preview whose draft was replaced by a newer request (rest-routes.md
+// section 11.1). It wraps ErrConflict so callers can match either the sentinel or the coded error.
+func PreviewSuperseded() error {
+	return fmt.Errorf("preview superseded by a newer request: %w %w", ErrConflict, &Error{
+		Code:    "conflict",
+		Message: "Preview was replaced by a newer request",
+		Details: []Detail{{Field: "draft_id", Message: "preview superseded by a newer request"}},
+	})
+}
+
+// PreviewBusy is a full preview queue or per-user preview cap.
+func PreviewBusy(retryAfterS int) *Error {
+	return retryLater(CodeBusy, "Preview queue is full. Try again shortly", retryAfterS)
 }
 
 func retryLater(code, message string, retryAfterS int) *Error {
