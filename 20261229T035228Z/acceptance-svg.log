@@ -1,0 +1,33 @@
+=== RUN   TestRenderSVGAcceptsExactlyTheSizeCap
+--- PASS: TestRenderSVGAcceptsExactlyTheSizeCap (1.16s)
+=== RUN   TestRenderSVGOverCapBeforeReading
+=== RUN   TestRenderSVGOverCapBeforeReading/svg-over-cap
+=== RUN   TestRenderSVGOverCapBeforeReading/svg-over-cap-unreadable
+--- PASS: TestRenderSVGOverCapBeforeReading (2.16s)
+    --- PASS: TestRenderSVGOverCapBeforeReading/svg-over-cap (1.08s)
+    --- PASS: TestRenderSVGOverCapBeforeReading/svg-over-cap-unreadable (1.09s)
+=== RUN   TestRenderSVGWithGlobCharactersInTempRoot
+--- PASS: TestRenderSVGWithGlobCharactersInTempRoot (1.09s)
+=== RUN   TestRenderSVGCompilesPagesInNumericOrder
+--- PASS: TestRenderSVGCompilesPagesInNumericOrder (1.10s)
+=== RUN   TestRenderSVGCompileArgumentsAndWorkFolder
+--- PASS: TestRenderSVGCompileArgumentsAndWorkFolder (1.10s)
+=== RUN   TestRenderSVGFailuresRemoveTheWorkFolder
+=== RUN   TestRenderSVGFailuresRemoveTheWorkFolder/template_error
+=== RUN   TestRenderSVGFailuresRemoveTheWorkFolder/no_pages
+=== RUN   TestRenderSVGFailuresRemoveTheWorkFolder/unexpected_page_file
+--- PASS: TestRenderSVGFailuresRemoveTheWorkFolder (2.22s)
+    --- PASS: TestRenderSVGFailuresRemoveTheWorkFolder/template_error (0.06s)
+    --- PASS: TestRenderSVGFailuresRemoveTheWorkFolder/no_pages (1.08s)
+    --- PASS: TestRenderSVGFailuresRemoveTheWorkFolder/unexpected_page_file (1.08s)
+=== RUN   TestSlowSVGRenderTimesOut
+--- PASS: TestSlowSVGRenderTimesOut (2.69s)
+=== RUN   TestCancelledSVGCallerGetsItsContextError
+--- PASS: TestCancelledSVGCallerGetsItsContextError (2.45s)
+=== RUN   TestThreePageResumeCompilesToOrderedSVGs
+    renderer_test.go:711: page 1: 419157 bytes, prefix "<svg viewBox=\"0 0 612 792\" width=\"612pt\" height=\"792pt\" xmln"
+    renderer_test.go:711: page 2: 281751 bytes, prefix "<svg viewBox=\"0 0 612 792\" width=\"612pt\" height=\"792pt\" xmln"
+    renderer_test.go:711: page 3: 63888 bytes, prefix "<svg viewBox=\"0 0 612 792\" width=\"612pt\" height=\"792pt\" xmln"
+--- PASS: TestThreePageResumeCompilesToOrderedSVGs (0.76s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	17.961s

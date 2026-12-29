@@ -1,0 +1,19 @@
+ok  	github.com/rnair86/chitragupta/backend/cmd/chitragupta	37.184s	coverage: 88.0% of statements
+	github.com/rnair86/chitragupta/backend/cmd/gen-openapi		coverage: 0.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/argon2	2.394s	coverage: 92.7% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	44.021s	coverage: 85.4% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	63.541s	coverage: 88.2% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/app	5.376s	coverage: 97.7% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	2.650s	coverage: 98.8% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	4.345s	coverage: 19.6% of statements
+	github.com/rnair86/chitragupta/backend/internal/sandbox/testhelper		coverage: 0.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	180.228s	coverage: 88.6% of statements
+?   	github.com/rnair86/chitragupta/backend/internal/transport/http/web	[no test files]
+--- FAIL: TestSaveResumeToolScopeAndRateLimit (2.44s)
+    tools_documents_test.go:473: call over the write rate = {"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"schema_version","message":"is required"}]}}
+FAIL
+coverage: 87.3% of statements
+FAIL	github.com/rnair86/chitragupta/backend/internal/transport/mcp	67.002s
+?   	github.com/rnair86/chitragupta/backend/seeddata	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/templates	34.045s	coverage: 100.0% of statements
+FAIL

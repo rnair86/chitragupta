@@ -1,0 +1,31 @@
+=== RUN   TestRenderSVGAcceptsExactlyTheSizeCap
+--- PASS: TestRenderSVGAcceptsExactlyTheSizeCap (1.18s)
+=== RUN   TestRenderSVGOverCapBeforeReading
+=== RUN   TestRenderSVGOverCapBeforeReading/svg-over-cap
+=== RUN   TestRenderSVGOverCapBeforeReading/svg-over-cap-unreadable
+--- PASS: TestRenderSVGOverCapBeforeReading (2.16s)
+    --- PASS: TestRenderSVGOverCapBeforeReading/svg-over-cap (1.09s)
+    --- PASS: TestRenderSVGOverCapBeforeReading/svg-over-cap-unreadable (1.07s)
+=== RUN   TestRenderSVGCompilesPagesInNumericOrder
+--- PASS: TestRenderSVGCompilesPagesInNumericOrder (1.12s)
+=== RUN   TestRenderSVGCompileArgumentsAndWorkFolder
+--- PASS: TestRenderSVGCompileArgumentsAndWorkFolder (1.15s)
+=== RUN   TestRenderSVGFailuresRemoveTheWorkFolder
+=== RUN   TestRenderSVGFailuresRemoveTheWorkFolder/template_error
+=== RUN   TestRenderSVGFailuresRemoveTheWorkFolder/no_pages
+=== RUN   TestRenderSVGFailuresRemoveTheWorkFolder/unexpected_page_file
+--- PASS: TestRenderSVGFailuresRemoveTheWorkFolder (2.26s)
+    --- PASS: TestRenderSVGFailuresRemoveTheWorkFolder/template_error (0.08s)
+    --- PASS: TestRenderSVGFailuresRemoveTheWorkFolder/no_pages (1.08s)
+    --- PASS: TestRenderSVGFailuresRemoveTheWorkFolder/unexpected_page_file (1.09s)
+=== RUN   TestSlowSVGRenderTimesOut
+--- PASS: TestSlowSVGRenderTimesOut (3.25s)
+=== RUN   TestCancelledSVGCallerGetsItsContextError
+--- PASS: TestCancelledSVGCallerGetsItsContextError (2.92s)
+=== RUN   TestThreePageResumeCompilesToOrderedSVGs
+    renderer_test.go:677: page 1: 419157 bytes, prefix "<svg viewBox=\"0 0 612 792\" width=\"612pt\" height=\"792pt\" xmln"
+    renderer_test.go:677: page 2: 281751 bytes, prefix "<svg viewBox=\"0 0 612 792\" width=\"612pt\" height=\"792pt\" xmln"
+    renderer_test.go:677: page 3: 63888 bytes, prefix "<svg viewBox=\"0 0 612 792\" width=\"612pt\" height=\"792pt\" xmln"
+--- PASS: TestThreePageResumeCompilesToOrderedSVGs (2.01s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	19.559s
