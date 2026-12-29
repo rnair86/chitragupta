@@ -237,11 +237,13 @@ type Store interface {
 	InTx(ctx context.Context, fn func(Tx) error) error
 }
 
-// Renderer compiles saved documents and discovers the fonts available to them (design 7.3). A
-// categorised render failure is an *Error with CodeRenderFailed. Fonts returns the families
-// available on the font path, sorted by family.
+// Renderer compiles documents to PDF and multi-page SVG and discovers the fonts available to
+// them (design 7.3). RenderSVG returns one raw UTF-8 SVG per page in page order. A categorised
+// render failure is an *Error with CodeRenderFailed. Fonts returns the families available on the
+// font path, sorted by family.
 type Renderer interface {
 	RenderPDF(ctx context.Context, in RenderInput) ([]byte, error)
+	RenderSVG(ctx context.Context, in RenderInput) ([]string, error)
 	Toolchain(ctx context.Context) (Toolchain, error)
 	Fonts(ctx context.Context) ([]FontFamily, error)
 }

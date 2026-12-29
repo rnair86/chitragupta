@@ -17,6 +17,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
@@ -102,6 +103,188 @@ func TestCompileRootAndArguments(t *testing.T) {
 	} else if !slices.Contains(env, "GOGC=off") || len(env) < 5 {
 		t.Errorf("helper environment = %q, want the inherited one with the Go settings", env)
 	}
+}
+
+func TestRenderSVGAcceptsExactlyTheSizeCap(t *testing.T) {
+	pages, err := renderSVG(t, fake(t, "svg-cap"), input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) != 2 {
+		t.Fatalf("got %d pages, want 2", len(pages))
+	}
+	if total := len(pages[0]) + len(pages[1]); total != domain.MaxArtifactBytes {
+		t.Errorf("pages total %d bytes, want the cap %d", total, domain.MaxArtifactBytes)
+	}
+}
+
+func TestRenderSVGOverCapBeforeReading(t *testing.T) {
+	// The second mode makes page 1 unreadable, so reading any file before the size check fails
+	// with an internal error instead of output_too_large.
+	for _, mode := range []string{"svg-over-cap", "svg-over-cap-unreadable"} {
+		t.Run(mode, func(t *testing.T) {
+			pages, err := renderSVG(t, fake(t, mode), input())
+			assertCategory(t, err, domain.RenderOutputTooLarge)
+			if pages != nil {
+				t.Errorf("returned %d pages with a failure", len(pages))
+			}
+		})
+	}
+}
+
+func TestRenderSVGCompilesPagesInNumericOrder(t *testing.T) {
+	pages, err := renderSVG(t, fake(t, "svg-pages"), input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, page := range []int{1, 2, 10} {
+		want = append(want, fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg">page %d — résumé</svg>`, page))
+	}
+	if !slices.Equal(pages, want) {
+		t.Errorf("pages = %q, want %q", pages, want)
+	}
+}
+
+func TestRenderSVGCompileArgumentsAndWorkFolder(t *testing.T) {
+	cfg := fake(t, "record")
+	cfg.Timeout = 5 * time.Second
+	pages, err := renderSVG(t, cfg, input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) != 1 {
+		t.Fatalf("got %d pages, want 1", len(pages))
+	}
+	var args, env, paths []string
+	for line := range strings.Lines(pages[0]) {
+		kind, rest, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		switch kind {
+		case "arg":
+			args = append(args, rest)
+		case "env":
+			env = append(env, rest)
+		case "path":
+			paths = append(paths, rest)
+		}
+	}
+
+	split := slices.Index(args, "--")
+	if split < 0 {
+		t.Fatalf("no -- in %q", args)
+	}
+	wantHelper := []string{"--memory-bytes", strconv.Itoa(512 << 20), "--cpu-seconds", "12",
+		"--file-bytes", strconv.Itoa(20 << 20), "--proxy", "http://127.0.0.1:9", "--request-id", "req-1"}
+	if !slices.Equal(args[:split], wantHelper) {
+		t.Errorf("helper flags = %q, want %q", args[:split], wantHelper)
+	}
+	typst := args[split+1:]
+	root := typst[slices.Index(typst, "--root")+1]
+	work := filepath.Dir(root)
+	want := []string{"compile", "--format", "svg", "--root", root, "--ignore-system-fonts", "--font-path", cfg.FontDir,
+		"--package-path", filepath.Join(work, "packages"), "--package-cache-path", filepath.Join(work, "package-cache"),
+		"--jobs", "2", filepath.Join(root, "main.typ"), filepath.Join(root, "page-{p}.svg")}
+	if !slices.Equal(typst, want) {
+		t.Errorf("typst arguments =\n %q\nwant\n %q", typst, want)
+	}
+
+	// Windows reports no Unix permission bits.
+	readOnly, dirMode, fileMode := "0500", "0700", "0600"
+	if runtime.GOOS == "windows" {
+		readOnly, dirMode, fileMode = "0555", "0777", "0666"
+	}
+	wantPaths := []string{
+		"package-cache true " + readOnly,
+		"packages true " + readOnly,
+		"root true " + dirMode,
+		"root/data.json false " + fileMode + ` {"kind":"resume"}`,
+		"root/main.typ false " + fileMode + " = Fictional",
+		"root/theme.json false " + fileMode + ` {"theme_version":1}`,
+	}
+	if runtime.GOOS == "windows" {
+		for i, p := range wantPaths {
+			wantPaths[i] = strings.Replace(p, "true 0555", "true 0777", 1)
+		}
+	}
+	if !slices.Equal(paths, wantPaths) {
+		t.Errorf("work folder =\n %q\nwant\n %q", paths, wantPaths)
+	}
+
+	if runtime.GOOS == "linux" {
+		wantEnv := []string{"GOGC=off", "GOMAXPROCS=1", "GOMEMLIMIT=off", "PATH=" + os.Getenv("PATH")}
+		if !slices.Equal(env, wantEnv) {
+			t.Errorf("helper environment = %q, want %q", env, wantEnv)
+		}
+	} else if !slices.Contains(env, "GOGC=off") || len(env) < 5 {
+		t.Errorf("helper environment = %q, want the inherited one with the Go settings", env)
+	}
+}
+
+func TestRenderSVGFailuresRemoveTheWorkFolder(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mode  string
+		check func(*testing.T, error)
+	}{
+		"template error": {"template-error", func(t *testing.T, err error) {
+			assertCategory(t, err, domain.RenderTemplateError)
+		}},
+		"no pages":             {"no-output", assertInternal},
+		"unexpected page file": {"svg-bad-name", assertInternal},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pages, err := renderSVG(t, fake(t, tc.mode), input())
+			if pages != nil {
+				t.Errorf("returned %d pages with a failure", len(pages))
+			}
+			tc.check(t, err)
+		})
+	}
+}
+
+func TestSlowSVGRenderTimesOut(t *testing.T) {
+	cfg := fake(t, "hang")
+	cfg.Timeout = 200 * time.Millisecond
+	started := time.Now()
+	pages, err := renderSVG(t, cfg, input())
+	assertCategory(t, err, domain.RenderTimeout)
+	if pages != nil {
+		t.Errorf("returned %d pages with a failure", len(pages))
+	}
+	if waited := time.Since(started); waited > 15*time.Second {
+		t.Errorf("returned after %s", waited)
+	}
+}
+
+// A caller that cancels while Typst compiles gets its own context error and the work folder goes.
+func TestCancelledSVGCallerGetsItsContextError(t *testing.T) {
+	dir := tempRoot(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan struct {
+		pages []string
+		err   error
+	}, 1)
+	go func() {
+		pages, err := New(fake(t, "hang")).RenderSVG(ctx, input())
+		result <- struct {
+			pages []string
+			err   error
+		}{pages, err}
+	}()
+	time.Sleep(150 * time.Millisecond)
+	cancel()
+	select {
+	case got := <-result:
+		if !errors.Is(got.err, context.Canceled) || !errors.Is(got.err, ctx.Err()) {
+			t.Errorf("err = %v, want the caller's context.Canceled", got.err)
+		}
+		assertInternal(t, got.err)
+		if got.pages != nil {
+			t.Errorf("returned %d pages with a failure", len(got.pages))
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("cancelled RenderSVG did not return")
+	}
+	assertEmpty(t, dir)
 }
 
 func TestToolchainReportsTheVersion(t *testing.T) {
@@ -478,6 +661,26 @@ func TestSavedResumeCompilesReproducibly(t *testing.T) {
 	later, err := render(t, cfg, in)
 	if err != nil || bytes.Equal(first, later) {
 		t.Errorf("the revision time has no effect on the PDF (%v)", err)
+	}
+}
+
+func TestThreePageResumeCompilesToOrderedSVGs(t *testing.T) {
+	cfg := realConfig(t)
+	pages, err := renderSVG(t, cfg, classicInput(t, "testdata/three-page.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) != 3 {
+		t.Fatalf("got %d SVG pages, want 3", len(pages))
+	}
+	for i, page := range pages {
+		t.Logf("page %d: %d bytes, prefix %q", i+1, len(page), page[:min(len(page), 60)])
+		if !utf8.ValidString(page) {
+			t.Errorf("page %d is not valid UTF-8", i+1)
+		}
+		if !strings.HasPrefix(page, "<svg ") || !strings.HasSuffix(page, "</svg>") {
+			t.Errorf("page %d is not an SVG document: %q...", i+1, page[:min(len(page), 60)])
+		}
 	}
 }
 

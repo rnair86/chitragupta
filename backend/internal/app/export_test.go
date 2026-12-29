@@ -39,6 +39,10 @@ func (r *fakeRenderer) RenderPDF(_ context.Context, in domain.RenderInput) ([]by
 	return []byte(fmt.Sprintf("%%PDF-call-%d", call)), nil
 }
 
+func (*fakeRenderer) RenderSVG(context.Context, domain.RenderInput) ([]string, error) {
+	return nil, nil
+}
+
 func (r *fakeRenderer) Toolchain(context.Context) (domain.Toolchain, error) {
 	if r.toolchainErr != nil {
 		return domain.Toolchain{}, r.toolchainErr

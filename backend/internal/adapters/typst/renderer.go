@@ -4,6 +4,7 @@ package typst
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -71,6 +72,12 @@ func New(cfg Config) *Renderer {
 	return &Renderer{cfg: cfg}
 }
 
+// workDir is one compile's private folder: the Typst root with its inputs and empty, read-only
+// package folders that stop downloads from being stored.
+type workDir struct {
+	work, root, packages, cache string
+}
+
 // RenderPDF compiles one document in a work folder of its own, which it removes.
 func (r *Renderer) RenderPDF(ctx context.Context, in domain.RenderInput) ([]byte, error) {
 	// Typst falls back to other fonts with only a warning, and the first export is kept for good.
@@ -78,37 +85,16 @@ func (r *Renderer) RenderPDF(ctx context.Context, in domain.RenderInput) ([]byte
 	if err != nil {
 		return nil, err
 	}
-	work, err := os.MkdirTemp("", "chitragupta-render-*")
+	work, err := r.prepareWorkDir(ctx, in)
 	if err != nil {
-		return nil, fmt.Errorf("creating the work folder: %w", err)
+		return nil, err
 	}
-	defer func() {
-		if err := os.RemoveAll(work); err != nil {
-			r.cfg.Logger.WarnContext(ctx, "removing a render work folder failed", "error", err)
-		}
-	}()
+	defer r.removeWorkDir(ctx, work.work)
 
-	root := filepath.Join(work, "root")
-	packages, cache := filepath.Join(work, "packages"), filepath.Join(work, "package-cache")
-	// Empty and read-only: nothing to import, and nowhere to put a download.
-	for dir, mode := range map[string]os.FileMode{root: 0o700, packages: 0o500, cache: 0o500} {
-		if err := os.Mkdir(dir, mode); err != nil {
-			return nil, fmt.Errorf("creating the work folder: %w", err)
-		}
-	}
-	for name, content := range map[string][]byte{"main.typ": in.Source, "data.json": in.Data, "theme.json": in.Theme} {
-		if err := os.WriteFile(filepath.Join(root, name), content, 0o600); err != nil {
-			return nil, fmt.Errorf("writing %s: %w", name, err)
-		}
-	}
-
-	out := filepath.Join(root, "out.pdf")
-	args := []string{"compile", "--root", root, "--ignore-system-fonts"}
-	for _, dir := range set.paths {
-		args = append(args, "--font-path", dir)
-	}
-	args = append(args, "--package-path", packages, "--package-cache-path", cache, "--jobs", "2",
-		"--creation-timestamp", strconv.FormatInt(in.CreatedAt.Unix(), 10), filepath.Join(root, "main.typ"), out)
+	out := filepath.Join(work.root, "out.pdf")
+	args := append([]string{"compile"}, commonCompileArgs(work, set)...)
+	args = append(args, "--creation-timestamp", strconv.FormatInt(in.CreatedAt.Unix(), 10),
+		filepath.Join(work.root, "main.typ"), out)
 	if err := r.run(ctx, in.RequestID, nil, args...); err != nil {
 		return nil, err
 	}
@@ -125,6 +111,125 @@ func (r *Renderer) RenderPDF(ctx context.Context, in domain.RenderInput) ([]byte
 		return nil, fmt.Errorf("reading the output: %w", err)
 	}
 	return pdf, nil
+}
+
+// RenderSVG compiles one document to a UTF-8 SVG per page in a work folder of its own, which it
+// removes.
+func (r *Renderer) RenderSVG(ctx context.Context, in domain.RenderInput) ([]string, error) {
+	// Typst falls back to other fonts with only a warning.
+	set, err := r.fontsSet()
+	if err != nil {
+		return nil, err
+	}
+	work, err := r.prepareWorkDir(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	defer r.removeWorkDir(ctx, work.work)
+
+	args := append([]string{"compile", "--format", "svg"}, commonCompileArgs(work, set)...)
+	args = append(args, filepath.Join(work.root, "main.typ"), filepath.Join(work.root, "page-{p}.svg"))
+	if err := r.run(ctx, in.RequestID, nil, args...); err != nil {
+		return nil, err
+	}
+	return readSVGPages(work.root)
+}
+
+type svgPage struct {
+	path   string
+	number int
+}
+
+// readSVGPages returns the generated pages in numeric page order.
+func readSVGPages(root string) ([]string, error) {
+	paths, err := filepath.Glob(filepath.Join(root, "page-*.svg"))
+	if err != nil {
+		return nil, fmt.Errorf("listing the SVG pages: %w", err)
+	}
+	pages := make([]svgPage, 0, len(paths))
+	for _, path := range paths {
+		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), "page-"), ".svg")
+		number, err := strconv.Atoi(name)
+		if err != nil || number < 1 {
+			return nil, fmt.Errorf("unexpected SVG page file %q", filepath.Base(path))
+		}
+		pages = append(pages, svgPage{path: path, number: number})
+	}
+	if len(pages) == 0 {
+		return nil, errors.New("typst wrote no SVG pages")
+	}
+	slices.SortFunc(pages, func(a, b svgPage) int { return cmp.Compare(a.number, b.number) })
+	// Sum the sizes first, so an oversized preview is never read into memory.
+	var total int64
+	for _, page := range pages {
+		info, err := os.Stat(page.path)
+		if err != nil {
+			return nil, fmt.Errorf("checking the SVG output size: %w", err)
+		}
+		total += info.Size()
+		if total > domain.MaxArtifactBytes {
+			return nil, domain.RenderFailed(domain.RenderOutputTooLarge)
+		}
+	}
+	out := make([]string, len(pages))
+	for i, page := range pages {
+		data, err := os.ReadFile(page.path)
+		if err != nil {
+			return nil, fmt.Errorf("reading the SVG output: %w", err)
+		}
+		out[i] = string(data)
+	}
+	return out, nil
+}
+
+// prepareWorkDir creates a fresh work folder with the compile inputs. On failure it removes the
+// folder itself; on success the caller removes work.
+func (r *Renderer) prepareWorkDir(ctx context.Context, in domain.RenderInput) (workDir, error) {
+	work, err := os.MkdirTemp("", "chitragupta-render-*")
+	if err != nil {
+		return workDir{}, fmt.Errorf("creating the work folder: %w", err)
+	}
+	dir := workDir{
+		work:     work,
+		root:     filepath.Join(work, "root"),
+		packages: filepath.Join(work, "packages"),
+		cache:    filepath.Join(work, "package-cache"),
+	}
+	if err := dir.writeInputs(in); err != nil {
+		r.removeWorkDir(ctx, work)
+		return workDir{}, err
+	}
+	return dir, nil
+}
+
+func (d workDir) writeInputs(in domain.RenderInput) error {
+	// Empty and read-only: nothing to import, and nowhere to put a download.
+	for dir, mode := range map[string]os.FileMode{d.root: 0o700, d.packages: 0o500, d.cache: 0o500} {
+		if err := os.Mkdir(dir, mode); err != nil {
+			return fmt.Errorf("creating the work folder: %w", err)
+		}
+	}
+	for name, content := range map[string][]byte{"main.typ": in.Source, "data.json": in.Data, "theme.json": in.Theme} {
+		if err := os.WriteFile(filepath.Join(d.root, name), content, 0o600); err != nil {
+			return fmt.Errorf("writing %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func (r *Renderer) removeWorkDir(ctx context.Context, work string) {
+	if err := os.RemoveAll(work); err != nil {
+		r.cfg.Logger.WarnContext(ctx, "removing a render work folder failed", "error", err)
+	}
+}
+
+// commonCompileArgs are the shared Typst flags for a compile inside work.
+func commonCompileArgs(work workDir, set fontSet) []string {
+	args := []string{"--root", work.root, "--ignore-system-fonts"}
+	for _, dir := range set.paths {
+		args = append(args, "--font-path", dir)
+	}
+	return append(args, "--package-path", work.packages, "--package-cache-path", work.cache, "--jobs", "2")
 }
 
 // Toolchain reports the Typst version and font fingerprint artifacts are recorded with.

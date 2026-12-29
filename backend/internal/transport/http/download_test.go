@@ -29,6 +29,10 @@ func (r *fakeRenderer) RenderPDF(context.Context, domain.RenderInput) ([]byte, e
 	return []byte("%PDF-1.7 stored bytes"), nil
 }
 
+func (*fakeRenderer) RenderSVG(context.Context, domain.RenderInput) ([]string, error) {
+	return nil, nil
+}
+
 func (*fakeRenderer) Toolchain(context.Context) (domain.Toolchain, error) {
 	return domain.Toolchain{TypstVersion: "0.15.1", FontFingerprint: "fp"}, nil
 }
