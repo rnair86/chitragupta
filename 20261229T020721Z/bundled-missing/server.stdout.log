@@ -1,0 +1,16 @@
+{"time":"2026-12-28T21:11:17.6851972-05:00","level":"INFO","msg":"renderer ready","typst_version":"0.15.1","font_fingerprint":"5dc60e866b9d77d8b64254c8fc5808939debf1cae2ab8d8b39e299cd4e2f091b"}
+{"time":"2026-12-28T21:11:17.8550403-05:00","level":"INFO","msg":"discovered fonts","count":5}
+{"time":"2026-12-28T21:11:17.9364438-05:00","level":"INFO","msg":"bootstrapped admin account","username":"admin"}
+{"time":"2026-12-28T21:11:17.9460827-05:00","level":"INFO","msg":"installed built-in template version","builtin_key":"resume-classic","version":1}
+{"time":"2026-12-28T21:11:17.9630596-05:00","level":"INFO","msg":"listening","address":"127.0.0.1:18096","version":"dev"}
+{"time":"2026-12-28T21:11:18.0102499-05:00","level":"INFO","msg":"request","request_id":"UYGTKNS4X4XKB77BQZPMUEMEOS","method":"GET","route":"GET /health","status":200,"duration":0,"client_ip":"127.0.0.1"}
+{"time":"2026-12-28T21:11:18.0856356-05:00","level":"INFO","msg":"request","request_id":"J6TMAEI4ZF5F3R2TTZ72WAXN6M","method":"GET","route":"GET /api/v1/fonts","status":401,"duration":0,"client_ip":"127.0.0.1"}
+{"time":"2026-12-28T21:11:18.2890328-05:00","level":"INFO","msg":"request","request_id":"PD7WAVTM7BWSFHKUBEBHBNED7J","method":"POST","route":"POST /api/v1/auth/login","status":200,"duration":38038700,"client_ip":"127.0.0.1"}
+{"time":"2026-12-28T21:11:18.3961218-05:00","level":"INFO","msg":"request","request_id":"K4DV33DNH5FELDBYYSLRGFQGWG","method":"GET","route":"GET /api/v1/fonts","status":403,"duration":1637700,"client_ip":"127.0.0.1"}
+{"time":"2026-12-28T21:11:18.514053-05:00","level":"INFO","msg":"request","request_id":"SLABCGEAU57KM6HSPXH2DS7KAA","method":"POST","route":"POST /api/v1/admin/users","status":201,"duration":36904000,"client_ip":"127.0.0.1"}
+{"time":"2026-12-28T21:11:18.6289556-05:00","level":"INFO","msg":"request","request_id":"ZBQPIXTJKT3E6HFQO643IWXEQB","method":"POST","route":"POST /api/v1/auth/login","status":200,"duration":38008600,"client_ip":"127.0.0.1"}
+{"time":"2026-12-28T21:11:18.7126291-05:00","level":"INFO","msg":"request","request_id":"IQRHZEKXXCKR47DGRDF6IKSQ56","method":"GET","route":"GET /api/v1/fonts","status":403,"duration":1054500,"client_ip":"127.0.0.1"}
+{"time":"2026-12-28T21:11:18.8651322-05:00","level":"INFO","msg":"request","request_id":"MRIN3GJFQDOPBLGYNY5MSOQMFM","method":"POST","route":"POST /api/v1/auth/change-password","status":204,"duration":71518400,"client_ip":"127.0.0.1"}
+{"time":"2026-12-28T21:11:18.9339172-05:00","level":"INFO","msg":"request","request_id":"CDDWXWP5VDJFN46BMG6QGPC7M3","method":"GET","route":"GET /api/v1/fonts","status":409,"duration":1000300,"client_ip":"127.0.0.1"}
+{"time":"2026-12-28T21:11:19.0323748-05:00","level":"INFO","msg":"request","request_id":"JYWAHIOR2QYONELMK623NAOQ76","method":"GET","route":"GET /api/v1/fonts","status":409,"duration":527200,"client_ip":"127.0.0.1"}
+{"time":"2026-12-28T21:11:19.1031853-05:00","level":"INFO","msg":"request","request_id":"ONT65L3UCQHMRIB7KVHAOH5RYZ","method":"GET","route":"GET /api/v1/fonts","status":200,"duration":611200,"client_ip":"127.0.0.1"}

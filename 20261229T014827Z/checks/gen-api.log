@@ -1,0 +1,5 @@
+$ go -C ../backend run ./cmd/gen-openapi -out ../frontend/src/lib/api/openapi.json && openapi-typescript src/lib/api/openapi.json -o src/lib/api/schema.d.ts && prettier --write src/lib/api/openapi.json src/lib/api/schema.d.ts
+Γ£¿ openapi-typescript 7.13.0
+≡ƒÜÇ src/lib/api/openapi.json ΓåÆ src/lib/api/schema.d.ts [200.6ms]
+src/lib/api/openapi.json 201ms
+src/lib/api/schema.d.ts 366ms

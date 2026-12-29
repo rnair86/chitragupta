@@ -1,0 +1,265 @@
+$ svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p e2e/tsconfig.json
+Loading svelte-check in workspace: d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend
+Getting Svelte diagnostics...
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\history\RestoreDialog.svelte:340:3
+Warn: `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated (svelte)
+  class="restore-dialog"
+  class:restore-dialog--merge={merging}
+  bind:this={dialog}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\history\HistoryDrawer.svelte:553:11
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+        {#each bursts as burst (burst.key)}
+          {@const newest = burst.revisions[0]}
+          {@const isExpanded = !!expanded[burst.key]}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\history\HistoryDrawer.svelte:554:11
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+          {@const newest = burst.revisions[0]}
+          {@const isExpanded = !!expanded[burst.key]}
+          {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\history\HistoryDrawer.svelte:555:11
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+          {@const isExpanded = !!expanded[burst.key]}
+          {@const hidesSelection = !isExpanded && burstContainsSelection(burst)}
+          <li class="history-group" data-testid="history-burst">
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\profile\BasicsForm.svelte:262:3
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+)}
+  {@const id = idFor(key) ?? key}
+  <div class="field">
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\profile\BasicsForm.svelte:515:13
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+          {#each draft.links as link, i (i)}
+            {@const labelKey = `links.label:${i}`}
+            {@const urlKey = `links.url:${i}`}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\profile\BasicsForm.svelte:516:13
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+            {@const labelKey = `links.label:${i}`}
+            {@const urlKey = `links.url:${i}`}
+            <li class="link-row">
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\profile\HighlightsEditor.svelte:72:9
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+      {#each draft.highlights as row, i (row.key)}
+        {@const error = rowError(i)}
+        <li class="highlight-row" data-testid="highlight-row">
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\profile\DefinitionForm.svelte:280:3
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+{#snippet control(field: FieldDefinition, span: string, narrowSpan: string)}
+  {@const id = fieldId(field.key)}
+  {@const key = `data.${field.key}`}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\profile\DefinitionForm.svelte:281:3
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+  {@const id = fieldId(field.key)}
+  {@const key = `data.${field.key}`}
+  {@const hint = fieldHint(definition.entry_type, field)}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\profile\DefinitionForm.svelte:282:3
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+  {@const key = `data.${field.key}`}
+  {@const hint = fieldHint(definition.entry_type, field)}
+  {@const hintId = hint ? `${id}-hint` : undefined}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\profile\DefinitionForm.svelte:283:3
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+  {@const hint = fieldHint(definition.entry_type, field)}
+  {@const hintId = hint ? `${id}-hint` : undefined}
+  {@const invalid = errors[key] ? 'true' : 'false'}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\profile\DefinitionForm.svelte:284:3
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+  {@const hintId = hint ? `${id}-hint` : undefined}
+  {@const invalid = errors[key] ? 'true' : 'false'}
+  <div class={`field field--${span} field--narrow-${narrowSpan}`}>
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\profile\DefinitionForm.svelte:292:9
+Warn: `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated (svelte)
+        class="input text-area"
+        class:text-area--list={field.kind === 'list'}
+        {id}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\profile\DefinitionForm.svelte:321:9
+Warn: `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated (svelte)
+        class="input"
+        class:input--mono={field.kind === 'date'}
+        {id}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\ui\CopyField.svelte:45:25
+Warn: `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated (svelte)
+  <label class="field-label copy-label" for={id}>{label}</label>
+  <div class="copy-row" class:copy-row--stacked={rows > 2}>
+    <textarea
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\lib\ui\CopyField.svelte:62:7
+Warn: `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated (svelte)
+      class="button copy-btn"
+      class:button--primary={primaryAction}
+      onclick={selectAll}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\+layout.svelte:368:19
+Warn: `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated (svelte)
+                  class="user-menu-chevron"
+                  class:user-menu-chevron--open={userMenuOpen}
+                  width="16"
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\documents\+page.svelte:65:9
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+      {#each data.documents as document (document.id)}
+        {@const target = [document.role, document.company].filter(Boolean).join(' ┬╖ ')}
+        <li>
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:614:3
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+{:else}
+  {@const basics = profile.basics}
+  {@const sections = profile.sections}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:615:3
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+  {@const basics = profile.basics}
+  {@const sections = profile.sections}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:639:7
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+    {#each sections as section (section.id)}
+      {@const anchorId = `section-${section.slug}`}
+      <a
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:663:11
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+        {#each sections as section (section.id)}
+          {@const anchorId = `section-${section.slug}`}
+          <a
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:703:11
+Warn: `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated (svelte)
+          class="save-status"
+          class:save-status--shown={basicsStatus !== ''}
+          role="status"
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:790:9
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+      {#each sections as section, sectionIndex (section.id)}
+        {@const definition = definitionFor(section.entry_type)}
+        {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:791:9
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+        {@const definition = definitionFor(section.entry_type)}
+        {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+        {@const isSkill = section.entry_type === 'skill'}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:792:9
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+        {@const addingHere = entryEditor?.mode === 'new' && entryEditor.sectionId === section.id}
+        {@const isSkill = section.entry_type === 'skill'}
+        <section
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:859:13
+Warn: `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated (svelte)
+            class="save-status"
+            class:save-status--shown={(sectionStatus[section.id] ?? '') !== ''}
+            role="status"
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:924:17
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+              {#each displayRows(section) as entry (entry.id)}
+                {@const summary = entrySummary(entry.data)}
+                {@const tags = entryTags(entry.data)}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:925:17
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+                {@const summary = entrySummary(entry.data)}
+                {@const tags = entryTags(entry.data)}
+                {@const highlights = entryHighlights(entry.data)}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:926:17
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+                {@const tags = entryTags(entry.data)}
+                {@const highlights = entryHighlights(entry.data)}
+                {@const editingThis =
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:927:17
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+                {@const highlights = entryHighlights(entry.data)}
+                {@const editingThis =
+                  entryEditor?.mode === 'edit' && entryEditor.entryId === entry.id}
+                <li class="entry-row" data-testid="entry-row" data-entry-id={entry.id}>
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:947:21
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+                  {:else}
+                    {@const dates = formatDateRange(section.entry_type, entry.data)}
+                    <div class="entry-head">
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\profile\+page.svelte:1056:11
+Warn: `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated (svelte)
+          class="save-status"
+          class:save-status--shown={sectionListStatus !== ''}
+          role="status"
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\tokens\+page.svelte:421:38
+Warn: `class:` directives are deprecated. Use a `class` attribute with an object or array instead
+https://svelte.dev/e/class_directive_deprecated (svelte)
+        {#each TOKEN_PRESETS as option (option.id)}
+          <label class="preset-card" class:preset-card--muted={useAdvanced}>
+            <input
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\tokens\+page.svelte:460:13
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+          {#each ALL_SCOPES as scopeOption (scopeOption.value)}
+            {@const checked = effectiveScopes.includes(scopeOption.value)}
+            {@const lockedRead = scopeOption.value === 'read' && isReadImplied()}
+
+d:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\frontend\src\routes\tokens\+page.svelte:461:13
+Warn: `{@const ...}` is deprecated in runes mode. Use declaration tags with `$derived` instead. You can auto-migrate with `npx sv migrate const`
+https://svelte.dev/e/const_tag_deprecated (svelte)
+            {@const checked = effectiveScopes.includes(scopeOption.value)}
+            {@const lockedRead = scopeOption.value === 'read' && isReadImplied()}
+            <label class="scope-check-row">
+
+====================================
+svelte-check found 0 errors and 37 warnings in 10 files

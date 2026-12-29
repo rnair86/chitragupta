@@ -1,0 +1,72 @@
+=== RUN   TestFontFingerprintHashesSortedPathsAndContents
+--- PASS: TestFontFingerprintHashesSortedPathsAndContents (0.03s)
+=== RUN   TestFontFingerprintChangesWithAnyFontFile
+--- PASS: TestFontFingerprintChangesWithAnyFontFile (0.02s)
+=== RUN   TestFontFingerprintNeedsFonts
+--- PASS: TestFontFingerprintNeedsFonts (0.01s)
+=== RUN   TestFontFingerprintUnchangedWhenCustomFontsAreAbsent
+=== RUN   TestFontFingerprintUnchangedWhenCustomFontsAreAbsent/no_font_files
+=== RUN   TestFontFingerprintUnchangedWhenCustomFontsAreAbsent/not_a_dir
+=== RUN   TestFontFingerprintUnchangedWhenCustomFontsAreAbsent/unset
+=== RUN   TestFontFingerprintUnchangedWhenCustomFontsAreAbsent/missing
+=== RUN   TestFontFingerprintUnchangedWhenCustomFontsAreAbsent/empty_dir
+--- PASS: TestFontFingerprintUnchangedWhenCustomFontsAreAbsent (0.06s)
+    --- PASS: TestFontFingerprintUnchangedWhenCustomFontsAreAbsent/no_font_files (0.01s)
+    --- PASS: TestFontFingerprintUnchangedWhenCustomFontsAreAbsent/not_a_dir (0.01s)
+    --- PASS: TestFontFingerprintUnchangedWhenCustomFontsAreAbsent/unset (0.00s)
+    --- PASS: TestFontFingerprintUnchangedWhenCustomFontsAreAbsent/missing (0.01s)
+    --- PASS: TestFontFingerprintUnchangedWhenCustomFontsAreAbsent/empty_dir (0.01s)
+=== RUN   TestFontFingerprintIncludesCustomFonts
+=== RUN   TestFontFingerprintIncludesCustomFonts/renamed
+=== RUN   TestFontFingerprintIncludesCustomFonts/content_changed
+=== RUN   TestFontFingerprintIncludesCustomFonts/font_added
+=== RUN   TestFontFingerprintIncludesCustomFonts/font_removed
+--- PASS: TestFontFingerprintIncludesCustomFonts (0.13s)
+    --- PASS: TestFontFingerprintIncludesCustomFonts/renamed (0.02s)
+    --- PASS: TestFontFingerprintIncludesCustomFonts/content_changed (0.01s)
+    --- PASS: TestFontFingerprintIncludesCustomFonts/font_added (0.02s)
+    --- PASS: TestFontFingerprintIncludesCustomFonts/font_removed (0.01s)
+=== RUN   TestCompilePassesCustomFontPathWhenPresent
+--- PASS: TestCompilePassesCustomFontPathWhenPresent (1.14s)
+=== RUN   TestCompileOmitsAbsentCustomFontPaths
+=== RUN   TestCompileOmitsAbsentCustomFontPaths/unset
+=== RUN   TestCompileOmitsAbsentCustomFontPaths/missing
+=== RUN   TestCompileOmitsAbsentCustomFontPaths/empty
+=== RUN   TestCompileOmitsAbsentCustomFontPaths/no_font_files
+--- PASS: TestCompileOmitsAbsentCustomFontPaths (4.46s)
+    --- PASS: TestCompileOmitsAbsentCustomFontPaths/unset (1.11s)
+    --- PASS: TestCompileOmitsAbsentCustomFontPaths/missing (1.13s)
+    --- PASS: TestCompileOmitsAbsentCustomFontPaths/empty (1.11s)
+    --- PASS: TestCompileOmitsAbsentCustomFontPaths/no_font_files (1.11s)
+=== RUN   TestFontsMergesSortsAndCachesDiscoveredFamilies
+--- PASS: TestFontsMergesSortsAndCachesDiscoveredFamilies (3.23s)
+=== RUN   TestFontsReportsDiscoveryFailuresWithoutCachingThem
+=== RUN   TestFontsReportsDiscoveryFailuresWithoutCachingThem/bundled_failure
+=== RUN   TestFontsReportsDiscoveryFailuresWithoutCachingThem/custom_failure
+=== RUN   TestFontsReportsDiscoveryFailuresWithoutCachingThem/missing_bundled_fonts
+--- PASS: TestFontsReportsDiscoveryFailuresWithoutCachingThem (2.37s)
+    --- PASS: TestFontsReportsDiscoveryFailuresWithoutCachingThem/bundled_failure (0.11s)
+    --- PASS: TestFontsReportsDiscoveryFailuresWithoutCachingThem/custom_failure (2.24s)
+    --- PASS: TestFontsReportsDiscoveryFailuresWithoutCachingThem/missing_bundled_fonts (0.01s)
+=== RUN   TestSavedResumeCompilesReproducibly
+--- PASS: TestSavedResumeCompilesReproducibly (2.38s)
+=== RUN   TestRealToolchain
+--- PASS: TestRealToolchain (0.40s)
+=== RUN   TestRealFontsListsBundledFamiliesOnly
+--- PASS: TestRealFontsListsBundledFamiliesOnly (0.42s)
+=== RUN   TestRealFontsIncludesCustomFontsAndKeepsBundledOnCollision
+=== RUN   TestRealFontsIncludesCustomFontsAndKeepsBundledOnCollision/direct_directory
+=== RUN   TestRealFontsIncludesCustomFontsAndKeepsBundledOnCollision/symlink
+--- PASS: TestRealFontsIncludesCustomFontsAndKeepsBundledOnCollision (1.42s)
+    --- PASS: TestRealFontsIncludesCustomFontsAndKeepsBundledOnCollision/direct_directory (0.50s)
+    --- PASS: TestRealFontsIncludesCustomFontsAndKeepsBundledOnCollision/symlink (0.45s)
+=== RUN   TestRealBundledFingerprintStaysByteIdenticalWithoutCustomFonts
+=== RUN   TestRealBundledFingerprintStaysByteIdenticalWithoutCustomFonts/missing
+=== RUN   TestRealBundledFingerprintStaysByteIdenticalWithoutCustomFonts/empty
+=== RUN   TestRealBundledFingerprintStaysByteIdenticalWithoutCustomFonts/non-font
+--- PASS: TestRealBundledFingerprintStaysByteIdenticalWithoutCustomFonts (0.88s)
+    --- PASS: TestRealBundledFingerprintStaysByteIdenticalWithoutCustomFonts/missing (0.15s)
+    --- PASS: TestRealBundledFingerprintStaysByteIdenticalWithoutCustomFonts/empty (0.15s)
+    --- PASS: TestRealBundledFingerprintStaysByteIdenticalWithoutCustomFonts/non-font (0.16s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	20.340s

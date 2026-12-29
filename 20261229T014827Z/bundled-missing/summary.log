@@ -1,0 +1,38 @@
+mode=bundled port=18090 bundled=D:\Projects\orca-workspace\Chitragupta\chit-117-fonts-endpoint\build\.cache\fonts custom=C:\Users\rohit\AppData\Local\Temp\chit117-proof-20261229T014827Z\missing-custom
+server-health=200
+anonymous GET /api/v1/fonts -> 401 cc=no-store body={"code":"unauthorized","message":"Sign in to continue"}
+ASSERT OK: expected status 401, got 401
+ASSERT OK: expected error code unauthorized, got unauthorized
+ASSERT OK: admin login 200: got 200
+admin GET /api/v1/fonts -> 403 cc=no-store body={"code":"forbidden","message":"You do not have access to this"}
+ASSERT OK: expected status 403, got 403
+ASSERT OK: expected error code forbidden, got forbidden
+ASSERT OK: admin create user 201: got 201
+member created username=proofmember must_change_password=True
+ASSERT OK: member login 200: got 200
+ASSERT OK: member login returned the same member id
+password-gated GET /api/v1/fonts -> 403 cc=no-store body={"code":"forbidden","message":"Change your password to continue","details":[{"field":"must_change_password","message":"A new password is required"}]}
+ASSERT OK: expected status 403, got 403
+ASSERT OK: expected error code forbidden, got forbidden
+ASSERT OK: expected error field must_change_password, got must_change_password
+ASSERT OK: change password 204: got 204
+missing-member GET /api/v1/fonts -> 409 cc=no-store body={"code":"conflict","message":"The active account could not be confirmed. Reload and try again.","details":[{"field":"member","message":"request member does not match the signed-in session"}]}
+ASSERT OK: expected status 409, got 409
+ASSERT OK: expected error code conflict, got conflict
+ASSERT OK: expected error field member, got member
+mismatched-member GET /api/v1/fonts -> 409 cc=no-store body={"code":"conflict","message":"The active account could not be confirmed. Reload and try again.","details":[{"field":"member","message":"request member does not match the signed-in session"}]}
+ASSERT OK: expected status 409, got 409
+ASSERT OK: expected error code conflict, got conflict
+ASSERT OK: expected error field member, got member
+member GET /api/v1/fonts -> 200 cc=no-store body={"fonts":[{"family":"IBM Plex Serif","source":"bundled"},{"family":"Inter","source":"bundled"},{"family":"Lato","source":"bundled"},{"family":"Source Sans 3","source":"bundled"},{"family":"Source Serif 4","source":"bundled"}]}
+ASSERT OK: member GET /api/v1/fonts 200: got 200
+ASSERT OK: Cache-Control no-store: got no-store
+ASSERT OK: fonts response body matches expected sorted families and sources
+ASSERT OK: startup log has renderer ready
+ASSERT OK: startup log has discovered fonts
+startup typst_version=0.15.1 font_fingerprint=5dc60e866b9d77d8b64254c8fc5808939debf1cae2ab8d8b39e299cd4e2f091b
+legacy bundled-only fingerprint=5dc60e866b9d77d8b64254c8fc5808939debf1cae2ab8d8b39e299cd4e2f091b
+startup discovered-fonts count=5
+ASSERT OK: bundled-only font_fingerprint equals legacy pre-Phase 11 hash
+ASSERT OK: discovered fonts count is 5: got 5
+RESULT=PASS
