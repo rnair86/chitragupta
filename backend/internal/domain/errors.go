@@ -28,8 +28,8 @@ func (e *Error) Error() string { return e.Code + ": " + e.Message }
 type Detail struct {
 	Index       *int   `json:"index,omitempty"`
 	Field       string `json:"field,omitempty"`
-	Message     string `json:"message,omitempty"`
 	Category    string `json:"category,omitempty"`
+	Message     string `json:"message,omitempty"`
 	RetryAfterS *int   `json:"retry_after_s,omitempty"`
 }
 

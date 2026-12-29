@@ -55,6 +55,15 @@ func TestRenderFailedMissingFontNamesTheFamily(t *testing.T) {
 	}
 }
 
+func TestRenderFailedMissingFontSerializesTheContractDetail(t *testing.T) {
+	got := domain.RenderFailedMissingFont("Garamond Custom")
+	raw, err := json.Marshal(got.Details[0])
+	want := `{"category":"missing_font","message":"font family \"Garamond Custom\" is not available"}`
+	if err != nil || string(raw) != want {
+		t.Errorf("detail JSON = %s, %v; want %s", raw, err, want)
+	}
+}
+
 func TestDownloadBusyAsksForARetryOfAtLeastASecond(t *testing.T) {
 	got := domain.DownloadBusy(0)
 	if got.Code != domain.CodeBusy || got.Message != "Too many downloads in progress. Try again shortly" ||
