@@ -160,7 +160,7 @@ func (a *App) compile(ctx context.Context, src exportSource, requestID string) (
 	if err != nil {
 		return domain.Artifact{}, fmt.Errorf("exporting: %w", err)
 	}
-	release, err := a.admission.acquire(ctx)
+	release, err := a.admission.acquireExport(ctx)
 	if err != nil {
 		return domain.Artifact{}, err
 	}
