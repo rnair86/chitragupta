@@ -245,3 +245,14 @@ func TestValidateThemeFontsChecksAFrozenTheme(t *testing.T) {
 	}
 	wantField(t, ValidateThemeFonts(validTheme, []string{"Inter"}, nil), "theme.fonts.body")
 }
+
+func TestValidatePartialThemeBoundsFontNamesInRunes(t *testing.T) {
+	name := func(runes int) []byte {
+		return []byte(`{"fonts":{"body":"` + strings.Repeat("\u00e9", runes) + `"}}`)
+	}
+	if _, err := ValidatePartialTheme(name(100)); err != nil {
+		t.Errorf("100 runes: %v", err)
+	}
+	_, err := ValidatePartialTheme(name(101))
+	wantField(t, err, "theme_overrides.fonts.body")
+}

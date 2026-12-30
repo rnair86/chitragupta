@@ -157,8 +157,8 @@ func MergeThemeWithFonts(defaultJSON, overridesJSON string, availableFonts []str
 }
 
 // ValidateThemeFonts checks that both families of a complete theme are among availableFonts.
-// suppliedOverrides holds the font keys ("body", "heading") this request's overrides named.
-func ValidateThemeFonts(themeJSON string, availableFonts []string, suppliedOverrides map[string]bool) error {
+// suppliedFontKeys holds the font keys ("body", "heading") this request's overrides named.
+func ValidateThemeFonts(themeJSON string, availableFonts []string, suppliedFontKeys map[string]bool) error {
 	body, heading, err := ThemeFontFamilies([]byte(themeJSON))
 	if err != nil {
 		return err
@@ -168,7 +168,7 @@ func ValidateThemeFonts(themeJSON string, availableFonts []string, suppliedOverr
 			continue
 		}
 		field := "theme.fonts." + font.key
-		if suppliedOverrides[font.key] {
+		if suppliedFontKeys[font.key] {
 			field = "theme_overrides.fonts." + font.key
 		}
 		return InvalidField(field, nil, "font family %q is not available", font.family)

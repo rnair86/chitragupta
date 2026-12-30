@@ -799,3 +799,20 @@ func TestSaveResumeChecksInheritedFonts(t *testing.T) {
 	before := env.store.storedState()
 	env.refused(before, save(2), domain.ErrInvalidInput, "theme.fonts.body")
 }
+
+func TestSaveResumeReplaysWithoutTheFontList(t *testing.T) {
+	env := newSaveEnv(t, Options{})
+	renderer := env.app.renderer.(*fakeRenderer)
+	input := createInput(`"idempotency_key":"once",`)
+	_, first := env.mustSave(input)
+	renderer.fontsErr = errors.New("typst is gone")
+
+	if _, replayed := env.mustSave(input); string(replayed) != string(first) {
+		t.Errorf("replay = %s", replayed)
+	}
+	before := env.store.storedState()
+	_, _, err := env.save(createInput(`"idempotency_key":"twice",`))
+	if !errors.Is(err, renderer.fontsErr) || !reflect.DeepEqual(env.store.storedState(), before) {
+		t.Errorf("new save without fonts = %v", err)
+	}
+}

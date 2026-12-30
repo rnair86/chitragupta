@@ -182,11 +182,7 @@ func (a *App) writeBrowserResume(ctx context.Context, tx domain.Tx, userID strin
 	if req.TemplateVersion != 0 {
 		_, err := tx.TemplateVersion(ctx, doc.TemplateID, req.TemplateVersion)
 		if errors.Is(err, domain.ErrNotFound) {
-			return none, fmt.Errorf("reading the template version: %w %w", err, &domain.Error{
-				Code:    "not_found",
-				Message: "Some IDs were not found",
-				Details: []domain.Detail{{Field: "template_version", Message: fmt.Sprintf("version %d not found", req.TemplateVersion)}},
-			})
+			return none, missingDocument("template_version", fmt.Sprintf("version %d not found", req.TemplateVersion), err)
 		}
 		if err != nil {
 			return none, fmt.Errorf("reading the template version: %w", err)

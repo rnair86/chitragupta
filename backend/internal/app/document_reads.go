@@ -80,10 +80,11 @@ func (a *App) GetDocument(ctx context.Context, userID, documentID string, versio
 func (a *App) GetDocumentREST(ctx context.Context, userID, documentID string, version int) (domain.RESTDocumentView, error) {
 	var out domain.RESTDocumentView
 	var pdf *domain.Artifact
+	var latest int
 	view, err := a.readDocument(ctx, userID, documentID, version,
 		func(r domain.Reader, doc domain.Document, revision domain.DocumentRevision) error {
-			latest, err := latestTemplateVersion(ctx, r, doc.TemplateID)
-			if err != nil {
+			var err error
+			if latest, err = latestTemplateVersion(ctx, r, doc.TemplateID); err != nil {
 				return err
 			}
 			defaults, err := r.TemplateVersion(ctx, revision.TemplateID, revision.TemplateVersion)
@@ -97,7 +98,6 @@ func (a *App) GetDocumentREST(ctx context.Context, userID, documentID string, ve
 				return fmt.Errorf("reading the stored PDF: %w", err)
 			}
 			head := cmp.Or(doc.ThemeOverridesJSON, "{}")
-			out.Document.RESTDocumentHead.Template.LatestVersion = latest
 			out.Document.ThemeOverrides = json.RawMessage(head)
 			out.Revision.ThemeOverrides = json.RawMessage(cmp.Or(revision.ThemeOverridesJSON, head))
 			out.Revision.TemplateDefaultTheme = json.RawMessage(defaults.DefaultThemeJSON)
@@ -106,7 +106,7 @@ func (a *App) GetDocumentREST(ctx context.Context, userID, documentID string, ve
 	if err != nil {
 		return domain.RESTDocumentView{}, err
 	}
-	out.Document.RESTDocumentHead = restHead(view.Document.DocumentHead, out.Document.Template.LatestVersion)
+	out.Document.RESTDocumentHead = restHead(view.Document.DocumentHead, latest)
 	out.Document.JDText = view.Document.JDText
 	out.Revision.RevisionDetail = view.Revision
 	out.Revisions = view.Revisions
