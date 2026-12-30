@@ -751,6 +751,29 @@
         "required": ["username", "password"],
         "type": "object"
       },
+      "MarginsMMStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "bottom": {
+            "format": "double",
+            "type": "number"
+          },
+          "left": {
+            "format": "double",
+            "type": "number"
+          },
+          "right": {
+            "format": "double",
+            "type": "number"
+          },
+          "top": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": ["top", "right", "bottom", "left"],
+        "type": "object"
+      },
       "MovedRowRequest": {
         "additionalProperties": false,
         "properties": {
@@ -801,7 +824,9 @@
           "template": {
             "$ref": "#/components/schemas/TemplateRef"
           },
-          "theme": {}
+          "theme": {
+            "$ref": "#/components/schemas/ResolvedThemeShape"
+          }
         },
         "required": ["pages", "page_count", "theme", "template"],
         "type": "object"
@@ -1150,6 +1175,83 @@
           }
         },
         "required": ["order", "moved"],
+        "type": "object"
+      },
+      "ResolvedThemeShape": {
+        "additionalProperties": false,
+        "properties": {
+          "colors": {
+            "$ref": "#/components/schemas/ResolvedThemeShapeColorsStruct"
+          },
+          "fonts": {
+            "$ref": "#/components/schemas/ResolvedThemeShapeFontsStruct"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/ResolvedThemeShapeLayoutStruct"
+          },
+          "page": {
+            "$ref": "#/components/schemas/ResolvedThemeShapePageStruct"
+          },
+          "theme_version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": ["theme_version", "page", "fonts", "colors", "layout"],
+        "type": "object"
+      },
+      "ResolvedThemeShapeColorsStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": ["text", "accent"],
+        "type": "object"
+      },
+      "ResolvedThemeShapeFontsStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "heading": {
+            "type": "string"
+          },
+          "size_pt": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": ["body", "heading", "size_pt"],
+        "type": "object"
+      },
+      "ResolvedThemeShapeLayoutStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "company_grouping": {
+            "type": "boolean"
+          }
+        },
+        "required": ["company_grouping"],
+        "type": "object"
+      },
+      "ResolvedThemeShapePageStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "margins_mm": {
+            "$ref": "#/components/schemas/MarginsMMStruct"
+          },
+          "paper": {
+            "enum": ["us-letter", "a4"],
+            "type": "string"
+          }
+        },
+        "required": ["paper", "margins_mm"],
         "type": "object"
       },
       "RestoreDocumentInputBody": {

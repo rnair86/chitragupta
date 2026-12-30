@@ -35,10 +35,45 @@ type previewDocumentInput struct {
 	}
 }
 
+// resolvedTheme is the complete theme Typst was given, already canonical JSON.
+type resolvedTheme json.RawMessage
+
+func (t resolvedTheme) MarshalJSON() ([]byte, error) { return t, nil }
+
+// Schema describes the theme for the generated client (template-data.v1 section 3.2).
+func (resolvedTheme) Schema(r huma.Registry) *huma.Schema {
+	return r.Schema(reflect.TypeFor[resolvedThemeShape](), true, "ResolvedTheme")
+}
+
+type resolvedThemeShape struct {
+	ThemeVersion int `json:"theme_version"`
+	Page         struct {
+		Paper     string `json:"paper" enum:"us-letter,a4"`
+		MarginsMM struct {
+			Top    float64 `json:"top"`
+			Right  float64 `json:"right"`
+			Bottom float64 `json:"bottom"`
+			Left   float64 `json:"left"`
+		} `json:"margins_mm"`
+	} `json:"page"`
+	Fonts struct {
+		Body    string  `json:"body"`
+		Heading string  `json:"heading"`
+		SizePt  float64 `json:"size_pt"`
+	} `json:"fonts"`
+	Colors struct {
+		Text   string `json:"text"`
+		Accent string `json:"accent"`
+	} `json:"colors"`
+	Layout struct {
+		CompanyGrouping bool `json:"company_grouping"`
+	} `json:"layout"`
+}
+
 type previewDocumentBody struct {
 	Pages     []string           `json:"pages" nullable:"false" doc:"One SVG document per page, in page order"`
 	PageCount int                `json:"page_count"`
-	Theme     json.RawMessage    `json:"theme"`
+	Theme     resolvedTheme      `json:"theme"`
 	Template  domain.TemplateRef `json:"template"`
 }
 
@@ -81,7 +116,7 @@ func registerPreviewRoutes(api huma.API, deps apiDeps) {
 			hctx.SetHeader("Cache-Control", "no-store")
 			// A failed write means the reader has gone, so there is no one left to tell.
 			_ = writeJSONBody(hctx.BodyWriter(), previewDocumentBody{
-				Pages: result.Pages, PageCount: result.PageCount, Theme: result.Theme, Template: result.Template,
+				Pages: result.Pages, PageCount: result.PageCount, Theme: resolvedTheme(result.Theme), Template: result.Template,
 			})
 		}}, nil
 	})

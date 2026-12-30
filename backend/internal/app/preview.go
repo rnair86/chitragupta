@@ -110,15 +110,15 @@ func resolvePreview(ctx context.Context, r domain.Reader, userID string, req dom
 		return none, missingDocument("template_version", fmt.Sprintf("version %d not found", req.TemplateVersion), err)
 	}
 	if err != nil {
-		return none, fmt.Errorf("reading the template version: %v", err)
+		return none, brokenInstall("reading the template version", err)
 	}
 	template, err := r.TemplateByID(ctx, doc.TemplateID)
 	if err != nil {
-		return none, fmt.Errorf("reading the document's template: %v", err)
+		return none, brokenInstall("reading the document's template", err)
 	}
 	source, err := r.TemplateSource(ctx, version.SourceHash)
 	if err != nil {
-		return none, fmt.Errorf("reading the template source: %v", err)
+		return none, brokenInstall("reading the template source", err)
 	}
 
 	profile, err := loadDraftProfile(ctx, r, userID, req.Content)
@@ -159,4 +159,13 @@ func resolvePreview(ctx context.Context, r domain.Reader, userID string, req dom
 		content: content, theme: theme, source: source,
 		template: documentHead(doc, template).Template,
 	}, nil
+}
+
+// brokenInstall wraps a failed read of a row that must exist. A missing one is an internal error,
+// so its cause is not wrapped into a 404; any other cause keeps its identity.
+func brokenInstall(doing string, err error) error {
+	if errors.Is(err, domain.ErrNotFound) {
+		return fmt.Errorf("%s: %v", doing, err)
+	}
+	return fmt.Errorf("%s: %w", doing, err)
 }

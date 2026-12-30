@@ -99,9 +99,10 @@ func TestPreviewRouteRefusals(t *testing.T) {
 // stalledWriter is a slow reader: its body write blocks until release is closed.
 type stalledWriter struct {
 	*httptest.ResponseRecorder
-	writing  chan struct{}
-	release  chan struct{}
-	deadline time.Time
+	writing chan struct{}
+	release chan struct{}
+	// allowed is how far ahead the write deadline was when it was set.
+	allowed time.Duration
 }
 
 func (w *stalledWriter) Write(p []byte) (int, error) {
@@ -111,7 +112,7 @@ func (w *stalledWriter) Write(p []byte) (int, error) {
 }
 
 func (w *stalledWriter) SetWriteDeadline(deadline time.Time) error {
-	w.deadline = deadline
+	w.allowed = time.Until(deadline)
 	return nil
 }
 
@@ -133,7 +134,6 @@ func TestPreviewRouteHoldsItsSlotWhileWriting(t *testing.T) {
 		<-w.writing
 		return w, served
 	}
-	start := time.Now()
 	first, firstDone := stall("a")
 	second, secondDone := stall("b")
 
@@ -143,6 +143,10 @@ func TestPreviewRouteHoldsItsSlotWhileWriting(t *testing.T) {
 		t.Error("busy without Retry-After")
 	}
 
+	// A draft that is already writing keeps its slot, so a newer preview of it needs a second one.
+	w = doJSON(env.handler, http.MethodPost, previewPath, m.preview("a", ""), sameOrigin, m.cookie)
+	wantError(t, "same draft while writing", w.Code, w.Body.String(), http.StatusServiceUnavailable, "busy", "")
+
 	close(first.release)
 	close(second.release)
 	<-firstDone
@@ -150,8 +154,8 @@ func TestPreviewRouteHoldsItsSlotWhileWriting(t *testing.T) {
 	if first.Code != http.StatusOK || second.Code != http.StatusOK {
 		t.Errorf("stalled previews = %d, %d", first.Code, second.Code)
 	}
-	if d := first.deadline.Sub(start); d < previewWriteTimeout || d > previewWriteTimeout+5*time.Second {
-		t.Errorf("write deadline %v after the request", d)
+	if first.allowed > 30*time.Second || first.allowed < 29*time.Second {
+		t.Errorf("write deadline %v ahead, want 30s", first.allowed)
 	}
 	if w := doJSON(env.handler, http.MethodPost, previewPath, m.preview("c", ""), sameOrigin, m.cookie); w.Code != http.StatusOK {
 		t.Errorf("after the writes finished = %d %s", w.Code, w.Body)

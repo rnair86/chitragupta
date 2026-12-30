@@ -89,6 +89,9 @@ func TestPreviewResumeOfASavedRevision(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			env := newBrowserEnv(t)
+			if err := env.app.LoadSigningKey(t.Context()); err != nil {
+				t.Fatal(err)
+			}
 			id := must(t)(env.create(liveBody("k1", ""))).Document.ID
 			// The head has since moved to template version 2 with its own overrides.
 			env.restyle(id)
@@ -109,6 +112,9 @@ func TestPreviewResumeOfASavedRevision(t *testing.T) {
 			if result.Template.Version != tt.version || !strings.Contains(string(input.Theme), `"paper":"`+tt.paper+`"`) {
 				t.Errorf("template %d, theme %s", result.Template.Version, input.Theme)
 			}
+
+			saved := must(t)(env.copy(id, `{"request_key":"k2","base_version":1,"title":"Acme",`+tt.extra+keptContent()+`}`))
+			sameInputs(t, input, env.exported(saved.Document.ID, 1))
 		})
 	}
 }
@@ -165,24 +171,27 @@ func TestPreviewResumeRefusals(t *testing.T) {
 func TestPreviewResumeReportsFailures(t *testing.T) {
 	// Fail each store call of a new and of an existing draft in turn.
 	for _, existing := range []bool{false, true} {
-		for failAt := 1; ; failAt++ {
+		setup := func() (*browserEnv, string) {
 			env := newBrowserEnv(t)
-			body := previewBody("d", "")
-			if existing {
-				body = onDocument(must(t)(env.create(liveBody("k1", ""))).Document.ID, `"template_version":1,`)
+			if !existing {
+				return env, previewBody("d", "")
 			}
+			id := must(t)(env.create(liveBody("k1", ""))).Document.ID
+			return env, onDocument(id, `"template_version":1,`)
+		}
+		env, body := setup()
+		env.store.faults = &faults{}
+		env.previewed(body)
+		calls := len(env.store.faults.calls)
+		if calls < 4 {
+			t.Fatalf("only %d store calls", calls)
+		}
+		for failAt := 1; failAt <= calls; failAt++ {
+			env, body := setup()
 			env.store.faults = &faults{failAt: failAt}
-			_, done, err := env.preview(t.Context(), body)
-			if err == nil {
-				done()
-				if failAt < 4 {
-					t.Fatalf("only %d store calls", failAt)
-				}
-				break
-			}
 			// A missing built-in row is a broken install, so that cause is not wrapped.
-			if !strings.Contains(err.Error(), errInjected.Error()) {
-				t.Errorf("call %d: err = %v", failAt, err)
+			if _, _, err := env.preview(t.Context(), body); err == nil || !strings.Contains(err.Error(), errInjected.Error()) {
+				t.Fatalf("call %d: err = %v", failAt, err)
 			}
 		}
 	}

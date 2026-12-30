@@ -279,15 +279,15 @@ func (a *App) restoreBrowserRevision(ctx context.Context, tx domain.Tx, userID s
 
 // loadDraftProfile reads what a draft can be checked against: the basics, every section and the
 // entries it names, soft-deleted ones included so they conflict instead of reading as unknown.
-func loadDraftProfile(ctx context.Context, tx domain.Reader, userID string, draft domain.BrowserDraftContent) (domain.Profile, error) {
+func loadDraftProfile(ctx context.Context, r domain.Reader, userID string, draft domain.BrowserDraftContent) (domain.Profile, error) {
 	var none domain.Profile
-	basics, err := tx.ProfileBasicsByUser(ctx, userID)
+	basics, err := r.ProfileBasicsByUser(ctx, userID)
 	if errors.Is(err, domain.ErrNotFound) {
 		basics = domain.EmptyProfileBasics(userID)
 	} else if err != nil {
 		return none, fmt.Errorf("reading profile basics: %w", err)
 	}
-	sections, err := tx.ListAllProfileSectionsForUser(ctx, userID)
+	sections, err := r.ListAllProfileSectionsForUser(ctx, userID)
 	if err != nil {
 		return none, fmt.Errorf("listing profile sections: %w", err)
 	}
@@ -297,7 +297,7 @@ func loadDraftProfile(ctx context.Context, tx domain.Reader, userID string, draf
 			ids = append(ids, strings.ToLower(e.EntryID))
 		}
 	}
-	entries, err := tx.ProfileEntriesByIDs(ctx, userID, ids)
+	entries, err := r.ProfileEntriesByIDs(ctx, userID, ids)
 	if err != nil {
 		return none, fmt.Errorf("reading profile entries: %w", err)
 	}

@@ -738,6 +738,16 @@ export interface components {
       password: string;
       username: string;
     };
+    MarginsMMStruct: {
+      /** Format: double */
+      bottom: number;
+      /** Format: double */
+      left: number;
+      /** Format: double */
+      right: number;
+      /** Format: double */
+      top: number;
+    };
     MovedRowRequest: {
       /** Format: int64 */
       expected_version: number;
@@ -756,7 +766,7 @@ export interface components {
       /** @description One SVG document per page, in page order */
       pages: string[];
       template: components['schemas']['TemplateRef'];
-      theme: unknown;
+      theme: components['schemas']['ResolvedThemeShape'];
     };
     PreviewDocumentInputBody: {
       /** Format: int64 */
@@ -869,6 +879,32 @@ export interface components {
     ReorderRequest: {
       moved: components['schemas']['MovedRowRequest'][];
       order: string[];
+    };
+    ResolvedThemeShape: {
+      colors: components['schemas']['ResolvedThemeShapeColorsStruct'];
+      fonts: components['schemas']['ResolvedThemeShapeFontsStruct'];
+      layout: components['schemas']['ResolvedThemeShapeLayoutStruct'];
+      page: components['schemas']['ResolvedThemeShapePageStruct'];
+      /** Format: int64 */
+      theme_version: number;
+    };
+    ResolvedThemeShapeColorsStruct: {
+      accent: string;
+      text: string;
+    };
+    ResolvedThemeShapeFontsStruct: {
+      body: string;
+      heading: string;
+      /** Format: double */
+      size_pt: number;
+    };
+    ResolvedThemeShapeLayoutStruct: {
+      company_grouping: boolean;
+    };
+    ResolvedThemeShapePageStruct: {
+      margins_mm: components['schemas']['MarginsMMStruct'];
+      /** @enum {string} */
+      paper: 'us-letter' | 'a4';
     };
     RestoreDocumentInputBody: {
       /** Format: int64 */
