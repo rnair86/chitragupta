@@ -1,0 +1,10 @@
+HTTP 409
+Cache-Control: no-store
+Content-Type: application/json
+X-Content-Type-Options: nosniff
+X-Request-Id: MTZ2H4R2XH4VILQFB4LZW5PTHM
+Date: Wed, 30 Dec 2026 22:02:03 GMT
+Content-Length: 193
+Connection: close
+
+{"code":"conflict","message":"Your profile changed since the editor loaded it","details":[{"field":"content.basics.contact","message":"profile contact details changed since you loaded them"}]}

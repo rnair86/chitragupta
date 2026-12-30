@@ -1,0 +1,84 @@
+=== RUN   TestExportGetsWorkerBeforeQueuedPreviewsAndIsNotBlockedByPreviewQueue
+--- PASS: TestExportGetsWorkerBeforeQueuedPreviewsAndIsNotBlockedByPreviewQueue (0.00s)
+=== RUN   TestPreviewQueueCapacityFloorAndBusyAnswer
+--- PASS: TestPreviewQueueCapacityFloorAndBusyAnswer (0.00s)
+=== RUN   TestPerUserPreviewCapIncludesWritingRequest
+--- PASS: TestPerUserPreviewCapIncludesWritingRequest (0.00s)
+=== RUN   TestSupersedingCompilingPreviewTransfersSlotAndCancelsOld
+--- PASS: TestSupersedingCompilingPreviewTransfersSlotAndCancelsOld (0.00s)
+=== RUN   TestSupersedingQueuedPreviewKeepsQueueSlotAndOrder
+--- PASS: TestSupersedingQueuedPreviewKeepsQueueSlotAndOrder (0.00s)
+=== RUN   TestSupersedingCompilingPreviewTakesAFreeWorkerDirectly
+--- PASS: TestSupersedingCompilingPreviewTakesAFreeWorkerDirectly (0.00s)
+=== RUN   TestSupersedingCompilingPreviewAtUserCapTransfersItsSlot
+--- PASS: TestSupersedingCompilingPreviewAtUserCapTransfersItsSlot (0.00s)
+=== RUN   TestPreviewDoneWithoutReleaseWorkerFreesItsHoldings
+--- PASS: TestPreviewDoneWithoutReleaseWorkerFreesItsHoldings (0.00s)
+=== RUN   TestCompilingPreviewIsNotSupersededWhenPreviewQueueIsFull
+--- PASS: TestCompilingPreviewIsNotSupersededWhenPreviewQueueIsFull (0.00s)
+=== RUN   TestPreviewCancellationIsScopedPerDraftAndUser
+=== RUN   TestPreviewCancellationIsScopedPerDraftAndUser/different_draft_of_the_same_user
+=== RUN   TestPreviewCancellationIsScopedPerDraftAndUser/same_draft_id_of_another_user
+--- PASS: TestPreviewCancellationIsScopedPerDraftAndUser (0.00s)
+    --- PASS: TestPreviewCancellationIsScopedPerDraftAndUser/different_draft_of_the_same_user (0.00s)
+    --- PASS: TestPreviewCancellationIsScopedPerDraftAndUser/same_draft_id_of_another_user (0.00s)
+=== RUN   TestCancelledQueuedPreviewReleasesItsSlotAndQueueSpace
+--- PASS: TestCancelledQueuedPreviewReleasesItsSlotAndQueueSpace (0.00s)
+=== RUN   TestPreviewHandoffRacingCancellationNeverLeaksSlots
+--- PASS: TestPreviewHandoffRacingCancellationNeverLeaksSlots (0.10s)
+=== RUN   TestExportGetsTheWorkerAheadOfQueuedPreviewsThroughTheApp
+--- PASS: TestExportGetsTheWorkerAheadOfQueuedPreviewsThroughTheApp (0.01s)
+=== RUN   TestPreviewResumeMatchesSaveAndExport
+--- PASS: TestPreviewResumeMatchesSaveAndExport (0.00s)
+=== RUN   TestPreviewResumeOfASavedRevision
+=== RUN   TestPreviewResumeOfASavedRevision/unchanged_reuses_the_frozen_theme
+=== RUN   TestPreviewResumeOfASavedRevision/new_template_version_keeps_the_base
+=== RUN   TestPreviewResumeOfASavedRevision/legacy_base_falls_back_to_the_head
+=== RUN   TestPreviewResumeOfASavedRevision/legacy_base_unchanged
+=== RUN   TestPreviewResumeOfASavedRevision/empty_overrides_clear
+=== RUN   TestPreviewResumeOfASavedRevision/supplied_overrides_replace
+--- PASS: TestPreviewResumeOfASavedRevision (0.02s)
+    --- PASS: TestPreviewResumeOfASavedRevision/unchanged_reuses_the_frozen_theme (0.00s)
+    --- PASS: TestPreviewResumeOfASavedRevision/new_template_version_keeps_the_base (0.00s)
+    --- PASS: TestPreviewResumeOfASavedRevision/legacy_base_falls_back_to_the_head (0.01s)
+    --- PASS: TestPreviewResumeOfASavedRevision/legacy_base_unchanged (0.00s)
+    --- PASS: TestPreviewResumeOfASavedRevision/empty_overrides_clear (0.00s)
+    --- PASS: TestPreviewResumeOfASavedRevision/supplied_overrides_replace (0.00s)
+=== RUN   TestPreviewResumeRefusals
+=== RUN   TestPreviewResumeRefusals/not_a_resume
+=== RUN   TestPreviewResumeRefusals/unknown_base_version
+=== RUN   TestPreviewResumeRefusals/unknown_template_version
+=== RUN   TestPreviewResumeRefusals/unavailable_font
+=== RUN   TestPreviewResumeRefusals/inherited_font_was_removed
+=== RUN   TestPreviewResumeRefusals/stale_source
+=== RUN   TestPreviewResumeRefusals/unknown_document
+--- PASS: TestPreviewResumeRefusals (0.01s)
+    --- PASS: TestPreviewResumeRefusals/not_a_resume (0.00s)
+    --- PASS: TestPreviewResumeRefusals/unknown_base_version (0.00s)
+    --- PASS: TestPreviewResumeRefusals/unknown_template_version (0.00s)
+    --- PASS: TestPreviewResumeRefusals/unavailable_font (0.00s)
+    --- PASS: TestPreviewResumeRefusals/inherited_font_was_removed (0.00s)
+    --- PASS: TestPreviewResumeRefusals/stale_source (0.00s)
+    --- PASS: TestPreviewResumeRefusals/unknown_document (0.00s)
+=== RUN   TestPreviewResumeReportsFailures
+--- PASS: TestPreviewResumeReportsFailures (0.01s)
+=== RUN   TestPreviewResumeHoldsItsSlotUntilDone
+--- PASS: TestPreviewResumeHoldsItsSlotUntilDone (0.00s)
+=== RUN   TestPreviewResumeFreesItsSlotWhenTheCompileFails
+--- PASS: TestPreviewResumeFreesItsSlotWhenTheCompileFails (0.00s)
+=== RUN   TestPreviewResumeSupersededByANewerDraft
+--- PASS: TestPreviewResumeSupersededByANewerDraft (0.00s)
+=== RUN   TestPreviewResumeClassifiesTemplateReadFailures
+--- PASS: TestPreviewResumeClassifiesTemplateReadFailures (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/app	1.704s
+=== RUN   TestPreviewErrorsMapToContractStatuses
+--- PASS: TestPreviewErrorsMapToContractStatuses (0.00s)
+=== RUN   TestPreviewRouteReturnsPagesAndWritesNothing
+--- PASS: TestPreviewRouteReturnsPagesAndWritesNothing (0.51s)
+=== RUN   TestPreviewRouteRefusals
+--- PASS: TestPreviewRouteRefusals (0.98s)
+=== RUN   TestPreviewRouteHoldsItsSlotWhileWriting
+--- PASS: TestPreviewRouteHoldsItsSlotWhileWriting (0.41s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	2.282s

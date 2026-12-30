@@ -1,0 +1,23 @@
+profile keys: ['basics', 'field_definitions', 'sections'] ['custom', 'email', 'links', 'location', 'name', 'phone', 'summary_variants', 'title', 'version']
+preview new: 200 page_count= 1 template= {'id': '01a2c8f9-613e-7f5a-bcaf-d7290f032ced', 'builtin_key': 'resume-classic', 'name': 'Classic', 'version': 1} paper= a4 Cache-Control= no-store Content-Type= application/json
+every row of every table identical after 4 previews: True | (rows, sha256) per table: {'api_tokens': (0, 'e3b0c44298fc1c14'), 'document_artifacts': (0, 'e3b0c44298fc1c14'), 'document_revisions': (0, 'e3b0c44298fc1c14'), 'documents': (0, 'e3b0c44298fc1c14'), 'idempotency_keys': (0, 'e3b0c44298fc1c14'), 'profile_basics': (1, 'ffa3b9897f46763b'), 'profile_checkpoints': (0, 'e3b0c44298fc1c14'), 'profile_entries': (10, '8fdc2782c9606d36'), 'profile_revisions': (12, '2e8c82571ccdd2a2'), 'profile_sections': (10, '7e5239b9cc363224'), 'sessions': (1, '0e47a0241a323dd5'), 'system_settings': (2, '1ee737e42d43c8ba'), 'template_sources': (1, '29e0c8c6d6125387'), 'template_versions': (1, '5bd7c9d5cf0aa04a'), 'templates': (1, '8cd5db99e82713c0'), 'users': (2, '4fcec215e17853db')}
+export PDF pages= 1 preview page_count= 1 match= True
+preview theme equals saved theme_overrides merge: saved overrides= {'page': {'paper': 'a4'}, 'fonts': {'size_pt': 11}}
+preview saved revision:  200 page_count= 1 theme same as new preview= True
+ac2-document-without-base: 400 invalid_input [{"field": "base_version", "message": "is required with document_id"}]  Cache-Control=no-store
+ac2-template-without-document: 400 invalid_input [{"field": "template_version", "message": "needs document_id"}]  Cache-Control=no-store
+ac2-jd-text: 400 invalid_input [{"field": "jd_text", "message": "unexpected property"}]  Cache-Control=no-store
+ac2-unavailable-font: 400 invalid_input [{"field": "theme_overrides.fonts.body", "message": "font family \"Garamond Custom\" is not available"}]  Cache-Control=no-store
+ac2-unknown-base-version: 404 not_found ""  Cache-Control=no-store
+ac3-stale-source: 409 conflict [{"field": "content.basics.contact", "message": "profile contact details changed since you loaded them"}]  Cache-Control=no-store
+same draft_id x4 statuses: [409, 409, 409, 200]
+ac3-superseded: 409 conflict [{"field": "draft_id", "message": "preview superseded by a newer request"}]  Cache-Control=no-store
+8 different draft_ids statuses: [200, 200, 503, 503, 200, 200, 200, 200]
+ac3-busy: 503 busy [{"retry_after_s": 5}] Retry-After=5 Cache-Control=no-store
+preview after burst (slots freed): 200
+ac4-anonymous: 401 unauthorized ""  Cache-Control=no-store
+ac4-cross-origin: 403 forbidden ""  Cache-Control=no-store
+ac4-member-mismatch: 409 conflict [{"field": "member", "message": "request member does not match the signed-in session"}]  Cache-Control=no-store
+ac4-admin: 403 forbidden ""  Cache-Control=no-store
+create gated user: 201
+ac4-password-gated: 403 forbidden [{"field": "must_change_password", "message": "A new password is required"}]  Cache-Control=no-store

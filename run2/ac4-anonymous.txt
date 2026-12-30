@@ -1,0 +1,10 @@
+HTTP 401
+Cache-Control: no-store
+Content-Type: application/json
+X-Content-Type-Options: nosniff
+X-Request-Id: MXLJ7AGUPNB3HPELIYG5HI2YOA
+Date: Wed, 30 Dec 2026 22:02:04 GMT
+Content-Length: 56
+Connection: close
+
+{"code":"unauthorized","message":"Sign in to continue"}

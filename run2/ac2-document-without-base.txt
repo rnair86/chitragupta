@@ -1,0 +1,10 @@
+HTTP 400
+Cache-Control: no-store
+Content-Type: application/json
+X-Content-Type-Options: nosniff
+X-Request-Id: O6CU4ODPH3KAHNARXBSOOWJICO
+Date: Wed, 30 Dec 2026 22:02:03 GMT
+Content-Length: 141
+Connection: close
+
+{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"base_version","message":"is required with document_id"}]}

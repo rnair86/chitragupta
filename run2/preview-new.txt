@@ -1,0 +1,45 @@
+HTTP 200
+Cache-Control: no-store
+Content-Type: application/json
+X-Content-Type-Options: nosniff
+X-Request-Id: H2KFZNIZ7JIKJH6CQ2GKZODMF4
+Date: Wed, 30 Dec 2026 22:02:02 GMT
+Connection: close
+Transfer-Encoding: chunked
+
+{
+ "pages": [
+  "<svg viewBox=\"0 0 595.275590551 841.88976378\" width=\"595.275590551pt\" height=\"841.88976378pt\" xmlns=\"http://www.w3.org/2..."
+ ],
+ "page_count": 1,
+ "theme": {
+  "theme_version": 1,
+  "page": {
+   "paper": "a4",
+   "margins_mm": {
+    "top": 15,
+    "right": 16,
+    "bottom": 15,
+    "left": 16
+   }
+  },
+  "fonts": {
+   "body": "Source Sans 3",
+   "heading": "Source Sans 3",
+   "size_pt": 11
+  },
+  "colors": {
+   "text": "#1a1a1a",
+   "accent": "#1f4e79"
+  },
+  "layout": {
+   "company_grouping": false
+  }
+ },
+ "template": {
+  "id": "01a2c8f9-613e-7f5a-bcaf-d7290f032ced",
+  "builtin_key": "resume-classic",
+  "name": "Classic",
+  "version": 1
+ }
+}

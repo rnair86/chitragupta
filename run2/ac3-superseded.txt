@@ -1,0 +1,10 @@
+HTTP 409
+Cache-Control: no-store
+Content-Type: application/json
+X-Content-Type-Options: nosniff
+X-Request-Id: MRTOP7YTVEEZPZCKGDBFQWHEUF
+Date: Wed, 30 Dec 2026 22:02:03 GMT
+Content-Length: 155
+Connection: close
+
+{"code":"conflict","message":"Preview was replaced by a newer request","details":[{"field":"draft_id","message":"preview superseded by a newer request"}]}
