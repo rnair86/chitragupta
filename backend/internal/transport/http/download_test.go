@@ -30,7 +30,7 @@ func (r *fakeRenderer) RenderPDF(context.Context, domain.RenderInput) ([]byte, e
 }
 
 func (*fakeRenderer) RenderSVG(context.Context, domain.RenderInput) ([]string, error) {
-	return nil, nil
+	return []string{"<svg/>"}, nil
 }
 
 func (*fakeRenderer) Toolchain(context.Context) (domain.Toolchain, error) {

@@ -279,7 +279,7 @@ func (a *App) restoreBrowserRevision(ctx context.Context, tx domain.Tx, userID s
 
 // loadDraftProfile reads what a draft can be checked against: the basics, every section and the
 // entries it names, soft-deleted ones included so they conflict instead of reading as unknown.
-func loadDraftProfile(ctx context.Context, tx domain.Tx, userID string, draft domain.BrowserDraftContent) (domain.Profile, error) {
+func loadDraftProfile(ctx context.Context, tx domain.Reader, userID string, draft domain.BrowserDraftContent) (domain.Profile, error) {
 	var none domain.Profile
 	basics, err := tx.ProfileBasicsByUser(ctx, userID)
 	if errors.Is(err, domain.ErrNotFound) {

@@ -108,6 +108,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/documents/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Render an unsaved resume draft to SVG pages */
+    post: operations['preview-document'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/documents/{document_id}': {
     parameters: {
       query?: never;
@@ -732,6 +749,38 @@ export interface components {
       sort_order: number;
       /** Format: int64 */
       version: number;
+    };
+    PreviewDocumentBody: {
+      /** Format: int64 */
+      page_count: number;
+      /** @description One SVG document per page, in page order */
+      pages: string[];
+      template: components['schemas']['TemplateRef'];
+      theme: unknown;
+    };
+    PreviewDocumentInputBody: {
+      /** Format: int64 */
+      base_version?: number;
+      company?: string;
+      /** @description Browser draft (rest-routes.md section 10.3) */
+      content: {
+        [key: string]: unknown;
+      };
+      /** @description Sent with base_version, or neither for a new resume */
+      document_id?: string;
+      /** @description Identifies the tab's draft; a newer preview of it cancels an older one */
+      draft_id: string;
+      role?: string;
+      /**
+       * Format: int64
+       * @description Needs document_id; omitted keeps the base revision's version
+       */
+      template_version?: number;
+      /** @description Partial theme (template-data.v1 section 3.3) */
+      theme_overrides?: {
+        [key: string]: unknown;
+      };
+      title: string;
     };
     ProfileBasicsResponse: {
       custom: {
@@ -1518,6 +1567,105 @@ export interface operations {
       };
       /** @description Internal Server Error */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+    };
+  };
+  'preview-document': {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description ID of the member the client believes is signed in; a missing or different value is refused with 409 */
+        'X-Chitragupta-Member'?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PreviewDocumentInputBody'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreviewDocumentBody'];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['APIError'];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
         headers: {
           [name: string]: unknown;
         };

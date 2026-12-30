@@ -784,6 +784,73 @@
         "required": ["id", "sort_order", "version"],
         "type": "object"
       },
+      "PreviewDocumentBody": {
+        "additionalProperties": false,
+        "properties": {
+          "page_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pages": {
+            "description": "One SVG document per page, in page order",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "template": {
+            "$ref": "#/components/schemas/TemplateRef"
+          },
+          "theme": {}
+        },
+        "required": ["pages", "page_count", "theme", "template"],
+        "type": "object"
+      },
+      "PreviewDocumentInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "base_version": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "company": {
+            "type": "string"
+          },
+          "content": {
+            "additionalProperties": true,
+            "description": "Browser draft (rest-routes.md section 10.3)",
+            "type": "object"
+          },
+          "document_id": {
+            "description": "Sent with base_version, or neither for a new resume",
+            "type": "string"
+          },
+          "draft_id": {
+            "description": "Identifies the tab's draft; a newer preview of it cancels an older one",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "template_version": {
+            "description": "Needs document_id; omitted keeps the base revision's version",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "theme_overrides": {
+            "additionalProperties": true,
+            "description": "Partial theme (template-data.v1 section 3.3)",
+            "type": "object"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["draft_id", "title", "content"],
+        "type": "object"
+      },
       "ProfileBasicsResponse": {
         "additionalProperties": false,
         "properties": {
@@ -2241,6 +2308,126 @@
           }
         },
         "summary": "Save a new resume from the browser editor",
+        "tags": ["documents"]
+      }
+    },
+    "/api/v1/documents/preview": {
+      "post": {
+        "operationId": "preview-document",
+        "parameters": [
+          {
+            "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+            "in": "header",
+            "name": "X-Chitragupta-Member",
+            "schema": {
+              "description": "ID of the member the client believes is signed in; a missing or different value is refused with 409",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewDocumentInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewDocumentBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Render an unsaved resume draft to SVG pages",
         "tags": ["documents"]
       }
     },

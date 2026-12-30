@@ -181,7 +181,7 @@ func resumeTarget(ctx context.Context, tx domain.Tx, userID string, req domain.S
 
 // builtinResumeTemplate is the template and latest version a new resume starts on. A missing row
 // is a broken install, so its cause is not wrapped into a 404.
-func builtinResumeTemplate(ctx context.Context, tx domain.Tx) (string, int, error) {
+func builtinResumeTemplate(ctx context.Context, tx domain.Reader) (string, int, error) {
 	template, err := tx.TemplateByBuiltinKey(ctx, domain.BuiltinResumeKey)
 	if err != nil {
 		return "", 0, fmt.Errorf("reading the built-in resume template: %v", err)
@@ -208,7 +208,7 @@ func (a *App) fontFamilies(ctx context.Context) ([]string, error) {
 
 // themeSnapshot is the default theme of the document's template version with its overrides applied.
 // suppliedOverrides says the overrides came with this request.
-func themeSnapshot(ctx context.Context, tx domain.Tx, doc domain.Document, availableFonts []string, suppliedOverrides bool) (string, error) {
+func themeSnapshot(ctx context.Context, tx domain.Reader, doc domain.Document, availableFonts []string, suppliedOverrides bool) (string, error) {
 	version, err := tx.TemplateVersion(ctx, doc.TemplateID, doc.TemplateVersion)
 	if err != nil {
 		return "", fmt.Errorf("reading the document's template version: %v", err)
@@ -236,7 +236,7 @@ func replace(field, value *string) {
 }
 
 // ownedResume reads one of the member's resumes. Unknown and foreign IDs read the same.
-func ownedResume(ctx context.Context, tx domain.Tx, userID, field, id string) (domain.Document, error) {
+func ownedResume(ctx context.Context, tx domain.Reader, userID, field, id string) (domain.Document, error) {
 	doc, err := tx.DocumentByID(ctx, userID, strings.ToLower(id))
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.Document{}, fmt.Errorf("reading the target document: %w %w", err, &domain.Error{
