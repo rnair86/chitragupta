@@ -107,6 +107,48 @@ type RevisionDetail struct {
 	Theme   json.RawMessage `json:"theme"`
 }
 
+// The REST reads add fields that the MCP reads and the save_resume result must not carry
+// (rest-routes.md section 11.3), so they have their own shapes.
+
+// RESTTemplateRef adds the newest version of the document's template on this server.
+type RESTTemplateRef struct {
+	TemplateRef
+	LatestVersion int `json:"latest_version"`
+}
+
+// RESTDocumentHead is a listed document. Its Template hides the embedded head's.
+type RESTDocumentHead struct {
+	DocumentHead
+	Template RESTTemplateRef `json:"template"`
+}
+
+// RESTDocumentList is the GET /documents answer.
+type RESTDocumentList struct {
+	Documents []RESTDocumentHead `json:"documents"`
+}
+
+// RESTDocumentDetail is a head with its job description and theme overrides.
+type RESTDocumentDetail struct {
+	RESTDocumentHead
+	JDText         string          `json:"jd_text"`
+	ThemeOverrides json.RawMessage `json:"theme_overrides"`
+}
+
+// RESTRevisionDetail adds what the theme panel and the older-toolchain notice read.
+type RESTRevisionDetail struct {
+	RevisionDetail
+	ThemeOverrides       json.RawMessage `json:"theme_overrides"`
+	TemplateDefaultTheme json.RawMessage `json:"template_default_theme"`
+	ToolchainStale       bool            `json:"toolchain_stale"`
+}
+
+// RESTDocumentView is the GET /documents/{document_id} answer.
+type RESTDocumentView struct {
+	Document  RESTDocumentDetail `json:"document"`
+	Revision  RESTRevisionDetail `json:"revision"`
+	Revisions []RevisionMeta     `json:"revisions"`
+}
+
 // SaveResumeResult is the save_resume answer (save_resume.v1 section 4) and the browser document
 // write result (rest-routes.md section 10.5).
 type SaveResumeResult struct {

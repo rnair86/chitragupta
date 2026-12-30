@@ -42,7 +42,16 @@ func (a *App) saveBrowserResume(ctx context.Context, session domain.Session, op 
 	if err != nil {
 		return domain.SaveResumeResult{}, err
 	}
-	return a.commitBrowserWrite(ctx, session, req, a.writeBrowserResume)
+	// Read before the transaction, which must not wait on a subprocess. A failure is reported only
+	// by a new write, so a replay does not depend on the renderer.
+	fonts, fontsErr := a.fontFamilies(ctx)
+	return a.commitBrowserWrite(ctx, session, req,
+		func(ctx context.Context, tx domain.Tx, userID string, req domain.BrowserWrite) (domain.SaveResumeResult, error) {
+			if fontsErr != nil {
+				return domain.SaveResumeResult{}, fontsErr
+			}
+			return a.writeBrowserResume(ctx, tx, userID, req, fonts)
+		})
 }
 
 // commitBrowserWrite runs one browser write in a transaction, replaying it if its retry key was
@@ -105,7 +114,7 @@ func browserOutcome(op domain.BrowserOperation) domain.SaveOutcome {
 }
 
 // writeBrowserResume checks the target, freezes the draft and writes one revision with its head.
-func (a *App) writeBrowserResume(ctx context.Context, tx domain.Tx, userID string, req domain.BrowserWrite) (domain.SaveResumeResult, error) {
+func (a *App) writeBrowserResume(ctx context.Context, tx domain.Tx, userID string, req domain.BrowserWrite, fonts []string) (domain.SaveResumeResult, error) {
 	var none domain.SaveResumeResult
 	var doc domain.Document
 	var base domain.DocumentRevision
@@ -149,8 +158,9 @@ func (a *App) writeBrowserResume(ctx context.Context, tx domain.Tx, userID strin
 		}
 	}
 
-	// A copy and a stale save keep the look of the revision they were edited from; a create and a
-	// normal save render the theme from the head's template version and overrides.
+	// A copy and a stale save keep the look of the revision they were edited from, unless the request
+	// changes it; a create and a normal save render the theme from the head's template version and
+	// overrides.
 	theme := ""
 	if req.Operation == domain.BrowserCopy || req.Stale() {
 		doc.TemplateID, doc.TemplateVersion = base.TemplateID, base.TemplateVersion
@@ -169,14 +179,34 @@ func (a *App) writeBrowserResume(ctx context.Context, tx domain.Tx, userID strin
 		}
 		doc.ThemeOverridesJSON = "{}"
 	}
+	if req.TemplateVersion != 0 {
+		_, err := tx.TemplateVersion(ctx, doc.TemplateID, req.TemplateVersion)
+		if errors.Is(err, domain.ErrNotFound) {
+			return none, fmt.Errorf("reading the template version: %w %w", err, &domain.Error{
+				Code:    "not_found",
+				Message: "Some IDs were not found",
+				Details: []domain.Detail{{Field: "template_version", Message: fmt.Sprintf("version %d not found", req.TemplateVersion)}},
+			})
+		}
+		if err != nil {
+			return none, fmt.Errorf("reading the template version: %w", err)
+		}
+		doc.TemplateVersion, theme = req.TemplateVersion, ""
+	}
+	if req.ThemeOverrides != nil {
+		doc.ThemeOverridesJSON, theme = *req.ThemeOverrides, ""
+	}
 	template, err := tx.TemplateByID(ctx, doc.TemplateID)
 	if err != nil {
 		return none, fmt.Errorf("reading the document's template: %v", err)
 	}
 	if theme == "" {
-		if theme, err = themeSnapshot(ctx, tx, doc); err != nil {
-			return none, err
-		}
+		theme, err = themeSnapshot(ctx, tx, doc, fonts, req.ThemeOverrides != nil)
+	} else {
+		err = domain.ValidateThemeFonts(theme, fonts, nil)
+	}
+	if err != nil {
+		return none, err
 	}
 
 	doc.Title, doc.Company, doc.Role = req.Title, req.Company, req.Role

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -38,9 +39,112 @@ func (a *App) ListDocuments(ctx context.Context, userID string) (domain.Document
 	return list, nil
 }
 
+// ListDocumentsREST is ListDocuments with each template's latest version.
+func (a *App) ListDocumentsREST(ctx context.Context, userID string) (domain.RESTDocumentList, error) {
+	list := domain.RESTDocumentList{Documents: []domain.RESTDocumentHead{}}
+	err := a.store.View(ctx, func(r domain.Reader) error {
+		documents, err := r.ListDocuments(ctx, userID)
+		if err != nil {
+			return err
+		}
+		templates := map[string]domain.Template{}
+		latest := map[string]int{}
+		for _, doc := range documents {
+			template, ok := templates[doc.TemplateID]
+			if !ok {
+				if template, err = documentTemplate(ctx, r, doc); err != nil {
+					return err
+				}
+				templates[doc.TemplateID] = template
+				if latest[doc.TemplateID], err = latestTemplateVersion(ctx, r, doc.TemplateID); err != nil {
+					return err
+				}
+			}
+			list.Documents = append(list.Documents, restHead(documentHead(doc, template), latest[doc.TemplateID]))
+		}
+		return nil
+	})
+	if err != nil {
+		return domain.RESTDocumentList{}, fmt.Errorf("listing documents: %w", err)
+	}
+	return list, nil
+}
+
 // GetDocument returns one of the member's documents with a revision's frozen content and every
 // revision's metadata, all from one snapshot. version 0 is the latest.
 func (a *App) GetDocument(ctx context.Context, userID, documentID string, version int) (domain.DocumentView, error) {
+	return a.readDocument(ctx, userID, documentID, version, nil)
+}
+
+// GetDocumentREST is GetDocument with the REST-only fields of rest-routes.md section 11.3.
+func (a *App) GetDocumentREST(ctx context.Context, userID, documentID string, version int) (domain.RESTDocumentView, error) {
+	var out domain.RESTDocumentView
+	var pdf *domain.Artifact
+	view, err := a.readDocument(ctx, userID, documentID, version,
+		func(r domain.Reader, doc domain.Document, revision domain.DocumentRevision) error {
+			latest, err := latestTemplateVersion(ctx, r, doc.TemplateID)
+			if err != nil {
+				return err
+			}
+			defaults, err := r.TemplateVersion(ctx, revision.TemplateID, revision.TemplateVersion)
+			if err != nil {
+				return fmt.Errorf("reading the revision's template version: %v", err)
+			}
+			switch meta, err := r.ArtifactMetaByRevision(ctx, revision.ID, domain.FormatPDF); {
+			case err == nil:
+				pdf = &meta
+			case !errors.Is(err, domain.ErrNotFound):
+				return fmt.Errorf("reading the stored PDF: %w", err)
+			}
+			head := cmp.Or(doc.ThemeOverridesJSON, "{}")
+			out.Document.RESTDocumentHead.Template.LatestVersion = latest
+			out.Document.ThemeOverrides = json.RawMessage(head)
+			out.Revision.ThemeOverrides = json.RawMessage(cmp.Or(revision.ThemeOverridesJSON, head))
+			out.Revision.TemplateDefaultTheme = json.RawMessage(defaults.DefaultThemeJSON)
+			return nil
+		})
+	if err != nil {
+		return domain.RESTDocumentView{}, err
+	}
+	out.Document.RESTDocumentHead = restHead(view.Document.DocumentHead, out.Document.Template.LatestVersion)
+	out.Document.JDText = view.Document.JDText
+	out.Revision.RevisionDetail = view.Revision
+	out.Revisions = view.Revisions
+	// Outside the snapshot, because reading the toolchain may run Typst.
+	out.Revision.ToolchainStale = pdf != nil && a.toolchainDiffers(ctx, *pdf)
+	return out, nil
+}
+
+// toolchainDiffers reports whether a PDF was rendered by another toolchain. Without a working one
+// there is nothing to compare, and reading a document must not fail for that.
+func (a *App) toolchainDiffers(ctx context.Context, pdf domain.Artifact) bool {
+	if a.renderer == nil {
+		return false
+	}
+	current, err := a.renderer.Toolchain(ctx)
+	return err == nil && (pdf.TypstVersion != current.TypstVersion || pdf.FontFingerprint != current.FontFingerprint)
+}
+
+func restHead(head domain.DocumentHead, latest int) domain.RESTDocumentHead {
+	return domain.RESTDocumentHead{
+		DocumentHead: head,
+		Template:     domain.RESTTemplateRef{TemplateRef: head.Template, LatestVersion: latest},
+	}
+}
+
+// latestTemplateVersion is a server fault if missing, so the sentinel is not passed on.
+func latestTemplateVersion(ctx context.Context, r domain.Reader, templateID string) (int, error) {
+	latest, err := r.LatestTemplateVersion(ctx, templateID)
+	if err != nil {
+		return 0, fmt.Errorf("reading the latest template version: %v", err)
+	}
+	return latest.Version, nil
+}
+
+// readDocument is GetDocument. extra, if set, reads more from the same snapshot.
+func (a *App) readDocument(ctx context.Context, userID, documentID string, version int,
+	extra func(domain.Reader, domain.Document, domain.DocumentRevision) error,
+) (domain.DocumentView, error) {
 	var view domain.DocumentView
 	err := a.store.View(ctx, func(r domain.Reader) error {
 		doc, err := r.DocumentByID(ctx, userID, strings.ToLower(documentID))
@@ -79,6 +183,9 @@ func (a *App) GetDocument(ctx context.Context, userID, documentID string, versio
 		}
 		for _, rev := range revisions {
 			view.Revisions = append(view.Revisions, revisionMeta(rev))
+		}
+		if extra != nil {
+			return extra(r, doc, revision)
 		}
 		return nil
 	})

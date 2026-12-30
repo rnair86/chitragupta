@@ -47,7 +47,7 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger)
 		logger.Info("pre-upgrade backup written", "path", store.UpgradeBackup)
 	}
 
-	// A host without Typst still serves; its exports fail until the toolchain is installed.
+	// A host without Typst still serves; exports and document saves fail until the toolchain is installed.
 	renderer, err := newRenderer(ctx, cfg.render, logger)
 	if err != nil {
 		return err

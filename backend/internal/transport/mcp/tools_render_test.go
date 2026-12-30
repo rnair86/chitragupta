@@ -195,6 +195,7 @@ func TestRenderDocumentRefusesAMissingFontBeforeRendering(t *testing.T) {
 	created, _ := env.save(t, env.args(map[string]any{"title": "Acme"}))
 	reader := env.sessionFor(t, env.alice.ID, "read")
 	env.renderer.fonts = []domain.FontFamily{{Family: "Lato", Source: domain.FontBundled}}
+	env.renderer.fontCalls = 0 // the save read them too
 
 	args := map[string]any{"document_id": created.Document.ID}
 	text, isError := env.read(t, reader, "render_document", args)
@@ -236,6 +237,7 @@ func TestRenderDocumentServesAStoredArtifactAfterItsFrozenFontIsRemoved(t *testi
 	created, _ := env.save(t, env.args(map[string]any{"title": "Acme"}))
 	reader := env.sessionFor(t, env.alice.ID, "read")
 	args := map[string]any{"document_id": created.Document.ID}
+	env.renderer.fontCalls = 0 // the save read them too
 
 	firstText, isError := env.read(t, reader, "render_document", args)
 	if isError {
