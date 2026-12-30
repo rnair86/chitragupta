@@ -135,7 +135,7 @@ func TestGetDocumentRejectsMismatchedContentVersion(t *testing.T) {
 	}
 }
 
-func TestRESTReadsAddTemplateThemeAndToolchainFields(t *testing.T) {
+func TestThemedReadsAddTemplateThemeAndToolchainFields(t *testing.T) {
 	env := newExportEnv(t, Options{})
 	id := env.newDocument("Acme")
 	userID := env.auth.User.ID
@@ -147,9 +147,9 @@ func TestRESTReadsAddTemplateThemeAndToolchainFields(t *testing.T) {
 	doc.ThemeOverridesJSON = `{"page":{"paper":"a4"}}`
 	env.store.documents[id] = doc
 
-	read := func() domain.RESTDocumentView {
+	read := func() domain.DocumentViewWithTheme {
 		t.Helper()
-		view, err := env.app.GetDocumentREST(t.Context(), userID, id, 0)
+		view, err := env.app.GetDocumentWithTheme(t.Context(), userID, id, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -172,7 +172,7 @@ func TestRESTReadsAddTemplateThemeAndToolchainFields(t *testing.T) {
 		t.Errorf("legacy overrides = %s", got)
 	}
 
-	list, err := env.app.ListDocumentsREST(t.Context(), userID)
+	list, err := env.app.ListDocumentsWithLatest(t.Context(), userID)
 	if err != nil || len(list.Documents) != 1 || list.Documents[0].Template.LatestVersion != 2 {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
@@ -196,7 +196,7 @@ func TestToolchainStaleComparesTheStoredPDF(t *testing.T) {
 	}
 	stale := func() bool {
 		t.Helper()
-		view, err := env.app.GetDocumentREST(t.Context(), env.auth.User.ID, id, 0)
+		view, err := env.app.GetDocumentWithTheme(t.Context(), env.auth.User.ID, id, 0)
 		if err != nil {
 			t.Fatal(err)
 		}

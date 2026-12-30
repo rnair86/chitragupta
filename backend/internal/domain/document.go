@@ -110,43 +110,43 @@ type RevisionDetail struct {
 // The REST reads add fields that the MCP reads and the save_resume result must not carry
 // (rest-routes.md section 11.3), so they have their own shapes.
 
-// RESTTemplateRef adds the newest version of the document's template on this server.
-type RESTTemplateRef struct {
+// TemplateRefWithLatest adds the newest version of the document's template on this server.
+type TemplateRefWithLatest struct {
 	TemplateRef
 	LatestVersion int `json:"latest_version"`
 }
 
-// RESTDocumentHead is a listed document. Its Template hides the embedded head's.
-type RESTDocumentHead struct {
+// DocumentHeadWithLatest is a listed document. Its Template hides the embedded head's.
+type DocumentHeadWithLatest struct {
 	DocumentHead
-	Template RESTTemplateRef `json:"template"`
+	Template TemplateRefWithLatest `json:"template"`
 }
 
-// RESTDocumentList is the GET /documents answer.
-type RESTDocumentList struct {
-	Documents []RESTDocumentHead `json:"documents"`
+// DocumentListWithLatest is the GET /documents answer.
+type DocumentListWithLatest struct {
+	Documents []DocumentHeadWithLatest `json:"documents"`
 }
 
-// RESTDocumentDetail is a head with its job description and theme overrides.
-type RESTDocumentDetail struct {
-	RESTDocumentHead
+// DocumentDetailWithTheme is a head with its job description and theme overrides.
+type DocumentDetailWithTheme struct {
+	DocumentHeadWithLatest
 	JDText         string          `json:"jd_text"`
 	ThemeOverrides json.RawMessage `json:"theme_overrides"`
 }
 
-// RESTRevisionDetail adds what the theme panel and the older-toolchain notice read.
-type RESTRevisionDetail struct {
+// RevisionDetailWithTheme adds what the theme panel and the older-toolchain notice read.
+type RevisionDetailWithTheme struct {
 	RevisionDetail
 	ThemeOverrides       json.RawMessage `json:"theme_overrides"`
 	TemplateDefaultTheme json.RawMessage `json:"template_default_theme"`
 	ToolchainStale       bool            `json:"toolchain_stale"`
 }
 
-// RESTDocumentView is the GET /documents/{document_id} answer.
-type RESTDocumentView struct {
-	Document  RESTDocumentDetail `json:"document"`
-	Revision  RESTRevisionDetail `json:"revision"`
-	Revisions []RevisionMeta     `json:"revisions"`
+// DocumentViewWithTheme is the GET /documents/{document_id} answer.
+type DocumentViewWithTheme struct {
+	Document  DocumentDetailWithTheme `json:"document"`
+	Revision  RevisionDetailWithTheme `json:"revision"`
+	Revisions []RevisionMeta          `json:"revisions"`
 }
 
 // SaveResumeResult is the save_resume answer (save_resume.v1 section 4) and the browser document

@@ -620,12 +620,36 @@ export interface components {
       /** Format: int64 */
       retry_after_s?: number;
     };
+    DocumentDetailWithTheme: {
+      company: string;
+      id: string;
+      jd_text: string;
+      kind: string;
+      role: string;
+      template: components['schemas']['TemplateRefWithLatest'];
+      theme_overrides: unknown;
+      title: string;
+      updated_at: string;
+      /** Format: int64 */
+      version: number;
+    };
     DocumentHead: {
       company: string;
       id: string;
       kind: string;
       role: string;
       template: components['schemas']['TemplateRef'];
+      title: string;
+      updated_at: string;
+      /** Format: int64 */
+      version: number;
+    };
+    DocumentHeadWithLatest: {
+      company: string;
+      id: string;
+      kind: string;
+      role: string;
+      template: components['schemas']['TemplateRefWithLatest'];
       title: string;
       updated_at: string;
       /** Format: int64 */
@@ -662,8 +686,8 @@ export interface components {
       source: 'bundled' | 'custom';
     };
     GetDocumentOutputBody: {
-      document: components['schemas']['RESTDocumentDetail'];
-      revision: components['schemas']['RESTRevisionDetail'];
+      document: components['schemas']['DocumentDetailWithTheme'];
+      revision: components['schemas']['RevisionDetailWithTheme'];
       revisions: components['schemas']['RevisionMeta'][];
     };
     GetProfileOutputBody: {
@@ -677,7 +701,7 @@ export interface components {
       tokens: components['schemas']['ApiTokenResponse'][];
     };
     ListDocumentsOutputBody: {
-      documents: components['schemas']['RESTDocumentHead'][];
+      documents: components['schemas']['DocumentHeadWithLatest'][];
     };
     ListFontsOutputBody: {
       fonts: components['schemas']['FontFamily'][];
@@ -790,57 +814,6 @@ export interface components {
       summary_variants: components['schemas']['BasicsSummaryVariantRequest'][];
       title: string;
     };
-    RESTDocumentDetail: {
-      company: string;
-      id: string;
-      jd_text: string;
-      kind: string;
-      role: string;
-      template: components['schemas']['RESTTemplateRef'];
-      theme_overrides: unknown;
-      title: string;
-      updated_at: string;
-      /** Format: int64 */
-      version: number;
-    };
-    RESTDocumentHead: {
-      company: string;
-      id: string;
-      kind: string;
-      role: string;
-      template: components['schemas']['RESTTemplateRef'];
-      title: string;
-      updated_at: string;
-      /** Format: int64 */
-      version: number;
-    };
-    RESTRevisionDetail: {
-      api_token_id: string | null;
-      api_token_name: string | null;
-      content: unknown;
-      /** Format: int64 */
-      content_schema_version: number;
-      created_at: string;
-      created_by: string;
-      id: string;
-      source_profile_revision_id: string | null;
-      template: components['schemas']['RevisionTemplateRef'];
-      template_default_theme: unknown;
-      theme: unknown;
-      theme_overrides: unknown;
-      toolchain_stale: boolean;
-      /** Format: int64 */
-      version: number;
-    };
-    RESTTemplateRef: {
-      builtin_key: string | null;
-      id: string;
-      /** Format: int64 */
-      latest_version: number;
-      name: string;
-      /** Format: int64 */
-      version: number;
-    };
     ReorderOutputBody: {
       items: components['schemas']['PositionResponse'][];
     };
@@ -902,6 +875,24 @@ export interface components {
       id: string;
       snapshot: components['schemas']['ProfileSnapshotResponse'];
       token_name: string | null;
+      /** Format: int64 */
+      version: number;
+    };
+    RevisionDetailWithTheme: {
+      api_token_id: string | null;
+      api_token_name: string | null;
+      content: unknown;
+      /** Format: int64 */
+      content_schema_version: number;
+      created_at: string;
+      created_by: string;
+      id: string;
+      source_profile_revision_id: string | null;
+      template: components['schemas']['RevisionTemplateRef'];
+      template_default_theme: unknown;
+      theme: unknown;
+      theme_overrides: unknown;
+      toolchain_stale: boolean;
       /** Format: int64 */
       version: number;
     };
@@ -972,6 +963,15 @@ export interface components {
     TemplateRef: {
       builtin_key: string | null;
       id: string;
+      name: string;
+      /** Format: int64 */
+      version: number;
+    };
+    TemplateRefWithLatest: {
+      builtin_key: string | null;
+      id: string;
+      /** Format: int64 */
+      latest_version: number;
       name: string;
       /** Format: int64 */
       version: number;

@@ -39,9 +39,9 @@ func (a *App) ListDocuments(ctx context.Context, userID string) (domain.Document
 	return list, nil
 }
 
-// ListDocumentsREST is ListDocuments with each template's latest version.
-func (a *App) ListDocumentsREST(ctx context.Context, userID string) (domain.RESTDocumentList, error) {
-	list := domain.RESTDocumentList{Documents: []domain.RESTDocumentHead{}}
+// ListDocumentsWithLatest is ListDocuments with each template's latest version.
+func (a *App) ListDocumentsWithLatest(ctx context.Context, userID string) (domain.DocumentListWithLatest, error) {
+	list := domain.DocumentListWithLatest{Documents: []domain.DocumentHeadWithLatest{}}
 	err := a.store.View(ctx, func(r domain.Reader) error {
 		documents, err := r.ListDocuments(ctx, userID)
 		if err != nil {
@@ -60,12 +60,12 @@ func (a *App) ListDocumentsREST(ctx context.Context, userID string) (domain.REST
 					return err
 				}
 			}
-			list.Documents = append(list.Documents, restHead(documentHead(doc, template), latest[doc.TemplateID]))
+			list.Documents = append(list.Documents, headWithLatest(documentHead(doc, template), latest[doc.TemplateID]))
 		}
 		return nil
 	})
 	if err != nil {
-		return domain.RESTDocumentList{}, fmt.Errorf("listing documents: %w", err)
+		return domain.DocumentListWithLatest{}, fmt.Errorf("listing documents: %w", err)
 	}
 	return list, nil
 }
@@ -76,9 +76,9 @@ func (a *App) GetDocument(ctx context.Context, userID, documentID string, versio
 	return a.readDocument(ctx, userID, documentID, version, nil)
 }
 
-// GetDocumentREST is GetDocument with the REST-only fields of rest-routes.md section 11.3.
-func (a *App) GetDocumentREST(ctx context.Context, userID, documentID string, version int) (domain.RESTDocumentView, error) {
-	var out domain.RESTDocumentView
+// GetDocumentWithTheme is GetDocument with the REST-only fields of rest-routes.md section 11.3.
+func (a *App) GetDocumentWithTheme(ctx context.Context, userID, documentID string, version int) (domain.DocumentViewWithTheme, error) {
+	var out domain.DocumentViewWithTheme
 	var pdf *domain.Artifact
 	var latest int
 	view, err := a.readDocument(ctx, userID, documentID, version,
@@ -104,9 +104,9 @@ func (a *App) GetDocumentREST(ctx context.Context, userID, documentID string, ve
 			return nil
 		})
 	if err != nil {
-		return domain.RESTDocumentView{}, err
+		return domain.DocumentViewWithTheme{}, err
 	}
-	out.Document.RESTDocumentHead = restHead(view.Document.DocumentHead, latest)
+	out.Document.DocumentHeadWithLatest = headWithLatest(view.Document.DocumentHead, latest)
 	out.Document.JDText = view.Document.JDText
 	out.Revision.RevisionDetail = view.Revision
 	out.Revisions = view.Revisions
@@ -125,10 +125,10 @@ func (a *App) toolchainDiffers(ctx context.Context, pdf domain.Artifact) bool {
 	return err == nil && (pdf.TypstVersion != current.TypstVersion || pdf.FontFingerprint != current.FontFingerprint)
 }
 
-func restHead(head domain.DocumentHead, latest int) domain.RESTDocumentHead {
-	return domain.RESTDocumentHead{
+func headWithLatest(head domain.DocumentHead, latest int) domain.DocumentHeadWithLatest {
+	return domain.DocumentHeadWithLatest{
 		DocumentHead: head,
-		Template:     domain.RESTTemplateRef{TemplateRef: head.Template, LatestVersion: latest},
+		Template:     domain.TemplateRefWithLatest{TemplateRef: head.Template, LatestVersion: latest},
 	}
 }
 

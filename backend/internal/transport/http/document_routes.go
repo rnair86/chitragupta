@@ -16,7 +16,7 @@ type listDocumentsInput struct{ MemberCheckHeader }
 
 type listDocumentsOutput struct {
 	Body struct {
-		Documents []domain.RESTDocumentHead `json:"documents" nullable:"false"`
+		Documents []domain.DocumentHeadWithLatest `json:"documents" nullable:"false"`
 	}
 }
 
@@ -37,9 +37,9 @@ func (in *getDocumentInput) Resolve(ctx huma.Context) []error {
 
 type getDocumentOutput struct {
 	Body struct {
-		Document  domain.RESTDocumentDetail `json:"document"`
-		Revision  domain.RESTRevisionDetail `json:"revision"`
-		Revisions []domain.RevisionMeta     `json:"revisions" nullable:"false"`
+		Document  domain.DocumentDetailWithTheme `json:"document"`
+		Revision  domain.RevisionDetailWithTheme `json:"revision"`
+		Revisions []domain.RevisionMeta          `json:"revisions" nullable:"false"`
 	}
 }
 
@@ -146,7 +146,7 @@ func registerDocumentRoutes(api huma.API, deps apiDeps) {
 		if err != nil {
 			return nil, err
 		}
-		list, err := deps.cfg.App.ListDocumentsREST(ctx, userID)
+		list, err := deps.cfg.App.ListDocumentsWithLatest(ctx, userID)
 		if err != nil {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
 		}
@@ -169,7 +169,7 @@ func registerDocumentRoutes(api huma.API, deps apiDeps) {
 		if err != nil {
 			return nil, err
 		}
-		view, err := deps.cfg.App.GetDocumentREST(ctx, userID, in.DocumentID, in.Version)
+		view, err := deps.cfg.App.GetDocumentWithTheme(ctx, userID, in.DocumentID, in.Version)
 		if errors.Is(err, domain.ErrNotFound) {
 			// The bare sentinel: a REST 404 carries no details (errors.v1 section 2).
 			err = domain.ErrNotFound
