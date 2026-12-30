@@ -1,0 +1,43 @@
+
+## server: A: bundled fonts only
+PASS AC1 setup: PDF stored for v1 | 200
+PASS AC1 same toolchain is not stale | stale=False latest=1
+
+## server: B: custom font Consolas installed, v1 default theme aged so startup sync installs v2
+PASS AC1 latest_version=2 and older-toolchain PDF is stale | latest=2 stale=True
+PASS AC1 REST-only read fields | {"doc": {}, "rev": {}, "default": {"theme_version": 1, "page": {"paper": "us-letter", "margins_mm": {"top": 15, "right": 16, "bottom": 15, "left": 16}}, "fonts": {"body": "Source Sans 3", "heading": "Source Sans 3", "size_pt": 10.5}, "colors": {"text": "#1a1a1a", "accent": "#aa0000"}, "layout": {"company_grouping": false}}}
+PASS AC1 list has latest_version | {"id": "01a2c592-ccc4-7d6a-b4bc-78cfa78afcdb", "builtin_key": "resume-classic", "name": "Classic", "version": 1, "latest_version": 2}
+PASS AC1 MCP get_document and list_documents unchanged | new fields=[] identical_to_before=True
+PASS AC2 append with a discovered custom font | 200 (2, 1, {'fonts': {'body': 'Consolas'}}, 'Consolas', '#aa0000')
+PASS AC2 omitted keeps overrides and version | 200 (3, 1, {'fonts': {'body': 'Consolas'}}, 'Consolas', '#aa0000')
+PASS AC2 template_version=2 re-merges, keeps overrides | 200 (4, 2, {'fonts': {'body': 'Consolas'}}, 'Consolas', '#1f4e79')
+PASS AC2 non-empty replaces the whole object | 200 (5, 2, {'colors': {'accent': '#000000'}}, 'Source Sans 3', '#000000')
+PASS AC2 {} clears to the template default | 200 (6, 2, {}, 'Source Sans 3', '#1f4e79')
+PASS AC2 stale append takes base overrides plus supplied version | 200 (7, 2, {'fonts': {'body': 'Consolas'}}, 'Consolas', '#1f4e79')
+PASS AC2 copy with both | 201
+PASS AC2 copy with overrides omitted keeps the base look | 201 (1, 1, {}, 'Source Sans 3', '#1f4e79')
+PASS AC2 copy with overrides {} clears | 201 (1, 1, {}, 'Source Sans 3', '#aa0000')
+PASS AC2 stale append with supplied overrides | 200 (8, 1, {'colors': {'accent': '#000000'}}, 'Source Sans 3', '#000000')
+PASS setup: head is back on the custom font | 200 (9, 1, {'fonts': {'body': 'Consolas'}}, 'Consolas', '#aa0000')
+PASS AC2 create with theme_overrides | 201
+PASS AC2 request_key replay returns the original revision | 200 same_id=True version=4
+PASS AC3 template_version on create | 400 {"code": "invalid_input", "message": "Some fields are not valid", "details": [{"field": "template_version", "message": "unexpected property"}]}
+PASS AC3 unknown template_version on append | 404 {"code": "not_found", "message": "Not found"}
+PASS AC3 supplied unavailable font | 400 {"code": "invalid_input", "message": "Some fields are not valid", "details": [{"field": "theme_overrides.fonts.heading", "message": "font family \"Gone Sans\" is not available"}]}
+PASS AC3 out-of-range override | 400 {"code": "invalid_input", "message": "Some fields are not valid", "details": [{"field": "theme_overrides.fonts.size_pt", "message": "must be a number from 8 to 14"}]}
+PASS AC3 stored overrides invalid on the new template version | 400 {"code": "invalid_input", "message": "Some fields are not valid", "details": [{"field": "theme_overrides", "message": "does not fit the template's theme: color \"red\" must be lowercase #rrggbb"}]}
+PASS AC3 refusals wrote nothing | version now 9
+
+## server: C: custom font removed
+PASS AC3 inherited removed font on append | 400 {"code": "invalid_input", "message": "Some fields are not valid", "details": [{"field": "theme.fonts.body", "message": "font family \"Consolas\" is not available"}]}
+PASS AC3 inherited removed font on copy | 400 {"code": "invalid_input", "message": "Some fields are not valid", "details": [{"field": "theme.fonts.body", "message": "font family \"Consolas\" is not available"}]}
+PASS AC3 inherited removed font on MCP save_resume | [{"type": "text", "text": "{\"error\":{\"code\":\"invalid_input\",\"message\":\"Some fields are not valid\",\"details\":[{\"field\":\"theme.fonts.body\",\"message\":\"font family \\\"Consolas\\\" is not available\"}]}}"}]
+PASS Contract: restore is not font-checked | 200
+PASS Contract: uncached export of that revision fails on the font | 500 {"code": "render_failed", "message": "The document could not be rendered", "details": [{"category": "missing_font", "message": "font family \"Consolas\" is not available"}]}
+
+## server: D: Typst not on PATH, custom font dir kept so the v1 PDF would read as stale
+PASS AC1 without Typst GET is 200 and not stale | 200 stale=False
+PASS Edge: replay works without Typst | 200
+PASS Edge (behavior change): a new save without Typst is refused | 500 {"code": "render_failed", "message": "The document could not be rendered", "details": [{"category": "missing_binary"}]}
+
+failures: 0 []

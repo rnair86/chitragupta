@@ -1,0 +1,4 @@
+pnpm test:e2e --workers=2 at 5bc14ef (final lines)
+Running 474 tests using 2 workers
+  1 skipped
+  473 passed (15.7m)

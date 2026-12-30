@@ -1,0 +1,4 @@
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	2.442s
+ok  	github.com/rnair86/chitragupta/backend/internal/app	5.456s
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	176.765s
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	53.465s
