@@ -1,0 +1,10 @@
+=== RUN   TestSaveResumeToolContractErrors
+--- PASS: TestSaveResumeToolContractErrors (1.11s)
+=== RUN   TestSaveResumeToolOverrides
+--- PASS: TestSaveResumeToolOverrides (1.22s)
+=== RUN   TestSaveResumeToolThemeOverrides
+--- PASS: TestSaveResumeToolThemeOverrides (1.05s)
+=== RUN   TestSaveResumeInputSchemaMatchesTheContract
+--- PASS: TestSaveResumeInputSchemaMatchesTheContract (0.94s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	8.561s

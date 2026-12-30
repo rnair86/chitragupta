@@ -1,0 +1,8 @@
+=== RUN   TestSaveResumeStoresTheHeadsThemeOverridesOnTheRevision
+--- PASS: TestSaveResumeStoresTheHeadsThemeOverridesOnTheRevision (0.01s)
+=== RUN   TestSaveResumeAppliesThemeOverridesWholeObject
+--- PASS: TestSaveResumeAppliesThemeOverridesWholeObject (0.02s)
+=== RUN   TestSaveResumeValidatesMergedFontsAfterReplayAndBeforeReferences
+--- PASS: TestSaveResumeValidatesMergedFontsAfterReplayAndBeforeReferences (0.01s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/app	2.578s

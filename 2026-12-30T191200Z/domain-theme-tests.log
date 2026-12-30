@@ -1,0 +1,4 @@
+=== RUN   TestParseSaveResumeThemeOverrides
+--- PASS: TestParseSaveResumeThemeOverrides (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	2.076s
