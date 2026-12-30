@@ -88,13 +88,20 @@ func (a *App) appendResume(ctx context.Context, tx domain.Tx, token domain.APITo
 	if err != nil {
 		return none, err
 	}
-	// An omitted field keeps the head's value, which is "" on a new document.
+	// An omitted field keeps the head's value, which is "" ({} for theme overrides) on a new document.
 	replace(&doc.Title, req.Title)
 	replace(&doc.Company, req.Company)
 	replace(&doc.Role, req.Role)
 	replace(&doc.JDText, req.JDText)
+	replace(&doc.ThemeOverridesJSON, req.ThemeOverrides)
 	doc.Version++
 	doc.UpdatedAt = now.Truncate(time.Millisecond)
+
+	// Step 7: validate merged theme fonts before step 8 reference resolution.
+	theme, err := themeSnapshot(ctx, tx, doc, fonts, req.ThemeOverrides != nil)
+	if err != nil {
+		return none, err
+	}
 
 	profile, err := loadProfile(ctx, tx, token.UserID)
 	if err != nil {
@@ -119,10 +126,6 @@ func (a *App) appendResume(ctx context.Context, tx domain.Tx, token domain.APITo
 	template, err := tx.TemplateByID(ctx, doc.TemplateID)
 	if err != nil {
 		return none, fmt.Errorf("reading the document's template: %v", err)
-	}
-	theme, err := themeSnapshot(ctx, tx, doc, fonts, false)
-	if err != nil {
-		return none, err
 	}
 
 	revision := domain.DocumentRevision{

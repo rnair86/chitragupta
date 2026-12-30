@@ -128,9 +128,11 @@ func TestParseSaveResumeFailures(t *testing.T) {
 		{"both targets, one null", `{"schema_version":1,"document_id":"` + sectionA + `","base_document_id":null,"expected_version":0,` + tail + `}`, "invalid_input", "base_document_id", "Use document_id or base_document_id, not both"},
 		{"string schema version", `{"schema_version":"1"}`, "invalid_input", "schema_version", ""},
 		{"unknown keys in byte order", `{"schema_version":1,"zeta":1,"alpha":1}`, "invalid_input", "alpha", "Unknown field"},
-		{"unknown before later phase", `{"schema_version":1,"theme_overrides":{},"content":{"sections":[],"zzz":1}}`, "invalid_input", "content.zzz", "Unknown field"},
+		{"unknown key in content", `{"schema_version":1,"theme_overrides":{},"content":{"sections":[],"zzz":1}}`, "invalid_input", "content.zzz", "Unknown field"},
 		{"unknown nested", withSections(section(`[{"entry_id":"x","nope":1}]`)), "invalid_input", "content.sections[0].entries[0].nope", "Unknown field"},
-		{"theme overrides", `{"schema_version":1,"theme_overrides":{"bogus":1}}`, "unsupported_field", "theme_overrides", "This field is not supported yet"},
+		{"unknown theme override", `{"schema_version":1,"title":"T","theme_overrides":{"bogus":1},` + tail + `}`, "invalid_input", "theme_overrides.bogus", "Unknown field"},
+		{"theme margin too small", `{"schema_version":1,"title":"T","theme_overrides":{"page":{"margins_mm":{"top":4}}},` + tail + `}`, "invalid_input", "theme_overrides.page.margins_mm.top", ""},
+		{"null theme overrides", `{"schema_version":1,"title":"T","theme_overrides":null,` + tail + `}`, "invalid_input", "theme_overrides", "must be an object"},
 		{"bad idempotency key", `{"schema_version":1,"idempotency_key":"a b",` + tail + `}`, "invalid_input", "idempotency_key", ""},
 		{"long idempotency key", `{"schema_version":1,"idempotency_key":"` + long(129) + `",` + tail + `}`, "invalid_input", "idempotency_key", ""},
 		{"document id not a uuid", `{"schema_version":1,"document_id":"x","expected_version":1,` + tail + `}`, "invalid_input", "document_id", ""},
@@ -171,6 +173,34 @@ func TestParseSaveResumeFailures(t *testing.T) {
 				t.Errorf("message = %q, want %q", de.Details[0].Message, tt.message)
 			}
 		})
+	}
+}
+
+func TestParseSaveResumeThemeOverrides(t *testing.T) {
+	tail := `"content":{"sections":[]}`
+	omitted, err := domain.ParseSaveResume([]byte(`{"schema_version":1,"title":"T",` + tail + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if omitted.ThemeOverrides != nil {
+		t.Errorf("omitted ThemeOverrides = %q, want nil", *omitted.ThemeOverrides)
+	}
+
+	cleared, err := domain.ParseSaveResume([]byte(`{"schema_version":1,"title":"T","theme_overrides":{},` + tail + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cleared.ThemeOverrides == nil || *cleared.ThemeOverrides != "{}" {
+		t.Errorf("cleared ThemeOverrides = %v, want {}", cleared.ThemeOverrides)
+	}
+
+	set, err := domain.ParseSaveResume([]byte(`{"schema_version":1,"title":"T","theme_overrides":{"layout":{"company_grouping":true},"colors":{"accent":"#1e3a5f"},"fonts":{"heading":"IBM Plex Serif","body":"Inter"}},` + tail + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"fonts":{"body":"Inter","heading":"IBM Plex Serif"},"colors":{"accent":"#1e3a5f"},"layout":{"company_grouping":true}}`
+	if set.ThemeOverrides == nil || *set.ThemeOverrides != want {
+		t.Errorf("set ThemeOverrides = %v, want %s", set.ThemeOverrides, want)
 	}
 }
 

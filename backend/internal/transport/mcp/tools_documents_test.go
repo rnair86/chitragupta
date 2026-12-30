@@ -238,8 +238,8 @@ func TestSaveResumeToolContractErrors(t *testing.T) {
 			`{"error":{"code":"not_found","message":"Some IDs were not found","details":[{"field":"content.sections[0].entries[0].highlight_ids[1]","message":"` + unknown + ` not found"}]}}`},
 		"schema version": {env.args(map[string]any{"schema_version": 2, "title": "T"}),
 			`{"error":{"code":"unsupported_schema_version","message":"This schema version is not supported","details":[{"field":"schema_version","message":"Supported versions: 1"}]}}`},
-		"later phase field": {env.args(map[string]any{"title": "T", "theme_overrides": map[string]any{}}),
-			`{"error":{"code":"unsupported_field","message":"Some fields are not supported yet","details":[{"field":"theme_overrides","message":"This field is not supported yet"}]}}`},
+		"missing theme font": {env.args(map[string]any{"title": "T", "theme_overrides": map[string]any{"fonts": map[string]any{"body": "Garamond Custom"}}}),
+			`{"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"theme_overrides.fonts.body","message":"font family \"Garamond Custom\" is not available"}]}}`},
 		"stale version": {env.args(map[string]any{"document_id": doc, "expected_version": 1, "idempotency_key": "other"}),
 			`{"error":{"code":"conflict","message":"The document changed since you loaded it","details":[{"field":"expected_version","message":"document changed since you loaded it"}]}}`},
 		"reused key": {env.args(map[string]any{"title": "Different", "idempotency_key": "k"}),
@@ -380,8 +380,8 @@ func TestSaveResumeToolOverrides(t *testing.T) {
 			invalid(at+"highlight_overrides[0].id", "must be a selected highlight of this entry")},
 		"duplicate highlight override": {work(map[string]any{"highlight_overrides": []any{highlight, highlight}}),
 			invalid(at+"highlight_overrides[1].id", "repeats an earlier ID")},
-		"theme overrides": {env.args(map[string]any{"title": "T", "theme_overrides": map[string]any{}}),
-			`{"error":{"code":"unsupported_field","message":"Some fields are not supported yet","details":[{"field":"theme_overrides","message":"This field is not supported yet"}]}}`},
+		"theme margin out of range": {env.args(map[string]any{"title": "T", "theme_overrides": map[string]any{"page": map[string]any{"margins_mm": map[string]any{"top": 4}}}}),
+			invalid("theme_overrides.page.margins_mm.top", "must be a number from 5 to 40")},
 	} {
 		if text, isError := env.call(t, tt.args); !isError || text != tt.want {
 			t.Errorf("%s: isError=%v\n got %s\nwant %s", name, isError, text, tt.want)
@@ -389,6 +389,78 @@ func TestSaveResumeToolOverrides(t *testing.T) {
 	}
 	if strings.Contains(env.logs.String(), "Mentored five.") {
 		t.Error("logs contain override text")
+	}
+}
+
+func TestSaveResumeToolThemeOverrides(t *testing.T) {
+	env := newSaveToolEnv(t)
+	env.renderer.fonts = append(env.renderer.fonts, domain.FontFamily{Family: "Newsreader", Source: domain.FontBundled})
+
+	read := func(id string, version int) (string, string, string) {
+		t.Helper()
+		view, err := env.app.GetDocumentWithTheme(t.Context(), env.alice.ID, id, version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var theme map[string]any
+		if err := json.Unmarshal(view.Revision.Theme, &theme); err != nil {
+			t.Fatal(err)
+		}
+		body := theme["fonts"].(map[string]any)["body"].(string)
+		return string(view.Document.ThemeOverrides), string(view.Revision.ThemeOverrides), body
+	}
+
+	first := map[string]any{
+		"fonts":  map[string]any{"body": "Newsreader"},
+		"colors": map[string]any{"accent": "#1e3a5f"},
+		"layout": map[string]any{"company_grouping": true},
+	}
+	createArgs := env.args(map[string]any{"title": "Acme", "idempotency_key": "theme-1", "theme_overrides": first})
+	created, firstRaw := env.save(t, createArgs)
+	doc := created.Document.ID
+
+	const wantFirst = `{"fonts":{"body":"Newsreader"},"colors":{"accent":"#1e3a5f"},"layout":{"company_grouping":true}}`
+	if head, rev, body := read(doc, 1); head != wantFirst || rev != wantFirst || body != "Newsreader" {
+		t.Fatalf("create: head=%s rev=%s body=%s", head, rev, body)
+	}
+
+	// Omit on append keeps overrides.
+	env.save(t, env.args(map[string]any{"document_id": doc, "expected_version": 1}))
+	if head, rev, body := read(doc, 2); head != wantFirst || rev != wantFirst || body != "Newsreader" {
+		t.Fatalf("append omit: head=%s rev=%s body=%s", head, rev, body)
+	}
+
+	// Omit on copy copies base overrides.
+	copied, _ := env.save(t, env.args(map[string]any{"base_document_id": doc, "title": "Copy"}))
+	if head, rev, body := read(copied.Document.ID, 1); head != wantFirst || rev != wantFirst || body != "Newsreader" {
+		t.Fatalf("copy omit: head=%s rev=%s body=%s", head, rev, body)
+	}
+
+	// Replace on append replaces the whole object.
+	second := map[string]any{"colors": map[string]any{"accent": "#224466"}}
+	const wantSecond = `{"colors":{"accent":"#224466"}}`
+	env.save(t, env.args(map[string]any{"document_id": doc, "expected_version": 2, "theme_overrides": second}))
+	if head, rev, body := read(doc, 3); head != wantSecond || rev != wantSecond || body != "Source Sans 3" {
+		t.Fatalf("append replace: head=%s rev=%s body=%s", head, rev, body)
+	}
+
+	// Empty object clears all overrides back to defaults.
+	env.save(t, env.args(map[string]any{"document_id": doc, "expected_version": 3, "theme_overrides": map[string]any{}}))
+	if head, rev, body := read(doc, 4); head != "{}" || rev != "{}" || body != "Source Sans 3" {
+		t.Fatalf("append clear: head=%s rev=%s body=%s", head, rev, body)
+	}
+
+	// Remove the custom font: replay of createArgs still succeeds.
+	env.renderer.fonts = env.renderer.fonts[:1]
+	if replayed, isError := env.call(t, createArgs); isError || replayed != firstRaw {
+		t.Fatalf("replay after font removal: isError=%v got=%s want=%s", isError, replayed, firstRaw)
+	}
+
+	// Copy from doc that still has Newsreader with a new key fails on theme.fonts.body.
+	text, isError := env.call(t, env.args(map[string]any{"base_document_id": copied.Document.ID, "title": "Copy Fail"}))
+	wantErr := `{"error":{"code":"invalid_input","message":"Some fields are not valid","details":[{"field":"theme.fonts.body","message":"font family \"Newsreader\" is not available"}]}}`
+	if !isError || text != wantErr {
+		t.Errorf("inherited missing font: isError=%v\n got %s\nwant %s", isError, text, wantErr)
 	}
 }
 
