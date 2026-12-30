@@ -273,3 +273,22 @@ func TestPreviewResumeSupersededByANewerDraft(t *testing.T) {
 		t.Errorf("older preview: %v", err)
 	}
 }
+
+func TestPreviewResumeClassifiesTemplateReadFailures(t *testing.T) {
+	// A template row that must exist but does not is an internal error, never a client 404.
+	env := newBrowserEnv(t)
+	env.store.templateSources = map[string]string{}
+	if _, _, err := env.preview(t.Context(), previewBody("d", "")); err == nil || errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("missing source: err = %v", err)
+	}
+
+	env = newBrowserEnv(t)
+	env.store.faults = &faults{}
+	env.previewed(previewBody("d", ""))
+	failAt := slices.Index(env.store.faults.calls, "TemplateSource") + 1
+	env = newBrowserEnv(t)
+	env.store.faults = &faults{failAt: failAt}
+	if _, _, err := env.preview(t.Context(), previewBody("d", "")); !errors.Is(err, errInjected) {
+		t.Errorf("failed read: err = %v", err)
+	}
+}
