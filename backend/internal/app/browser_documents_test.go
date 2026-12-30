@@ -15,12 +15,14 @@ import (
 
 type browserEnv struct {
 	*saveEnv
-	session domain.Session
+	session  domain.Session
+	renderer *fakeRenderer
 }
 
 func newBrowserEnv(t *testing.T) *browserEnv {
 	t.Helper()
 	env := &browserEnv{saveEnv: newSaveEnv(t, Options{WriteRate: 1})}
+	env.renderer = env.app.renderer.(*fakeRenderer)
 	env.session = domain.Session{
 		ID: domain.NewID(), UserID: env.auth.User.ID, TokenHash: "session-hash", ExpiresAt: env.now.Add(time.Hour),
 	}
@@ -204,7 +206,7 @@ func TestAppendBrowserResumeTemplateAndTheme(t *testing.T) {
 			}
 			want := env.revision(id, tt.base).ThemeSnapshotJSON
 			if tt.base == 2 {
-				want, _ = domain.MergeTheme(themeB, tt.overrides)
+				want, _ = domain.MergeThemeWithFonts(themeB, tt.overrides, domain.BundledFontFamilies, false)
 			}
 			if rev.ThemeSnapshotJSON != want {
 				t.Errorf("theme = %s, want %s", rev.ThemeSnapshotJSON, want)
@@ -662,5 +664,155 @@ func TestRestoreBrowserResumeRejectsAnUnusableRevision(t *testing.T) {
 				t.Error("a refused restore wrote rows")
 			}
 		})
+	}
+}
+
+// addThemeVersion gives the document's template a second version whose default theme is themeB.
+func (e *browserEnv) addThemeVersion(documentID string) {
+	e.t.Helper()
+	id := e.store.documents[documentID].TemplateID
+	next := e.store.templateVersions[templateVersionKey{id, 1}]
+	next.Version, next.DefaultThemeJSON = 2, themeB
+	e.store.templateVersions[templateVersionKey{id, 2}] = next
+}
+
+const (
+	customFont = "Newsreader"
+	withAccent = `{"colors":{"accent":"#000000"}}`
+	withCustom = `{"fonts":{"body":"Newsreader"}}`
+)
+
+func overridesField(json string) string { return `"theme_overrides":` + json + `,` }
+
+// wantLook requires a revision's stored look to be overrides applied to defaults.
+func (e *browserEnv) wantLook(documentID string, version, templateVersion int, defaults, overrides string) {
+	e.t.Helper()
+	doc, rev := e.store.documents[documentID], e.revision(documentID, version)
+	want, err := domain.MergeThemeWithFonts(defaults, overrides, append(domain.BundledFontFamilies, customFont), false)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if doc.TemplateVersion != templateVersion || rev.TemplateVersion != templateVersion ||
+		doc.ThemeOverridesJSON != overrides || rev.ThemeOverridesJSON != overrides || rev.ThemeSnapshotJSON != want {
+		e.t.Errorf("v%d: template %d/%d overrides %s/%s\ntheme %s\n want %s", version, doc.TemplateVersion,
+			rev.TemplateVersion, doc.ThemeOverridesJSON, rev.ThemeOverridesJSON, rev.ThemeSnapshotJSON, want)
+	}
+}
+
+func TestBrowserSaveAppliesThemeOverridesAndTemplateVersion(t *testing.T) {
+	env := newBrowserEnv(t)
+	env.renderer.fonts = append(env.renderer.fonts, domain.FontFamily{Family: customFont, Source: domain.FontCustom})
+	id := must(t)(env.create(liveBody("k1", overridesField(withCustom)))).Document.ID
+	env.wantLook(id, 1, 1, themeA, withCustom)
+	env.addThemeVersion(id)
+
+	must(t)(env.append(id, appendBody("k2", 1, 1, "")))
+	env.wantLook(id, 2, 1, themeA, withCustom)
+	must(t)(env.append(id, appendBody("k3", 2, 2, overridesField(withAccent))))
+	env.wantLook(id, 3, 1, themeA, withAccent)
+	upgraded := must(t)(env.append(id, appendBody("k4", 3, 3, `"template_version":2,`)))
+	env.wantLook(id, 4, 2, themeB, withAccent)
+	must(t)(env.append(id, appendBody("k5", 4, 4, overridesField("{}"))))
+	env.wantLook(id, 5, 2, themeB, "{}")
+
+	// A stale save starts from its base, and what it supplies wins.
+	must(t)(env.append(id, appendBody("k6", 1, 5, `"template_version":2,`)))
+	env.wantLook(id, 6, 2, themeB, withCustom)
+	must(t)(env.append(id, appendBody("k7", 1, 6, overridesField("{}"))))
+	env.wantLook(id, 7, 1, themeA, "{}")
+
+	copied := must(t)(env.copy(id, `{"request_key":"k8","base_version":1,"title":"Beta","template_version":2,`+keptContent()+`}`))
+	env.wantLook(copied.Document.ID, 1, 2, themeB, withCustom)
+	copied = must(t)(env.copy(id, `{"request_key":"k9","base_version":1,"title":"Beta",`+overridesField(withAccent)+keptContent()+`}`))
+	env.wantLook(copied.Document.ID, 1, 1, themeA, withAccent)
+
+	replayed := must(t)(env.append(id, appendBody("k4", 3, 3, `"template_version":2,`)))
+	if replayed.Revision.ID != upgraded.Revision.ID || replayed.Revision.Version != 4 {
+		t.Errorf("replay = %+v, want %+v", replayed.Revision, upgraded.Revision)
+	}
+}
+
+func TestBrowserSaveRefusesBadThemeChoices(t *testing.T) {
+	env := newBrowserEnv(t)
+	env.renderer.fonts = append(env.renderer.fonts, domain.FontFamily{Family: customFont, Source: domain.FontCustom})
+	id := must(t)(env.create(liveBody("k1", overridesField(withCustom)))).Document.ID
+	env.addThemeVersion(id)
+
+	before := env.store.storedState()
+	_, err := env.append(id, appendBody("k2", 1, 1, `"template_version":3,`))
+	env.refused(before, err, domain.ErrNotFound, "template_version")
+	_, err = env.create(liveBody("k2", overridesField(`{"fonts":{"heading":"Gone"}}`)))
+	env.refused(before, err, domain.ErrInvalidInput, "theme_overrides.fonts.heading")
+
+	env.renderer.fonts = env.renderer.fonts[:len(env.renderer.fonts)-1]
+	for name, save := range map[string]func() (domain.SaveResumeResult, error){
+		"append": func() (domain.SaveResumeResult, error) { return env.append(id, appendBody("k2", 1, 1, "")) },
+		"copy": func() (domain.SaveResumeResult, error) {
+			return env.copy(id, `{"request_key":"k2","base_version":1,"title":"Beta",`+keptContent()+`}`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := save()
+			env.refused(before, err, domain.ErrInvalidInput, "theme.fonts.body")
+		})
+	}
+	// Restore brings back a frozen look without checking it; export refuses it instead.
+	must(t)(env.app.RestoreBrowserResume(t.Context(), env.session, id, "1", []byte(`{"request_key":"k3","expected_version":1}`)))
+
+	doc := env.store.documents[id]
+	doc.ThemeOverridesJSON = `{"colors":{"accent":"red"}}`
+	env.store.documents[id] = doc
+	before = env.store.storedState()
+	_, err = env.append(id, appendBody("k4", 2, 2, `"template_version":2,`))
+	env.refused(before, err, domain.ErrInvalidInput, "theme_overrides")
+}
+
+func TestBrowserSaveReplaysWithoutTheFontList(t *testing.T) {
+	env := newBrowserEnv(t)
+	first := must(t)(env.create(liveBody("k1", "")))
+	env.renderer.fontsErr = errors.New("typst is gone")
+
+	replayed := must(t)(env.create(liveBody("k1", "")))
+	if replayed.Revision.ID != first.Revision.ID {
+		t.Errorf("replay = %+v", replayed.Revision)
+	}
+	before := env.store.storedState()
+	_, err := env.create(liveBody("k2", ""))
+	env.refused(before, err, env.renderer.fontsErr, "")
+}
+
+func TestSaveResumeChecksInheritedFonts(t *testing.T) {
+	env := newBrowserEnv(t)
+	env.renderer.fonts = append(env.renderer.fonts, domain.FontFamily{Family: customFont, Source: domain.FontCustom})
+	id := must(t)(env.create(liveBody("k1", overridesField(withCustom)))).Document.ID
+	save := func(version int) error {
+		_, err := env.app.SaveResume(t.Context(), env.auth, []byte(fmt.Sprintf(
+			`{"schema_version":1,"document_id":%q,"expected_version":%d,"title":"Acme",%s}`, id, version, selectWork(""))))
+		env.now = env.now.Add(time.Minute)
+		return err
+	}
+	env.now = env.now.Add(time.Minute)
+	if err := save(1); err != nil {
+		t.Fatalf("custom font refused: %v", err)
+	}
+	env.renderer.fonts = env.renderer.fonts[:len(env.renderer.fonts)-1]
+	before := env.store.storedState()
+	env.refused(before, save(2), domain.ErrInvalidInput, "theme.fonts.body")
+}
+
+func TestSaveResumeReplaysWithoutTheFontList(t *testing.T) {
+	env := newSaveEnv(t, Options{})
+	renderer := env.app.renderer.(*fakeRenderer)
+	input := createInput(`"idempotency_key":"once",`)
+	_, first := env.mustSave(input)
+	renderer.fontsErr = errors.New("typst is gone")
+
+	if _, replayed := env.mustSave(input); string(replayed) != string(first) {
+		t.Errorf("replay = %s", replayed)
+	}
+	before := env.store.storedState()
+	_, _, err := env.save(createInput(`"idempotency_key":"twice",`))
+	if !errors.Is(err, renderer.fontsErr) || !reflect.DeepEqual(env.store.storedState(), before) {
+		t.Errorf("new save without fonts = %v", err)
 	}
 }

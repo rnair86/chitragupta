@@ -27,7 +27,9 @@ const (
 
 // BrowserWrite is a validated browser document write. DocumentID is "" on create. BaseVersion is
 // the revision the write reads from, 0 on create. ExpectedVersion is set on append and restore only.
-// JDText is nil when the request left it out. A restore carries no title, company, role or content.
+// JDText is nil when the request left it out. ThemeOverrides is nil when left out, and otherwise
+// replaces the stored overrides whole. TemplateVersion is 0 when left out. A restore carries no
+// title, company, role, theme or content.
 type BrowserWrite struct {
 	Operation       BrowserOperation
 	DocumentID      string
@@ -39,6 +41,8 @@ type BrowserWrite struct {
 	Company         string
 	Role            string
 	JDText          *string
+	ThemeOverrides  *string
+	TemplateVersion int
 	Content         BrowserDraftContent
 }
 
@@ -56,9 +60,9 @@ func ParseBrowserWrite(op BrowserOperation, documentID string, raw []byte) (Brow
 		return w, err
 	}
 
-	allowed := []string{"request_key", "title", "company", "role", "jd_text", "content"}
+	allowed := []string{"request_key", "title", "company", "role", "jd_text", "content", "theme_overrides"}
 	if op != BrowserCreate {
-		allowed = append(allowed, "base_version")
+		allowed = append(allowed, "base_version", "template_version")
 	}
 	if op == BrowserAppend {
 		allowed = append(allowed, "expected_version")
@@ -99,12 +103,24 @@ func ParseBrowserWrite(op BrowserOperation, documentID string, raw []byte) (Brow
 		return w, InvalidField("jd_text", nil, "must be left out when saving over a newer version")
 	}
 
-	if _, present := args["content"]; !present {
-		return w, InvalidField("content", nil, "is required")
+	if value, present := args["template_version"]; present {
+		if w.TemplateVersion, err = positiveInt("template_version", value); err != nil {
+			return w, err
+		}
 	}
 	var fields map[string]jsontext.Value
 	if err := json.Unmarshal(raw, &fields); err != nil {
-		return w, fmt.Errorf("reading the request content: %w", err)
+		return w, fmt.Errorf("reading the request fields: %w", err)
+	}
+	if value, present := fields["theme_overrides"]; present {
+		overrides, err := ValidatePartialTheme(value)
+		if err != nil {
+			return w, err
+		}
+		w.ThemeOverrides = &overrides
+	}
+	if _, present := args["content"]; !present {
+		return w, InvalidField("content", nil, "is required")
 	}
 	if w.Content, err = ParseBrowserDraft(fields["content"]); err != nil {
 		return w, err

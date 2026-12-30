@@ -43,6 +43,7 @@ func TestFontsRouteReturnsTheRenderersFamilies(t *testing.T) {
 
 func TestFontsRouteReturnsAnEmptyListNotNull(t *testing.T) {
 	env := newAuthTestEnv(t, false, 50, nil)
+	env.renderer.fonts = nil
 	_, owner := env.activeMember(t, "owner")
 
 	w := doJSON(env.handler, http.MethodGet, fontsPath, "", nil, owner)

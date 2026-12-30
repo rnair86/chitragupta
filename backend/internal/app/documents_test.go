@@ -31,6 +31,14 @@ type saveEnv struct {
 func newSaveEnv(t *testing.T, opts Options) *saveEnv {
 	t.Helper()
 	store := newFakeStore()
+	// Saves check the theme's fonts, so every environment renders with the bundled ones.
+	if opts.Renderer == nil {
+		renderer := &fakeRenderer{}
+		for _, family := range domain.BundledFontFamilies {
+			renderer.fonts = append(renderer.fonts, domain.FontFamily{Family: family, Source: domain.FontBundled})
+		}
+		opts.Renderer = renderer
+	}
 	env := &saveEnv{t: t, store: store, now: time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC)}
 	env.app = NewWithOptions(store, &fakeHasher{store: store}, opts)
 	env.app.now = func() time.Time { return env.now }

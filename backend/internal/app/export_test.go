@@ -90,6 +90,10 @@ func (e *exportEnv) export(documentID string, version int) (ExportResult, error)
 func (e *exportEnv) newDocument(title string) string {
 	e.t.Helper()
 	result, _ := e.mustSave(fmt.Sprintf(`{"schema_version":1,"title":%q,%s}`, title, selectWork("")))
+	// The save read the fonts too; callers count what export reads.
+	e.renderer.mu.Lock()
+	e.renderer.fontCalls = 0
+	e.renderer.mu.Unlock()
 	return result.Document.ID
 }
 
@@ -237,7 +241,7 @@ func TestExportRefusesAnUncachedMissingFontBeforeTheFullQueue(t *testing.T) {
 
 func TestExportStoredArtifactBypassesTheFrozenFontCheck(t *testing.T) {
 	env := newExportEnv(t, Options{})
-	env.renderer.fonts = []domain.FontFamily{{Family: "Custom Serif", Source: domain.FontCustom}}
+	env.renderer.fonts = []domain.FontFamily{{Family: "Custom Serif", Source: domain.FontCustom}, {Family: "Lato", Source: domain.FontBundled}}
 	id := env.newDocument("Acme")
 	revision := env.store.revisions[documentVersionKey{id, 1}]
 	revision.ThemeSnapshotJSON = strings.NewReplacer(

@@ -143,3 +143,55 @@ func TestParseBrowserRestoreNamesTheFirstBadField(t *testing.T) {
 		}
 	}
 }
+
+func TestParseBrowserWriteReadsThemeOverridesAndTemplateVersion(t *testing.T) {
+	bare, err := domain.ParseBrowserWrite(domain.BrowserCreate, "", []byte(`{"request_key":"k","title":"T",`+browserContent+`}`))
+	if err != nil || bare.ThemeOverrides != nil || bare.TemplateVersion != 0 {
+		t.Fatalf("omitted = %v %d, %v", bare.ThemeOverrides, bare.TemplateVersion, err)
+	}
+	cleared, err := domain.ParseBrowserWrite(domain.BrowserCreate, "",
+		[]byte(`{"request_key":"k","title":"T","theme_overrides":{},`+browserContent+`}`))
+	if err != nil || cleared.ThemeOverrides == nil || *cleared.ThemeOverrides != "{}" || cleared.RequestHash == bare.RequestHash {
+		t.Fatalf("cleared = %+v, %v", cleared, err)
+	}
+	for _, op := range []domain.BrowserOperation{domain.BrowserCopy, domain.BrowserAppend} {
+		head := `{"request_key":"k","base_version":1,"title":"T",`
+		if op == domain.BrowserAppend {
+			head += `"expected_version":1,`
+		}
+		parse := func(extra string) domain.BrowserWrite {
+			w, err := domain.ParseBrowserWrite(op, browserDocID, []byte(head+extra+browserContent+`}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return w
+		}
+		got := parse(`"template_version":2,"theme_overrides":{"fonts":{"body":"Inter"}},`)
+		if got.TemplateVersion != 2 || got.ThemeOverrides == nil || *got.ThemeOverrides != `{"fonts":{"body":"Inter"}}` {
+			t.Errorf("%s = %+v", op, got)
+		}
+		if parse(`"template_version":2,`).RequestHash == parse(`"template_version":3,`).RequestHash {
+			t.Errorf("%s: template_version is not hashed", op)
+		}
+	}
+}
+
+func TestParseBrowserWriteRefusesBadThemeFields(t *testing.T) {
+	head := `{"request_key":"k","base_version":1,"title":"T",`
+	for _, tt := range []struct {
+		op          domain.BrowserOperation
+		body, field string
+	}{
+		{domain.BrowserCreate, `{"request_key":"k","title":"T","template_version":1,` + browserContent + `}`, "template_version"},
+		{domain.BrowserCopy, head + `"template_version":0,` + browserContent + `}`, "template_version"},
+		{domain.BrowserCopy, head + `"template_version":null,` + browserContent + `}`, "template_version"},
+		{domain.BrowserCopy, head + `"theme_overrides":null,` + browserContent + `}`, "theme_overrides"},
+		{domain.BrowserCopy, head + `"theme_overrides":{"fonts":{"size_pt":20}},` + browserContent + `}`, "theme_overrides.fonts.size_pt"},
+	} {
+		_, err := domain.ParseBrowserWrite(tt.op, browserDocID, []byte(tt.body))
+		var de *domain.Error
+		if !errors.As(err, &de) || len(de.Details) != 1 || de.Details[0].Field != tt.field {
+			t.Errorf("%s: err = %v, want field %s", tt.body, err, tt.field)
+		}
+	}
+}
