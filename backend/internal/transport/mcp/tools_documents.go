@@ -13,7 +13,7 @@ import (
 
 // The schemas are docs/contracts/schemas made self-contained (save_resume.v1 section 2.8).
 var saveResumeInputSchema = json.RawMessage(`{
-  "description": "The whole selection is sent on every save. Fields marked Phase 11 are rejected with unsupported_field until that phase ships.",
+  "description": "The whole selection is sent on every save.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "content"],
@@ -28,7 +28,7 @@ var saveResumeInputSchema = json.RawMessage(`{
     "role": {"type": "string"},
     "jd_text": {"type": "string"},
     "theme_overrides": {
-      "description": "Phase 11. Rejected with unsupported_field before then.",
+      "description": "Partial theme overriding the template defaults for this document. Whole-object semantics: omitted keeps existing overrides on append or copies the base document's overrides on copy; {} clears all overrides; a non-empty object replaces the entire object.",
       "$ref": "#/$defs/partial_theme"
     },
     "content": {"$ref": "#/$defs/content"}

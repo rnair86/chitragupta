@@ -203,6 +203,88 @@ func TestSaveResumeStoresTheHeadsThemeOverridesOnTheRevision(t *testing.T) {
 	}
 }
 
+func TestSaveResumeAppliesThemeOverridesWholeObject(t *testing.T) {
+	renderer := &fakeRenderer{}
+	for _, family := range append(domain.BundledFontFamilies, "Newsreader") {
+		renderer.fonts = append(renderer.fonts, domain.FontFamily{Family: family, Source: domain.FontBundled})
+	}
+	env := newSaveEnv(t, Options{Renderer: renderer})
+
+	check := func(label, id string, version int, wantOverrides string) {
+		t.Helper()
+		wantSnap, err := domain.MergeThemeWithFonts(themeA, wantOverrides, append(domain.BundledFontFamilies, "Newsreader"), true)
+		if err != nil {
+			t.Fatalf("%s: merging expected theme: %v", label, err)
+		}
+		doc := env.store.documents[id]
+		rev := env.store.revisions[documentVersionKey{id, version}]
+		if doc.ThemeOverridesJSON != wantOverrides || rev.ThemeOverridesJSON != wantOverrides || rev.ThemeSnapshotJSON != wantSnap {
+			t.Errorf("%s:\n doc overrides = %s\n rev overrides = %s\n want          = %s\n rev snap      = %s\n want snap     = %s",
+				label, doc.ThemeOverridesJSON, rev.ThemeOverridesJSON, wantOverrides, rev.ThemeSnapshotJSON, wantSnap)
+		}
+	}
+
+	const first = `{"fonts":{"body":"Newsreader"},"colors":{"accent":"#1e3a5f"},"layout":{"company_grouping":true}}`
+	created, _ := env.mustSave(createInput(`"theme_overrides":` + first + `,`))
+	id := created.Document.ID
+	check("create set", id, 1, first)
+
+	env.mustSave(`{"schema_version":1,"document_id":"` + id + `","expected_version":1,` + selectWork("") + `}`)
+	check("append omit keeps", id, 2, first)
+
+	copiedKeep, _ := env.mustSave(`{"schema_version":1,"base_document_id":"` + id + `","title":"Copy Keep",` + selectWork("") + `}`)
+	check("copy omit copies base", copiedKeep.Document.ID, 1, first)
+
+	const second = `{"colors":{"accent":"#224466"}}`
+	env.mustSave(`{"schema_version":1,"document_id":"` + id + `","expected_version":2,"theme_overrides":` + second + `,` + selectWork("") + `}`)
+	check("append replace", id, 3, second)
+
+	env.mustSave(`{"schema_version":1,"document_id":"` + id + `","expected_version":3,"theme_overrides":{},` + selectWork("") + `}`)
+	check("append clear", id, 4, "{}")
+
+	copiedReplace, _ := env.mustSave(`{"schema_version":1,"base_document_id":"` + copiedKeep.Document.ID + `","title":"Copy Replace","theme_overrides":` + second + `,` + selectWork("") + `}`)
+	check("copy replace", copiedReplace.Document.ID, 1, second)
+
+	copiedClear, _ := env.mustSave(`{"schema_version":1,"base_document_id":"` + copiedKeep.Document.ID + `","title":"Copy Clear","theme_overrides":{},` + selectWork("") + `}`)
+	check("copy clear", copiedClear.Document.ID, 1, "{}")
+
+	createdEmpty, _ := env.mustSave(createInput(`"theme_overrides":{},`))
+	check("create clear", createdEmpty.Document.ID, 1, "{}")
+}
+
+func TestSaveResumeValidatesMergedFontsAfterReplayAndBeforeReferences(t *testing.T) {
+	renderer := &fakeRenderer{}
+	for _, family := range append(domain.BundledFontFamilies, "Newsreader") {
+		renderer.fonts = append(renderer.fonts, domain.FontFamily{Family: family, Source: domain.FontBundled})
+	}
+	env := newSaveEnv(t, Options{Renderer: renderer, IdempotencyTTL: time.Hour})
+
+	input := createInput(`"idempotency_key":"k-font","theme_overrides":{"fonts":{"body":"Newsreader"}},`)
+	created, firstRaw := env.mustSave(input)
+
+	// Remove the custom font after the save.
+	renderer.fonts = renderer.fonts[:len(domain.BundledFontFamilies)]
+
+	// Step 6 replays the stored result without failing step 7's font check.
+	_, replayed := env.mustSave(input)
+	if string(replayed) != string(firstRaw) {
+		t.Fatalf("replay = %s, want %s", replayed, firstRaw)
+	}
+
+	// Step 7 rejects inherited missing font BEFORE step 8 reference resolution.
+	unknownSection := domain.NewID()
+	inherited := env.wantCode(`{"schema_version":1,"document_id":"`+created.Document.ID+`","expected_version":1,"content":{"sections":[{"section_id":"`+unknownSection+`","entries":[]}]}}`, "invalid_input")
+	if len(inherited.Details) != 1 || inherited.Details[0].Field != "theme.fonts.body" || !strings.Contains(inherited.Details[0].Message, "Newsreader") {
+		t.Errorf("inherited missing font = %+v, want theme.fonts.body naming Newsreader", inherited.Details)
+	}
+
+	// Step 7 rejects supplied missing font on theme_overrides.fonts.body.
+	supplied := env.wantCode(createInput(`"theme_overrides":{"fonts":{"body":"Garamond Custom"}},`), "invalid_input")
+	if len(supplied.Details) != 1 || supplied.Details[0].Field != "theme_overrides.fonts.body" || supplied.Details[0].Message != `font family "Garamond Custom" is not available` {
+		t.Errorf("supplied missing font = %+v", supplied.Details)
+	}
+}
+
 func TestSaveResumeTargetErrors(t *testing.T) {
 	env := newSaveEnv(t, Options{})
 	created, _ := env.mustSave(createInput(""))

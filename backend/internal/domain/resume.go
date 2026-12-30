@@ -68,7 +68,7 @@ type HighlightOverride struct {
 }
 
 // SaveResumeRequest is a save_resume input that passed every check that needs no stored data.
-// Title, Company, Role and JDText are nil when the caller left them out.
+// Title, Company, Role, JDText and ThemeOverrides are nil when the caller left them out.
 type SaveResumeRequest struct {
 	IdempotencyKey  string
 	RequestHash     string
@@ -79,6 +79,7 @@ type SaveResumeRequest struct {
 	Company         *string
 	Role            *string
 	JDText          *string
+	ThemeOverrides  *string
 	Content         ResumeSelection
 }
 
@@ -92,7 +93,7 @@ var (
 	resumeTopKeys = []contractKey{
 		{name: "schema_version"}, {name: "idempotency_key"}, {name: "document_id"}, {name: "expected_version"},
 		{name: "base_document_id"}, {name: "title"}, {name: "company"}, {name: "role"}, {name: "jd_text"},
-		{name: "content"}, {name: "theme_overrides", later: true},
+		{name: "content"}, {name: "theme_overrides"},
 	}
 	resumeContentKeys = []contractKey{
 		{name: "summary_variant_id"}, {name: "headline_override"}, {name: "summary_override"}, {name: "sections"},
@@ -120,7 +121,7 @@ func ParseSaveResume(raw []byte) (SaveResumeRequest, error) {
 	if err := checkResumeKeys(args); err != nil {
 		return SaveResumeRequest{}, err
 	}
-	req, err := parseResumeValues(args)
+	req, err := parseResumeValues(args, raw)
 	if err != nil {
 		return SaveResumeRequest{}, err
 	}
@@ -233,7 +234,7 @@ func checkResumeKeys(args map[string]any) error {
 	return nil
 }
 
-func parseResumeValues(args map[string]any) (SaveResumeRequest, error) {
+func parseResumeValues(args map[string]any, raw []byte) (SaveResumeRequest, error) {
 	var req SaveResumeRequest
 	var err error
 	if req.IdempotencyKey, err = idempotencyKey(args); err != nil {
@@ -284,8 +285,21 @@ func parseResumeValues(args map[string]any) (SaveResumeRequest, error) {
 	if req.JDText, err = jdText(args); err != nil {
 		return req, err
 	}
-	req.Content, err = parseSelection(args)
-	return req, err
+	if req.Content, err = parseSelection(args); err != nil {
+		return req, err
+	}
+	if _, present := args["theme_overrides"]; present {
+		var fields map[string]jsontext.Value
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return req, fmt.Errorf("reading the request fields: %w", err)
+		}
+		overrides, err := ValidatePartialTheme(fields["theme_overrides"])
+		if err != nil {
+			return req, err
+		}
+		req.ThemeOverrides = &overrides
+	}
+	return req, nil
 }
 
 // jdText reads the job description with CRLF stored as LF, nil when the key is left out.

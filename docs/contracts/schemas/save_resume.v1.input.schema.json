@@ -41,7 +41,7 @@
       "type": "string"
     },
     "theme_overrides": {
-      "description": "Phase 11. Rejected with unsupported_field before then.",
+      "description": "Partial theme overriding the template defaults for this document. Whole-object semantics: omitted keeps existing overrides on append or copies the base document's overrides on copy; {} clears all overrides; a non-empty object replaces the entire object.",
       "$ref": "template-data.v1.theme.schema.json#/$defs/partial_theme"
     },
     "content": {
