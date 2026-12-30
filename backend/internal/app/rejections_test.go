@@ -62,6 +62,7 @@ func TestExportRefusesAStoredArtifactOverTheSizeCapWhenTheFileIsAsked(t *testing
 
 func TestExportNeedsARendererAndASigningKey(t *testing.T) {
 	env := newSaveEnv(t, Options{})
+	env.app.renderer = nil
 	if _, err := env.app.Export(t.Context(), ExportRequest{UserID: env.auth.User.ID, DocumentID: "d"}); err == nil {
 		t.Error("exported without a renderer")
 	}

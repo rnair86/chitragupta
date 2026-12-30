@@ -146,3 +146,32 @@ func TestDocumentRoutesListAndRead(t *testing.T) {
 		t.Error("document text reached the logs")
 	}
 }
+
+func TestDocumentRoutesAcceptThemeChoicesAndReturnThem(t *testing.T) {
+	env := newBrowserEnv(t, nil)
+	owner := newBrowserMember(t, env, "owner")
+	themed := func(body, extra string) string { return "{" + extra + body[1:] }
+
+	id := owner.save(t, "", themed(owner.live("k1"), `"theme_overrides":{"page":{"paper":"a4"}},`), http.StatusCreated).Document.ID
+	owner.save(t, "/"+id+"/revisions", themed(owner.appendBody("k2", 1, 1), `"template_version":1,"theme_overrides":{},`), http.StatusOK)
+	owner.save(t, "/"+id+"/copy", themed(owner.copyBody("k3"), `"template_version":1,`), http.StatusCreated)
+
+	status, body := owner.post("", themed(owner.live("k4"), `"template_version":1,`))
+	wantError(t, "template_version on create", status, body, http.StatusBadRequest, "invalid_input", "template_version")
+	status, body = owner.post("/"+id+"/revisions", themed(owner.appendBody("k5", 2, 2), `"template_version":99,`))
+	wantError(t, "unknown template_version", status, body, http.StatusNotFound, "not_found", "")
+	status, body = owner.post("", themed(owner.live("k6"), `"theme_overrides":{"fonts":{"body":"Gone"}},`))
+	wantError(t, "missing font", status, body, http.StatusBadRequest, "invalid_input", "theme_overrides.fonts.body")
+
+	w := doJSON(env.handler, http.MethodGet, documentsPath+"/"+id+"?version=1", "", nil, owner.cookie)
+	for _, want := range []string{`"latest_version":1`, `"theme_overrides":{}`, `"theme_overrides":{"page":{"paper":"a4"}}`,
+		`"template_default_theme":{`, `"toolchain_stale":false`} {
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
+			t.Errorf("get = %d %s, want %s", w.Code, w.Body, want)
+		}
+	}
+	w = doJSON(env.handler, http.MethodGet, documentsPath, "", nil, owner.cookie)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"latest_version":1`) {
+		t.Errorf("list = %d %s", w.Code, w.Body)
+	}
+}

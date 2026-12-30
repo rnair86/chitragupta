@@ -22,6 +22,9 @@ func (a *App) SaveResume(ctx context.Context, auth AuthToken, args []byte) ([]by
 		return nil, err
 	}
 
+	// Read before the transaction, which must not wait on a subprocess. A failure is reported only
+	// if the key is new, so a replay does not depend on the renderer.
+	fonts, fontsErr := a.fontFamilies(ctx)
 	var response []byte
 	err = a.store.InTx(ctx, func(tx domain.Tx) error {
 		now := a.now().UTC()
@@ -33,7 +36,10 @@ func (a *App) SaveResume(ctx context.Context, auth AuthToken, args []byte) ([]by
 			APITokenID: token.ID, Key: req.IdempotencyKey, Tool: domain.SaveResumeTool, RequestHash: req.RequestHash,
 		}
 		response, err = a.keyedWrite(ctx, tx, record, now, func() ([]byte, error) {
-			result, err := a.appendResume(ctx, tx, token, req, now)
+			if fontsErr != nil {
+				return nil, fontsErr
+			}
+			result, err := a.appendResume(ctx, tx, token, req, fonts, now)
 			if err != nil {
 				return nil, err
 			}
@@ -76,7 +82,7 @@ func (a *App) verifyWriter(ctx context.Context, tx domain.Tx, auth AuthToken, sc
 
 // appendResume resolves the target and the selection, freezes the content and writes one revision
 // with its head.
-func (a *App) appendResume(ctx context.Context, tx domain.Tx, token domain.APIToken, req domain.SaveResumeRequest, now time.Time) (domain.SaveResumeResult, error) {
+func (a *App) appendResume(ctx context.Context, tx domain.Tx, token domain.APIToken, req domain.SaveResumeRequest, fonts []string, now time.Time) (domain.SaveResumeResult, error) {
 	var none domain.SaveResumeResult
 	doc, outcome, err := resumeTarget(ctx, tx, token.UserID, req)
 	if err != nil {
@@ -114,7 +120,7 @@ func (a *App) appendResume(ctx context.Context, tx domain.Tx, token domain.APITo
 	if err != nil {
 		return none, fmt.Errorf("reading the document's template: %v", err)
 	}
-	theme, err := themeSnapshot(ctx, tx, doc)
+	theme, err := themeSnapshot(ctx, tx, doc, fonts, false)
 	if err != nil {
 		return none, err
 	}
@@ -184,15 +190,29 @@ func builtinResumeTemplate(ctx context.Context, tx domain.Tx) (string, int, erro
 	return template.ID, latest.Version, nil
 }
 
+// fontFamilies names the families a theme may use.
+func (a *App) fontFamilies(ctx context.Context) ([]string, error) {
+	fonts, err := a.ListFonts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	families := make([]string, len(fonts))
+	for i, font := range fonts {
+		families[i] = font.Family
+	}
+	return families, nil
+}
+
 // themeSnapshot is the default theme of the document's template version with its overrides applied.
-func themeSnapshot(ctx context.Context, tx domain.Tx, doc domain.Document) (string, error) {
+// suppliedOverrides says the overrides came with this request.
+func themeSnapshot(ctx context.Context, tx domain.Tx, doc domain.Document, availableFonts []string, suppliedOverrides bool) (string, error) {
 	version, err := tx.TemplateVersion(ctx, doc.TemplateID, doc.TemplateVersion)
 	if err != nil {
 		return "", fmt.Errorf("reading the document's template version: %v", err)
 	}
-	theme, err := domain.MergeTheme(version.DefaultThemeJSON, doc.ThemeOverridesJSON)
+	theme, err := domain.MergeThemeWithFonts(version.DefaultThemeJSON, doc.ThemeOverridesJSON, availableFonts, suppliedOverrides)
 	if err != nil {
-		return "", fmt.Errorf("merging the theme: %v", err)
+		return "", fmt.Errorf("merging the theme: %w", err)
 	}
 	return theme, nil
 }

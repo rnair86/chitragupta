@@ -155,7 +155,7 @@ func TestMergeThemeRefusesUnreadableJSON(t *testing.T) {
 		"default theme": {`{`, `{}`},
 		"overrides":     {validTheme, `[]`},
 	} {
-		if got, err := MergeTheme(pair[0], pair[1]); err == nil || got != "" {
+		if got, err := MergeThemeWithFonts(pair[0], pair[1], BundledFontFamilies, true); err == nil || got != "" {
 			t.Errorf("%s: MergeTheme = %q, %v; want a failure", label, got, err)
 		}
 	}
@@ -163,9 +163,96 @@ func TestMergeThemeRefusesUnreadableJSON(t *testing.T) {
 
 func TestMergeThemeRefusesAResultWithoutItsSections(t *testing.T) {
 	for _, overrides := range []string{`{"page":null}`, `{"fonts":null}`, `{"page":{"paper":null}}`} {
-		got, err := MergeTheme(validTheme, overrides)
+		got, err := MergeThemeWithFonts(validTheme, overrides, BundledFontFamilies, true)
 		if !errors.Is(err, ErrInvalidInput) || got != "" {
 			t.Errorf("MergeTheme(%s) = %q, %v; want invalid input", overrides, got, err)
 		}
 	}
+}
+
+func wantField(t *testing.T, err error, field string) {
+	t.Helper()
+	var de *Error
+	if !errors.Is(err, ErrInvalidInput) || !errors.As(err, &de) || len(de.Details) != 1 || de.Details[0].Field != field {
+		t.Errorf("err = %v, want invalid_input on %q", err, field)
+	}
+}
+
+func TestValidatePartialThemeAcceptsAnySubset(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{}`: `{}`,
+		`{ "colors": { "accent": "#000000" }, "fonts": { "body": "Newsreader" } }`:                    `{"fonts":{"body":"Newsreader"},"colors":{"accent":"#000000"}}`,
+		`{"page":{"paper":"a4","margins_mm":{"top":5,"left":40}},"layout":{"company_grouping":true}}`: `{"page":{"paper":"a4","margins_mm":{"top":5,"left":40}},"layout":{"company_grouping":true}}`,
+	} {
+		if got, err := ValidatePartialTheme([]byte(raw)); err != nil || got != want {
+			t.Errorf("ValidatePartialTheme(%s) = %s, %v; want %s", raw, got, err, want)
+		}
+	}
+}
+
+func TestValidatePartialThemeNamesTheBadKey(t *testing.T) {
+	for raw, field := range map[string]string{
+		`[]`:                                     "theme_overrides",
+		`null`:                                   "theme_overrides",
+		`{"theme_version":1}`:                    "theme_overrides.theme_version",
+		`{"extra":1}`:                            "theme_overrides.extra",
+		`{"page":{"bogus":1}}`:                   "theme_overrides.page.bogus",
+		`{"page":null}`:                          "theme_overrides.page",
+		`{"page":{"paper":"a5"}}`:                "theme_overrides.page.paper",
+		`{"page":{"margins_mm":{"top":4.9}}}`:    "theme_overrides.page.margins_mm.top",
+		`{"page":{"margins_mm":{"right":"10"}}}`: "theme_overrides.page.margins_mm.right",
+		`{"fonts":{"size_pt":15}}`:               "theme_overrides.fonts.size_pt",
+		`{"fonts":{"heading":""}}`:               "theme_overrides.fonts.heading",
+		`{"colors":{"accent":"#ABCDEF"}}`:        "theme_overrides.colors.accent",
+		`{"layout":{"company_grouping":"yes"}}`:  "theme_overrides.layout.company_grouping",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			got, err := ValidatePartialTheme([]byte(raw))
+			if got != "" {
+				t.Errorf("got %s", got)
+			}
+			wantField(t, err, field)
+		})
+	}
+}
+
+func TestMergeThemeWithFontsAllowsInstalledCustomFonts(t *testing.T) {
+	fonts := []string{"Newsreader", "Source Sans 3"}
+	got, err := MergeThemeWithFonts(validTheme, `{"fonts":{"body":"Newsreader"}}`, fonts, true)
+	if err != nil || !strings.Contains(got, `"body":"Newsreader","heading":"Source Sans 3"`) {
+		t.Fatalf("merged = %s, %v", got, err)
+	}
+
+	_, err = MergeThemeWithFonts(validTheme, `{"fonts":{"heading":"Gone"}}`, fonts, true)
+	wantField(t, err, "theme_overrides.fonts.heading")
+	_, err = MergeThemeWithFonts(validTheme, `{"fonts":{"heading":"Gone"}}`, fonts, false)
+	wantField(t, err, "theme.fonts.heading")
+	// The template default is inherited even when this request supplied other overrides.
+	_, err = MergeThemeWithFonts(validTheme, `{"fonts":{"heading":"Newsreader"}}`, []string{"Newsreader"}, true)
+	wantField(t, err, "theme.fonts.body")
+	var de *Error
+	if errors.As(err, &de); de.Details[0].Message != `font family "Source Sans 3" is not available` {
+		t.Errorf("message = %q", de.Details[0].Message)
+	}
+
+	_, err = MergeThemeWithFonts(validTheme, `{"colors":{"accent":"red"}}`, fonts, false)
+	wantField(t, err, "theme_overrides")
+}
+
+func TestValidateThemeFontsChecksAFrozenTheme(t *testing.T) {
+	if err := ValidateThemeFonts(validTheme, []string{"Source Sans 3"}, nil); err != nil {
+		t.Error(err)
+	}
+	wantField(t, ValidateThemeFonts(validTheme, []string{"Inter"}, nil), "theme.fonts.body")
+}
+
+func TestValidatePartialThemeBoundsFontNamesInRunes(t *testing.T) {
+	name := func(runes int) []byte {
+		return []byte(`{"fonts":{"body":"` + strings.Repeat("\u00e9", runes) + `"}}`)
+	}
+	if _, err := ValidatePartialTheme(name(100)); err != nil {
+		t.Errorf("100 runes: %v", err)
+	}
+	_, err := ValidatePartialTheme(name(101))
+	wantField(t, err, "theme_overrides.fonts.body")
 }

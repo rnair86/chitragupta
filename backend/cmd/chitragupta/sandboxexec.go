@@ -20,7 +20,7 @@ func sandboxExec(args []string, stderr io.Writer) int {
 }
 
 // newRenderer points the renderer at this binary's helper and reports what it will render with.
-// A missing toolchain only costs rendering, so the server still starts.
+// A missing toolchain costs rendering and document saves, which check fonts, so the server still starts.
 func newRenderer(ctx context.Context, cfg typst.Config, logger *slog.Logger) (*typst.Renderer, error) {
 	self, err := os.Executable()
 	if err != nil {

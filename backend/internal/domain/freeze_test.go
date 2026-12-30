@@ -244,7 +244,7 @@ func TestFreezeResumeRejectsReferences(t *testing.T) {
 
 func TestMergeTheme(t *testing.T) {
 	base := string(fixture(t, "template-data.v1/theme.json"))
-	same, err := domain.MergeTheme(base, `{}`)
+	same, err := domain.MergeThemeWithFonts(base, `{}`, domain.BundledFontFamilies, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestMergeTheme(t *testing.T) {
 	if err != nil || same != canonical {
 		t.Fatalf("empty overrides = %s, %v", same, err)
 	}
-	merged, err := domain.MergeTheme(base, `{"page":{"margins_mm":{"top":20}},"colors":{"accent":"#000000"}}`)
+	merged, err := domain.MergeThemeWithFonts(base, `{"page":{"margins_mm":{"top":20}},"colors":{"accent":"#000000"}}`, domain.BundledFontFamilies, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestMergeTheme(t *testing.T) {
 			t.Errorf("merged = %s, missing %s", merged, want)
 		}
 	}
-	if _, err := domain.MergeTheme(base, `{"page":{"bogus":1}}`); err == nil {
+	if _, err := domain.MergeThemeWithFonts(base, `{"page":{"bogus":1}}`, domain.BundledFontFamilies, true); err == nil {
 		t.Error("an override key the default lacks was accepted")
 	}
 }

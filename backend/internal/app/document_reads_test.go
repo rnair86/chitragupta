@@ -134,3 +134,100 @@ func TestGetDocumentRejectsMismatchedContentVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestThemedReadsAddTemplateThemeAndToolchainFields(t *testing.T) {
+	env := newExportEnv(t, Options{})
+	id := env.newDocument("Acme")
+	userID := env.auth.User.ID
+	templateID := env.store.documents[id].TemplateID
+	next := env.store.templateVersions[templateVersionKey{templateID, 1}]
+	next.Version, next.DefaultThemeJSON = 2, themeB
+	env.store.templateVersions[templateVersionKey{templateID, 2}] = next
+	doc := env.store.documents[id]
+	doc.ThemeOverridesJSON = `{"page":{"paper":"a4"}}`
+	env.store.documents[id] = doc
+
+	read := func() domain.DocumentViewWithTheme {
+		t.Helper()
+		view, err := env.app.GetDocumentWithTheme(t.Context(), userID, id, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return view
+	}
+	view := read()
+	wantDefault, _ := domain.CanonicalTheme([]byte(themeA))
+	gotDefault, err := domain.CanonicalTheme(view.Revision.TemplateDefaultTheme)
+	if view.Document.Template.Version != 1 || view.Document.Template.LatestVersion != 2 ||
+		string(view.Document.ThemeOverrides) != `{"page":{"paper":"a4"}}` || string(view.Revision.ThemeOverrides) != "{}" ||
+		err != nil || gotDefault != wantDefault || view.Revision.ToolchainStale || len(view.Revisions) != 1 {
+		t.Errorf("view = %+v", view)
+	}
+
+	// A revision from before overrides were stored reports the head's.
+	legacy := env.store.revisions[documentVersionKey{id, 1}]
+	legacy.ThemeOverridesJSON = ""
+	env.store.revisions[documentVersionKey{id, 1}] = legacy
+	if got := string(read().Revision.ThemeOverrides); got != `{"page":{"paper":"a4"}}` {
+		t.Errorf("legacy overrides = %s", got)
+	}
+
+	list, err := env.app.ListDocumentsWithLatest(t.Context(), userID)
+	if err != nil || len(list.Documents) != 1 || list.Documents[0].Template.LatestVersion != 2 {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	mcp, err := env.app.GetDocument(t.Context(), userID, id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(mcp)
+	for _, field := range []string{"latest_version", "theme_overrides", "template_default_theme", "toolchain_stale"} {
+		if strings.Contains(string(raw), field) {
+			t.Errorf("get_document gained %s", field)
+		}
+	}
+}
+
+func TestToolchainStaleComparesTheStoredPDF(t *testing.T) {
+	env := newExportEnv(t, Options{})
+	id := env.newDocument("Acme")
+	if _, err := env.export(id, 0); err != nil {
+		t.Fatal(err)
+	}
+	stale := func() bool {
+		t.Helper()
+		view, err := env.app.GetDocumentWithTheme(t.Context(), env.auth.User.ID, id, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return view.Revision.ToolchainStale
+	}
+	if stale() {
+		t.Error("a PDF from this toolchain is stale")
+	}
+	revisionID := env.store.revisions[documentVersionKey{id, 1}].ID
+	for key, artifact := range env.store.artifacts {
+		if artifact.RevisionID != revisionID {
+			continue
+		}
+		for _, change := range []func(*domain.Artifact){
+			func(a *domain.Artifact) { a.FontFingerprint = "older" },
+			func(a *domain.Artifact) { a.TypstVersion = "0.1.0" },
+		} {
+			older := artifact
+			change(&older)
+			env.store.artifacts[key] = older
+			if !stale() {
+				t.Errorf("artifact %s/%s is not stale", older.TypstVersion, older.FontFingerprint)
+			}
+		}
+	}
+	env.renderer.toolchainErr = errors.New("typst is gone")
+	if stale() {
+		t.Error("stale without a toolchain")
+	}
+	env.app.renderer = nil
+	if stale() {
+		t.Error("stale without a renderer")
+	}
+}

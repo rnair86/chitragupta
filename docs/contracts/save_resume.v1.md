@@ -127,7 +127,7 @@ The first failing step decides the response. Nothing is written unless every ste
 | 4. Unknown keys, then later-phase keys, in the order of section 2.4 | before the transaction | `invalid_input` ("Unknown field") or `unsupported_field`, first failure only |
 | 5. Shape and value rules (types, lengths after trimming, targeting combinations, duplicate IDs including duplicate `highlight_overrides[k].id` at its indexed `.id` path, and from Phase 11 `theme_overrides` shape and value bounds) | before the transaction | `invalid_input`, **first failure only** |
 | 6. Idempotency lookup | inside the transaction | replay, or `idempotency_key_reused` |
-| 7. Target: `document_id` or `base_document_id` exists, is the member's and is a resume; then `expected_version`; from Phase 11, validate the **merged** theme's `fonts.body` and `fonts.heading` against the discovered font list (after replay so an idempotent retry after a font is removed still replays, and catching inherited removed custom fonts) | inside the transaction | `not_found`, `invalid_input`, `conflict` |
+| 7. Target: from Phase 11, first fail if the font list could not be read (`render_failed` or `internal_error`); then `document_id` or `base_document_id` exists, is the member's and is a resume; then `expected_version`; from Phase 11, validate the **merged** theme's `fonts.body` and `fonts.heading` against the discovered font list (after replay so an idempotent retry after a font is removed still replays, and catching inherited removed custom fonts) | inside the transaction | `render_failed`, `internal_error`, `not_found`, `invalid_input`, `conflict` |
 | 8. Reference resolution against the live profile, then the checks that need the entries' types and sections | inside the transaction | `not_found` listing **every** bad profile ID, or `invalid_input`, first failure only |
 | 9. Freeze (`resume-content.v1.md`), append the revision, update the head, store the idempotency record | inside the transaction | `internal_error` |
 
@@ -248,6 +248,7 @@ Every failure uses `errors.v1.md`. On MCP it is a tool result with `isError: tru
 | `idempotency_key_reused` | `save_resume` | Same key, different input. | none |
 | `not_found` | all | Unknown, foreign or deleted document, version, section, entry, highlight or summary variant. | one `{ "field", "message": "<id> not found" }` per bad ID (for `version`: "version N not found") |
 | `conflict` | `save_resume` | Stale `expected_version`. | `[{ "field": "expected_version", "message": "document changed since you loaded it" }]` |
+| `render_failed` | `save_resume` | (From Phase 11) the server could not list the installed fonts, which the merged theme is checked against. A replay is unaffected. A failure the renderer cannot categorise is `internal_error`. | `[{ "category": "<category>" }]` (`render_document.v1.md` section 6) |
 | `internal_error` | all | Unexpected failure; logged against the request ID. | none |
 
 ## 9. Examples
@@ -496,3 +497,4 @@ Proposed together with `resume-content.v1.md`, `template-data.v1.md` and the Pha
 | rnair86 (maintainer) | pending (Phase 6 baseline) | |
 | rnair86 (maintainer) | approved (Phase 10 MCP content overrides activation) | 2026-12-24 |
 | rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-71 contract PR (Phase 11 MCP `theme_overrides` semantics and font check ordering) | |
+| rnair86 (maintainer) | pending — approved when the maintainer merges https://github.com/rnair86/chitragupta/pull/140 (`render_failed` when a save cannot list the installed fonts) | |

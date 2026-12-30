@@ -16,7 +16,7 @@ type listDocumentsInput struct{ MemberCheckHeader }
 
 type listDocumentsOutput struct {
 	Body struct {
-		Documents []domain.DocumentHead `json:"documents" nullable:"false"`
+		Documents []domain.DocumentHeadWithLatest `json:"documents" nullable:"false"`
 	}
 }
 
@@ -37,9 +37,9 @@ func (in *getDocumentInput) Resolve(ctx huma.Context) []error {
 
 type getDocumentOutput struct {
 	Body struct {
-		Document  domain.DocumentDetail `json:"document"`
-		Revision  domain.RevisionDetail `json:"revision"`
-		Revisions []domain.RevisionMeta `json:"revisions" nullable:"false"`
+		Document  domain.DocumentDetailWithTheme `json:"document"`
+		Revision  domain.RevisionDetailWithTheme `json:"revision"`
+		Revisions []domain.RevisionMeta          `json:"revisions" nullable:"false"`
 	}
 }
 
@@ -70,6 +70,8 @@ type BrowserWriteFields struct {
 	Role       string        `json:"role,omitempty"`
 	JDText     string        `json:"jd_text,omitempty"`
 	Content    rawJSONObject `json:"content" doc:"Browser draft (rest-routes.md section 10.3)"`
+	// Replaces the stored overrides whole; omitted keeps them.
+	ThemeOverrides rawJSONObject `json:"theme_overrides,omitempty" doc:"Partial theme (template-data.v1 section 3.3)"`
 }
 
 type createDocumentInput struct {
@@ -83,7 +85,8 @@ type copyDocumentInput struct {
 	DocumentID string `path:"document_id"`
 	RawBody    []byte
 	Body       struct {
-		BaseVersion int `json:"base_version" minimum:"1"`
+		BaseVersion     int `json:"base_version" minimum:"1"`
+		TemplateVersion int `json:"template_version,omitempty" minimum:"1" doc:"Omitted keeps the base revision's version"`
 		BrowserWriteFields
 	}
 }
@@ -95,6 +98,7 @@ type appendDocumentInput struct {
 	Body       struct {
 		BaseVersion     int `json:"base_version" minimum:"1"`
 		ExpectedVersion int `json:"expected_version" minimum:"1"`
+		TemplateVersion int `json:"template_version,omitempty" minimum:"1" doc:"Omitted keeps the current version"`
 		BrowserWriteFields
 	}
 }
@@ -142,7 +146,7 @@ func registerDocumentRoutes(api huma.API, deps apiDeps) {
 		if err != nil {
 			return nil, err
 		}
-		list, err := deps.cfg.App.ListDocuments(ctx, userID)
+		list, err := deps.cfg.App.ListDocumentsWithLatest(ctx, userID)
 		if err != nil {
 			return nil, mapDomainError(ctx, deps.cfg.Logger, err, "Sign in to continue")
 		}
@@ -165,7 +169,7 @@ func registerDocumentRoutes(api huma.API, deps apiDeps) {
 		if err != nil {
 			return nil, err
 		}
-		view, err := deps.cfg.App.GetDocument(ctx, userID, in.DocumentID, in.Version)
+		view, err := deps.cfg.App.GetDocumentWithTheme(ctx, userID, in.DocumentID, in.Version)
 		if errors.Is(err, domain.ErrNotFound) {
 			// The bare sentinel: a REST 404 carries no details (errors.v1 section 2).
 			err = domain.ErrNotFound

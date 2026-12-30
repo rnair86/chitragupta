@@ -53,7 +53,11 @@ func newAuthTestEnvWithStore(t *testing.T, cookieSecure bool, loginRate int, tru
 		appStore = wrap(appStore)
 	}
 	hasher := argon2.New()
+	// Saves check the theme's fonts, so the fake lists the bundled ones.
 	renderer := &fakeRenderer{}
+	for _, family := range domain.BundledFontFamilies {
+		renderer.fonts = append(renderer.fonts, domain.FontFamily{Family: family, Source: domain.FontBundled})
+	}
 	application := app.NewWithOptions(appStore, hasher, app.Options{
 		SessionTTL: 720 * time.Hour,
 		LoginRate:  loginRate,
