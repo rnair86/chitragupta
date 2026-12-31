@@ -1,0 +1,5 @@
+PROOF autosaved {"themeOverrides":{"colors":{"accent":"#1e3a5f"}},"templateVersion":1}
+PROOF save body keys request_key,base_version,expected_version,title,company,role,content
+PROOF server after save {"version":5,"theme_overrides":{"colors":{"accent":"#1e3a5f"}},"template_version":1}
+  ok 1 [chromium] › e2e/zz-proof.spec.ts:16:1 › theme overrides survive autosave, reload, legacy recovery and save (3.2s)
+  1 passed (18.7s)

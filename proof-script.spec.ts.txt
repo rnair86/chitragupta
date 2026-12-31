@@ -1,0 +1,101 @@
+// Temporary proof for CHIT-124: copied into e2e/ for one run, never committed.
+import { expect, test, type Page } from '@playwright/test';
+import { attachBrowserGuards, getBaseURL, memberHeaders, signIn } from './helpers.ts';
+import type { SeededResume } from './seed-resume.ts';
+
+const editorOf = (page: Page) => page.getByTestId('resume-editor');
+const titleOf = (page: Page) => editorOf(page).locator('input[name="title"]');
+
+const drafts = (page: Page) =>
+  page.evaluate(() =>
+    Object.entries(localStorage)
+      .filter(([key]) => key.startsWith('chitragupta.draft.'))
+      .map(([key, value]) => ({ key, record: JSON.parse(value) }))
+  );
+
+test('theme overrides survive autosave, reload, legacy recovery and save', async ({
+  page,
+  browserName
+}) => {
+  test.skip(browserName !== 'chromium', 'one engine is enough for stored state');
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+    allowedConsoleErrors: [/status of 401/]
+  });
+  const { id } = JSON.parse(process.env.E2E_RESUME!) as SeededResume;
+  await signIn(page, getBaseURL(), 'demo', process.env.E2E_SEED_PASSWORD!);
+  await expect(page).toHaveURL(`${getBaseURL()}/profile`);
+
+  const headers = { ...(await memberHeaders(page)), Origin: getBaseURL() };
+  const read = async () =>
+    (await (await page.request.get(`${getBaseURL()}/api/v1/documents/${id}`, { headers })).json()) as {
+      document: { version: number; title: string };
+      revision: { theme_overrides: unknown; content: unknown; template: { version: number } };
+    };
+
+  // Give the head revision a theme override, through the editor's own save route.
+  await page.goto(`${getBaseURL()}/documents/${id}`);
+  await page.getByRole('button', { name: 'Edit Resume' }).click();
+  await titleOf(page).fill('Proof base');
+  const seedBody = page.waitForRequest(
+    (r) => r.method() === 'POST' && r.url().endsWith(`/documents/${id}/revisions`)
+  );
+  await editorOf(page).getByRole('button', { name: 'Save', exact: true }).click();
+  const sent = (await seedBody).postDataJSON();
+  await expect.poll(async () => (await read()).document.title).toBe('Proof base');
+  const head = await read();
+  const themed = await page.request.post(`${getBaseURL()}/api/v1/documents/${id}/revisions`, {
+    headers,
+    data: {
+      ...sent,
+      request_key: 'proof-theme-1',
+      base_version: head.document.version,
+      expected_version: head.document.version,
+      title: 'Themed',
+      theme_overrides: { colors: { accent: '#1e3a5f' } }
+    }
+  });
+  expect(themed.status(), await themed.text()).toBeLessThan(300);
+  const expected = { colors: { accent: '#1e3a5f' } };
+
+  // 1. An edit autosaves the revision's theme and template version.
+  await page.reload();
+  await page.getByRole('button', { name: 'Edit Resume' }).click();
+  await titleOf(page).fill('Unsaved title');
+  await expect.poll(async () => (await drafts(page)).length).toBe(1);
+  const [draft] = await drafts(page);
+  console.log('PROOF autosaved', JSON.stringify({
+    themeOverrides: draft.record.content.themeOverrides,
+    templateVersion: draft.record.content.templateVersion
+  }));
+  expect(draft.record.content.themeOverrides).toEqual(expected);
+  expect(draft.record.content.templateVersion).toBe(1);
+
+  // 2. A draft stored before this change holds neither key.
+  delete draft.record.content.themeOverrides;
+  delete draft.record.content.templateVersion;
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [draft.key, JSON.stringify(draft.record)]);
+  await page.reload();
+  await page.getByTestId('draft-recovery').getByRole('button', { name: /^Open / }).click();
+  await expect(titleOf(page)).toHaveValue('Unsaved title');
+  await page.screenshot({ path: process.env.PROOF_DIR + '/recovered.png', fullPage: true });
+
+  // 3. Saving the recovered draft must not clear the theme.
+  const saving = page.waitForRequest(
+    (r) => r.method() === 'POST' && r.url().endsWith(`/documents/${id}/revisions`)
+  );
+  await editorOf(page).getByRole('button', { name: 'Save', exact: true }).click();
+  const body = (await saving).postDataJSON();
+  await expect.poll(async () => (await read()).document.title).toBe('Unsaved title');
+  const after = await read();
+  console.log('PROOF save body keys', Object.keys(body).join(','));
+  console.log('PROOF server after save', JSON.stringify({
+    version: after.document.version,
+    theme_overrides: after.revision.theme_overrides,
+    template_version: after.revision.template.version
+  }));
+  expect(body).not.toHaveProperty('theme_overrides');
+  expect(body).not.toHaveProperty('template_version');
+  expect(after.revision.theme_overrides).toEqual(expected);
+  await page.screenshot({ path: process.env.PROOF_DIR + '/saved.png', fullPage: true });
+  guards.assertClean();
+});
