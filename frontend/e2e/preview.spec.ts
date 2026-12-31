@@ -45,7 +45,8 @@ async function openSeeded(page: Page) {
 // Waits for the image to have been decoded, and returns where it came from.
 async function renderedSource(page: Page, previous?: string) {
   const image = pageImage(page);
-  await expect(image).toBeVisible();
+  // A real compile, which queues behind others when the whole suite runs.
+  await expect(image).toBeVisible({ timeout: 15_000 });
   if (previous) await expect(image).not.toHaveAttribute('src', previous);
   await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeTruthy();
   const source = await image.getAttribute('src');
