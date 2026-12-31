@@ -40,7 +40,13 @@
   const get = <F extends ThemeField>(field: F) => themeValue(overrides, defaults, field);
   const set = (setting: ThemeSetting) => onEdit({ type: 'themeOverride', ...setting });
   const controlId = (field: ThemeField) => `theme-${field.replaceAll('.', '-')}`;
-  const locked = (field: ThemeField) => defaultsPending && !get(field).overridden;
+  // Font selects stay open while defaults load so a member can override an unavailable font and
+  // let the preview return the updated defaults.
+  const locked = (field: ThemeField) =>
+    defaultsPending &&
+    !get(field).overridden &&
+    field !== 'fonts.body' &&
+    field !== 'fonts.heading';
 
   const chosen = $derived(
     families.map(([field, label]) => {
@@ -152,7 +158,7 @@
     {#if defaultsPending}
       <p class="field-hint defaults-pending" role="status" data-testid="theme-defaults-pending">
         The updated template defaults are not loaded yet. They arrive with the preview; inherited
-        controls are held until then.
+        controls are held until then, while font choices stay available.
       </p>
     {/if}
     <div class="field">

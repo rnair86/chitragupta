@@ -724,6 +724,72 @@ test('detail comparison shows the saved revision while a closed editor keeps its
   guards.assertClean();
 });
 
+test('recovered draft can pick a font while updated defaults are unavailable', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const doc = await copySeeded(page, 'Template missing font pending');
+  await simulateTemplateUpdate(page, doc.id);
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+    allowedConsoleErrors: [/status of 400/]
+  });
+  let missingFont = false;
+  let fontOverride: unknown;
+  await page.route(previewRoute, async (route) => {
+    const body = route.request().postDataJSON() as PreviewCall;
+    if (body.template_version === 2) {
+      fontOverride = body.theme_overrides?.fonts;
+      if (missingFont && !fontOverride) {
+        return route.fulfill({
+          status: 400,
+          json: {
+            code: 'invalid_input',
+            message: 'Some fields are not valid',
+            details: [
+              {
+                field: 'theme.fonts.body',
+                message: 'font family "Missing Sans" is not available'
+              }
+            ]
+          }
+        });
+      }
+      return route.fulfill({ json: previewAnswer(2, 'Updated', '#8b0000', '#0b5fff') });
+    }
+    return route.fulfill({ json: previewAnswer(1, 'Current') });
+  });
+
+  await page.goto(`${getBaseURL()}/documents/${doc.id}`);
+  await page.getByTestId('edit-resume').click();
+  await expect(page.getByTestId('resume-editor')).toBeVisible();
+  await renderedSource(page);
+  await page.getByTestId('compare-template-update').click();
+  const dialog = page.getByTestId('template-update-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId('use-template-update')).toBeEnabled();
+  await page.getByTestId('use-template-update').click();
+  await expect(page.getByTestId('template-update-selected')).toContainText('Template v2');
+
+  missingFont = true;
+  await page.reload();
+  await expect(page.getByTestId('draft-recovery')).toBeVisible();
+  await page
+    .getByTestId('draft-recovery')
+    .getByRole('button', { name: /^Open / })
+    .click();
+  await expect(page.getByTestId('resume-editor')).toBeVisible();
+  await expect(page.getByTestId('preview-notice')).toContainText('theme.fonts.body');
+  await openTheme(page);
+  await expect(page.getByTestId('theme-defaults-pending')).toBeVisible();
+  await expect(control(page, 'fonts-body')).toBeEnabled();
+  await control(page, 'fonts-body').selectOption('Lato');
+  await expect(control(page, 'fonts-body')).toHaveValue('Lato');
+  await expect.poll(() => (fontOverride as { body?: string } | undefined)?.body).toBe('Lato');
+  await expect(page.getByTestId('theme-defaults-pending')).toHaveCount(0);
+  await expect(control(page, 'colors-accent')).toBeEnabled();
+  await expect(control(page, 'colors-accent')).toHaveValue('#0b5fff');
+  guards.assertClean();
+});
+
 test('recovered draft holds inherited theme controls until a preview returns defaults', async ({
   page
 }) => {
