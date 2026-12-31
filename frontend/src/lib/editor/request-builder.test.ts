@@ -480,4 +480,42 @@ describe('carry-only preview of a saved revision', () => {
     expect(highlights).not.toBe(content.sections[0].entries[0].overrides!.highlights);
     expect(highlights[0]).not.toBe(content.sections[0].entries[0].overrides!.highlights![0]);
   });
+
+  it('carries a summary override and omits it when absent', () => {
+    const withSummary = structuredClone(content);
+    withSummary.basics.overrides = {
+      ...withSummary.basics.overrides,
+      summary: 'A tailored summary.'
+    };
+    expect(
+      buildCarryPreviewRequest(withSummary, 'doc-1', 1, 'draft-1').content.basics.summary_override
+    ).toBe('A tailored summary.');
+    expect(
+      buildCarryPreviewRequest(content, 'doc-1', 1, 'draft-1').content.basics
+    ).not.toHaveProperty('summary_override');
+  });
+
+  it('carries both is_featured override values and omits it when absent', () => {
+    const withTrue = structuredClone(content);
+    withTrue.sections[0].entries[0].overrides = {
+      ...withTrue.sections[0].entries[0].overrides,
+      is_featured: true
+    };
+    expect(
+      buildCarryPreviewRequest(withTrue, 'doc-1', 1, 'draft-1').content.sections[0].entries[0]
+    ).toMatchObject({ is_featured: true });
+
+    const withFalse = structuredClone(content);
+    withFalse.sections[0].entries[0].overrides = {
+      ...withFalse.sections[0].entries[0].overrides,
+      is_featured: false
+    };
+    expect(
+      buildCarryPreviewRequest(withFalse, 'doc-1', 1, 'draft-1').content.sections[0].entries[0]
+    ).toMatchObject({ is_featured: false });
+
+    expect(
+      buildCarryPreviewRequest(content, 'doc-1', 1, 'draft-1').content.sections[0].entries[0]
+    ).not.toHaveProperty('is_featured');
+  });
 });
