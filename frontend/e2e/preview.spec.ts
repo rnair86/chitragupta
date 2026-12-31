@@ -8,6 +8,9 @@ import {
 } from './helpers.ts';
 import type { SeededResume } from './seed-resume.ts';
 
+// One at a time: the tests share a member, who has two preview slots.
+test.describe.configure({ mode: 'default' });
+
 const previewRoute = '**/api/v1/documents/preview';
 
 const pageImage = (page: Page) => page.getByRole('img', { name: /^Page 1 of \d+$/ });
@@ -90,6 +93,8 @@ test('the split editor previews edits through img and widens only while open', a
   await proof(page, 'split-light');
 
   await page.emulateMedia({ colorScheme: 'dark' });
+  // Lets the theme's colour transition finish before the screenshot.
+  await page.waitForTimeout(300);
   await expect(page.locator('.paper').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await proof(page, 'split-dark');
 
@@ -151,14 +156,19 @@ test.describe('narrow screens', () => {
       expect(box.height).toBeGreaterThanOrEqual(44);
     }
 
-    const first = page.waitForResponse(previewRoute);
+    // The pane is hidden, so this waits on the image's source alone.
+    await expect(pageImage(page)).toHaveCount(0);
+    const image = page.locator('.paper img').first();
+    await expect(image).toHaveAttribute('src', /^blob:/);
+    const before = (await image.getAttribute('src'))!;
     await headline(page).fill('Edited on a phone');
-    expect((await first).status()).toBe(200);
+    await expect(image).not.toHaveAttribute('src', before);
     await proof(page, 'mobile-edit');
 
     await tab(page, 'Preview').click();
     await expect(headline(page)).toBeHidden();
-    await renderedSource(page);
+    await renderedSource(page, before);
+    await expect(page.getByTestId('preview-count')).not.toContainText('Updating');
     await proof(page, 'mobile-preview');
     // The tabs stay under the top bar however far the page is scrolled.
     await page.mouse.wheel(0, 600);
