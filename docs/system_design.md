@@ -537,7 +537,7 @@ Every key marked "env" is read from the environment on every start. "Constant" r
 | Render workers | 2 | `RENDER_WORKERS` (env) |
 | Render memory cap | 512 MB (calibrated in Phase 7) | `RENDER_MEM_MB` (env) |
 | Render timeout | `5s` | `RENDER_TIMEOUT` (env) |
-| Render queue | 8 (exports); waiting previews use a separate queue of `max(1, floor(RENDER_QUEUE / 2))`, a cap of 2 active previews per user held through response write, and a 30 s preview write deadline (measured in Phase 11, §7.3) | `RENDER_QUEUE` (env) |
+| Render queue | 8 (exports); waiting previews use a separate queue of `max(1, floor(RENDER_QUEUE / 2))`, a cap of 2 active previews per user held through response write, and a 30 s preview write deadline (kept after the Phase 11 measurement, §7.3) | `RENDER_QUEUE` (env) |
 | Export rate (`render_document` and REST export) | 30 per minute per user | `RENDER_RATE` (env) |
 | MCP write rate (`save_resume` and later write tools) | 60 per minute per user | `WRITE_RATE` (env) |
 | Render output cap | 20 MB | constant |
