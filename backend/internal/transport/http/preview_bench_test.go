@@ -515,20 +515,24 @@ func (b *previewBench) measureSaturation(t *testing.T, exporter benchMember, doc
 
 	b.renderer.takeOvertaken()
 	var exports []time.Duration
-	var waiting []int
+	// Previews in flight beyond the two that can compile, as the clients see them.
+	var beyondWorkers []int
 	for _, id := range documents {
-		waiting = append(waiting, int(inFlight.Load())-workers)
+		beyondWorkers = append(beyondWorkers, int(inFlight.Load())-workers)
 		exports = append(exports, b.mustExport(t, exporter, id))
 	}
 	overtaken := b.renderer.takeOvertaken()
 	stopLoad()
+	if len(previews) == 0 {
+		t.Fatalf("no saturating preview succeeded: %v", statuses)
+	}
 
 	logLatency(t, "exports while previews saturate the workers", exports)
 	logLatency(t, "saturating previews", previews)
 	t.Logf("saturating preview answers by status: %v", statuses)
-	t.Logf("previews waiting when each export was sent: %v; previews started before it: %v", waiting, overtaken)
-	if slices.Sort(waiting); waiting[len(waiting)/2] <= workers {
-		t.Errorf("previews waiting = %v, too few to show that exports overtake them", waiting)
+	t.Logf("previews in flight beyond the workers when each export was sent: %v; previews started before it: %v", beyondWorkers, overtaken)
+	if slices.Sort(beyondWorkers); beyondWorkers[len(beyondWorkers)/2] <= workers {
+		t.Errorf("previews in flight beyond the workers = %v, too few to show that exports overtake them", beyondWorkers)
 	}
 	// Each worker can pass to a preview in the instant before the export queues. First come, first
 	// served would let every waiting preview start first.
