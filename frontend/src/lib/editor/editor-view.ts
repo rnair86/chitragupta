@@ -421,9 +421,9 @@ export function afterSave(
   if (unchanged) return { ...opened, draftGeneration: state.draftGeneration };
   // The head's job description may have moved under a stale save. Where the member had not edited
   // it, here or in the undo history, the old one would read as an edit and be saved back.
-  // A new resume names no template version until its first save gives it one.
   const rebase = (draft: Draft): Draft => ({
     ...draft,
+    // A new resume names no template version until its first save gives it one.
     ...(draft.templateVersion === undefined &&
       saved.templateVersion !== undefined && { templateVersion: saved.templateVersion }),
     ...(!saved.jdSent &&
