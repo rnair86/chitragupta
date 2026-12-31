@@ -24,6 +24,7 @@
     type DraftState,
     type PartialTheme,
     type ResumeContent,
+    type Theme,
     type Unit
   } from './draft-state.ts';
   import { draftContent, introductionValues, titleError, unprovenJdText } from './editor-view.ts';
@@ -43,11 +44,14 @@
   import ProfileChangesPanel from './ProfileChangesPanel.svelte';
   import SectionEditor from './SectionEditor.svelte';
   import StaleSaveCompare from './StaleSaveCompare.svelte';
+  import ThemePanel from './ThemePanel.svelte';
+  import { BUILTIN_DEFAULT_THEME, draftTheme, type Font } from './theme.ts';
 
   let {
     view = null,
     copy = false,
     profile,
+    fonts = null,
     memberId,
     draftId,
     active = true,
@@ -61,6 +65,8 @@
     // Saves `view` as another resume, leaving it unchanged.
     copy?: boolean;
     profile: ProfileData;
+    // The font families the server has, null when they could not be read.
+    fonts?: Font[] | null;
     memberId: string;
     // A stored draft picked for recovery. `view` must then be the revision it was built on.
     draftId?: string;
@@ -225,6 +231,10 @@
     }
   }
 
+  // Follows the revision the draft is built on, so it is right again after a save.
+  const themeDefaults = $derived(
+    (editor.base?.template_default_theme as Theme | undefined) ?? BUILTIN_DEFAULT_THEME
+  );
   const introduction = $derived(introductionValues(editor.draft, editor.live));
   const changes = $derived(reviewRows(editor.draft, editor.live));
   const flagged = $derived(new Set(editor.conflicts.map((c) => c.key)));
@@ -472,6 +482,14 @@
           {/each}
         </section>
 
+        <ThemePanel
+          overrides={editor.draft.draft.themeOverrides}
+          defaults={themeDefaults}
+          {fonts}
+          onEdit={editor.change}
+          onType={editor.type}
+        />
+
         {#each editor.rows as section (section.id)}
           <SectionEditor {section} {flagged} onEdit={editor.change} onType={editor.type} />
         {/each}
@@ -605,7 +623,12 @@
       content_schema_version: 1,
       content: draftContent(editor.draft, editor.live),
       template: editor.base?.template ?? editor.latest.revision.template,
-      theme: editor.base ? editor.base.theme : editor.latest.revision.theme
+      theme: draftTheme(
+        editor.draft.draft.themeOverrides,
+        editor.draft.saved.themeOverrides,
+        themeDefaults,
+        editor.base ? editor.base.theme : editor.latest.revision.theme
+      )
     }}
     baseVersion={editor.draft.baseVersion!}
     jdEdited={editor.draft.draft.metadata.jdText !== editor.draft.saved.metadata.jdText}

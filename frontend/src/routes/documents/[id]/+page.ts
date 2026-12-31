@@ -8,6 +8,7 @@ import {
   type DocumentView,
   type ProfileData
 } from '#lib/api/client.ts';
+import type { Font } from '#lib/editor/theme.ts';
 import type { PageLoad } from './$types';
 
 export interface DocumentPageData {
@@ -15,12 +16,14 @@ export interface DocumentPageData {
   view: DocumentView | null;
   // Null when it could not be read; the document still shows, without the editor.
   profile: ProfileData | null;
+  // Null when it could not be read; the editor then keeps each font it has.
+  fonts: Font[] | null;
   notFound: boolean;
   error: string | null;
   memberConflict: boolean;
 }
 
-const notFound = { view: null, profile: null, notFound: true, error: null };
+const notFound = { view: null, profile: null, fonts: null, notFound: true, error: null };
 
 export const load: PageLoad = async ({ fetch, parent, params, url }): Promise<DocumentPageData> => {
   const { user } = await parent();
@@ -33,22 +36,25 @@ export const load: PageLoad = async ({ fetch, parent, params, url }): Promise<Do
   const client = createApiClient(fetch, memberId);
   let result: Awaited<ReturnType<typeof fetchDocument>>;
   let profile: Awaited<ReturnType<typeof fetchProfile>>;
+  let fonts: Awaited<ReturnType<typeof fetchFonts>>;
   try {
-    [result, profile] = await Promise.all([
+    [result, profile, fonts] = await Promise.all([
       fetchDocument(client, params.id, requested),
-      fetchProfile(client)
+      fetchProfile(client),
+      fetchFonts(client)
     ]);
   } catch {
     return {
       memberId,
       profile: null,
+      fonts: null,
       view: null,
       notFound: false,
       error: 'Could not reach the server. Verify the service is running and try again.',
       memberConflict: false
     };
   }
-  const replies = [result, profile ?? result];
+  const replies = [result, profile ?? result, fonts ?? result];
   if (replies.some((r) => isPasswordChangeGate(r.response.status, r.error))) {
     redirect(302, '/change-password');
   }
@@ -58,6 +64,7 @@ export const load: PageLoad = async ({ fetch, parent, params, url }): Promise<Do
       memberId,
       view: null,
       profile: null,
+      fonts: null,
       notFound: false,
       error: MEMBER_CONFLICT_NOTICE,
       memberConflict: true
@@ -69,6 +76,7 @@ export const load: PageLoad = async ({ fetch, parent, params, url }): Promise<Do
       memberId,
       view: null,
       profile: null,
+      fonts: null,
       notFound: false,
       error: `Could not load this document (HTTP ${result.response.status}).`,
       memberConflict: false
@@ -78,6 +86,7 @@ export const load: PageLoad = async ({ fetch, parent, params, url }): Promise<Do
     memberId,
     view: result.data,
     profile: profile?.data ?? null,
+    fonts: fonts?.data?.fonts ?? null,
     notFound: false,
     error: null,
     memberConflict: false
@@ -96,4 +105,8 @@ function fetchDocument(client: ApiClient, id: string, version: string | null) {
 // An unreachable profile alone must not hide a document that loaded.
 function fetchProfile(client: ApiClient) {
   return client.GET('/api/v1/profile').catch(() => null);
+}
+
+function fetchFonts(client: ApiClient) {
+  return client.GET('/api/v1/fonts').catch(() => null);
 }

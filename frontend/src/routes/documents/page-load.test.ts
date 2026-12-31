@@ -88,6 +88,7 @@ describe('/documents/[id] page load', () => {
       memberId,
       view: { document: { id: 'doc-1' } },
       profile: { document: { id: 'doc-1' } },
+      fonts: null,
       notFound: false,
       error: null,
       memberConflict: false
@@ -139,6 +140,22 @@ describe('/documents/[id] page load', () => {
     });
   });
 
+  it('reads the fonts, checks their reply, and does without a failed one', async () => {
+    const list = [{ family: 'Inter', source: 'bundled' }];
+    const byPath = (fonts: unknown) =>
+      get.mockImplementation(async (path: string) => {
+        if (path !== '/api/v1/fonts') return ok({});
+        if (fonts instanceof Error) throw fonts;
+        return fonts;
+      });
+    byPath(ok({ fonts: list }));
+    expect(await detail.load(detailEvent())).toMatchObject({ fonts: list });
+    byPath(refused);
+    expect(await detail.load(detailEvent())).toMatchObject({ view: null, memberConflict: true });
+    byPath(new TypeError('offline'));
+    expect(await detail.load(detailEvent())).toMatchObject({ view: {}, fonts: null, error: null });
+  });
+
   it('asks for the revision in the query', async () => {
     reply(200, { data: {} });
     await detail.load(detailEvent('?version=2'));
@@ -156,6 +173,7 @@ describe('/documents/[id] page load', () => {
       memberId,
       view: null,
       profile: null,
+      fonts: null,
       notFound: true,
       error: null,
       memberConflict: false
@@ -212,6 +230,7 @@ describe('documents member conflict', () => {
       memberId,
       view: null,
       profile: null,
+      fonts: null,
       notFound: false,
       error: 'The active account could not be confirmed. Reload and try again.',
       memberConflict: true
@@ -236,10 +255,14 @@ const refused = (status: number, error?: ApiError) => ({
   response: { status, ok: false }
 });
 
-function replies(profile: unknown, source?: unknown) {
-  get.mockImplementation((path: string) =>
-    Promise.resolve(path === '/api/v1/profile' ? profile : source)
-  );
+const fontList = [{ family: 'Inter', source: 'bundled' }];
+
+function replies(profile: unknown, source?: unknown, fonts: unknown = ok({ fonts: fontList })) {
+  get.mockImplementation(async (path: string) => {
+    const value = path === '/api/v1/profile' ? profile : path === '/api/v1/fonts' ? fonts : source;
+    if (value instanceof Error) throw value;
+    return value;
+  });
 }
 
 describe('/documents/new page load', () => {
@@ -250,9 +273,10 @@ describe('/documents/new page load', () => {
       copyFrom: null,
       source: null,
       profile: { sections: [] },
+      fonts: fontList,
       error: null
     });
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledTimes(2);
     expect(createApiClient).toHaveBeenCalledWith(base.fetch, memberId);
   });
 
@@ -292,6 +316,21 @@ describe('/documents/new page load', () => {
   it('redirects on the password change gate', async () => {
     replies(refused(403, gate));
     await expect(fresh.load(newEvent())).rejects.toMatchObject({ location: '/change-password' });
+    replies(ok({ sections: [] }), undefined, refused(403, gate));
+    await expect(fresh.load(newEvent())).rejects.toMatchObject({ location: '/change-password' });
+  });
+
+  it('checks the font reply for the member, and does without a failed one', async () => {
+    replies(ok({ sections: [] }), undefined, refused(409, memberConflict));
+    expect(await fresh.load(newEvent())).toMatchObject({ memberConflict: true, profile: null });
+    for (const failed of [refused(500), new TypeError('offline')]) {
+      replies(ok({ sections: [] }), undefined, failed);
+      expect(await fresh.load(newEvent())).toMatchObject({
+        profile: { sections: [] },
+        fonts: null,
+        error: null
+      });
+    }
   });
 
   it('names the read that failed, or says the server is unreachable', async () => {
