@@ -41,6 +41,7 @@ func newHumaAPI(mux *http.ServeMux, deps apiDeps) huma.API {
 	registerHistoryRoutes(api, deps)
 	registerTokenRoutes(api, deps)
 	registerDocumentRoutes(api, deps)
+	registerPreviewRoutes(api, deps)
 	registerFontRoutes(api, deps)
 	return api
 }

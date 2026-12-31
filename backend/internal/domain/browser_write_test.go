@@ -195,3 +195,57 @@ func TestParseBrowserWriteRefusesBadThemeFields(t *testing.T) {
 		}
 	}
 }
+
+func TestParseBrowserPreviewReadsNewAndExistingDrafts(t *testing.T) {
+	created, err := domain.ParseBrowserPreview([]byte(`{"draft_id":"d-1","title":"  Acme  ",` + browserContent + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.DraftID != "d-1" || created.Title != "Acme" || created.Company != "" || created.Role != "" ||
+		created.DocumentID != "" || created.BaseVersion != 0 || created.TemplateVersion != 0 || created.ThemeOverrides != nil {
+		t.Errorf("new = %+v", created)
+	}
+
+	existing, err := domain.ParseBrowserPreview([]byte(`{"draft_id":"d","document_id":"` + strings.ToUpper(browserDocID) +
+		`","base_version":2,"template_version":3,"title":"T","company":"C","role":"R","theme_overrides":{},` + browserContent + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if existing.DocumentID != browserDocID || existing.BaseVersion != 2 || existing.TemplateVersion != 3 ||
+		existing.Company != "C" || existing.Role != "R" || existing.ThemeOverrides == nil || *existing.ThemeOverrides != "{}" {
+		t.Errorf("existing = %+v", existing)
+	}
+}
+
+func TestParseBrowserPreviewNamesTheBadField(t *testing.T) {
+	const head = `"draft_id":"d","title":"T",`
+	const onDoc = head + `"document_id":"` + browserDocID + `","base_version":1,`
+	for name, tt := range map[string]struct{ body, field string }{
+		"no draft_id":                       {`"title":"T",` + browserContent, "draft_id"},
+		"bad draft_id":                      {`"draft_id":"a b","title":"T",` + browserContent, "draft_id"},
+		"long draft_id":                     {`"draft_id":"` + strings.Repeat("a", 129) + `","title":"T",` + browserContent, "draft_id"},
+		"document without base":             {head + `"document_id":"` + browserDocID + `",` + browserContent, "base_version"},
+		"base without document":             {head + `"base_version":1,` + browserContent, "document_id"},
+		"malformed document_id":             {head + `"document_id":"x","base_version":1,` + browserContent, "document_id"},
+		"zero base_version":                 {head + `"document_id":"` + browserDocID + `","base_version":0,` + browserContent, "base_version"},
+		"template_version without document": {head + `"template_version":1,` + browserContent, "template_version"},
+		"zero template_version":             {onDoc + `"template_version":0,` + browserContent, "template_version"},
+		"jd_text":                           {head + `"jd_text":"x",` + browserContent, "jd_text"},
+		"request_key":                       {head + `"request_key":"x",` + browserContent, "request_key"},
+		"no title":                          {`"draft_id":"d",` + browserContent, "title"},
+		"long company":                      {head + `"company":"` + strings.Repeat("a", 201) + `",` + browserContent, "company"},
+		"null theme":                        {head + `"theme_overrides":null,` + browserContent, "theme_overrides"},
+		"no content":                        {`"draft_id":"d","title":"T"`, "content"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := domain.ParseBrowserPreview([]byte("{" + tt.body + "}"))
+			var de *domain.Error
+			if !errors.Is(err, domain.ErrInvalidInput) || !errors.As(err, &de) || de.Details[0].Field != tt.field {
+				t.Errorf("err = %v, want invalid %s", err, tt.field)
+			}
+		})
+	}
+	if _, err := domain.ParseBrowserPreview([]byte(`[]`)); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Errorf("non-object = %v", err)
+	}
+}

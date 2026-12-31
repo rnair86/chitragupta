@@ -24,6 +24,9 @@ type fakeRenderer struct {
 	fonts        []domain.FontFamily
 	fontsErr     error
 	fontCalls    int
+	// svg answers RenderSVG; the default returns two pages.
+	svg       func(ctx context.Context, in domain.RenderInput) ([]string, error)
+	svgInputs []domain.RenderInput
 }
 
 func (r *fakeRenderer) RenderPDF(_ context.Context, in domain.RenderInput) ([]byte, error) {
@@ -39,8 +42,15 @@ func (r *fakeRenderer) RenderPDF(_ context.Context, in domain.RenderInput) ([]by
 	return []byte(fmt.Sprintf("%%PDF-call-%d", call)), nil
 }
 
-func (*fakeRenderer) RenderSVG(context.Context, domain.RenderInput) ([]string, error) {
-	return nil, nil
+func (r *fakeRenderer) RenderSVG(ctx context.Context, in domain.RenderInput) ([]string, error) {
+	r.mu.Lock()
+	r.svgInputs = append(r.svgInputs, in)
+	svg := r.svg
+	r.mu.Unlock()
+	if svg != nil {
+		return svg(ctx, in)
+	}
+	return []string{"<svg>1</svg>", "<svg>2</svg>"}, nil
 }
 
 func (r *fakeRenderer) Toolchain(context.Context) (domain.Toolchain, error) {
