@@ -359,7 +359,7 @@ export function reviewRows(state: DraftState, profile: ProfileData): ReviewRow[]
 // The units a refused save named, comparing what the editor had loaded (the request's expected_*
 // values) with the profile read since.
 export function conflictRows(
-  body: SaveBody,
+  body: Pick<SaveBody, 'content'>,
   profile: ProfileData,
   fields: string[],
   label: (field: string) => string
@@ -444,7 +444,7 @@ export type Drop = {
 };
 
 export function droppedUnderSave(
-  body: SaveBody,
+  body: Pick<SaveBody, 'content'>,
   profile: ProfileData,
   label: (field: string) => string
 ): Drop[] {

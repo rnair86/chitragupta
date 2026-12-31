@@ -31,7 +31,12 @@ import {
   type Drop,
   type ReviewRow
 } from './profile-changes.ts';
-import { buildPreviewRequest, type PreviewResult } from './request-builder.ts';
+import {
+  buildPreviewRequest,
+  type PreviewBody,
+  type PreviewResult,
+  type SaveBody
+} from './request-builder.ts';
 import type { SaveController, SaveResult } from './save-controller.ts';
 import {
   compareReadyMessage,
@@ -358,12 +363,13 @@ export function createEditorController(deps: EditorControllerDeps) {
     }
   }
 
-  async function handleConflict(result: Extract<SaveResult, { kind: 'conflict' }>) {
-    const { fields, body } = result;
+  // Rereads the profile and lists what changed under a request that was refused for it. Returns
+  // the changed units by name, or null if the member was refused.
+  async function absorbConflict(fields: string[], body: Pick<SaveBody, 'content'>) {
     // Named before the reread, while the rows still show what was sent.
     const names = new SvelteMap(fields.map((f) => [f, describeUnit(f, body, rows)]));
     const profileRead = await reloadProfile();
-    if (profileRead === 'refused') return;
+    if (profileRead === 'refused') return null;
     const read = profileRead === 'read';
     if (read) {
       const nextConflicts = conflictRows(body, live, fields, (f) => names.get(f)!);
@@ -373,7 +379,18 @@ export function createEditorController(deps: EditorControllerDeps) {
       conflicts = nextConflicts;
       lost = nextLost;
     }
-    message = profileConflictMessage(read, [...names.values()]);
+    return { read, names: [...names.values()] };
+  }
+
+  async function handleConflict({ fields, body }: Extract<SaveResult, { kind: 'conflict' }>) {
+    const found = await absorbConflict(fields, body);
+    if (found) message = profileConflictMessage(found.read, found.names);
+  }
+
+  // The same for a refused preview, which saved nothing and so leaves the save notice alone.
+  async function previewConflict(fields: string[], body: PreviewBody): Promise<string[] | null> {
+    const found = await absorbConflict(fields, body);
+    return found?.read ? found.names : null;
   }
 
   function buildPreviewBody(opts?: { templateVersion?: number }): PreviewResult {
@@ -472,6 +489,7 @@ export function createEditorController(deps: EditorControllerDeps) {
     explain,
     readSaved,
     buildPreviewBody,
+    previewConflict,
     retryRead,
     createdId,
     leaveFor,

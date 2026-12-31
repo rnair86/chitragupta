@@ -447,7 +447,10 @@ export function afterSave(
 }
 
 // Names the unit a refused save points at, for example `content.sections[0].entries[1]`.
-export function describeUnit(field: string, body: SaveBody | null, rows: SectionRow[]): string {
+export function describeUnit(
+  field: string,
+  body: Pick<SaveBody, 'content'> | null,
+  rows: SectionRow[]): string {
   if (field === 'content.basics.contact') return 'Contact details';
   if (field === 'content.basics.introduction') return 'Introduction';
   const match = /^content\.sections\[(\d+)\](?:\.entries\[(\d+)\])?/.exec(field);
