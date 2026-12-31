@@ -87,12 +87,14 @@ export function createPreviewController(deps: PreviewControllerDeps) {
         held = true;
         const names = await deps.onSourceConflict(fields, sent).finally(() => (held = false));
         if (running !== call) return;
+        if (isRefused()) return show([]);
         // Taken as the draft's request without sending it: the member reviews, then retries.
         adopt(deps.build());
         problem = names
           ? { body: 'Your profile changed. Review these items, then retry.', items: names }
           : { body: 'Your profile changed and could not be reread. Retry to read it again.' };
-      } else if (error?.details?.[0]?.field !== 'draft_id') {
+      } else if (response.status !== 409 || error?.details?.[0]?.field !== 'draft_id') {
+        // A 409 on draft_id only says a newer preview replaced this one.
         problem = { body: problemText(response.status, error) };
       }
     } catch {

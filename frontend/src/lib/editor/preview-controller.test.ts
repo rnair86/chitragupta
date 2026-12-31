@@ -206,6 +206,14 @@ describe('scheduling', () => {
     expect(s.calls).toHaveLength(2);
   });
 
+  it('resends what is shown when undone while a newer request is out', async () => {
+    const s = await rendered();
+    await edit(s, 'AB');
+    await edit(s, 'A');
+
+    expect(s.calls.map((c) => c.body.title)).toEqual(['A', 'AB', 'A']);
+  });
+
   it('ignores the reply to an older request', async () => {
     const s = await rendered();
     await edit(s, 'AB');
@@ -294,6 +302,16 @@ describe('failures', () => {
     expect(s.onSourceConflict).not.toHaveBeenCalled();
   });
 
+  it('reports a draft id the server rejects as invalid', async () => {
+    const s = await rendered();
+    await edit(s, 'AB');
+    await s.calls[1].answer(
+      failure(400, 'invalid_input', [{ field: 'draft_id', message: 'is not valid' }])
+    );
+
+    expect(s.preview.problem).toEqual({ body: 'draft_id: is not valid' });
+  });
+
   it('rereads the profile on a source conflict and retries with what it read', async () => {
     let current = 'AB';
     const s = setup(() => body(current));
@@ -338,6 +356,19 @@ describe('failures', () => {
     expect(s.preview.problem).toEqual({
       body: 'Your profile changed and could not be reread. Retry to read it again.'
     });
+  });
+
+  it('empties itself when the member is refused while the profile is reread', async () => {
+    const s = await rendered();
+    s.onSourceConflict.mockImplementation(async () => {
+      account.refused = true;
+      return null;
+    });
+    await edit(s, 'AB');
+    await s.calls[1].answer(failure(409, 'conflict', [{ field: 'content.basics.contact' }]));
+
+    expect(s.preview.pages).toEqual([]);
+    expect(s.preview.problem).toBeNull();
   });
 
   it('empties itself when the member is refused', async () => {
