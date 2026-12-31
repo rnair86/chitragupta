@@ -288,7 +288,22 @@ Each compile has a timeout (`RENDER_TIMEOUT`) and runs under the worker limit (`
 
 Typst 0.15.1 honors the proxy variables: with a writable package cache, an `@preview` import connects to the configured proxy, fails and writes nothing (probe `TestPackageDownloadsGoToTheProxy`).
 
-**Admission control:** latest-wins preview cancellation applies within one `(user_id, draft_id)` only (cancelling an older queued or compiling request immediately to release its worker slot and returning `409 conflict` on `field: "draft_id"` if still connected; another tab's `draft_id` waits instead of being cancelled; when the older request is compiling and no render worker is free and the preview queue is full, the new request returns `503 busy` without cancelling the older request). Starting targets (finalized after Phase 11 measurement, §16): at most 2 active previews per user held from admission until the handler returns and its response buffer is released (with a 30-second response write deadline; a prior request already writing its response keeps its slot rather than being exempted from double-counting), waiting previews in a separate bounded queue of capacity `max(1, floor(RENDER_QUEUE / 2))` counted apart from exports (`RENDER_QUEUE`), and no separate preview rate limit unless measurement (including tight-loop `draft_id` churn) shows a need. Exports always dequeue ahead of waiting previews so queued previews never starve or cause `busy` on an export; full queues or per-user preview caps return `503 busy` with `Retry-After`. Exports use the per-user `RENDER_RATE` limiter (shared by `render_document` and the REST export), returning `429 rate_limited` with `Retry-After` when exceeded. An export checks the rate first, then looks for a stored artifact on a reader; a hit returns at once and never waits for the queue or a worker.
+**Admission control:** latest-wins preview cancellation applies within one `(user_id, draft_id)` only (cancelling an older queued or compiling request immediately to release its worker slot and returning `409 conflict` on `field: "draft_id"` if still connected; another tab's `draft_id` waits instead of being cancelled; when the older request is compiling and no render worker is free and the preview queue is full, the new request returns `503 busy` without cancelling the older request). Limits (confirmed by the Phase 11 measurement below): at most 2 active previews per user held from admission until the handler returns and its response buffer is released (with a 30-second response write deadline; a prior request already writing its response keeps its slot rather than being exempted from double-counting), waiting previews in a separate bounded queue of capacity `max(1, floor(RENDER_QUEUE / 2))` counted apart from exports (`RENDER_QUEUE`), and no separate preview rate limit. Exports always dequeue ahead of waiting previews so queued previews never starve or cause `busy` on an export; full queues or per-user preview caps return `503 busy` with `Retry-After`. Exports use the per-user `RENDER_RATE` limiter (shared by `render_document` and the REST export), returning `429 rate_limited` with `Retry-After` when exceeded. An export checks the rate first, then looks for a stored artifact on a reader; a hit returns at once and never waits for the queue or a worker.
+
+**Measured in Phase 11** (GitHub-hosted `ubuntu-24.04-arm` runner, no `-race`, default limits, fictional 3-page resume, [CI run 53007544594](https://github.com/rnair86/chitragupta/actions/runs/53007544594), PR #148). Each time covers one HTTP request from sending it to reading the whole response:
+
+| Load | Preview p50 / p95 / max | Export p50 / p95 / max |
+| --- | --- | --- |
+| Idle: 20 sequential previews after 1 warm-up | 113.6 / 116.8 / 117.4 ms | not measured |
+| Idle: 5 previews and 5 exports, one at a time | 111.6 / 113.8 / 113.8 ms | 107.4 / 109.9 / 109.9 ms |
+| Saturated: 3 other members with 2 previews each, both workers busy and 4 previews waiting | 330.7 / 441.7 / 445.2 ms (the saturating members) | 209.8 / 226.2 / 226.2 ms |
+| Churn: another member replacing 2 drafts with no pause over 6 connections (826 requests in 4.8 s, 533 compiles started) | 163.3 / 195.7 / 201.1 ms | 139.2 / 145.2 / 145.2 ms |
+
+* **Latency:** p95 is 116.8 ms against the 500 ms target.
+* **Export priority:** with 4 previews waiting, 4 of 5 exports started before all of them. One preview started just as the other export was joining the queue. No export was refused.
+* **Churn:** 824 of the 826 requests were superseded (`409`), and every request from the other member succeeded. A member's replacements reuse their own 2 slots, so no preview rate limit is added. The 6 connections match what a browser opens to one host.
+* **Write deadline:** the 3-page response is 1,277 KiB, so 30 seconds cuts off only readers slower than about 43 KiB/s.
+* **Clean-up:** no work folder or child process, zombies included, remained after any of the loads.
 
 In 1.x, Pandoc runs through the same helper with its own runtime cap (`+RTS -M<size> -RTS` plus `RLIMIT_DATA`, not `RLIMIT_AS`), `--sandbox`, and raw formats disabled.
 
@@ -522,7 +537,7 @@ Every key marked "env" is read from the environment on every start. "Constant" r
 | Render workers | 2 | `RENDER_WORKERS` (env) |
 | Render memory cap | 512 MB (calibrated in Phase 7) | `RENDER_MEM_MB` (env) |
 | Render timeout | `5s` | `RENDER_TIMEOUT` (env) |
-| Render queue | 8 (exports); waiting previews use a separate queue of `max(1, floor(RENDER_QUEUE / 2))`, a cap of 2 active previews per user held through response write, and a 30 s preview write deadline (Phase 11 starting targets) | `RENDER_QUEUE` (env) |
+| Render queue | 8 (exports); waiting previews use a separate queue of `max(1, floor(RENDER_QUEUE / 2))`, a cap of 2 active previews per user held through response write, and a 30 s preview write deadline (measured in Phase 11, §7.3) | `RENDER_QUEUE` (env) |
 | Export rate (`render_document` and REST export) | 30 per minute per user | `RENDER_RATE` (env) |
 | MCP write rate (`save_resume` and later write tools) | 60 per minute per user | `WRITE_RATE` (env) |
 | Render output cap | 20 MB | constant |
@@ -577,7 +592,7 @@ One gate, run on every push and pull request to `main`, on GitHub-hosted runners
 * Generated files: regenerate the OpenAPI spec and TypeScript types; fail on any diff in those paths.
 * CSP: a Go test asserts that the CSP header lists exactly the hashes of the inline scripts in the embedded `index.html`, and that the page has no other inline script or event-handler attribute. CI runs it after `pnpm build` with `CHITRAGUPTA_REQUIRE_WEB_DIST=1`, which fails if the embedded page is still the committed placeholder.
 * Migrations: upgrade every fixture database (`backend/testdata/fixtures/vX.Y.Z.db`, from v1.0.0 on) with the current binary and check row counts, snapshot upgrades and a completed rebuild.
-* Images: build natively on `ubuntu-24.04` (x64) and `ubuntu-24.04-arm`, boot each, and run the smoke test (no push). The arm64 job also reruns the Typst-dependent tests with `-race`, so render limits are tested on both architectures, and (from Phase 11) runs the preview timing benchmark in its own step without `-race` (p95 < 500 ms across 20 sequential runs after 1 warm-up on a fictional 3-page resume with default `RENDER_WORKERS`).
+* Images: build natively on `ubuntu-24.04` (x64) and `ubuntu-24.04-arm`, boot each, and run the smoke test (no push). The arm64 job also reruns the Typst-dependent tests with `-race`, so render limits are tested on both architectures, and (from Phase 11) runs the preview timing benchmark in its own step without `-race` (p95 < 500 ms across 20 sequential runs after 1 warm-up on a fictional 3-page resume with default `RENDER_WORKERS`), followed by a contention and `draft_id` churn step that checks export priority and clean-up. Both tests skip unless `CHITRAGUPTA_PREVIEW_BENCH=1`.
 * End-to-end: in sharded jobs after the image job (1 Chromium shard and 3 WebKit shards, each loading the built amd64 image artifact), Playwright runs `frontend/e2e` against the built container (its global setup starts the image named by `E2E_IMAGE`, or the local binary outside CI, seeds the fixtures, and exposes reusable demo and admin sessions), reached through a non-localhost hostname so plain-HTTP behavior is real, with retries and traces on failure.
 * Web UX checks: as each walking-skeleton screen ships, use Playwright at a mobile viewport to verify at least 44 × 44 CSS px hit areas for its interactive controls (§3.6). On the built SPA served over plain HTTP, fail if the screen requests UI assets from another origin or emits a CSP violation. Verify credential selection and manual copying in real iOS Safari.
 * sqlite-vec contract tests and `vectorstoretest` on both architectures.
@@ -716,7 +731,6 @@ Resolve each item by the listed phase. Run probes before the decisions they info
 
 | Item | Phase |
 | --- | --- |
-| Finalize Phase 11 preview admission targets (per-user cap of 2, preview queue `max(1, floor(RENDER_QUEUE / 2))`, 30-second response write deadline, and whether tight-loop `draft_id` churn requires a preview rate limit) after Phase 11 measurement | Phase 11 |
 | Verify `include_file` response sizes in additional MCP clients over public HTTPS or with Gemini CLI. Claude Desktop passed in Phase 7 (§12.4). CHIT-39 deferred broader testing until production readiness. | Phase 17 |
 | Cover-letter front-matter format (JSON or `key: value` lines) | Phase 12 |
 | Ollama metadata source for the model digest (`/api/show` or `/api/tags`) | Phase 15 |

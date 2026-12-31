@@ -527,13 +527,13 @@ func (b *previewBench) measureSaturation(t *testing.T, exporter benchMember, doc
 	logLatency(t, "saturating previews", previews)
 	t.Logf("saturating preview answers by status: %v", statuses)
 	t.Logf("previews waiting when each export was sent: %v; previews started before it: %v", waiting, overtaken)
-	if slices.Sort(waiting); waiting[len(waiting)/2] < 2 {
+	if slices.Sort(waiting); waiting[len(waiting)/2] <= workers {
 		t.Errorf("previews waiting = %v, too few to show that exports overtake them", waiting)
 	}
-	// A preview can take a worker in the instant before the export queues. First come, first served
-	// would let every waiting preview start first.
-	if len(overtaken) != len(documents) || slices.Max(overtaken) > 1 {
-		t.Errorf("previews started before each of %d exports = %v, want at most 1", len(documents), overtaken)
+	// Each worker can pass to a preview in the instant before the export queues. First come, first
+	// served would let every waiting preview start first.
+	if len(overtaken) != len(documents) || slices.Max(overtaken) > workers {
+		t.Errorf("previews started before each of %d exports = %v, want at most %d", len(documents), overtaken, workers)
 	}
 	for status := range statuses {
 		if status != http.StatusOK && status != http.StatusServiceUnavailable {
