@@ -1,6 +1,6 @@
-// Builds the body of a browser create, copy or append (rest-routes.md 10.3 and 10.5). Every
-// expected_* value is the live profile the editor has loaded, which the server compares before it
-// freezes anything.
+// Builds the body of a browser create, copy or append (rest-routes.md 10.3 and 10.5) and of a
+// preview of the same draft (11.1). Every expected_* value is the live profile the editor has
+// loaded, which the server compares before it freezes anything.
 import type { ProfileBasics, ProfileData, ProfileEntry } from '#lib/api/client.ts';
 import {
   baseEntry,
@@ -12,12 +12,14 @@ import {
   liveEntry,
   liveSection,
   titleNeedsRefresh,
+  type PartialTheme,
   type DisplayStyle,
   type DraftEntry,
   type DraftState,
   type Highlight,
   type Operation
 } from './draft-state.ts';
+import { canonical } from '../history/diff.ts';
 import { contactOf, resolveIntroduction, type Introduction } from './profile-changes.ts';
 
 export type EntryRequest = {
@@ -63,8 +65,27 @@ export type SaveBody = {
   company: string;
   role: string;
   jd_text?: string;
+  template_version?: number;
+  theme_overrides?: PartialTheme;
   content: DraftContent;
 };
+
+export type PreviewBody = {
+  draft_id: string;
+  document_id?: string;
+  base_version?: number;
+  title: string;
+  company: string;
+  role: string;
+  template_version?: number;
+  theme_overrides?: PartialTheme;
+  content: DraftContent;
+};
+
+export type PreviewResult =
+  | { ok: true; body: PreviewBody }
+  | { ok: false; reason: 'untitled' }
+  | { ok: false; reason: 'missing'; missing: string[] };
 
 export type SaveRequest = {
   operation: Operation;
@@ -121,12 +142,11 @@ function entryRequest(
   return out;
 }
 
-export function buildSaveRequest(
+function draftContent(
   state: DraftState,
-  profile: ProfileData,
-  requestKey: string
-): BuildResult {
-  const { draft, operation } = state;
+  profile: ProfileData
+): { content: DraftContent; missing: string[] } {
+  const { draft } = state;
   const missing: string[] = [];
 
   const basics: DraftContent['basics'] = {
@@ -167,6 +187,30 @@ export function buildSaveRequest(
       return out;
     });
 
+  return { content: { basics, sections }, missing };
+}
+
+// What the draft changes about the look. Left out, the server keeps what the base revision has, so
+// a preview renders what the save would. A new resume has no version to name (11.3).
+function themeFields(state: DraftState): Pick<SaveBody, 'template_version' | 'theme_overrides'> {
+  const { draft, saved, operation } = state;
+  const { templateVersion, themeOverrides } = draft;
+  return {
+    ...(operation !== 'create' &&
+      templateVersion !== saved.templateVersion && { template_version: templateVersion }),
+    ...(canonical(themeOverrides) !== canonical(saved.themeOverrides) && {
+      theme_overrides: themeOverrides
+    })
+  };
+}
+
+export function buildSaveRequest(
+  state: DraftState,
+  profile: ProfileData,
+  requestKey: string
+): BuildResult {
+  const { draft, operation } = state;
+  const { content, missing } = draftContent(state, profile);
   if (missing.length > 0) return { ok: false, missing };
 
   const { title, company, role, jdText } = draft.metadata;
@@ -182,7 +226,8 @@ export function buildSaveRequest(
     company,
     role,
     ...(sendJd && { jd_text: jdText }),
-    content: { basics, sections }
+    ...themeFields(state),
+    content
   };
   return {
     ok: true,
@@ -190,5 +235,34 @@ export function buildSaveRequest(
     documentId: state.documentId ?? state.sourceDocumentId,
     body,
     unsavedJdText: stale && jdChanged
+  };
+}
+
+// `templateVersion` previews another version without changing the draft.
+export function buildPreviewRequest(
+  state: DraftState,
+  profile: ProfileData,
+  draftId: string,
+  opts: { templateVersion?: number } = {}
+): PreviewResult {
+  const { title, company, role } = state.draft.metadata;
+  if (title.trim() === '') return { ok: false, reason: 'untitled' };
+  const { content, missing } = draftContent(state, profile);
+  if (missing.length > 0) return { ok: false, reason: 'missing', missing };
+
+  const documentId = state.documentId ?? state.sourceDocumentId;
+  return {
+    ok: true,
+    body: {
+      draft_id: draftId,
+      ...(documentId !== null && { document_id: documentId, base_version: state.baseVersion! }),
+      title,
+      company,
+      role,
+      ...themeFields(state),
+      ...(documentId !== null &&
+        opts.templateVersion !== undefined && { template_version: opts.templateVersion }),
+      content
+    }
   };
 }

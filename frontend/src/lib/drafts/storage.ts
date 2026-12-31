@@ -7,7 +7,9 @@ import { canonical } from '../history/diff.ts';
 
 export type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 
-export type StoredContent = Omit<Draft, 'metadata'>;
+// Drafts stored before theme editing hold neither theme key.
+export type StoredContent = Omit<Draft, 'metadata' | 'themeOverrides'> &
+  Partial<Pick<Draft, 'themeOverrides'>>;
 
 export type PendingRequest = {
   operation: Operation;
@@ -26,6 +28,12 @@ export type DraftSource = {
   base_version: number | null;
   expected_version: number | null;
 };
+
+// The stored draft over the one just opened. A key it does not hold was never edited, so it keeps
+// the opened revision's value: `{}` there would read as the member clearing the theme.
+export function restoreDraft(opened: Draft, content: StoredContent, metadata: Metadata): Draft {
+  return { ...opened, ...content, metadata };
+}
 
 // The original as it was at Open. updated_at moves on every write by its tab, so a save started
 // there since shows even after it has settled and left no pending_request.

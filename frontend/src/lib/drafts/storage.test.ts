@@ -10,6 +10,7 @@ import {
   newDraft,
   openDraft,
   randomId,
+  restoreDraft,
   resumeUnconfirmed,
   scanDrafts,
   signOutKey,
@@ -601,5 +602,40 @@ describe('recovering over another tab', () => {
     };
     expect(resumeUnconfirmed(tabA, 'doc', 1)).toEqual({ session: null, moved: true });
     expect(keys(tabA)).toEqual([key]);
+  });
+});
+
+describe('theme overrides and template version', () => {
+  const opened = {
+    metadata,
+    ...content,
+    themeOverrides: { colors: { accent: '#1e3a5f' } },
+    templateVersion: 1
+  };
+
+  it('round-trips both through a reload', () => {
+    const { tabA, tabB, session } = setup();
+    const themed = { ...content, themeOverrides: {}, templateVersion: 2 };
+    session.edit({ metadata, content: themed });
+
+    const reopened = openDraft(tabB, keys(tabA)[0].slice(draftPrefix('u1').length))!;
+
+    expect(restoreDraft(opened, reopened.record!.content, metadata)).toEqual({
+      metadata,
+      ...themed
+    });
+  });
+
+  it('keeps the opened values for a draft stored without them', () => {
+    const { tabA, tabB, session } = setup();
+    session.edit({ metadata, content });
+    const reopened = openDraft(tabB, keys(tabA)[0].slice(draftPrefix('u1').length))!;
+    const fresh = { metadata, ...content, themeOverrides: {} };
+
+    const onFresh = restoreDraft(fresh, reopened.record!.content, metadata);
+
+    expect(onFresh.themeOverrides).toEqual({});
+    expect(onFresh.templateVersion).toBeUndefined();
+    expect(restoreDraft(opened, reopened.record!.content, metadata)).toEqual(opened);
   });
 });
