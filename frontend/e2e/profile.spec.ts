@@ -4,8 +4,10 @@ import {
   adminUsername,
   attachBrowserGuards,
   enrollActiveMember,
+  expectBrandLogo,
   getBaseURL,
   signIn,
+  useDemoSession,
   waitForTransitions,
   memberHeaders
 } from './helpers.ts';
@@ -21,14 +23,13 @@ test('seeded member preserves a stale draft until reload in two tabs', async ({
     testInfo.project.name !== 'chromium',
     'One shared seeded account is used across browser projects'
   );
-  const password = process.env.E2E_SEED_PASSWORD;
-  if (!password) throw new Error('Missing seeded test credential');
   const baseURL = getBaseURL();
   const savedName = `Alex Saved ${testInfo.retry}`;
   const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
     allowedConsoleErrors: [/status of 401/, /status of 409/]
   });
-  await signIn(page, baseURL, 'demo', password);
+  await useDemoSession(page, baseURL);
+  await page.goto(`${baseURL}/profile`);
   await expect(page.getByTestId('profile-basics')).toBeVisible();
   const other = await context.newPage();
   const otherGuards = await attachBrowserGuards(other, new URL(baseURL).origin, {
@@ -75,6 +76,7 @@ test('member opens Master Profile with Basics and ten default sections in order;
   const member = uniqueName(testInfo.project.name);
 
   await enrollActiveMember(page, baseURL, member, 'profile-member-pass-1');
+  await expectBrandLogo(page);
 
   await expect(page.getByRole('link', { name: 'Profile' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0);

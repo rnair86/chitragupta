@@ -1,6 +1,13 @@
-import { type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { type APIRequestContext, type Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { attachBrowserGuards, enrollActiveMember, getBaseURL, memberHeaders } from './helpers.ts';
+import {
+  attachBrowserGuards,
+  enrollActiveMember,
+  enrollActiveMemberViaApi,
+  getBaseURL,
+  memberHeaders,
+  signInByApi
+} from './helpers.ts';
 
 const NOTICE = 'The active account could not be confirmed. Reload and try again.';
 const uniqueName = (prefix: string, projectName: string) =>
@@ -42,39 +49,21 @@ async function saveBasics(page: Page, baseURL: string, name: string): Promise<vo
   expect(response.status()).toBe(200);
 }
 
-async function signInByApi(
-  page: Page,
-  baseURL: string,
-  username: string,
-  password: string
-): Promise<void> {
-  const response = await page.request.post(`${baseURL}/api/v1/auth/login`, {
-    data: { username, password }
-  });
-  expect(response.status()).toBe(200);
-}
-
-// Enrolls an active member in a throwaway browser context so the caller's cookie jar is untouched.
-async function enrollOtherMember(browser: Browser, baseURL: string, projectName: string) {
+// Enrolls an active member over HTTP so the caller's cookie jar is untouched.
+async function enrollOtherMember(baseURL: string, projectName: string) {
   const username = uniqueName('bob', projectName);
   const password = 'bob-account-pass-1';
-  const context = await browser.newContext();
-  try {
-    await enrollActiveMember(await context.newPage(), baseURL, username, password);
-  } finally {
-    await context.close();
-  }
+  await enrollActiveMemberViaApi(baseURL, username, password);
   return { username, password };
 }
 
 test('a tab left on one member cannot write after another member signs in', async ({
   page,
-  context,
-  browser
+  context
 }, testInfo) => {
   const baseURL = getBaseURL();
   const guards = await attachBrowserGuards(page, new URL(baseURL).origin, allowed);
-  const bob = await enrollOtherMember(browser, baseURL, testInfo.project.name);
+  const bob = await enrollOtherMember(baseURL, testInfo.project.name);
   const maya = uniqueName('maya', testInfo.project.name);
   const mayaPassword = 'maya-account-pass-1';
   await enrollActiveMember(page, baseURL, maya, mayaPassword);
@@ -104,14 +93,13 @@ test('a tab left on one member cannot write after another member signs in', asyn
 
 test('a profile load held across an account switch is refused and shows nothing of the other member', async ({
   page,
-  context,
-  browser
+  context
 }, testInfo) => {
   const baseURL = getBaseURL();
   const guards = await attachBrowserGuards(page, new URL(baseURL).origin, allowed);
-  const bob = await enrollOtherMember(browser, baseURL, testInfo.project.name);
+  const bob = await enrollOtherMember(baseURL, testInfo.project.name);
   const maya = uniqueName('maya', testInfo.project.name);
-  await enrollActiveMember(page, baseURL, maya, 'maya-account-pass-2');
+  await enrollActiveMember(page, baseURL, maya, 'maya-account-pass-2', { navigate: false });
 
   // Hold Maya's /auth/me response after the server answered it as Maya.
   let meAnswered = () => {};
@@ -152,7 +140,7 @@ test('the server refuses a request that does not name the signed-in member', asy
 }, testInfo) => {
   const baseURL = getBaseURL();
   const maya = uniqueName('maya', testInfo.project.name);
-  await enrollActiveMember(page, baseURL, maya, 'maya-account-pass-3');
+  await enrollActiveMember(page, baseURL, maya, 'maya-account-pass-3', { navigate: false });
   const api = `${baseURL}/api/v1`;
   const headers = await memberHeaders(page);
 
@@ -365,14 +353,13 @@ async function stopReload(page: Page) {
 for (const target of ['document', 'new'] as const) {
   test(`editor load on /documents/${target === 'new' ? 'new' : '{id}'} held across an account switch leaks no marker text`, async ({
     page,
-    context,
-    browser
+    context
   }, testInfo) => {
     const baseURL = getBaseURL();
     const guards = await attachBrowserGuards(page, new URL(baseURL).origin, allowed);
-    const bob = await enrollOtherMember(browser, baseURL, testInfo.project.name);
+    const bob = await enrollOtherMember(baseURL, testInfo.project.name);
     const maya = uniqueName('maya', testInfo.project.name);
-    await enrollActiveMember(page, baseURL, maya, 'maya-editor-load-1');
+    await enrollActiveMember(page, baseURL, maya, 'maya-editor-load-1', { navigate: false });
     const mayaDocId = await seedMemberResume(page, baseURL, 'Maya Load', 'Maya Resume');
 
     let meAnswered = () => {};
@@ -430,15 +417,14 @@ for (const target of ['document', 'new'] as const) {
 for (const action of ['create', 'save', 'restore', 'export'] as const) {
   test(`stale-tab editor ${action} is refused after another member signs in and writes nothing`, async ({
     page,
-    context,
-    browser
+    context
   }, testInfo) => {
     const baseURL = getBaseURL();
     const guards = await attachBrowserGuards(page, new URL(baseURL).origin, allowedWith404);
-    const bob = await enrollOtherMember(browser, baseURL, testInfo.project.name);
+    const bob = await enrollOtherMember(baseURL, testInfo.project.name);
     const maya = uniqueName('maya', testInfo.project.name);
     const mayaPassword = 'maya-editor-write-1';
-    await enrollActiveMember(page, baseURL, maya, mayaPassword);
+    await enrollActiveMember(page, baseURL, maya, mayaPassword, { navigate: false });
     const mayaDocId = await seedMemberResume(
       page,
       baseURL,

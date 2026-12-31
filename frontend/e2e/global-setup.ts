@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { seedResume } from './seed-resume.ts';
+import { loginSession, seedResume } from './seed-resume.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(__dirname, '..');
@@ -213,11 +213,19 @@ function cleanupDocker(containerName: string, volumeName: string): void {
   }
 }
 
-// Workers inherit the environment, which is how the specs learn what was saved.
-async function exposeSeededResume(baseURL: string): Promise<void> {
+// Workers inherit the environment, which is how the specs learn what was saved and reuse auth.
+async function exposeSeededFixtures(baseURL: string): Promise<void> {
   const password = process.env.E2E_SEED_PASSWORD;
   if (!password) throw new Error('seed printed no password');
-  process.env.E2E_RESUME = JSON.stringify(await seedResume(baseURL, password));
+  const adminUsername = process.env.ADMIN_USERNAME || 'e2eadmin';
+  const adminPassword = process.env.ADMIN_PASSWORD || 'e2e-test-password-123';
+  const [{ resume, demoSession }, adminSession] = await Promise.all([
+    seedResume(baseURL, password),
+    loginSession(baseURL, adminUsername, adminPassword)
+  ]);
+  process.env.E2E_RESUME = JSON.stringify(resume);
+  process.env.E2E_DEMO_SESSION = JSON.stringify(demoSession);
+  process.env.E2E_ADMIN_SESSION = JSON.stringify(adminSession);
 }
 
 export default async function globalSetup(): Promise<() => Promise<void>> {
@@ -292,7 +300,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
           stdio: ['ignore', 'pipe', 'pipe']
         }
       ).trim();
-      await exposeSeededResume(baseURL);
+      await exposeSeededFixtures(baseURL);
     } catch (err) {
       saveDockerLogs(containerName, serverLogPath);
       try {
@@ -413,7 +421,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe']
       }).trim();
-      await exposeSeededResume(baseURL);
+      await exposeSeededFixtures(baseURL);
     } catch (err) {
       throw new Error(`${String(err)}\nServer output:\n${outputTail}`, { cause: err });
     }

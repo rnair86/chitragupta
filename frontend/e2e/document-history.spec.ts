@@ -2,12 +2,14 @@ import { type Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { readFile } from 'node:fs/promises';
 import {
-  adminPassword,
   adminUsername,
   attachBrowserGuards,
   getBaseURL,
   memberHeaders,
   signIn,
+  signInByApi,
+  useAdminSession,
+  useDemoSession,
   waitForTransitions
 } from './helpers.ts';
 import type { SeededResume } from './seed-resume.ts';
@@ -65,14 +67,21 @@ async function append(page: Page, id: string, title: string, dropLastSection = f
 }
 
 // Saves are permanent, so each test works on its own two-revision copy of the seeded resume.
-async function openTwoRevisions(page: Page, title: string): Promise<string> {
-  const password = process.env.E2E_SEED_PASSWORD;
-  if (!password) throw new Error('Missing seeded test credential');
+async function openTwoRevisions(
+  page: Page,
+  title: string,
+  options: { isolatedSession?: boolean } = {}
+): Promise<string> {
   const baseURL = getBaseURL();
   const seeded = JSON.parse(process.env.E2E_RESUME!) as SeededResume;
 
-  await signIn(page, baseURL, 'demo', password);
-  await expect(page).toHaveURL(`${baseURL}/profile`);
+  if (options.isolatedSession) {
+    const password = process.env.E2E_SEED_PASSWORD;
+    if (!password) throw new Error('Missing seeded test credential');
+    await signInByApi(page, baseURL, 'demo', password);
+  } else {
+    await useDemoSession(page, baseURL);
+  }
   const source = await read(page, seeded.id);
   const response = await page.request.post(`${baseURL}/api/v1/documents/${seeded.id}/copy`, {
     headers: await memberHeaders(page),
@@ -267,7 +276,7 @@ test('an untouched editor leaves without asking', async ({ page }) => {
 });
 
 test('signing out with unsaved edits asks once and leaves', async ({ page }) => {
-  await openTwoRevisions(page, `Sign out ${test.info().project.name}`);
+  await openTwoRevisions(page, `Sign out ${test.info().project.name}`, { isolatedSession: true });
   const nativeDialogs: string[] = [];
   page.on('dialog', (dialog) => {
     nativeDialogs.push(dialog.message());
@@ -413,11 +422,9 @@ test('a PDF export with unsaved edits downloads and keeps the page', async ({ pa
 });
 
 // Another tab signs in or out: the same cookie jar, and this page is told nothing.
-async function signInElsewhere(page: Page, username: string, password: string) {
-  const response = await page.request.post(`${getBaseURL()}/api/v1/auth/login`, {
-    data: { username, password }
-  });
-  expect(response.status()).toBe(200);
+async function switchSessionElsewhere(page: Page, account: 'admin' | 'demo') {
+  if (account === 'admin') await useAdminSession(page);
+  else await useDemoSession(page);
 }
 
 // Answers the reload a refusal starts with nothing, so the emptied page stays up to be looked at.
@@ -488,7 +495,7 @@ for (const who of ['another account', 'an ended session']) {
       const reload = await stopReload(page);
       const asked = recordDialogs(page);
 
-      if (who === 'another account') await signInElsewhere(page, adminUsername, adminPassword);
+      if (who === 'another account') await switchSessionElsewhere(page, 'admin');
       else await page.context().clearCookies();
       if (from === 'compare') await page.getByTestId('document-compare-open').click();
       else if (from === 'restore') await page.getByTestId('document-restore-confirm').click();
@@ -519,14 +526,13 @@ for (const who of ['another account', 'an ended session']) {
       if (from === 'save') {
         expect(after.map((draft) => draft.pending)).toContain('Private title');
       }
-      await signInElsewhere(page, 'demo', process.env.E2E_SEED_PASSWORD!);
+      await switchSessionElsewhere(page, 'demo');
       expect((await read(page, id)).revisions).toHaveLength(2);
     });
   }
 
   test(`${who} at a new resume keeps its unanswered save for the member`, async ({ page }) => {
-    await signIn(page, getBaseURL(), 'demo', process.env.E2E_SEED_PASSWORD!);
-    await expect(page).toHaveURL(`${getBaseURL()}/profile`);
+    await useDemoSession(page);
     await page.goto(`${getBaseURL()}/documents`);
     await page.getByRole('link', { name: 'New Resume' }).click();
     const editor = page.getByTestId('resume-editor');
@@ -534,7 +540,7 @@ for (const who of ['another account', 'an ended session']) {
     await editor.getByLabel('Title', { exact: true }).first().fill(title);
     const reload = await stopReload(page);
 
-    if (who === 'another account') await signInElsewhere(page, adminUsername, adminPassword);
+    if (who === 'another account') await switchSessionElsewhere(page, 'admin');
     else await page.context().clearCookies();
     await editor.getByRole('button', { name: 'Save', exact: true }).click();
     await expectNothingLeft(page, [title, 'Alex Morgan']);
@@ -545,7 +551,7 @@ for (const who of ['another account', 'an ended session']) {
     );
     expect((await storedDrafts(page)).map((draft) => draft.pending)).toContain(title);
 
-    await signInElsewhere(page, 'demo', process.env.E2E_SEED_PASSWORD!);
+    await switchSessionElsewhere(page, 'demo');
     await page.goto(`${getBaseURL()}/documents/new`);
     await expect(editor.getByTestId('save-notice')).toContainText(
       'An earlier save was not confirmed'
@@ -608,7 +614,7 @@ for (const [status, who] of [
     await expect(page.getByTestId('document-restore')).toBeVisible();
     const reload = await stopReload(page);
 
-    if (status === 409) await signInElsewhere(page, adminUsername, adminPassword);
+    if (status === 409) await switchSessionElsewhere(page, 'admin');
     else await page.context().clearCookies();
     answer();
 
@@ -655,7 +661,7 @@ for (const [status, who] of [
     await expect(page.getByTestId('document-restore-dialog')).toHaveCount(0);
     const reload = await stopReload(page);
 
-    if (status === 409) await signInElsewhere(page, adminUsername, adminPassword);
+    if (status === 409) await switchSessionElsewhere(page, 'admin');
     else await page.context().clearCookies();
     answer();
 

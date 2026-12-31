@@ -1,6 +1,6 @@
 import { type Locator, type Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { attachBrowserGuards, getBaseURL, memberHeaders, signIn } from './helpers.ts';
+import { attachBrowserGuards, getBaseURL, memberHeaders, useDemoSession } from './helpers.ts';
 import type { SeededResume } from './seed-resume.ts';
 
 // The signed-out check before sign in and a save against a newer revision are logged by the browser.
@@ -50,10 +50,7 @@ async function expectHitArea(target: Locator) {
 }
 
 async function signInMember(page: Page) {
-  const password = process.env.E2E_SEED_PASSWORD;
-  if (!password) throw new Error('Missing seeded test credential');
-  await signIn(page, getBaseURL(), 'demo', password);
-  await expect(page).toHaveURL(`${getBaseURL()}/profile`);
+  await useDemoSession(page);
 }
 
 async function read(page: Page, id: string): Promise<SavedView> {
