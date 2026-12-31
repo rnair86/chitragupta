@@ -48,7 +48,7 @@
   import TemplateUpdateDialog from './TemplateUpdateDialog.svelte';
   import ThemePanel from './ThemePanel.svelte';
   import type { PreviewResult } from './request-builder.ts';
-  import { BUILTIN_DEFAULT_THEME, draftTheme, hasOverrides, type Font } from './theme.ts';
+  import { BUILTIN_DEFAULT_THEME, draftTheme, type Font } from './theme.ts';
 
   let {
     view = null,
@@ -198,13 +198,25 @@
     onReload: () => onReload()
   });
 
+  let comparing = $state(false);
+  let pendingTemplateTheme = $state.raw<{ version: number; theme: Theme } | null>(null);
   const preview = createPreviewController({
     client,
     build: () => editor.buildPreviewBody(),
-    onSourceConflict: (fields, body) => editor.previewConflict(fields, body)
+    onSourceConflict: (fields, body) => editor.previewConflict(fields, body),
+    onAnswer: (answer) => {
+      // A restored draft or an opted-in draft previews the selected version's actual defaults.
+      if (
+        answer.templateVersion === selectedTemplateVersion &&
+        selectedTemplateVersion > savedTemplateVersion
+      ) {
+        pendingTemplateTheme = {
+          version: answer.templateVersion,
+          theme: answer.templateDefaultTheme
+        };
+      }
+    }
   });
-  let comparing = $state(false);
-  let pendingTemplateTheme = $state.raw<{ version: number; theme: Theme } | null>(null);
   const previewRequest = $derived(editor.buildPreviewBody());
   $effect(() => {
     const request = previewRequest;
@@ -288,11 +300,9 @@
   }
 
   // Applies an explicit template opt-in from the comparison (or the detail page) to the draft.
-  export function applyTemplateUpdate(version: number, theme: Theme | null = null) {
+  export function applyTemplateUpdate(version: number, defaults: Theme | null = null) {
     editor.change({ type: 'templateVersion', version });
-    if (theme && !hasOverrides(editor.draft.draft.themeOverrides)) {
-      pendingTemplateTheme = { version, theme };
-    }
+    if (defaults) pendingTemplateTheme = { version, theme: defaults };
   }
 
   function buildTemplatePreview(
@@ -307,9 +317,9 @@
     comparing = true;
   }
 
-  function confirmTemplateUpdate(version: number, theme: Theme) {
+  function confirmTemplateUpdate(version: number, defaults: Theme) {
     comparing = false;
-    applyTemplateUpdate(version, theme);
+    applyTemplateUpdate(version, defaults);
   }
 
   onMount(() => {

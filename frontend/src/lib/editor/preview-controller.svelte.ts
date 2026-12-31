@@ -2,7 +2,8 @@
 // blob URLs. It keeps the last good pages whatever goes wrong after them.
 import type { ApiClient, ApiError } from '#lib/api/client.ts';
 import { isRefused } from '#lib/api/refused.svelte.ts';
-import type { paths } from '#lib/api/schema.d.ts';
+import type { components, paths } from '#lib/api/schema.d.ts';
+import type { Theme } from './draft-state.ts';
 import { isSourceConflict } from './editor-view.ts';
 import type { PreviewBody, PreviewResult } from './request-builder.ts';
 
@@ -13,6 +14,11 @@ type ApiPreviewBody =
 
 export type PreviewProblem = { body: string; items?: string[] };
 export type PreviewBlock = Extract<PreviewResult, { ok: false }>['reason'];
+export type PreviewAnswer = {
+  theme: Theme;
+  templateDefaultTheme: Theme;
+  templateVersion: number;
+};
 
 export type PreviewControllerDeps = {
   // Must come from createMemberClient for the draft's owner; it acts on a refusal.
@@ -20,15 +26,33 @@ export type PreviewControllerDeps = {
   build: () => PreviewResult;
   // Rereads the profile and names what changed. Null if it could not be read.
   onSourceConflict: (fields: string[], body: PreviewBody) => Promise<string[] | null>;
+  // The resolved and default themes of a successful preview, when the server sent them.
+  onAnswer?: (answer: PreviewAnswer) => void;
 };
 
-function problemText(status: number, error: ApiError | undefined): string {
+export function previewProblemText(status: number, error: ApiError | undefined): string {
   if (status === 503) return 'The preview is busy. Retry shortly.';
   const detail = error?.details?.[0];
+  if (status === 409 && detail?.field === 'draft_id') {
+    return 'The preview was replaced by a newer request. Retry.';
+  }
   if (status === 400 && detail?.field && detail.message) {
     return `${detail.field}: ${detail.message}`;
   }
   return error?.message || `The server could not make a preview (HTTP ${status}).`;
+}
+
+export function themeFromResolved(shape: components['schemas']['ResolvedThemeShape']): Theme {
+  return {
+    theme_version: 1,
+    page: {
+      paper: shape.page.paper,
+      margins_mm: { ...shape.page.margins_mm }
+    },
+    fonts: { ...shape.fonts },
+    colors: { ...shape.colors },
+    layout: { ...shape.layout }
+  };
 }
 
 export function createPreviewController(deps: PreviewControllerDeps) {
@@ -82,6 +106,13 @@ export function createPreviewController(deps: PreviewControllerDeps) {
         show(data.pages ?? []);
         shownKey = sentKey;
         problem = null;
+        if (deps.onAnswer && data.theme && data.template_default_theme && data.template) {
+          deps.onAnswer({
+            theme: themeFromResolved(data.theme),
+            templateDefaultTheme: themeFromResolved(data.template_default_theme),
+            templateVersion: data.template.version
+          });
+        }
       } else if (isSourceConflict(response.status, error)) {
         const fields = error!.details!.flatMap((d) => d.field ?? []);
         held = true;
@@ -95,7 +126,7 @@ export function createPreviewController(deps: PreviewControllerDeps) {
           : { body: 'Your profile changed and could not be reread. Retry to read it again.' };
       } else if (response.status !== 409 || error?.details?.[0]?.field !== 'draft_id') {
         // A 409 on draft_id only says a newer preview replaced this one.
-        problem = { body: problemText(response.status, error) };
+        problem = { body: previewProblemText(response.status, error) };
       }
     } catch {
       if (running !== call) return;

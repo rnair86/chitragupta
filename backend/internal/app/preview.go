@@ -12,20 +12,23 @@ import (
 )
 
 // PreviewResult is the POST /documents/preview answer (rest-routes.md section 11.1). Pages holds
-// one SVG document per page.
+// one SVG document per page. TemplateDefaultTheme is the selected template version's default
+// theme without the document's overrides.
 type PreviewResult struct {
-	Pages     []string
-	PageCount int
-	Theme     json.RawMessage
-	Template  domain.TemplateRef
+	Pages                []string
+	PageCount            int
+	Theme                json.RawMessage
+	TemplateDefaultTheme json.RawMessage
+	Template             domain.TemplateRef
 }
 
 // previewSource is what one read snapshot resolves a preview draft to.
 type previewSource struct {
-	content  domain.ResumeContent
-	theme    string
-	source   string
-	template domain.TemplateRef
+	content      domain.ResumeContent
+	theme        string
+	defaultTheme string
+	source       string
+	template     domain.TemplateRef
 }
 
 // PreviewResume compiles an unsaved browser draft to SVG pages without writing anything. On
@@ -72,7 +75,10 @@ func (a *App) PreviewResume(ctx context.Context, userID, requestID string, body 
 		lease.Done()
 		return none, nil, fmt.Errorf("previewing: %w", err)
 	}
-	return PreviewResult{Pages: pages, PageCount: len(pages), Theme: json.RawMessage(src.theme), Template: src.template},
+	return PreviewResult{
+			Pages: pages, PageCount: len(pages), Theme: json.RawMessage(src.theme),
+			TemplateDefaultTheme: json.RawMessage(src.defaultTheme), Template: src.template,
+		},
 		lease.Done, nil
 }
 
@@ -156,7 +162,7 @@ func resolvePreview(ctx context.Context, r domain.Reader, userID string, req dom
 		return none, err
 	}
 	return previewSource{
-		content: content, theme: theme, source: source,
+		content: content, theme: theme, defaultTheme: version.DefaultThemeJSON, source: source,
 		template: documentHead(doc, template).Template,
 	}, nil
 }

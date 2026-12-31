@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import type { ApiError } from '#lib/api/client.ts';
   import { createMemberClient } from '#lib/api/member-client.ts';
   import { isRefused } from '#lib/api/refused.svelte.ts';
   import type { paths } from '#lib/api/schema.d.ts';
@@ -8,6 +7,7 @@
   import '../ui/notice.css';
   import Notice from '../ui/Notice.svelte';
   import type { Theme } from './draft-state.ts';
+  import { previewProblemText, themeFromResolved } from './preview-controller.svelte.ts';
   import type { PreviewResult } from './request-builder.ts';
 
   type ApiPreviewBody =
@@ -31,7 +31,7 @@
     build: (opts: { templateVersion?: number }, draftId: string) => PreviewResult;
     // Set when the member cannot save the opt-in yet; the comparison stays readable.
     applyUnavailable?: string | null;
-    onConfirm: (version: number, theme: Theme) => void;
+    onConfirm: (version: number, templateDefaults: Theme) => void;
     onClose: () => void;
   } = $props();
 
@@ -42,7 +42,7 @@
   let cancelButton = $state<HTMLButtonElement | null>(null);
   let currentUrls = $state.raw<string[]>([]);
   let updatedUrls = $state.raw<string[]>([]);
-  let updatedTheme = $state.raw<Theme | null>(null);
+  let updatedDefaults = $state.raw<Theme | null>(null);
   let loading = $state<Side | null>(null);
   let failure = $state.raw<Failure | null>(null);
   let attempt = 0;
@@ -51,7 +51,7 @@
   let accepted = false;
 
   const ready = $derived(
-    loading === null && failure === null && updatedTheme !== null && applyUnavailable === null
+    loading === null && failure === null && updatedDefaults !== null && applyUnavailable === null
   );
 
   function revoke(urls: string[]) {
@@ -65,7 +65,7 @@
     } else {
       revoke(updatedUrls);
       updatedUrls = [];
-      updatedTheme = null;
+      updatedDefaults = null;
     }
   }
 
@@ -78,18 +78,6 @@
     return reason === 'untitled'
       ? 'Enter a title to compare template versions.'
       : 'Some selected items are no longer in your profile. Review the profile changes to compare.';
-  }
-
-  function problemText(status: number, error: ApiError | undefined): string {
-    if (status === 503) return 'The preview is busy. Retry shortly.';
-    const detail = error?.details?.[0];
-    if (status === 409 && detail?.field === 'draft_id') {
-      return 'The preview was replaced by a newer request. Retry.';
-    }
-    if (status === 400 && detail?.field && detail.message) {
-      return `${detail.field}: ${detail.message}`;
-    }
-    return error?.message || `The server could not make a preview (HTTP ${status}).`;
   }
 
   async function requestSide(
@@ -128,13 +116,13 @@
         } else {
           revoke(updatedUrls);
           updatedUrls = urls;
-          updatedTheme = data.theme as unknown as Theme;
+          updatedDefaults = themeFromResolved(data.template_default_theme);
         }
         failure = null;
         return true;
       }
       loading = null;
-      failure = { side, body: problemText(response.status, error), retryable: true };
+      failure = { side, body: previewProblemText(response.status, error), retryable: true };
       return false;
     } catch {
       if (mine !== attempt || gone) return false;
@@ -185,11 +173,11 @@
   }
 
   function confirm() {
-    if (!ready || !updatedTheme || applyUnavailable !== null) return;
+    if (!ready || !updatedDefaults || applyUnavailable !== null) return;
     accepted = true;
-    const theme = updatedTheme;
+    const defaults = updatedDefaults;
     dialog?.close();
-    onConfirm(latestVersion, theme);
+    onConfirm(latestVersion, defaults);
   }
 
   function closed() {

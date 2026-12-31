@@ -1,6 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemberClient } from '#lib/api/member-client.ts';
-import { createPreviewController, PREVIEW_DEBOUNCE_MS } from './preview-controller.svelte.ts';
+import {
+  createPreviewController,
+  previewProblemText,
+  PREVIEW_DEBOUNCE_MS
+} from './preview-controller.svelte.ts';
 import type { PreviewBody, PreviewResult } from './request-builder.ts';
 
 const account = vi.hoisted(() => ({ refused: false }));
@@ -91,12 +95,14 @@ function setup(build: () => PreviewResult = () => body('built')) {
     });
   }) as typeof fetch;
   const onSourceConflict = vi.fn(async () => ['Work: Engineer'] as string[] | null);
+  const onAnswer = vi.fn();
   const preview = createPreviewController({
     client: createMemberClient('member-1', customFetch),
     build,
-    onSourceConflict
+    onSourceConflict,
+    onAnswer
   });
-  return { preview, calls, onSourceConflict };
+  return { preview, calls, onSourceConflict, onAnswer };
 }
 
 // Lets the client's own promise chain run without moving the debounce clock far.
@@ -381,5 +387,57 @@ describe('failures', () => {
     expect(revoked).toEqual(['blob:1', 'blob:2']);
     expect(s.preview.problem).toBeNull();
     expect(s.onSourceConflict).not.toHaveBeenCalled();
+  });
+
+  it('reports the resolved theme, default theme and template version of a full answer', async () => {
+    const s = await open();
+    const theme = {
+      theme_version: 1,
+      page: { paper: 'a4', margins_mm: { top: 14, right: 15, bottom: 14, left: 15 } },
+      fonts: { body: 'Inter', heading: 'Lora', size_pt: 10 },
+      colors: { text: '#111111', accent: '#222222' },
+      layout: { company_grouping: true }
+    };
+    const defaults = {
+      ...theme,
+      page: { ...theme.page, paper: 'us-letter' },
+      colors: { text: '#000000', accent: '#333333' }
+    };
+    await s.calls[0].answer(
+      reply(200, {
+        pages: ['<svg/>'],
+        page_count: 1,
+        theme,
+        template_default_theme: defaults,
+        template: { id: 't1', builtin_key: 'resume-classic', name: 'Classic', version: 2 }
+      })
+    );
+
+    expect(s.onAnswer).toHaveBeenCalledWith({
+      theme,
+      templateDefaultTheme: defaults,
+      templateVersion: 2
+    });
+  });
+
+  it('formats preview failures shared with the template comparison dialog', () => {
+    expect(previewProblemText(503, undefined)).toBe('The preview is busy. Retry shortly.');
+    expect(
+      previewProblemText(409, {
+        code: 'conflict',
+        message: 'superseded',
+        details: [{ field: 'draft_id', message: 'superseded' }]
+      })
+    ).toBe('The preview was replaced by a newer request. Retry.');
+    expect(
+      previewProblemText(400, {
+        code: 'invalid_input',
+        message: 'invalid',
+        details: [{ field: 'title', message: 'is required' }]
+      })
+    ).toBe('title: is required');
+    expect(previewProblemText(500, undefined)).toBe(
+      'The server could not make a preview (HTTP 500).'
+    );
   });
 });

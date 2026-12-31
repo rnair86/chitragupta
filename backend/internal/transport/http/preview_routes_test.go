@@ -20,10 +20,11 @@ func (m browserMember) preview(draftID, extra string) string {
 }
 
 type previewAnswer struct {
-	Pages     []string       `json:"pages"`
-	PageCount int            `json:"page_count"`
-	Theme     map[string]any `json:"theme"`
-	Template  struct {
+	Pages                []string       `json:"pages"`
+	PageCount            int            `json:"page_count"`
+	Theme                map[string]any `json:"theme"`
+	TemplateDefaultTheme map[string]any `json:"template_default_theme"`
+	Template             struct {
 		ID         string `json:"id"`
 		BuiltinKey string `json:"builtin_key"`
 		Name       string `json:"name"`
@@ -40,7 +41,8 @@ func TestPreviewRouteReturnsPagesAndWritesNothing(t *testing.T) {
 		t.Fatalf("preview = %d %s", w.Code, w.Body)
 	}
 	if got.PageCount != 1 || len(got.Pages) != 1 || got.Pages[0] != "<svg/>" || got.Theme["theme_version"] == nil ||
-		got.Template.BuiltinKey != "resume-classic" || got.Template.Version < 1 || got.Template.ID == "" || got.Template.Name == "" {
+		got.TemplateDefaultTheme["theme_version"] == nil || got.Template.BuiltinKey != "resume-classic" ||
+		got.Template.Version < 1 || got.Template.ID == "" || got.Template.Name == "" {
 		t.Errorf("answer = %+v", got)
 	}
 	if w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" {
