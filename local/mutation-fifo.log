@@ -1,0 +1,22 @@
+revision 19b0a8fa8bd2327e7ffa965e2169169b87076274 with a first-come scheduler patched into admission.go
+=== RUN   TestPreviewContentionAndChurn
+    preview_bench_test.go:455: idle exports: n=5 p50=237.7ms p95=255.6ms max=255.6ms
+    preview_bench_test.go:456: idle previews: n=5 p50=244.9ms p95=250.8ms max=250.8ms
+=== RUN   TestPreviewContentionAndChurn/exports_overtake_a_full_preview_queue
+    preview_bench_test.go:530: exports while previews saturate the workers: n=5 p50=846.7ms p95=874.1ms max=874.1ms
+    preview_bench_test.go:531: saturating previews: n=59 p50=677.8ms p95=869.6ms max=877.3ms
+    preview_bench_test.go:532: saturating preview answers by status: map[200:59 503:57]
+    preview_bench_test.go:533: previews in flight beyond the workers when each export was sent: [4 4 4 3 4]; previews started before it: [4 4 4 4 4]
+    preview_bench_test.go:540: previews started before each of 5 exports = [4 4 4 4 4], want at most 2
+    preview_bench_test.go:547: left behind: 0 work folders, 0 child processes
+=== RUN   TestPreviewContentionAndChurn/replacing_drafts_in_a_tight_loop
+    preview_bench_test.go:602: another member's exports during churn: n=5 p50=444.5ms p95=486.8ms max=486.8ms
+    preview_bench_test.go:603: another member's previews during churn: n=20 p50=424.8ms p95=483.1ms max=490.4ms
+    preview_bench_test.go:608: churn: 1263 requests in 11.913s, answers by status map[200:2 409:1261], 713 preview compiles started, previews started before each export [4 4 4 4 4]
+    preview_bench_test.go:618: left behind: 0 work folders, 0 child processes
+--- FAIL: TestPreviewContentionAndChurn (24.00s)
+    --- FAIL: TestPreviewContentionAndChurn/exports_overtake_a_full_preview_queue (7.62s)
+    --- PASS: TestPreviewContentionAndChurn/replacing_drafts_in_a_tight_loop (12.69s)
+FAIL
+FAIL	github.com/rnair86/chitragupta/backend/internal/transport/http	24.024s
+FAIL

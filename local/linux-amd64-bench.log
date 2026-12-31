@@ -1,0 +1,24 @@
+=== RUN   TestPreviewTimingBenchmark
+    preview_bench_test.go:427: warm-up: 726.8ms
+    preview_bench_test.go:432: sequential previews: n=20 p50=336.7ms p95=425.1ms max=425.9ms
+    preview_bench_test.go:436: left behind: 0 work folders, 0 child processes
+--- PASS: TestPreviewTimingBenchmark (9.40s)
+=== RUN   TestPreviewContentionAndChurn
+    preview_bench_test.go:452: idle exports: n=5 p50=354.9ms p95=437.4ms max=437.4ms
+    preview_bench_test.go:453: idle previews: n=5 p50=381.3ms p95=426.7ms max=426.7ms
+=== RUN   TestPreviewContentionAndChurn/exports_overtake_a_full_preview_queue
+    preview_bench_test.go:523: exports while previews saturate the workers: n=5 p50=596.6ms p95=638.3ms max=638.3ms
+    preview_bench_test.go:524: saturating previews: n=42 p50=906.5ms p95=1.2798s max=1.3s
+    preview_bench_test.go:525: saturating preview answers by status: map[200:42 503:55]
+    preview_bench_test.go:526: previews waiting when each export was sent: [4 4 4 4 3]; previews started before it: [0 0 0 0 0]
+    preview_bench_test.go:540: left behind: 0 work folders, 0 child processes
+=== RUN   TestPreviewContentionAndChurn/replacing_drafts_in_a_tight_loop
+    preview_bench_test.go:595: another member's exports during churn: n=5 p50=486.6ms p95=553.4ms max=553.4ms
+    preview_bench_test.go:596: another member's previews during churn: n=20 p50=612.4ms p95=816ms max=1.0575s
+    preview_bench_test.go:601: churn: 1074 requests in 16.697s, answers by status map[200:2 409:1072], 600 preview compiles started, previews started before each export [1 0 0 0 0]
+    preview_bench_test.go:611: left behind: 0 work folders, 0 child processes
+--- PASS: TestPreviewContentionAndChurn (31.26s)
+    --- PASS: TestPreviewContentionAndChurn/exports_overtake_a_full_preview_queue (8.24s)
+    --- PASS: TestPreviewContentionAndChurn/replacing_drafts_in_a_tight_loop (17.76s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	40.714s

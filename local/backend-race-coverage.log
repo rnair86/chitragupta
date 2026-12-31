@@ -1,0 +1,27 @@
+ok  	github.com/rnair86/chitragupta/backend/cmd/chitragupta	26.692s	coverage: 88.0% of statements
+	github.com/rnair86/chitragupta/backend/cmd/gen-openapi		coverage: 0.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/argon2	2.391s	coverage: 92.7% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	34.076s	coverage: 85.6% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	36.746s	coverage: 88.2% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/app	5.367s	coverage: 97.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	2.220s	coverage: 98.5% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	2.203s	coverage: 22.2% of statements
+	github.com/rnair86/chitragupta/backend/internal/sandbox/testhelper		coverage: 0.0% of statements
+heartbeat 17:19:43
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	208.305s	coverage: 88.8% of statements
+?   	github.com/rnair86/chitragupta/backend/internal/transport/http/web	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	77.105s	coverage: 87.3% of statements
+?   	github.com/rnair86/chitragupta/backend/seeddata	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/templates	17.021s	coverage: 100.0% of statements
+test exit 0
+ok   cmd/chitragupta                 88.03% (412/468), minimum 85%
+ok   internal/adapters/argon2        92.73% (51/55), minimum 90%
+ok   internal/adapters/sqlite        85.62% (1143/1335), minimum 76%
+ok   internal/adapters/typst         88.19% (254/288), minimum 85%
+ok   internal/app                    97.02% (2543/2621), minimum 95%
+ok   internal/domain                 98.51% (2112/2144), minimum 95%
+ok   internal/sandbox                22.22% (18/81), minimum 20%
+ok   internal/transport/http         88.80% (880/991), minimum 85%
+ok   internal/transport/mcp          87.27% (425/487), minimum 85%
+ok   total                           92.54% (7838/8470), minimum 90%
+coverage exit 0

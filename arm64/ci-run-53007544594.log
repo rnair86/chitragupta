@@ -1,0 +1,21 @@
+2026-12-31T17:22:18.1936973Z Image: ubuntu-24.04-arm
+2026-12-31T17:24:45.3764440Z     preview_bench_test.go:430: warm-up: 117.3ms, response of 1277 KiB
+2026-12-31T17:24:47.7388605Z     preview_bench_test.go:435: sequential previews: n=20 p50=113.6ms p95=116.8ms max=117.4ms
+2026-12-31T17:24:47.7508225Z     preview_bench_test.go:439: left behind: 0 work folders, 0 child processes
+2026-12-31T17:24:47.7565818Z --- PASS: TestPreviewTimingBenchmark (2.90s)
+2026-12-31T17:24:47.7583121Z ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	2.911s
+2026-12-31T17:24:49.9413127Z     preview_bench_test.go:455: idle exports: n=5 p50=107.4ms p95=109.9ms max=109.9ms
+2026-12-31T17:24:49.9413950Z     preview_bench_test.go:456: idle previews: n=5 p50=111.6ms p95=113.8ms max=113.8ms
+2026-12-31T17:24:52.7914518Z     preview_bench_test.go:526: exports while previews saturate the workers: n=5 p50=209.8ms p95=226.2ms max=226.2ms
+2026-12-31T17:24:52.7915973Z     preview_bench_test.go:527: saturating previews: n=43 p50=330.7ms p95=441.7ms max=445.2ms
+2026-12-31T17:24:52.7916682Z     preview_bench_test.go:528: saturating preview answers by status: map[200:43 503:36]
+2026-12-31T17:24:52.7917632Z     preview_bench_test.go:529: previews waiting when each export was sent: [4 4 4 4 4]; previews started before it: [0 1 0 0 0]
+2026-12-31T17:24:52.7988439Z     preview_bench_test.go:543: left behind: 0 work folders, 0 child processes
+2026-12-31T17:24:57.7793933Z     preview_bench_test.go:598: another member's exports during churn: n=5 p50=139.2ms p95=145.2ms max=145.2ms
+2026-12-31T17:24:57.7795053Z     preview_bench_test.go:599: another member's previews during churn: n=20 p50=163.3ms p95=195.7ms max=201.1ms
+2026-12-31T17:24:57.7796467Z     preview_bench_test.go:604: churn: 826 requests in 4.815s, answers by status map[200:2 409:824], 533 preview compiles started, previews started before each export [0 1 0 0 0]
+2026-12-31T17:24:57.7867692Z     preview_bench_test.go:614: left behind: 0 work folders, 0 child processes
+2026-12-31T17:24:58.0314371Z --- PASS: TestPreviewContentionAndChurn (9.73s)
+2026-12-31T17:24:58.0315249Z     --- PASS: TestPreviewContentionAndChurn/exports_overtake_a_full_preview_queue (2.86s)
+2026-12-31T17:24:58.0315987Z     --- PASS: TestPreviewContentionAndChurn/replacing_drafts_in_a_tight_loop (5.22s)
+2026-12-31T17:24:58.0352267Z ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	9.733s
