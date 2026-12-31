@@ -1,0 +1,7 @@
+pnpm check                      0 errors
+pnpm lint                       clean
+pnpm test --coverage            590 passed; lines 96.4, branches 90.61, functions 96.82
+pnpm test:e2e --workers=2       494 passed, 1 skipped, 1 failed (chromium history.spec.ts:734, net::ERR_ADDRESS_IN_USE on page.goto)
+  rerun of that test alone      2 passed (chromium, webkit)
+Lighthouse snapshot (/documents/new, panel open): accessibility 100, best practices 100
+Chrome DevTools: no console messages; auth/me, profile, fonts, preview all 200
