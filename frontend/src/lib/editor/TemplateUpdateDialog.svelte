@@ -20,6 +20,7 @@
     currentVersion,
     latestVersion,
     build,
+    applyUnavailable = null,
     onConfirm,
     onClose
   }: {
@@ -28,6 +29,8 @@
     latestVersion: number;
     // Builds the request for the pinned version (no template version) or the updated one.
     build: (opts: { templateVersion?: number }, draftId: string) => PreviewResult;
+    // Set when the member cannot save the opt-in yet; the comparison stays readable.
+    applyUnavailable?: string | null;
     onConfirm: (version: number, theme: Theme) => void;
     onClose: () => void;
   } = $props();
@@ -47,7 +50,9 @@
   let gone = false;
   let accepted = false;
 
-  const ready = $derived(loading === null && failure === null && updatedTheme !== null);
+  const ready = $derived(
+    loading === null && failure === null && updatedTheme !== null && applyUnavailable === null
+  );
 
   function revoke(urls: string[]) {
     for (const url of urls) URL.revokeObjectURL(url);
@@ -180,7 +185,7 @@
   }
 
   function confirm() {
-    if (!ready || !updatedTheme) return;
+    if (!ready || !updatedTheme || applyUnavailable !== null) return;
     accepted = true;
     const theme = updatedTheme;
     dialog?.close();
@@ -222,6 +227,15 @@
       Compare the current and updated layout before choosing. This resume stays on v{currentVersion}
       unless you choose to update and save.
     </p>
+
+    {#if applyUnavailable}
+      <Notice
+        kind="warning"
+        testId="template-update-unavailable"
+        title="Editing is unavailable"
+        body={applyUnavailable}
+      />
+    {/if}
 
     {#if failure}
       <Notice

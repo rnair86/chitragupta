@@ -533,6 +533,9 @@
     currentVersion={templateUpdate.current}
     latestVersion={templateUpdate.latest}
     build={buildComparison}
+    applyUnavailable={!editor && !data.profile
+      ? 'Your profile could not be loaded, so this update cannot be saved yet. Reload and try again.'
+      : null}
     onConfirm={useTemplateUpdate}
     onClose={() => (comparing = false)}
   />

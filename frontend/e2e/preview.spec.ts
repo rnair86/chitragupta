@@ -1101,6 +1101,99 @@ test('an older revision never shows the update banner', async ({ page }) => {
   await expect(page.getByTestId('template-update-banner')).toBeVisible();
 });
 
+test('the comparison stays readable without a profile and explains why opt-in is off', async ({
+  page
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const doc = await copySeeded(page, 'Template profile unavailable');
+  await simulateTemplateUpdate(page, doc.id);
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+    allowedConsoleErrors: [/status of 500/]
+  });
+  await page.route('**/api/v1/profile', (route) =>
+    route.fulfill({ status: 500, json: { code: 'internal_error', message: 'unavailable' } })
+  );
+  await page.route(previewRoute, (route) => {
+    const body = route.request().postDataJSON() as PreviewCall;
+    return route.fulfill({
+      json:
+        body.template_version === 2
+          ? previewAnswer(2, 'Updated', '#8b0000')
+          : previewAnswer(1, 'Current')
+    });
+  });
+
+  await page.goto(`${getBaseURL()}/documents/${doc.id}`);
+  await expect(page.getByTestId('template-update-banner')).toBeVisible();
+  await expect(
+    page.getByText('Editing is unavailable because your profile could not be loaded.')
+  ).toBeVisible();
+  await page.getByTestId('compare-template-update').click();
+  const dialog = page.getByTestId('template-update-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('[data-testid=template-current] .paper img')).toHaveCount(2);
+  await expect(page.locator('[data-testid=template-updated] .paper img')).toHaveCount(2);
+  await expect(page.getByTestId('template-update-unavailable')).toContainText(
+    'Your profile could not be loaded, so this update cannot be saved yet.'
+  );
+  await expect(page.getByTestId('use-template-update')).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  guards.assertClean();
+});
+
+test('detail comparison shows the saved revision while a closed editor keeps its draft', async ({
+  page
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const doc = await copySeeded(page, 'Template closed draft');
+  await simulateTemplateUpdate(page, doc.id);
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin);
+  const sent: PreviewCall[] = [];
+  await page.route(previewRoute, async (route) => {
+    const body = route.request().postDataJSON() as PreviewCall;
+    sent.push(body);
+    await route.fulfill({
+      json:
+        body.template_version === 2
+          ? previewAnswer(2, 'Updated', '#8b0000')
+          : previewAnswer(1, 'Current')
+    });
+  });
+
+  await page.goto(`${getBaseURL()}/documents/${doc.id}`);
+  await page.getByTestId('edit-resume').click();
+  await expect(page.getByTestId('resume-editor')).toBeVisible();
+  await renderedSource(page);
+  const editorDraftId = sent.at(-1)!.draft_id;
+  const savedTitle = await titleInput(page).inputValue();
+  await titleInput(page).fill('Kept draft title');
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByTestId('resume-editor')).toBeHidden();
+  await expect(page.getByTestId('template-update-banner')).toBeVisible();
+
+  const before = sent.length;
+  await page.getByTestId('compare-template-update').click();
+  const dialog = page.getByTestId('template-update-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('[data-testid=template-current] .paper img')).toHaveCount(2);
+  await expect(page.locator('[data-testid=template-updated] .paper img')).toHaveCount(2);
+  const dialogCalls = sent.slice(before).filter((call) => call.draft_id !== editorDraftId);
+  expect(dialogCalls).toHaveLength(2);
+  expect(dialogCalls[0].draft_id).toBe(dialogCalls[1].draft_id);
+  expect(dialogCalls[0].title).toBe(savedTitle);
+  expect(dialogCalls[0].template_version).toBeUndefined();
+  expect(dialogCalls[1].title).toBe(savedTitle);
+  expect(dialogCalls[1].template_version).toBe(2);
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByTestId('edit-resume').click();
+  await expect(titleInput(page)).toHaveValue('Kept draft title');
+  guards.assertClean();
+});
+
 for (const viewport of [
   { name: 'desktop', width: 1600, height: 900 },
   { name: 'mobile', width: 390, height: 844 }
