@@ -50,6 +50,18 @@ export function mergeTheme(defaults: Theme, overrides: PartialTheme): Theme {
   };
 }
 
+// What a save of the draft would freeze, or `baseTheme` while the theme is untouched.
+export function draftTheme(
+  overrides: PartialTheme,
+  savedOverrides: PartialTheme,
+  defaults: Theme,
+  baseTheme: unknown
+): unknown {
+  return JSON.stringify(overrides) === JSON.stringify(savedOverrides)
+    ? baseTheme
+    : mergeTheme(defaults, overrides);
+}
+
 // The family in use stays selectable when the server no longer has it, so the draft keeps it until
 // the member picks another. With no list to check against, nothing is called unavailable.
 export function fontOptions(fonts: Font[] | null, current: string): FontOption[] {

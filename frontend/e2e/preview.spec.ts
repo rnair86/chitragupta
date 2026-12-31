@@ -376,8 +376,13 @@ test('theme controls preview, save, reset, and flag a removed font', async ({ pa
   // Out of range is held to the limit, and text that is no color is flagged and left out.
   await enter(page, 'page-margins_mm-left', '99');
   await expect(control(page, 'page-margins_mm-left')).toHaveValue('40');
+  const colorError = panel(page).getByText('The last valid color is kept.');
   await enter(page, 'colors-accent', 'red');
-  await expect(panel(page).getByText('The last valid color is kept.')).toBeVisible();
+  await expect(colorError).toBeVisible();
+  // Reset replaces the text, so the error goes with it.
+  await resetButton(page, 'accent color').click();
+  await expect(control(page, 'colors-accent')).toHaveValue('#1f4e79');
+  await expect(colorError).toHaveCount(0);
   await control(page, 'colors-accent').fill('#8b0000');
   await proof(page, 'theme-overridden');
 

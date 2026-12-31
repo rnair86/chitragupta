@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BUILTIN_DEFAULT_THEME,
   clamp,
+  draftTheme,
   fontOptions,
   hasOverrides,
   hexColor,
@@ -55,6 +56,20 @@ describe('mergeTheme', () => {
     expect(mergeTheme(defaults, {})).toEqual(defaults);
     expect(hasOverrides({})).toBe(false);
     expect(hasOverrides({ fonts: { body: 'Lato' } })).toBe(true);
+  });
+});
+
+describe('draftTheme', () => {
+  const frozen = { frozen: true };
+
+  it('keeps the frozen theme until the theme is edited, then merges', () => {
+    const saved = { colors: { accent: '#000000' } };
+    expect(draftTheme(saved, saved, defaults, frozen)).toBe(frozen);
+    // Clearing every override is an edit too.
+    expect(draftTheme({}, saved, defaults, frozen)).toEqual(defaults);
+    expect(draftTheme({ page: { paper: 'a4' } }, saved, defaults, frozen)).toEqual(
+      mergeTheme(defaults, { page: { paper: 'a4' } })
+    );
   });
 });
 

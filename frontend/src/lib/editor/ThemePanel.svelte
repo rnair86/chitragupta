@@ -49,18 +49,18 @@
 
   let open = $state(untrack(() => unavailable));
   let summary: HTMLElement;
-  // Color fields whose typed text is not a color; the last valid one stays in the draft.
-  let badColor = $state<Partial<Record<ThemeField, boolean>>>({});
+  // Color fields holding text that is not a color, by the value they kept. Once that value changes,
+  // by Reset, Undo or the picker, the text is replaced and the error no longer applies.
+  let badColor = $state<Partial<Record<ThemeField, string>>>({});
+  const isBad = (field: (typeof colors)[number][0]) => badColor[field] === get(field).value;
 
   async function reset(field: ThemeField) {
-    badColor[field] = false;
     onEdit({ type: 'resetThemeOverride', field });
     await tick();
     document.getElementById(controlId(field))?.focus();
   }
 
   function resetAll() {
-    badColor = {};
     onEdit({ type: 'resetAllThemeOverrides' });
     summary.focus();
   }
@@ -80,7 +80,7 @@
 
   function setColorText(field: (typeof colors)[number][0], input: HTMLInputElement) {
     const value = hexColor(input.value);
-    badColor[field] = value === null;
+    badColor[field] = value === null ? get(field).value : undefined;
     if (value === null) return;
     set({ field, value });
     input.value = value;
@@ -207,14 +207,12 @@
               class="swatch"
               aria-label="{label} picker"
               value={get(field).value}
-              oninput={(event) => {
-                badColor[field] = false;
+              oninput={(event) =>
                 onType(field, {
                   type: 'themeOverride',
                   field,
                   value: event.currentTarget.value
-                });
-              }}
+                })}
             />
             <input
               id={controlId(field)}
@@ -225,8 +223,8 @@
               spellcheck="false"
               maxlength="7"
               value={get(field).value}
-              aria-invalid={badColor[field] === true}
-              aria-describedby={badColor[field] ? `${controlId(field)}-error` : undefined}
+              aria-invalid={isBad(field)}
+              aria-describedby={isBad(field) ? `${controlId(field)}-error` : undefined}
               oninput={(event) => {
                 // Previews as soon as the color is whole; anything shorter waits for the change.
                 const { value } = event.currentTarget;
@@ -237,7 +235,7 @@
               onchange={(event) => setColorText(field, event.currentTarget)}
             />
           </div>
-          {#if badColor[field]}
+          {#if isBad(field)}
             <span class="error" id="{controlId(field)}-error" role="alert">
               Use a color like #1e3a5f. The last valid color is kept.
             </span>

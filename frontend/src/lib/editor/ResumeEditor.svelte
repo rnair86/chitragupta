@@ -45,7 +45,7 @@
   import SectionEditor from './SectionEditor.svelte';
   import StaleSaveCompare from './StaleSaveCompare.svelte';
   import ThemePanel from './ThemePanel.svelte';
-  import { BUILTIN_DEFAULT_THEME, mergeTheme, type Font } from './theme.ts';
+  import { BUILTIN_DEFAULT_THEME, draftTheme, type Font } from './theme.ts';
 
   let {
     view = null,
@@ -235,15 +235,6 @@
   const themeDefaults = $derived(
     (editor.base?.template_default_theme as Theme | undefined) ?? BUILTIN_DEFAULT_THEME
   );
-  // What a save of this draft would freeze. An untouched theme stays the base revision's own.
-  function draftTheme(latest: DocumentView): unknown {
-    const { themeOverrides } = editor.draft.draft;
-    const edited =
-      JSON.stringify(themeOverrides) !== JSON.stringify(editor.draft.saved.themeOverrides);
-    if (edited) return mergeTheme(themeDefaults, themeOverrides);
-    return editor.base ? editor.base.theme : latest.revision.theme;
-  }
-
   const introduction = $derived(introductionValues(editor.draft, editor.live));
   const changes = $derived(reviewRows(editor.draft, editor.live));
   const flagged = $derived(new Set(editor.conflicts.map((c) => c.key)));
@@ -632,7 +623,12 @@
       content_schema_version: 1,
       content: draftContent(editor.draft, editor.live),
       template: editor.base?.template ?? editor.latest.revision.template,
-      theme: draftTheme(editor.latest)
+      theme: draftTheme(
+        editor.draft.draft.themeOverrides,
+        editor.draft.saved.themeOverrides,
+        themeDefaults,
+        editor.base ? editor.base.theme : editor.latest.revision.theme
+      )
     }}
     baseVersion={editor.draft.baseVersion!}
     jdEdited={editor.draft.draft.metadata.jdText !== editor.draft.saved.metadata.jdText}
