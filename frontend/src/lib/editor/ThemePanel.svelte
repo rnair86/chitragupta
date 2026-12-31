@@ -7,6 +7,7 @@
     overrides,
     defaults,
     fonts,
+    defaultsPending = false,
     onEdit,
     onType
   }: {
@@ -14,6 +15,8 @@
     defaults: Theme;
     // Null when the list could not be read.
     fonts: Font[] | null;
+    // True while a selected template version's defaults have not arrived with a preview yet.
+    defaultsPending?: boolean;
     onEdit: (edit: Edit) => void;
     // Edits under one key in a row are undone in one step.
     onType: (key: string, edit: Edit) => void;
@@ -37,6 +40,7 @@
   const get = <F extends ThemeField>(field: F) => themeValue(overrides, defaults, field);
   const set = (setting: ThemeSetting) => onEdit({ type: 'themeOverride', ...setting });
   const controlId = (field: ThemeField) => `theme-${field.replaceAll('.', '-')}`;
+  const locked = (field: ThemeField) => defaultsPending && !get(field).overridden;
 
   const chosen = $derived(
     families.map(([field, label]) => {
@@ -95,12 +99,15 @@
         type="button"
         class="button button--quiet"
         aria-label="Reset {label.toLowerCase()}"
+        disabled={defaultsPending}
         onclick={() => void reset(field)}
       >
         Reset
       </button>
     {:else}
-      <span class="inherited">Template default</span>
+      <span class="inherited">
+        {defaultsPending ? 'Loading template default…' : 'Template default'}
+      </span>
     {/if}
   </div>
 {/snippet}
@@ -120,6 +127,7 @@
       {max}
       {step}
       value={get(field).value}
+      disabled={locked(field)}
       aria-describedby="{controlId(field)}-hint"
       onchange={(event) => setNumber(field, event.currentTarget, min, max)}
     />
@@ -141,6 +149,12 @@
   </summary>
 
   <div class="controls">
+    {#if defaultsPending}
+      <p class="field-hint defaults-pending" role="status" data-testid="theme-defaults-pending">
+        The updated template defaults are not loaded yet. They arrive with the preview; inherited
+        controls are held until then.
+      </p>
+    {/if}
     <div class="field">
       {@render head('page.paper', 'Paper size')}
       <select
@@ -149,6 +163,7 @@
         autocomplete="off"
         class="input"
         value={get('page.paper').value}
+        disabled={locked('page.paper')}
         onchange={(event) =>
           set({
             field: 'page.paper',
@@ -176,6 +191,7 @@
             autocomplete="off"
             class="input"
             value={get(field).value}
+            disabled={locked(field)}
             aria-invalid={missing}
             aria-describedby={missing ? `${controlId(field)}-warning` : undefined}
             onchange={(event) => set({ field, value: event.currentTarget.value })}
@@ -207,6 +223,7 @@
               class="swatch"
               aria-label="{label} picker"
               value={get(field).value}
+              disabled={locked(field)}
               oninput={(event) =>
                 onType(field, {
                   type: 'themeOverride',
@@ -223,6 +240,7 @@
               spellcheck="false"
               maxlength="7"
               value={get(field).value}
+              disabled={locked(field)}
               aria-invalid={isBad(field)}
               aria-describedby={isBad(field) ? `${controlId(field)}-error` : undefined}
               oninput={(event) => {
@@ -253,6 +271,7 @@
           autocomplete="off"
           type="checkbox"
           checked={get('layout.company_grouping').value}
+          disabled={locked('layout.company_grouping')}
           onchange={(event) =>
             set({ field: 'layout.company_grouping', value: event.currentTarget.checked })}
         />
@@ -263,7 +282,7 @@
     </div>
 
     {#if hasOverrides(overrides)}
-      <button type="button" class="button reset-all" onclick={resetAll}>
+      <button type="button" class="button reset-all" disabled={defaultsPending} onclick={resetAll}>
         Reset All Theme Overrides
       </button>
     {/if}

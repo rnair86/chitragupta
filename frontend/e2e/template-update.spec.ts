@@ -723,3 +723,69 @@ test('detail comparison shows the saved revision while a closed editor keeps its
   await expect(titleInput(page)).toHaveValue('Kept draft title');
   guards.assertClean();
 });
+
+test('recovered draft holds inherited theme controls until a preview returns defaults', async ({
+  page
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const doc = await copySeeded(page, 'Template defaults pending');
+  await simulateTemplateUpdate(page, doc.id);
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin, {
+    allowedConsoleErrors: [/status of 503/]
+  });
+  let failNext = false;
+  await page.route(previewRoute, async (route) => {
+    const body = route.request().postDataJSON() as PreviewCall;
+    if (body.template_version === 2) {
+      if (failNext) {
+        failNext = false;
+        return route.fulfill({
+          status: 503,
+          headers: { 'Retry-After': '5' },
+          json: { code: 'busy', message: 'The preview is busy', details: [{ retry_after_s: 5 }] }
+        });
+      }
+      return route.fulfill({ json: previewAnswer(2, 'Updated', '#8b0000', '#0b5fff') });
+    }
+    return route.fulfill({ json: previewAnswer(1, 'Current') });
+  });
+
+  await page.goto(`${getBaseURL()}/documents/${doc.id}`);
+  await page.getByTestId('edit-resume').click();
+  await expect(page.getByTestId('resume-editor')).toBeVisible();
+  await renderedSource(page);
+  await openTheme(page);
+  await page.getByTestId('compare-template-update').click();
+  const dialog = page.getByTestId('template-update-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId('use-template-update')).toBeEnabled();
+  await page.getByTestId('use-template-update').click();
+  await expect(page.getByTestId('template-update-selected')).toContainText('Template v2');
+  await expect(control(page, 'colors-accent')).toHaveValue('#0b5fff');
+
+  failNext = true;
+  await page.reload();
+  await expect(page.getByTestId('draft-recovery')).toBeVisible();
+  await page
+    .getByTestId('draft-recovery')
+    .getByRole('button', { name: /^Open / })
+    .click();
+  await expect(page.getByTestId('resume-editor')).toBeVisible();
+  const notice = page.getByTestId('preview-notice');
+  await expect(notice).toContainText('Preview unavailable');
+  await openTheme(page);
+  await expect(page.getByTestId('theme-defaults-pending')).toBeVisible();
+  await expect(control(page, 'colors-accent')).toBeDisabled();
+  await expect(control(page, 'page-paper')).toBeDisabled();
+  await expect(
+    page.getByTestId('theme-panel').getByText('Loading template default…').first()
+  ).toBeVisible();
+
+  await notice.getByRole('button', { name: 'Retry Preview' }).click();
+  await renderedSource(page);
+  await expect(control(page, 'colors-accent')).toBeEnabled();
+  await expect(control(page, 'colors-accent')).toHaveValue('#0b5fff');
+  await expect(page.getByTestId('theme-defaults-pending')).toHaveCount(0);
+  guards.assertClean();
+});

@@ -286,6 +286,10 @@
       ? pendingTemplateTheme.theme
       : baseThemeDefaults
   );
+  const defaultsPending = $derived(
+    selectedTemplateVersion > savedTemplateVersion &&
+      pendingTemplateTheme?.version !== selectedTemplateVersion
+  );
   const introduction = $derived(introductionValues(editor.draft, editor.live));
   const changes = $derived(reviewRows(editor.draft, editor.live));
   const flagged = $derived(new Set(editor.conflicts.map((c) => c.key)));
@@ -575,6 +579,7 @@
           overrides={editor.draft.draft.themeOverrides}
           defaults={themeDefaults}
           {fonts}
+          {defaultsPending}
           onEdit={editor.change}
           onType={editor.type}
         />
