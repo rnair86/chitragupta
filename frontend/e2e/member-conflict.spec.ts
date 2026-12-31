@@ -34,6 +34,10 @@ async function mockApi(page: Page, me: () => unknown, handle: Handler) {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/auth/me')) return json(route, 200, me());
     await handle(route, path, route.request().method());
+    // The document pages read the fonts beside what a test is about.
+    if (!fulfilled.has(route) && path.endsWith('/fonts')) {
+      return json(route, 200, { fonts: [{ family: 'Source Sans 3', source: 'bundled' }] });
+    }
     // A call no handler fulfilled is a test bug; fail it loudly rather than hang.
     if (!fulfilled.has(route)) return json(route, 404, { code: 'not_found', message: 'unmocked' });
   });

@@ -8,6 +8,7 @@ import {
   type DocumentView,
   type ProfileData
 } from '#lib/api/client.ts';
+import type { Font } from '#lib/editor/theme.ts';
 import type { PageLoad } from './$types';
 
 export interface NewDocumentPageData {
@@ -16,6 +17,8 @@ export interface NewDocumentPageData {
   copyFrom: string | null;
   source: DocumentView | null;
   profile: ProfileData | null;
+  // Null when it could not be read; the editor then keeps each font it has.
+  fonts: Font[] | null;
   notFound: boolean;
   error: string | null;
   memberConflict: boolean;
@@ -36,6 +39,7 @@ export const load: PageLoad = async ({ fetch, parent, url }): Promise<NewDocumen
     copyFrom,
     source: null,
     profile: null,
+    fonts: null,
     notFound: false,
     error: null,
     memberConflict: false,
@@ -47,20 +51,24 @@ export const load: PageLoad = async ({ fetch, parent, url }): Promise<NewDocumen
   const client = createApiClient(fetch, memberId);
   let source: Awaited<ReturnType<typeof fetchSource>> | null;
   let profile: Awaited<ReturnType<typeof fetchProfile>>;
+  let fonts: Awaited<ReturnType<typeof fetchFonts>>;
   try {
-    [profile, source] = await Promise.all([
+    [profile, source, fonts] = await Promise.all([
       fetchProfile(client),
-      copyFrom === null ? null : fetchSource(client, copyFrom, version)
+      copyFrom === null ? null : fetchSource(client, copyFrom, version),
+      fetchFonts(client)
     ]);
   } catch {
     return { ...empty, error: UNREACHABLE };
   }
   const replies = source ? [profile, source] : [profile];
-  if (replies.some((r) => isPasswordChangeGate(r.response.status, r.error))) {
+  // A failed font list alone leaves the editor usable, but its refusals count like any other.
+  const guarded = fonts ? [...replies, fonts] : replies;
+  if (guarded.some((r) => isPasswordChangeGate(r.response.status, r.error))) {
     redirect(302, '/change-password');
   }
   // One refused read discards both, so nothing of another member's reaches the page.
-  if (replies.some((r) => isMemberConflict(r.response.status, r.error))) {
+  if (guarded.some((r) => isMemberConflict(r.response.status, r.error))) {
     return { ...empty, error: MEMBER_CONFLICT_NOTICE, memberConflict: true, refused: true };
   }
   // An ended session outranks any other failure, whichever read reports it.
@@ -76,7 +84,12 @@ export const load: PageLoad = async ({ fetch, parent, url }): Promise<NewDocumen
       refused: ended !== undefined
     };
   }
-  return { ...empty, profile: profile.data!, source: source?.data ?? null };
+  return {
+    ...empty,
+    profile: profile.data!,
+    fonts: fonts?.data?.fonts ?? null,
+    source: source?.data ?? null
+  };
 };
 
 function fetchProfile(client: ApiClient) {
@@ -90,4 +103,8 @@ function fetchSource(client: ApiClient, id: string, version: string | null) {
       query: version === null ? {} : { version: Number(version) }
     }
   });
+}
+
+function fetchFonts(client: ApiClient) {
+  return client.GET('/api/v1/fonts').catch(() => null);
 }

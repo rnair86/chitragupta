@@ -288,3 +288,188 @@ test('a profile change under the draft keeps the pages, and Retry previews it', 
   await expect(notice).toBeHidden();
   await expect(page.locator('input[name=company]')).toHaveValue('Acme');
 });
+
+const panel = (page: Page) => page.getByTestId('theme-panel');
+const control = (page: Page, id: string) => page.locator(`#theme-${id}`);
+const resetButton = (page: Page, name: string) =>
+  panel(page).getByRole('button', { name: `Reset ${name}`, exact: true });
+const openTheme = (page: Page) => panel(page).locator('summary').click();
+
+// A number or color box takes what was typed once the member leaves it.
+async function enter(page: Page, id: string, value: string) {
+  await control(page, id).fill(value);
+  await control(page, id).blur();
+}
+
+type Revision = { revision: { version: number; theme_overrides: unknown } };
+
+async function latestRevision(page: Page, documentId: string) {
+  const response = await page.request.get(`${getBaseURL()}/api/v1/documents/${documentId}`, {
+    headers: await memberHeaders(page)
+  });
+  expect(response.status()).toBe(200);
+  return ((await response.json()) as Revision).revision;
+}
+
+async function saveRevision(page: Page, version: number) {
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByTestId('save-status')).toContainText(`revision ${version}`);
+}
+
+// A member of its own, so what it saves is nobody else's.
+async function newThemeMember(page: Page) {
+  const username = `theme${test.info().project.name.slice(0, 1)}${Date.now() % 1e9}`;
+  await enrollActiveMember(page, getBaseURL(), username, 'theme-test-password-1');
+  const response = await page.request.put(`${getBaseURL()}/api/v1/profile/basics`, {
+    headers: await memberHeaders(page),
+    data: {
+      expected_version: 0,
+      name: 'Theme Member',
+      title: 'Engineer',
+      email: '',
+      phone: '',
+      location: {},
+      links: [],
+      summary_variants: [],
+      custom: {}
+    }
+  });
+  expect(response.status()).toBe(200);
+}
+
+test('theme controls preview, save, reset, and flag a removed font', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await newThemeMember(page);
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin);
+
+  await page.goto(`${getBaseURL()}/documents/new`);
+  await titleInput(page).fill('Themed');
+  let source = await renderedSource(page);
+  await openTheme(page);
+  await expect(control(page, 'colors-accent')).toHaveValue('#1f4e79');
+  await expect(resetButton(page, 'accent color')).toHaveCount(0);
+
+  const changes: [string, () => Promise<unknown>][] = [
+    ['accent color', () => control(page, 'colors-accent').fill('#8B0000')],
+    ['text color', () => panel(page).getByLabel('Text color picker').fill('#222244')],
+    ['body font', () => control(page, 'fonts-body').selectOption('Lato')],
+    ['heading font', () => control(page, 'fonts-heading').selectOption('Inter')],
+    ['text size', () => enter(page, 'fonts-size_pt', '12')],
+    ['top margin', () => enter(page, 'page-margins_mm-top', '30')],
+    ['paper size', () => control(page, 'page-paper').selectOption('a4')]
+  ];
+  for (const [name, change] of changes) {
+    await change();
+    await expect(resetButton(page, name)).toBeVisible();
+    source = await renderedSource(page, source);
+  }
+  // Nothing in this resume has a company to group, so the pages stay as they are.
+  const grouped = page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/api/v1/documents/preview') &&
+      request.postDataJSON().theme_overrides.layout?.company_grouping === true
+  );
+  await control(page, 'layout-company_grouping').check();
+  await grouped;
+  await expect(control(page, 'colors-accent')).toHaveValue('#8b0000');
+
+  // Out of range is held to the limit, and text that is no color is flagged and left out.
+  await enter(page, 'page-margins_mm-left', '99');
+  await expect(control(page, 'page-margins_mm-left')).toHaveValue('40');
+  await enter(page, 'colors-accent', 'red');
+  await expect(panel(page).getByText('The last valid color is kept.')).toBeVisible();
+  await control(page, 'colors-accent').fill('#8b0000');
+  await proof(page, 'theme-overridden');
+
+  const chosen = {
+    page: { paper: 'a4', margins_mm: { top: 30, left: 40 } },
+    fonts: { body: 'Lato', heading: 'Inter', size_pt: 12 },
+    colors: { text: '#222244', accent: '#8b0000' },
+    layout: { company_grouping: true }
+  };
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForURL(/\/documents\/[0-9a-f-]{36}$/);
+  const documentId = new URL(page.url()).pathname.split('/').pop()!;
+  expect((await latestRevision(page, documentId)).theme_overrides).toEqual(chosen);
+
+  await page.reload();
+  await page.getByTestId('edit-resume').click();
+  await openTheme(page);
+  await expect(control(page, 'fonts-body')).toHaveValue('Lato');
+  await expect(control(page, 'page-margins_mm-top')).toHaveValue('30');
+  await expect(control(page, 'layout-company_grouping')).toBeChecked();
+  source = await renderedSource(page);
+
+  await resetButton(page, 'accent color').click();
+  await expect(control(page, 'colors-accent')).toHaveValue('#1f4e79');
+  await expect(control(page, 'colors-accent')).toBeFocused();
+  await renderedSource(page, source);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(control(page, 'colors-accent')).toHaveValue('#8b0000');
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await saveRevision(page, 2);
+  const { accent, ...colors } = chosen.colors;
+  expect(accent).toBeTruthy();
+  expect((await latestRevision(page, documentId)).theme_overrides).toEqual({ ...chosen, colors });
+
+  source = await renderedSource(page);
+  await panel(page).getByRole('button', { name: 'Reset All Theme Overrides' }).click();
+  await expect(control(page, 'fonts-body')).toHaveValue('Source Sans 3');
+  await expect(control(page, 'page-paper')).toHaveValue('us-letter');
+  await expect(control(page, 'layout-company_grouping')).not.toBeChecked();
+  await renderedSource(page, source);
+  const saved = page.waitForRequest((request) => request.url().endsWith('/revisions'));
+  await saveRevision(page, 3);
+  expect((await saved).postDataJSON().theme_overrides).toEqual({});
+  expect((await latestRevision(page, documentId)).theme_overrides).toEqual({});
+  await proof(page, 'theme-reset');
+
+  await control(page, 'fonts-body').selectOption('Lato');
+  await saveRevision(page, 4);
+  await page.route('**/api/v1/fonts', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { fonts: { family: string }[] };
+    await route.fulfill({
+      response,
+      json: { fonts: body.fonts.filter((font) => font.family !== 'Lato') }
+    });
+  });
+  await page.reload();
+  await page.getByTestId('edit-resume').click();
+  // Flagged without the member opening anything.
+  await expect(control(page, 'fonts-body')).toBeVisible();
+  await expect(panel(page).getByText('Font unavailable')).toBeVisible();
+  await expect(control(page, 'fonts-body')).toHaveAttribute('aria-invalid', 'true');
+  await expect(control(page, 'fonts-body').locator('option:checked')).toHaveText(
+    'Lato (unavailable)'
+  );
+  await titleInput(page).fill('Themed again');
+  await control(page, 'fonts-body').scrollIntoViewIfNeeded();
+  await proof(page, 'theme-unavailable-font');
+  await control(page, 'fonts-body').selectOption('Inter');
+  await expect(panel(page).getByText('Font unavailable')).toHaveCount(0);
+  await expect(titleInput(page)).toHaveValue('Themed again');
+  guards.assertClean();
+});
+
+test('theme controls fit a phone with 44px targets', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInDemo(page);
+  await openSeeded(page);
+  await openTheme(page);
+  await control(page, 'colors-accent').fill('#8b0000');
+  const targets = panel(page).locator(
+    'summary, select, input:not([type=checkbox]), button, label.group-label'
+  );
+  const boxes = await targets.evaluateAll((elements) =>
+    elements.map((element) => {
+      const { width, height } = element.getBoundingClientRect();
+      return { name: element.outerHTML.slice(0, 80), width, height };
+    })
+  );
+  expect(boxes.length).toBeGreaterThan(14);
+  expect(boxes.filter(({ width, height }) => width < 44 || height < 44)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await panel(page).scrollIntoViewIfNeeded();
+  await proof(page, 'theme-mobile');
+});

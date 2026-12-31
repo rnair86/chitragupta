@@ -18,6 +18,7 @@
     type ViewLink
   } from '#lib/documents/resume-view.ts';
   import DocumentHistoryPanel from '#lib/documents/DocumentHistoryPanel.svelte';
+  import type { Font } from '#lib/editor/theme.ts';
   import { isRefused } from '#lib/api/refused.svelte.ts';
   import type { DocumentView, ProfileData } from '#lib/api/client.ts';
   import { createMemberClient } from '#lib/api/member-client.ts';
@@ -38,6 +39,7 @@
     memberId: string;
     view: DocumentView;
     profile: ProfileData;
+    fonts: Font[] | null;
     draftId?: string;
   };
   // Held apart from the page data, so a later load cannot replace edits in progress.
@@ -61,7 +63,8 @@
         documentId: view.document.id,
         memberId: data.memberId,
         view,
-        profile: data.profile
+        profile: data.profile,
+        fonts: data.fonts
       };
     }
     showOpened();
@@ -134,7 +137,14 @@
       drafts = storedFor(id);
       return;
     }
-    editing = { documentId: id, memberId, view: base, profile, draftId: draft.draft_id };
+    editing = {
+      documentId: id,
+      memberId,
+      view: base,
+      profile,
+      fonts: data.fonts,
+      draftId: draft.draft_id
+    };
     showOpened();
   }
 
@@ -446,6 +456,7 @@
         bind:this={resumeEditor}
         view={editor.view}
         profile={editor.profile}
+        fonts={editor.fonts}
         memberId={editor.memberId}
         draftId={editor.draftId}
         active={editorOpen || view === null}

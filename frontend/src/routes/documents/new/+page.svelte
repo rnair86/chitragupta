@@ -180,6 +180,7 @@
       view={source}
       copy={copying}
       profile={data.profile}
+      fonts={data.fonts}
       memberId={data.memberId}
       onCreated={showCreated}
       onReload={reload}
