@@ -79,7 +79,7 @@ function revisionView(
     revision: {
       version,
       content: content as unknown as DocumentView['revision']['content'],
-      template: 'classic',
+      template: { id: 'classic', version: 1 },
       theme: null
     }
   } as unknown as DocumentView;
@@ -805,5 +805,70 @@ describe('compare controller ordering', () => {
     profileRead.resolve(reply(200, profile()));
     expect(await reload).toBe('refused');
     expect(s.editor.live).toBe(old);
+  });
+});
+
+describe('theme edits', () => {
+  it('autosaves a set, an undo, a redo and a reset', () => {
+    const s = setup();
+    const stored = () => s.session.record!.content.themeOverrides;
+
+    s.editor.change({ type: 'themeOverride', field: 'fonts.body', value: 'Inter' });
+    expect(s.editor.dirty).toBe(true);
+    expect(stored()).toEqual({ fonts: { body: 'Inter' } });
+
+    s.editor.step(undo);
+    expect(s.editor.dirty).toBe(false);
+    expect(stored()).toEqual({});
+
+    s.editor.step(redo);
+    expect(stored()).toEqual({ fonts: { body: 'Inter' } });
+
+    s.editor.change({ type: 'resetAllThemeOverrides' });
+    expect(stored()).toEqual({});
+    expect(s.editor.draft.past).toHaveLength(2);
+  });
+
+  it('autosaves a template version', () => {
+    const s = setup();
+
+    s.editor.change({ type: 'templateVersion', version: 2 });
+
+    expect(s.session.record!.content.templateVersion).toBe(2);
+  });
+
+  it('builds a preview of the draft on screen under one id', () => {
+    const s = setup();
+    const first = s.editor.buildPreviewBody();
+    s.editor.change({ type: 'themeOverride', field: 'colors.accent', value: '#1e3a5f' });
+    const second = s.editor.buildPreviewBody();
+
+    if (!first.ok || !second.ok) throw new Error('expected a preview');
+    expect(second.body.theme_overrides).toEqual({ colors: { accent: '#1e3a5f' } });
+    expect(second.body.draft_id).toBe(first.body.draft_id);
+  });
+
+  it('measures later edits against the theme of the saved revision', async () => {
+    const s = setup({ mode: 'create' });
+    s.editor.type('title', { type: 'metadata', changes: { title: 'New' } });
+    s.editor.change({ type: 'themeOverride', field: 'page.paper', value: 'a4' });
+    const saving = s.editor.save();
+    const post = await s.nextCall();
+    expect((await s.sentJson(post.request)).theme_overrides).toEqual({ page: { paper: 'a4' } });
+    s.editor.type('company', { type: 'metadata', changes: { company: 'Later' } });
+    post.resolve(reply(201, { document: { id: NEW_DOC }, revision: { version: 1 } }));
+    const read = await s.nextCall();
+    const view = revisionView(1, created(), '', NEW_DOC);
+    view.revision.theme_overrides = { page: { paper: 'a4' } };
+    read.resolve(reply(200, view));
+    await saving;
+
+    expect(s.editor.draft.saved.themeOverrides).toEqual({ page: { paper: 'a4' } });
+    expect(s.editor.draft.draft.templateVersion).toBe(1);
+    expect(s.session.record!.content.templateVersion).toBe(1);
+    const next = s.editor.buildPreviewBody();
+    if (!next.ok) throw new Error(next.reason);
+    expect(next.body).not.toHaveProperty('theme_overrides');
+    expect(next.body).not.toHaveProperty('template_version');
   });
 });

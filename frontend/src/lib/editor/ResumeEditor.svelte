@@ -9,6 +9,7 @@
     dropRequest,
     newDraft,
     openDraft,
+    restoreDraft,
     resumeUnconfirmed,
     type DraftRecord
   } from '../drafts/storage.ts';
@@ -21,6 +22,7 @@
     redo,
     undo,
     type DraftState,
+    type PartialTheme,
     type ResumeContent,
     type Unit
   } from './draft-state.ts';
@@ -80,6 +82,8 @@
       documentId: view.document.id,
       version: view.revision.version,
       content: view.revision.content as ResumeContent,
+      themeOverrides: view.revision.theme_overrides as PartialTheme,
+      templateVersion: view.revision.template.version,
       // A copy is for another role, so it starts without the source's job description.
       jdText: copy ? '' : view.document.jd_text
     });
@@ -127,7 +131,7 @@
       ...initial,
       // The head's job description may have moved since; the member's edit is measured from this.
       saved: jdText === undefined ? saved : { ...saved, metadata: { ...saved.metadata, jdText } },
-      draft: { ...content, metadata },
+      draft: restoreDraft(initial.draft, content, metadata),
       expectedVersion: expected_version
     };
   }

@@ -497,3 +497,86 @@ describe('stale saves', () => {
     expect(isStale(createDraft(profile()))).toBe(false);
   });
 });
+
+describe('theme and template version', () => {
+  const opened = () =>
+    openRevision({
+      operation: 'append',
+      documentId: 'doc-1',
+      version: 1,
+      content: created(),
+      themeOverrides: { colors: { accent: '#1e3a5f' } },
+      templateVersion: 1
+    });
+  const edit = (state: DraftState, ...edits: Edit[]) =>
+    edits.reduce((next, e) => applyEdit(next, e, profile()), state);
+
+  it('starts a new resume with no overrides and no template version', () => {
+    const { draft } = createDraft(profile());
+
+    expect(draft.themeOverrides).toEqual({});
+    expect(draft).not.toHaveProperty('templateVersion');
+  });
+
+  it('opens a revision with its overrides and template version', () => {
+    expect(opened().draft).toMatchObject({
+      themeOverrides: { colors: { accent: '#1e3a5f' } },
+      templateVersion: 1
+    });
+    expect(isDirty(opened())).toBe(false);
+  });
+
+  it('sets a nested setting beside the others, as one undo step', () => {
+    const state = edit(opened(), {
+      type: 'themeOverride',
+      field: 'page.margins_mm.top',
+      value: 14
+    });
+
+    expect(state.draft.themeOverrides).toEqual({
+      colors: { accent: '#1e3a5f' },
+      page: { margins_mm: { top: 14 } }
+    });
+    expect(isDirty(state)).toBe(true);
+    expect(undo(state).draft).toEqual(state.saved);
+    expect(isDirty(undo(state))).toBe(false);
+    expect(redo(undo(state)).draft).toEqual(state.draft);
+  });
+
+  it('prunes the groups a reset leaves empty', () => {
+    const set = edit(opened(), { type: 'themeOverride', field: 'page.margins_mm.top', value: 14 });
+
+    const state = edit(set, { type: 'resetThemeOverride', field: 'page.margins_mm.top' });
+
+    expect(state.draft.themeOverrides).toEqual({ colors: { accent: '#1e3a5f' } });
+    expect(isDirty(state)).toBe(false);
+  });
+
+  it('adds no undo step for resetting what is not overridden', () => {
+    const state = opened();
+
+    expect(edit(state, { type: 'resetThemeOverride', field: 'fonts.body' })).toBe(state);
+  });
+
+  it('clears every override, which can be undone', () => {
+    const state = edit(opened(), { type: 'resetAllThemeOverrides' });
+
+    expect(state.draft.themeOverrides).toEqual({});
+    expect(isDirty(state)).toBe(true);
+    expect(undo(state).draft.themeOverrides).toEqual({ colors: { accent: '#1e3a5f' } });
+  });
+
+  it('takes a newer template version as a change', () => {
+    const state = edit(opened(), { type: 'templateVersion', version: 2 });
+
+    expect(state.draft.templateVersion).toBe(2);
+    expect(isDirty(state)).toBe(true);
+    expect(undo(state).draft.templateVersion).toBe(1);
+  });
+
+  it('refuses a template version on a new resume', () => {
+    const state = createDraft(profile());
+
+    expect(edit(state, { type: 'templateVersion', version: 2 })).toBe(state);
+  });
+});

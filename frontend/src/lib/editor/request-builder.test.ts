@@ -8,7 +8,12 @@ import {
   type DraftState,
   type Edit
 } from './draft-state.ts';
-import { buildSaveRequest, type SaveRequest } from './request-builder.ts';
+import {
+  buildPreviewRequest,
+  buildSaveRequest,
+  type PreviewBody,
+  type SaveRequest
+} from './request-builder.ts';
 import {
   ANALYTICS,
   BATCH,
@@ -308,5 +313,102 @@ describe('create and copy', () => {
     expect(request.body.content.basics.summary_override).toBe('');
     expect(firstEntry(request).field_overrides).toEqual({ url: '' });
     expect(request.body.content.sections.at(-1)!.entries[0].is_featured).toBe(false);
+  });
+});
+
+describe('theme, template version and preview', () => {
+  const themed = (operation: 'append' | 'copy' = 'append') =>
+    openRevision({
+      operation,
+      documentId: 'doc-1',
+      version: 1,
+      content: created(),
+      themeOverrides: { fonts: { size_pt: 10 } },
+      templateVersion: 1
+    });
+  const changes: Edit[] = [
+    { type: 'themeOverride', field: 'colors.accent', value: '#1e3a5f' },
+    { type: 'templateVersion', version: 2 }
+  ];
+
+  function preview(state: DraftState, opts?: { templateVersion?: number }): PreviewBody {
+    const result = buildPreviewRequest(state, profile(), 'draft-1', opts);
+    if (!result.ok) throw new Error(result.reason);
+    return result.body;
+  }
+
+  it('leaves both out while the draft keeps what the revision has', () => {
+    for (const body of [save(themed()).body, preview(themed())]) {
+      expect(body).not.toHaveProperty('theme_overrides');
+      expect(body).not.toHaveProperty('template_version');
+    }
+  });
+
+  it.each(['append', 'copy'] as const)('sends the changes of an %s to both routes', (operation) => {
+    const state = run(themed(operation), changes);
+    const expected = {
+      theme_overrides: { fonts: { size_pt: 10 }, colors: { accent: '#1e3a5f' } },
+      template_version: 2
+    };
+
+    expect(save(state).body).toMatchObject(expected);
+    expect(preview(state)).toMatchObject(expected);
+  });
+
+  it('previews the same content the save sends, with the draft id and no job description', () => {
+    const state = run(themed(), [...changes, { type: 'metadata', changes: { jdText: 'New JD' } }]);
+    const body = preview(state);
+
+    expect(body).toMatchObject({ draft_id: 'draft-1', document_id: 'doc-1', base_version: 1 });
+    expect(body).not.toHaveProperty('jd_text');
+    expect(body.content).toEqual(save(state).body.content);
+  });
+
+  it('sends {} once every override is cleared', () => {
+    const state = run(themed(), [{ type: 'resetAllThemeOverrides' }]);
+
+    expect(save(state).body.theme_overrides).toEqual({});
+    expect(preview(state).theme_overrides).toEqual({});
+  });
+
+  it('names the source document of a copy', () => {
+    expect(preview(themed('copy'))).toMatchObject({ document_id: 'doc-1', base_version: 1 });
+  });
+
+  it('previews another template version without changing the draft', () => {
+    expect(preview(themed(), { templateVersion: 3 }).template_version).toBe(3);
+  });
+
+  it('previews a new resume with its overrides but no document or template version', () => {
+    const state = run(createDraft(profile(), { title: 'New' }), [
+      { type: 'themeOverride', field: 'page.paper', value: 'a4' }
+    ]);
+    const body = preview(state, { templateVersion: 3 });
+
+    expect(body.theme_overrides).toEqual({ page: { paper: 'a4' } });
+    expect(body).not.toHaveProperty('document_id');
+    expect(body).not.toHaveProperty('base_version');
+    expect(body).not.toHaveProperty('template_version');
+    expect(save(state).body.theme_overrides).toEqual({ page: { paper: 'a4' } });
+  });
+
+  it('refuses a draft with no title', () => {
+    const state = createDraft(profile(), { title: '  ' });
+
+    expect(buildPreviewRequest(state, profile(), 'draft-1')).toEqual({
+      ok: false,
+      reason: 'untitled'
+    });
+  });
+
+  it('refuses a draft whose live source is gone', () => {
+    const state = createDraft(profile(), { title: 'New' });
+    const result = buildPreviewRequest(state, deleteEntry(profile(), ROBOTICS), 'draft-1');
+
+    expect(result).toEqual({
+      ok: false,
+      reason: 'missing',
+      missing: ['content.sections[0].entries[0]']
+    });
   });
 });

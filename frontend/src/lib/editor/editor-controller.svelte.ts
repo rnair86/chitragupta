@@ -4,12 +4,13 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ApiClient, DocumentView, ProfileData } from '#lib/api/client.ts';
 import { isRefused } from '#lib/api/refused.svelte.ts';
 import type { ExportTarget } from '../documents/export.ts';
-import type { DraftSession } from '../drafts/storage.ts';
+import { randomId, type DraftSession } from '../drafts/storage.ts';
 import {
   isDirty,
   withExpectedVersion,
   type DraftState,
   type Edit,
+  type PartialTheme,
   type ResumeContent,
   type undo
 } from './draft-state.ts';
@@ -30,6 +31,7 @@ import {
   type Drop,
   type ReviewRow
 } from './profile-changes.ts';
+import { buildPreviewRequest, type PreviewResult } from './request-builder.ts';
 import type { SaveController, SaveResult } from './save-controller.ts';
 import {
   compareReadyMessage,
@@ -85,6 +87,8 @@ export function storedDraft(state: DraftState) {
 }
 
 export function createEditorController(deps: EditorControllerDeps) {
+  // One per open editor, so a newer preview cancels only this tab's older one (rest-routes.md 11.1).
+  const previewId = randomId();
   let latest = $state.raw<DocumentView | null>(null);
   let reads = 0;
   let closes = 0;
@@ -211,6 +215,8 @@ export function createEditorController(deps: EditorControllerDeps) {
           version: saved.version,
           content: data.revision.content as ResumeContent,
           jdText: data.document.jd_text,
+          themeOverrides: data.revision.theme_overrides as PartialTheme,
+          templateVersion: data.revision.template.version,
           jdSent: saved.jdSent
         },
         Boolean(untyped && (saved.unchanged || jdTextLeft))
@@ -370,6 +376,10 @@ export function createEditorController(deps: EditorControllerDeps) {
     message = profileConflictMessage(read, [...names.values()]);
   }
 
+  function buildPreviewBody(opts?: { templateVersion?: number }): PreviewResult {
+    return buildPreviewRequest(draft, live, previewId, opts);
+  }
+
   function dismissLatest() {
     latest = null;
   }
@@ -461,6 +471,7 @@ export function createEditorController(deps: EditorControllerDeps) {
     pressSave,
     explain,
     readSaved,
+    buildPreviewBody,
     retryRead,
     createdId,
     leaveFor,

@@ -16,6 +16,7 @@ import {
   liveEntry,
   liveSection,
   openRevision,
+  type PartialTheme,
   titleNeedsRefresh,
   type ContentEntry,
   type ContentSection,
@@ -409,6 +410,8 @@ export function afterSave(
     version: number;
     content: ResumeContent;
     jdText: string;
+    themeOverrides?: PartialTheme;
+    templateVersion?: number;
     // The save carried a job description of the member's.
     jdSent?: boolean;
   },
@@ -418,10 +421,16 @@ export function afterSave(
   if (unchanged) return { ...opened, draftGeneration: state.draftGeneration };
   // The head's job description may have moved under a stale save. Where the member had not edited
   // it, here or in the undo history, the old one would read as an edit and be saved back.
-  const rebase = (draft: Draft): Draft =>
-    !saved.jdSent && draft.metadata.jdText === state.saved.metadata.jdText
-      ? { ...draft, metadata: { ...draft.metadata, jdText: saved.jdText } }
-      : draft;
+  const rebase = (draft: Draft): Draft => ({
+    ...draft,
+    // A new resume names no template version until its first save gives it one.
+    ...(draft.templateVersion === undefined &&
+      saved.templateVersion !== undefined && { templateVersion: saved.templateVersion }),
+    ...(!saved.jdSent &&
+      draft.metadata.jdText === state.saved.metadata.jdText && {
+        metadata: { ...draft.metadata, jdText: saved.jdText }
+      })
+  });
   return {
     ...state,
     draft: rebase(state.draft),

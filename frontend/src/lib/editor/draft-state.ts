@@ -76,8 +76,45 @@ export type DraftSection = {
   entries: DraftEntry[];
 };
 
+// template-data.v1.theme.schema.json: the complete theme, and the overrides a document holds.
+export type Theme = {
+  theme_version: 1;
+  page: {
+    paper: 'us-letter' | 'a4';
+    margins_mm: { top: number; right: number; bottom: number; left: number };
+  };
+  fonts: { body: string; heading: string; size_pt: number };
+  colors: { text: string; accent: string };
+  layout: { company_grouping: boolean };
+};
+
+type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
+export type PartialTheme = DeepPartial<Omit<Theme, 'theme_version'>>;
+
+// Every setting by its dotted name, as a refused save names it after `theme_overrides.`.
+export type ThemeValues = {
+  'page.paper': Theme['page']['paper'];
+  'page.margins_mm.top': number;
+  'page.margins_mm.right': number;
+  'page.margins_mm.bottom': number;
+  'page.margins_mm.left': number;
+  'fonts.body': string;
+  'fonts.heading': string;
+  'fonts.size_pt': number;
+  'colors.text': string;
+  'colors.accent': string;
+  'layout.company_grouping': boolean;
+};
+export type ThemeField = keyof ThemeValues;
+export type ThemeSetting = {
+  [F in ThemeField]: { field: F; value: ThemeValues[F] };
+}[ThemeField];
+
 export type Draft = {
   metadata: Metadata;
+  themeOverrides: PartialTheme;
+  // Undefined on a new resume, which takes the latest version.
+  templateVersion?: number;
   refreshContact: boolean;
   refreshIntroduction: boolean;
   summaryVariantId?: string;
@@ -124,6 +161,10 @@ export type Edit =
   | { type: 'summaryVariant'; id?: string }
   | ({ type: 'override' } & Override)
   | ({ type: 'refresh' } & Unit)
+  | ({ type: 'themeOverride' } & ThemeSetting)
+  | { type: 'resetThemeOverride'; field: ThemeField }
+  | { type: 'resetAllThemeOverrides' }
+  | { type: 'templateVersion'; version: number }
   | ({ type: 'toggle'; on: boolean } & Row)
   | ({ type: 'move'; direction: 'up' | 'down' } & Row);
 
@@ -299,6 +340,7 @@ export function createDraft(profile: ProfileData, metadata: Partial<Metadata> = 
     },
     {
       metadata: { title: '', company: '', role: '', jdText: '', ...metadata },
+      themeOverrides: {},
       refreshContact: false,
       refreshIntroduction: false,
       // An included section prints its heading even with no entries, so an empty one starts off.
@@ -325,16 +367,20 @@ function carriedEntry(entry: ContentEntry): DraftEntry {
   };
 }
 
-// `documentId` and `version` name the revision opened. A copy carries nothing from the source
-// head's job description, so its caller leaves `jdText` out.
+// `documentId` and `version` name the revision opened, and `themeOverrides` and `templateVersion`
+// are that revision's own. A copy carries nothing from the source head's job description, so its
+// caller leaves `jdText` out.
 export function openRevision(options: {
   operation: 'append' | 'copy';
   documentId: string;
   version: number;
   content: ResumeContent;
   jdText?: string;
+  themeOverrides?: PartialTheme;
+  templateVersion?: number;
 }): DraftState {
   const { operation, documentId, version, content, jdText = '' } = options;
+  const { themeOverrides = {}, templateVersion } = options;
   const append = operation === 'append';
   const { headline, summary } = content.basics.overrides ?? {};
   const variant = content.basics.summary_variant_id;
@@ -349,6 +395,8 @@ export function openRevision(options: {
     },
     {
       metadata: { ...content.document, jdText },
+      themeOverrides,
+      ...(templateVersion !== undefined && { templateVersion }),
       refreshContact: false,
       refreshIntroduction: false,
       ...(variant !== undefined && { summaryVariantId: variant }),
@@ -443,6 +491,38 @@ function override(draft: Draft, change: Override): Draft {
         highlights: set(e.highlights, change.highlightId, change.value)
       }));
   }
+}
+
+type Tree = Record<string, unknown>;
+
+// Sets or, with no value, removes the leaf at `path`, dropping any group left empty.
+function withPath(tree: Tree, [key, ...rest]: string[], value: unknown): Tree {
+  const child = rest.length ? withPath((tree[key] ?? {}) as Tree, rest, value) : value;
+  const next = { ...tree };
+  const emptied = rest.length > 0 && Object.keys(child as Tree).length === 0;
+  if (child === undefined || emptied) delete next[key];
+  else next[key] = child;
+  return next;
+}
+
+function themeAt(draft: Draft, field: ThemeField, value: unknown): Draft {
+  return { ...draft, themeOverrides: withPath(draft.themeOverrides, field.split('.'), value) };
+}
+
+export function setThemeOverride(draft: Draft, { field, value }: ThemeSetting): Draft {
+  return themeAt(draft, field, value);
+}
+
+export function resetThemeOverride(draft: Draft, field: ThemeField): Draft {
+  return themeAt(draft, field, undefined);
+}
+
+export function resetAllThemeOverrides(draft: Draft): Draft {
+  return { ...draft, themeOverrides: {} };
+}
+
+export function setTemplateVersion(draft: Draft, templateVersion: number): Draft {
+  return { ...draft, templateVersion };
 }
 
 function refresh(draft: Draft, profile: ProfileData, unit: Unit): Draft {
@@ -574,6 +654,15 @@ function reduce(state: DraftState, edit: Edit, profile: ProfileData): Draft {
       return override(draft, edit);
     case 'refresh':
       return canRefresh(state, profile, edit) ? refresh(draft, profile, edit) : draft;
+    case 'themeOverride':
+      return setThemeOverride(draft, edit);
+    case 'resetThemeOverride':
+      return resetThemeOverride(draft, edit.field);
+    case 'resetAllThemeOverrides':
+      return resetAllThemeOverrides(draft);
+    case 'templateVersion':
+      // A new resume cannot name a version (rest-routes.md 11.3).
+      return state.base ? setTemplateVersion(draft, edit.version) : draft;
     case 'toggle':
       return toggle(state, profile, edit, edit.on);
     case 'move':
