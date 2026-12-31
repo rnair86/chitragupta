@@ -118,6 +118,19 @@ jobs:
           PATH="$RUNNER_TEMP/typst:$PATH" BUNDLED_FONTS_DIR="$RUNNER_TEMP/fonts" go -C backend test -race -count=1 ./templates ./internal/sandbox ./internal/adapters/typst ./cmd/chitragupta
         env:
           CHITRAGUPTA_REQUIRE_TYPST: '1'
+      # Latency is measured without -race and with nothing else running (design 12.2).
+      - name: Preview timing benchmark on arm64
+        if: matrix.arch == 'arm64'
+        run: PATH="$RUNNER_TEMP/typst:$PATH" BUNDLED_FONTS_DIR="$RUNNER_TEMP/fonts" go -C backend test -v -count=1 ./internal/transport/http -run TestPreviewTimingBenchmark
+        env:
+          CHITRAGUPTA_REQUIRE_TYPST: '1'
+          CHITRAGUPTA_PREVIEW_BENCH: '1'
+      - name: Preview contention and draft churn on arm64
+        if: matrix.arch == 'arm64'
+        run: PATH="$RUNNER_TEMP/typst:$PATH" BUNDLED_FONTS_DIR="$RUNNER_TEMP/fonts" go -C backend test -v -count=1 ./internal/transport/http -run TestPreviewContentionAndChurn
+        env:
+          CHITRAGUPTA_REQUIRE_TYPST: '1'
+          CHITRAGUPTA_PREVIEW_BENCH: '1'
       - name: Linked modules are listed in THIRD_PARTY_NOTICES
         run: |
           container=$(docker create chitragupta:ci)
