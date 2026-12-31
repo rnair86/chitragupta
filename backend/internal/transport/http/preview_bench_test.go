@@ -306,8 +306,8 @@ func (b *previewBench) post(m benchMember, path, body string) (benchAnswer, erro
 	return benchAnswer{status: res.StatusCode, body: data, took: time.Since(start)}, err
 }
 
-// mustPreview requires a complete three-page answer and returns how long it took.
-func (b *previewBench) mustPreview(t *testing.T, m benchMember, draftID string) time.Duration {
+// mustPreview requires a complete three-page answer.
+func (b *previewBench) mustPreview(t *testing.T, m benchMember, draftID string) benchAnswer {
 	t.Helper()
 	got, err := b.post(m, "/api/v1/documents/preview", m.preview(draftID))
 	if err != nil {
@@ -325,7 +325,7 @@ func (b *previewBench) mustPreview(t *testing.T, m benchMember, draftID string) 
 			t.Fatalf("page %d is not an SVG: %.40q", i+1, page)
 		}
 	}
-	return got.took
+	return got
 }
 
 // saveDocuments saves n resumes, each of which compiles on its first export.
@@ -426,10 +426,11 @@ func childProcesses(t *testing.T) []string {
 func TestPreviewTimingBenchmark(t *testing.T) {
 	b := newPreviewBench(t)
 	m := b.member(t, "previewer")
-	t.Logf("warm-up: %v", b.mustPreview(t, m, "draft").Round(time.Millisecond/10))
+	warmUp := b.mustPreview(t, m, "draft")
+	t.Logf("warm-up: %v, response of %d KiB", warmUp.took.Round(time.Millisecond/10), len(warmUp.body)>>10)
 	runs := make([]time.Duration, benchRuns)
 	for i := range runs {
-		runs[i] = b.mustPreview(t, m, "draft")
+		runs[i] = b.mustPreview(t, m, "draft").took
 	}
 	logLatency(t, "sequential previews", runs)
 	if p95 := percentile(runs, 95); p95 >= benchTarget {
@@ -449,7 +450,7 @@ func TestPreviewContentionAndChurn(t *testing.T) {
 	var exports, previews []time.Duration
 	for _, id := range idle {
 		exports = append(exports, b.mustExport(t, victim, id))
-		previews = append(previews, b.mustPreview(t, victim, "victim"))
+		previews = append(previews, b.mustPreview(t, victim, "victim").took)
 	}
 	logLatency(t, "idle exports", exports)
 	logLatency(t, "idle previews", previews)
@@ -587,7 +588,7 @@ func (b *previewBench) measureChurn(t *testing.T, victim benchMember, documents 
 	for _, id := range documents {
 		exports = append(exports, b.mustExport(t, victim, id))
 		for range 4 {
-			previews = append(previews, b.mustPreview(t, victim, "victim"))
+			previews = append(previews, b.mustPreview(t, victim, "victim").took)
 		}
 	}
 	overtaken := b.renderer.takeOvertaken()
