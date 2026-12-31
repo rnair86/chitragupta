@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import type { DocumentView, ProfileData } from '#lib/api/client.ts';
@@ -30,6 +30,8 @@
   import { savedTarget } from '../documents/export.ts';
   import { createExportRunner } from '../documents/export-runner.svelte.ts';
   import { createEditorController, storedDraft } from './editor-controller.svelte.ts';
+  import { createPreviewController } from './preview-controller.svelte.ts';
+  import PreviewPane from './PreviewPane.svelte';
   import { documentSender, SaveController } from './save-controller.ts';
   import {
     draftNotOpenedMessage,
@@ -48,6 +50,7 @@
     profile,
     memberId,
     draftId,
+    active = true,
     onSave = () => () => {},
     onCreated,
     onReload,
@@ -61,6 +64,8 @@
     memberId: string;
     // A stored draft picked for recovery. `view` must then be the revision it was built on.
     draftId?: string;
+    // False while the editor stays mounted but closed, which pauses the preview.
+    active?: boolean;
     // Called as the member asks to save or to read back; returns what to run once that is done.
     onSave?: () => () => void;
     // Given for a new or copied resume: leaves for the saved document once nothing is unsaved.
@@ -178,11 +183,47 @@
     onSave: untrack(() => onSave),
     onCreated: untrack(() => onCreated),
     onClose: untrack(() => onClose),
-    focusTitle: () => titleInput.focus(),
+    focusTitle: () => void showTab('edit').then(() => titleInput.focus()),
     exporting: () => exporter.running,
     dropExport: () => exporter.cancel(),
     onReload: () => onReload()
   });
+
+  const preview = createPreviewController({
+    client,
+    build: () => editor.buildPreviewBody(),
+    onSourceConflict: (fields, body) => editor.previewConflict(fields, body)
+  });
+  const previewRequest = $derived(editor.buildPreviewBody());
+  $effect(() => {
+    const request = previewRequest;
+    untrack(() => preview.update(request));
+  });
+  $effect(() => {
+    const open = active;
+    untrack(() => preview.setActive(open));
+  });
+
+  // Narrow screens show the form or the preview; wide ones show both and no tabs.
+  const tabNames = [
+    ['edit', 'Edit'],
+    ['preview', 'Preview']
+  ] as const;
+  let tab = $state<'edit' | 'preview'>('edit');
+  let tabs: HTMLElement;
+  let split: HTMLElement;
+  let editScroll = 0;
+
+  async function showTab(next: 'edit' | 'preview') {
+    if (next === tab) return;
+    if (tab === 'edit') editScroll = window.scrollY;
+    tab = next;
+    await tick();
+    if (next === 'edit') window.scrollTo({ top: editScroll, behavior: 'instant' });
+    else if (split.getBoundingClientRect().top < tabs.getBoundingClientRect().bottom) {
+      split.scrollIntoView({ behavior: 'instant' });
+    }
+  }
 
   const introduction = $derived(introductionValues(editor.draft, editor.live));
   const changes = $derived(reviewRows(editor.draft, editor.live));
@@ -204,6 +245,7 @@
     });
     return () => {
       editor.destroy();
+      preview.destroy();
       exporter.cancel();
       stop();
     };
@@ -275,247 +317,284 @@
 </script>
 
 <!-- Inert once left: the next page is loading, and anything typed here would be lost with it. -->
-<div class="editor" data-testid="resume-editor" inert={editor.leftFor !== null}>
-  <ProfileChangesPanel
-    {changes}
-    conflicts={editor.conflicts}
-    drops={editor.drops}
-    onTake={take}
-    onDrop={dropHighlights}
-  />
-
-  <section class="panel group" aria-labelledby="details-heading">
-    <h2 id="details-heading">Details</h2>
-    <label class="field">
-      <span class="field-label">Title</span>
-      <input
-        bind:this={titleInput}
-        class="input"
-        name="title"
-        autocomplete="off"
-        type="text"
-        maxlength="200"
-        value={editor.draft.draft.metadata.title}
-        aria-invalid={titleMessage !== undefined}
-        oninput={(event) => metadata('title', event)}
-      />
-      {#if titleMessage}<span class="error">{titleMessage}</span>{/if}
-    </label>
-    <div class="pair">
-      <label class="field">
-        <span class="field-label">Company</span>
-        <input
-          class="input"
-          name="company"
-          autocomplete="off"
-          type="text"
-          maxlength="200"
-          value={editor.draft.draft.metadata.company}
-          oninput={(event) => metadata('company', event)}
-        />
-      </label>
-      <label class="field">
-        <span class="field-label">Role</span>
-        <input
-          class="input"
-          name="role"
-          autocomplete="off"
-          type="text"
-          maxlength="200"
-          value={editor.draft.draft.metadata.role}
-          oninput={(event) => metadata('role', event)}
-        />
-      </label>
-    </div>
-    <label class="field">
-      <span class="field-label">Job description</span>
-      <textarea
-        class="input"
-        name="jd_text"
-        autocomplete="off"
-        rows="4"
-        value={editor.draft.draft.metadata.jdText}
-        oninput={(event) => metadata('jdText', event)}></textarea>
-    </label>
-  </section>
-
-  <section
-    class={['panel group', { flagged: flagged.has('introduction') }]}
-    aria-labelledby="introduction-heading"
-  >
-    <h2 id="introduction-heading">Introduction</h2>
-    {#if introduction.missingVariant}
-      <p><span class="status-badge status-badge--degraded">Removed from profile</span></p>
-    {/if}
-    <label class="field">
-      <span class="field-label">Introduction</span>
-      <select
-        class="input"
-        name="introduction"
-        value={editor.draft.draft.summaryVariantId ?? ''}
-        onchange={(event) =>
-          editor.change({
-            type: 'summaryVariant',
-            id: value(event) === '' ? undefined : value(event)
-          })}
+<div
+  class={['editor', { 'editor-split': active }]}
+  data-testid="resume-editor"
+  inert={editor.leftFor !== null}
+>
+  <div class="tabs" role="group" aria-label="Editor view" bind:this={tabs}>
+    {#each tabNames as [name, label] (name)}
+      <button
+        type="button"
+        class="button tab"
+        aria-pressed={tab === name}
+        onclick={() => void showTab(name)}
       >
-        <option value="">None (profile headline only)</option>
-        {#each editor.live.basics.summary_variants as variant (variant.id)}
-          <option value={variant.id}>{variant.name}</option>
+        {label}
+      </button>
+    {/each}
+  </div>
+
+  <div class="split" data-tab={tab} bind:this={split}>
+    <div class="main">
+      <div class="cards">
+        <ProfileChangesPanel
+          {changes}
+          conflicts={editor.conflicts}
+          drops={editor.drops}
+          onTake={take}
+          onDrop={dropHighlights}
+        />
+
+        <section class="panel group" aria-labelledby="details-heading">
+          <h2 id="details-heading">Details</h2>
+          <label class="field">
+            <span class="field-label">Title</span>
+            <input
+              bind:this={titleInput}
+              class="input"
+              name="title"
+              autocomplete="off"
+              type="text"
+              maxlength="200"
+              value={editor.draft.draft.metadata.title}
+              aria-invalid={titleMessage !== undefined}
+              oninput={(event) => metadata('title', event)}
+            />
+            {#if titleMessage}<span class="error">{titleMessage}</span>{/if}
+          </label>
+          <div class="pair">
+            <label class="field">
+              <span class="field-label">Company</span>
+              <input
+                class="input"
+                name="company"
+                autocomplete="off"
+                type="text"
+                maxlength="200"
+                value={editor.draft.draft.metadata.company}
+                oninput={(event) => metadata('company', event)}
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">Role</span>
+              <input
+                class="input"
+                name="role"
+                autocomplete="off"
+                type="text"
+                maxlength="200"
+                value={editor.draft.draft.metadata.role}
+                oninput={(event) => metadata('role', event)}
+              />
+            </label>
+          </div>
+          <label class="field">
+            <span class="field-label">Job description</span>
+            <textarea
+              class="input"
+              name="jd_text"
+              autocomplete="off"
+              rows="4"
+              value={editor.draft.draft.metadata.jdText}
+              oninput={(event) => metadata('jdText', event)}></textarea>
+          </label>
+        </section>
+
+        <section
+          class={['panel group', { flagged: flagged.has('introduction') }]}
+          aria-labelledby="introduction-heading"
+        >
+          <h2 id="introduction-heading">Introduction</h2>
+          {#if introduction.missingVariant}
+            <p><span class="status-badge status-badge--degraded">Removed from profile</span></p>
+          {/if}
+          <label class="field">
+            <span class="field-label">Introduction</span>
+            <select
+              class="input"
+              name="introduction"
+              value={editor.draft.draft.summaryVariantId ?? ''}
+              onchange={(event) =>
+                editor.change({
+                  type: 'summaryVariant',
+                  id: value(event) === '' ? undefined : value(event)
+                })}
+            >
+              <option value="">None (profile headline only)</option>
+              {#each editor.live.basics.summary_variants as variant (variant.id)}
+                <option value={variant.id}>{variant.name}</option>
+              {/each}
+              {#if introduction.missingVariant}
+                <option value={editor.draft.draft.summaryVariantId}>
+                  Removed from your profile
+                </option>
+              {/if}
+            </select>
+          </label>
+          {#each ['headline', 'summary'] as const as kind (kind)}
+            {const row = $derived(introduction[kind])}
+            {const id = $derived(`introduction-${kind}`)}
+            <div class="field">
+              <div class="field-head">
+                <label class="field-label" for={id}>
+                  {kind === 'headline' ? 'Headline' : 'Summary'}
+                </label>
+                {#if row.overridden}
+                  <button
+                    type="button"
+                    class="button button--quiet"
+                    aria-label="Reset {kind}"
+                    aria-disabled={!row.canReset}
+                    onclick={() => {
+                      if (!row.canReset) return;
+                      editor.resetOverride(kind);
+                      document.getElementById(id)?.focus();
+                    }}
+                  >
+                    Reset
+                  </button>
+                {/if}
+              </div>
+              <textarea
+                {id}
+                name={id}
+                autocomplete="off"
+                class="input"
+                rows={kind === 'headline' ? 1 : 4}
+                maxlength={kind === 'headline' ? 200 : 10000}
+                value={row.value}
+                onkeydown={(event) =>
+                  kind === 'headline' && event.key === 'Enter' && event.preventDefault()}
+                oninput={(event) =>
+                  editor.type(id, { type: 'override', kind, value: value(event) })}></textarea>
+            </div>
+          {/each}
+        </section>
+
+        {#each editor.rows as section (section.id)}
+          <SectionEditor {section} {flagged} onEdit={editor.change} onType={editor.type} />
         {/each}
-        {#if introduction.missingVariant}
-          <option value={editor.draft.draft.summaryVariantId}>Removed from your profile</option>
-        {/if}
-      </select>
-    </label>
-    {#each ['headline', 'summary'] as const as kind (kind)}
-      {const row = $derived(introduction[kind])}
-      {const id = $derived(`introduction-${kind}`)}
-      <div class="field">
-        <div class="field-head">
-          <label class="field-label" for={id}>{kind === 'headline' ? 'Headline' : 'Summary'}</label>
-          {#if row.overridden}
+      </div>
+
+      <div class="bar">
+        <div class="toolbar">
+          <button
+            type="button"
+            class="button button--quiet"
+            aria-disabled={editor.draft.past.length === 0}
+            onclick={() => editor.step(undo)}
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            class="button button--quiet"
+            aria-disabled={editor.draft.future.length === 0}
+            onclick={() => editor.step(redo)}
+          >
+            Redo
+          </button>
+          <span class="spacer"></span>
+          <button type="button" class="button" onclick={editor.close}>
+            {onCreated ? 'Cancel' : 'Close'}
+          </button>
+          <button
+            type="button"
+            class="button button--primary"
+            aria-disabled={!editor.canSave || downloading}
+            aria-busy={editor.busy}
+            onclick={editor.pressSave}
+          >
+            Save
+          </button>
+          {#if !onCreated}
             <button
               type="button"
-              class="button button--quiet"
-              aria-label="Reset {kind}"
-              aria-disabled={!row.canReset}
-              onclick={() => {
-                if (!row.canReset) return;
-                editor.resetOverride(kind);
-                document.getElementById(id)?.focus();
-              }}
+              class="button download"
+              aria-disabled={editor.busy || downloading || editor.unread !== null || editor.held}
+              aria-busy={downloading}
+              onclick={downloadPdf}
             >
-              Reset
+              {downloading && exportTarget ? 'Preparing PDF…' : 'Download PDF'}
             </button>
           {/if}
         </div>
-        <textarea
-          {id}
-          name={id}
-          autocomplete="off"
-          class="input"
-          rows={kind === 'headline' ? 1 : 4}
-          maxlength={kind === 'headline' ? 200 : 10000}
-          value={row.value}
-          onkeydown={(event) =>
-            kind === 'headline' && event.key === 'Enter' && event.preventDefault()}
-          oninput={(event) => editor.type(id, { type: 'override', kind, value: value(event) })}
-        ></textarea>
-      </div>
-    {/each}
-  </section>
-
-  {#each editor.rows as section (section.id)}
-    <SectionEditor {section} {flagged} onEdit={editor.change} onType={editor.type} />
-  {/each}
-
-  <div class="bar">
-    <div class="toolbar">
-      <button
-        type="button"
-        class="button button--quiet"
-        aria-disabled={editor.draft.past.length === 0}
-        onclick={() => editor.step(undo)}
-      >
-        Undo
-      </button>
-      <button
-        type="button"
-        class="button button--quiet"
-        aria-disabled={editor.draft.future.length === 0}
-        onclick={() => editor.step(redo)}
-      >
-        Redo
-      </button>
-      <span class="spacer"></span>
-      <button type="button" class="button" onclick={editor.close}>
-        {onCreated ? 'Cancel' : 'Close'}
-      </button>
-      <button
-        type="button"
-        class="button button--primary"
-        aria-disabled={!editor.canSave || downloading}
-        aria-busy={editor.busy}
-        onclick={editor.pressSave}
-      >
-        Save
-      </button>
-      {#if !onCreated}
-        <button
-          type="button"
-          class="button download"
-          aria-disabled={editor.busy || downloading || editor.unread !== null || editor.held}
-          aria-busy={downloading}
-          onclick={downloadPdf}
-        >
-          {downloading && exportTarget ? 'Preparing PDF…' : 'Download PDF'}
-        </button>
-      {/if}
-    </div>
-    <p class="field-hint" role="status" data-testid="save-status">
-      {saveStatusText({
-        exportVersion: exportTarget?.version ?? null,
-        dropCount: editor.drops.length,
-        invalidShown: editor.invalid && editor.showErrors,
-        newerEdits: editor.newerEdits,
-        status: editor.status,
-        dirty: editor.dirty
-      })}
-    </p>
-    {#if editor.message}
-      <Notice
-        kind={editor.message.kind}
-        testId="save-notice"
-        title={editor.message.title}
-        body={editor.message.body}
-        actionLabel={editor.message.action?.label}
-        onAction={editor.message.action?.run}
-        secondaryLabel={onCreated && editor.pending && !editor.busy
-          ? discardUnconfirmed.label
-          : undefined}
-        onSecondary={discardUnconfirmed.run}
-      >
-        {#if editor.message.items}
-          <ul class="conflicts">
-            <!-- Keyed by place: two entries can share a name. -->
-            {#each editor.message.items as item, i (i)}<li>{item}</li>{/each}
-          </ul>
+        <p class="field-hint" role="status" data-testid="save-status">
+          {saveStatusText({
+            exportVersion: exportTarget?.version ?? null,
+            dropCount: editor.drops.length,
+            invalidShown: editor.invalid && editor.showErrors,
+            newerEdits: editor.newerEdits,
+            status: editor.status,
+            dirty: editor.dirty
+          })}
+        </p>
+        {#if editor.message}
+          <Notice
+            kind={editor.message.kind}
+            testId="save-notice"
+            title={editor.message.title}
+            body={editor.message.body}
+            actionLabel={editor.message.action?.label}
+            onAction={editor.message.action?.run}
+            secondaryLabel={onCreated && editor.pending && !editor.busy
+              ? discardUnconfirmed.label
+              : undefined}
+            onSecondary={discardUnconfirmed.run}
+          >
+            {#if editor.message.items}
+              <ul class="conflicts">
+                <!-- Keyed by place: two entries can share a name. -->
+                {#each editor.message.items as item, i (i)}<li>{item}</li>{/each}
+              </ul>
+            {/if}
+          </Notice>
         {/if}
-      </Notice>
-    {/if}
-    {#if keptJdText !== null}
-      <Notice
-        kind="warning"
-        testId="kept-jd"
-        title="Check the job description"
-        body="It changed since this draft was stored, so the newer one is shown. The stored draft keeps its own until you save that or discard the draft."
-        actionLabel="Use This Job Description"
-        onAction={useKeptJdText}
-        actionDisabled={editor.busy}
-      >
-        <p class="kept-jd">{keptJdText || 'The draft has an empty job description.'}</p>
-      </Notice>
-    {/if}
-    {#if exportError}
-      <Notice
-        kind="error"
-        testId="export-notice"
-        title="PDF download failed"
-        body={exportError}
-        actionLabel="Retry Export"
-        actionDisabled={editor.busy}
-        onAction={retryExport}
+        {#if keptJdText !== null}
+          <Notice
+            kind="warning"
+            testId="kept-jd"
+            title="Check the job description"
+            body="It changed since this draft was stored, so the newer one is shown. The stored draft keeps its own until you save that or discard the draft."
+            actionLabel="Use This Job Description"
+            onAction={useKeptJdText}
+            actionDisabled={editor.busy}
+          >
+            <p class="kept-jd">{keptJdText || 'The draft has an empty job description.'}</p>
+          </Notice>
+        {/if}
+        {#if exportError}
+          <Notice
+            kind="error"
+            testId="export-notice"
+            title="PDF download failed"
+            body={exportError}
+            actionLabel="Retry Export"
+            actionDisabled={editor.busy}
+            onAction={retryExport}
+          />
+        {/if}
+        {#if editor.autosaveOff}
+          <Notice
+            kind="warning"
+            testId="autosave-off"
+            title="Autosave is off"
+            body="Edits and any pending retry last only while this tab stays open. Check saved revisions after reopening."
+          />
+        {/if}
+      </div>
+    </div>
+
+    <div class="preview-column">
+      <PreviewPane
+        pages={preview.pages}
+        problem={preview.problem}
+        blocked={preview.blocked}
+        loading={preview.loading}
+        onRetry={preview.retry}
       />
-    {/if}
-    {#if editor.autosaveOff}
-      <Notice
-        kind="warning"
-        testId="autosave-off"
-        title="Autosave is off"
-        body="Edits and any pending retry last only while this tab stays open. Check saved revisions after reopening."
-      />
-    {/if}
+    </div>
   </div>
 </div>
 
@@ -538,6 +617,75 @@
 {/if}
 
 <style>
+  .tabs {
+    display: none;
+  }
+
+  @media (min-width: 1024px) {
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: var(--space-6);
+    }
+
+    .preview-column {
+      position: sticky;
+      top: calc(var(--topbar-height) + var(--space-4));
+      align-self: start;
+      max-height: calc(100dvh - var(--topbar-height) - var(--space-8));
+      margin-top: var(--space-6);
+      overflow-y: auto;
+    }
+  }
+
+  @media (max-width: 1023.98px) {
+    .tabs {
+      position: sticky;
+      top: var(--topbar-height);
+      z-index: 6;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--space-2);
+      padding-block: var(--space-2);
+      background-color: var(--bg-canvas);
+    }
+
+    .tab[aria-pressed='true'] {
+      border-color: var(--accent);
+      background-color: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    /* The footer stays under whichever of the two is shown. */
+    .split {
+      display: flex;
+      flex-direction: column;
+      scroll-margin-top: calc(var(--topbar-height) + 4rem);
+    }
+
+    .main {
+      display: contents;
+    }
+
+    .preview-column {
+      order: 1;
+      margin-top: var(--space-4);
+    }
+
+    .bar {
+      order: 2;
+    }
+
+    .split[data-tab='edit'] .preview-column,
+    .split[data-tab='preview'] .cards {
+      display: none;
+    }
+
+    .editor :global(:is(input, textarea, select, button, summary)) {
+      scroll-margin-top: calc(var(--topbar-height) + 4rem);
+    }
+  }
+
   .kept-jd {
     max-height: 8rem;
     overflow-y: auto;

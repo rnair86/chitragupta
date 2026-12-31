@@ -450,7 +450,8 @@ export function afterSave(
 export function describeUnit(
   field: string,
   body: Pick<SaveBody, 'content'> | null,
-  rows: SectionRow[]): string {
+  rows: SectionRow[]
+): string {
   if (field === 'content.basics.contact') return 'Contact details';
   if (field === 'content.basics.introduction') return 'Introduction';
   const match = /^content\.sections\[(\d+)\](?:\.entries\[(\d+)\])?/.exec(field);

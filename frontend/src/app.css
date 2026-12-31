@@ -108,6 +108,10 @@
   --radius-lg: 12px;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04);
   --shadow-menu: 0 4px 12px rgba(0, 0, 0, 0.08);
+  /* Printed pages are white in every theme. */
+  --paper: #ffffff;
+  /* What the sticky top bar covers. */
+  --topbar-height: 57px;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -549,6 +553,13 @@ p {
   padding: var(--space-8) var(--space-8) var(--space-12);
 }
 
+/* Only an open split editor is wider (docs/DESIGN.md, Layout). */
+@media (min-width: 1024px) {
+  .content:has(.editor-split) {
+    max-width: 1440px;
+  }
+}
+
 .page-header {
   display: flex;
   flex-direction: column;
@@ -816,6 +827,11 @@ p {
 }
 
 @media (max-width: 768px) {
+  /* The navigation takes a second row. */
+  :root {
+    --topbar-height: 101px;
+  }
+
   /* The brand keeps its full width; the controls take what is left and the username truncates. */
   .topbar-inner {
     padding: 0 var(--space-4);
