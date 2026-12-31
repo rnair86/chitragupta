@@ -343,6 +343,13 @@
     />
   {/if}
 
+  {#if view.revision.toolchain_stale && !showEditor}
+    <p class="stale-note" role="status" data-testid="toolchain-stale">
+      The stored PDF of this revision was made with an older renderer or fonts. Download PDF still
+      gives you that file, unchanged.
+    </p>
+  {/if}
+
   <div class="document-layout" hidden={showEditor}>
     <article class="panel sheet" aria-label="Saved resume content">
       {#if !resume}
@@ -441,6 +448,7 @@
         profile={editor.profile}
         memberId={editor.memberId}
         draftId={editor.draftId}
+        active={editorOpen || view === null}
         {onSave}
         onReload={() => void reloadDocument()}
         onClose={closeEditor}
@@ -548,6 +556,16 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+  }
+
+  .stale-note {
+    max-width: none;
+    margin-top: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-subtle);
+    font-size: 0.875rem;
   }
 
   .document-layout {

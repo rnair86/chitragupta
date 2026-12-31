@@ -1,6 +1,7 @@
 // The editor's profile change review: taking changes, deleted highlights and sources, and a save
 // refused because the profile moved.
-import { expect, test, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { attachBrowserGuards, enrollActiveMember, getBaseURL, memberHeaders } from './helpers.ts';
 
 interface Entry {

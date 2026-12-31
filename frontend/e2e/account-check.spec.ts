@@ -1,4 +1,5 @@
-import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { attachBrowserGuards, enrollActiveMember, getBaseURL, memberHeaders } from './helpers.ts';
 
 const NOTICE = 'The active account could not be confirmed. Reload and try again.';

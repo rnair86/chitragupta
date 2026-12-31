@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { attachBrowserGuards, getBaseURL, memberHeaders, signIn } from './helpers.ts';
 import type { SeededResume } from './seed-resume.ts';
 

@@ -1,0 +1,293 @@
+import { expect, test, type Page } from '@playwright/test';
+import {
+  attachBrowserGuards,
+  enrollActiveMember,
+  getBaseURL,
+  memberHeaders,
+  signIn
+} from './helpers.ts';
+import type { SeededResume } from './seed-resume.ts';
+
+// One at a time: the tests share a member, who has two preview slots.
+test.describe.configure({ mode: 'default' });
+
+const previewRoute = '**/api/v1/documents/preview';
+
+const pageImage = (page: Page) => page.getByRole('img', { name: /^Page 1 of \d+$/ });
+const titleInput = (page: Page) => page.locator('input[name=title]');
+const headline = (page: Page) => page.locator('textarea[name=introduction-headline]');
+const tab = (page: Page, name: 'Edit' | 'Preview') =>
+  page.getByRole('group', { name: 'Editor view' }).getByRole('button', { name, exact: true });
+
+function countPreviews(page: Page) {
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/v1/documents/preview') sent.push(request.url());
+  });
+  return sent;
+}
+
+async function signInDemo(page: Page) {
+  const password = process.env.E2E_SEED_PASSWORD;
+  if (!password) throw new Error('Missing seeded test credential');
+  await signIn(page, getBaseURL(), 'demo', password);
+  await expect(page).toHaveURL(`${getBaseURL()}/profile`);
+}
+
+// Nothing is saved, so the seeded resume stays as it was.
+async function openSeeded(page: Page) {
+  const seeded = JSON.parse(process.env.E2E_RESUME!) as SeededResume;
+  await page.goto(`${getBaseURL()}/documents/${seeded.id}`);
+  await page.getByTestId('edit-resume').click();
+  await expect(page.getByTestId('resume-editor')).toBeVisible();
+}
+
+// Waits for the image to have been decoded, and returns where it came from.
+async function renderedSource(page: Page, previous?: string) {
+  const image = pageImage(page);
+  // A real compile, which queues behind others when the whole suite runs.
+  await expect(image).toBeVisible({ timeout: 15_000 });
+  if (previous) await expect(image).not.toHaveAttribute('src', previous);
+  await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeTruthy();
+  const source = await image.getAttribute('src');
+  expect(source).toMatch(/^blob:/);
+  return source!;
+}
+
+const contentWidth = async (page: Page) =>
+  (await page.locator('main.content').boundingBox())!.width;
+
+async function proof(page: Page, name: string) {
+  const dir = process.env.PROOF_DIR;
+  if (dir && test.info().project.name === 'chromium') {
+    await page.screenshot({ path: `${dir}/${name}.png` });
+  }
+}
+
+test('the split editor previews edits through img and widens only while open', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await signInDemo(page);
+  const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin);
+  const sent = countPreviews(page);
+
+  await openSeeded(page);
+  let source = await renderedSource(page);
+  expect(sent).toHaveLength(1);
+  expect(await contentWidth(page)).toBe(1440);
+  await expect(tab(page, 'Preview')).toBeHidden();
+  await expect(page.getByTestId('preview-count')).toContainText(/page/);
+  // The SVG is never part of the page itself.
+  await expect(page.locator('.paper svg, .paper object, .paper iframe')).toHaveCount(0);
+
+  await page.getByRole('textbox', { name: 'Highlight 1' }).first().pressSequentially(' and more', {
+    delay: 20
+  });
+  source = await renderedSource(page, source);
+  expect(sent).toHaveLength(2);
+
+  await page
+    .getByRole('button', { name: /^Move .+ down$/ })
+    .first()
+    .click();
+  source = await renderedSource(page, source);
+  expect(sent).toHaveLength(3);
+  await proof(page, 'split-light');
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  // Lets the theme's colour transition finish before the screenshot.
+  await page.waitForTimeout(300);
+  await expect(page.locator('.paper').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await proof(page, 'split-dark');
+
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByTestId('resume-editor')).toBeHidden();
+  expect(await contentWidth(page)).toBe(1040);
+  await page.getByTestId('edit-resume').click();
+  await expect(pageImage(page)).toHaveAttribute('src', source);
+  expect(await contentWidth(page)).toBe(1440);
+  await page.waitForTimeout(600);
+  expect(sent).toHaveLength(3);
+  guards.assertClean();
+});
+
+test('a replaced page URL is revoked', async ({ page }) => {
+  await signInDemo(page);
+  await openSeeded(page);
+  const first = await renderedSource(page);
+  await headline(page).fill('Another headline');
+  await renderedSource(page, first);
+  expect(
+    await page.evaluate(
+      async (url) =>
+        fetch(url).then(
+          () => true,
+          () => false
+        ),
+      first
+    )
+  ).toBe(false);
+});
+
+test('New Resume asks for a title before it previews', async ({ page }) => {
+  await signInDemo(page);
+  const sent = countPreviews(page);
+  await page.goto(`${getBaseURL()}/documents/new`);
+  await expect(page.getByText('Enter a title to preview.')).toBeVisible();
+  await page.waitForTimeout(600);
+  expect(sent).toHaveLength(0);
+
+  await titleInput(page).fill('Preview me');
+  await renderedSource(page);
+  await expect(page.getByText('Enter a title to preview.')).toBeHidden();
+  expect(sent).toHaveLength(1);
+});
+
+test.describe('narrow screens', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('Edit and Preview tabs keep the edits', async ({ page }) => {
+    await signInDemo(page);
+    const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin);
+    await openSeeded(page);
+    await expect(headline(page)).toBeVisible();
+    await expect(pageImage(page)).toBeHidden();
+    for (const name of ['Edit', 'Preview'] as const) {
+      const box = (await tab(page, name).boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+
+    // The pane is hidden, so this waits on the image's source alone.
+    await expect(pageImage(page)).toHaveCount(0);
+    const image = page.locator('.paper img').first();
+    await expect(image).toHaveAttribute('src', /^blob:/);
+    const before = (await image.getAttribute('src'))!;
+    await headline(page).fill('Edited on a phone');
+    await expect(image).not.toHaveAttribute('src', before);
+    await proof(page, 'mobile-edit');
+
+    await tab(page, 'Preview').click();
+    await expect(headline(page)).toBeHidden();
+    await renderedSource(page, before);
+    await expect(page.getByTestId('preview-count')).not.toContainText('Updating');
+    await proof(page, 'mobile-preview');
+    // The tabs stay under the top bar however far the page is scrolled.
+    await page.mouse.wheel(0, 600);
+    const bar = (await page.locator('.topbar').boundingBox())!;
+    const tabs = (await page.getByRole('group', { name: 'Editor view' }).boundingBox())!;
+    expect(tabs.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+
+    await tab(page, 'Edit').click();
+    await expect(headline(page)).toHaveValue('Edited on a phone');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390
+    );
+    guards.assertClean();
+  });
+});
+
+for (const [status, code] of [
+  [503, 'busy'],
+  [500, 'render_failed']
+] as const) {
+  test(`a ${code} preview keeps the last pages until Retry`, async ({ page }) => {
+    await signInDemo(page);
+    await openSeeded(page);
+    const good = await renderedSource(page);
+
+    await page.route(previewRoute, (route) =>
+      route.fulfill({ status, json: { code, message: 'The document could not be rendered' } })
+    );
+    await headline(page).fill('Kept while failing');
+    const notice = page.getByTestId('preview-notice');
+    await expect(notice).toContainText('Preview is out of date');
+    await expect(pageImage(page)).toHaveAttribute('src', good);
+    await proof(page, `error-${code}`);
+
+    await page.unroute(previewRoute);
+    await notice.getByRole('button', { name: 'Retry Preview' }).click();
+    await renderedSource(page, good);
+    await expect(notice).toBeHidden();
+    await expect(headline(page)).toHaveValue('Kept while failing');
+  });
+}
+
+test('a member refusal on preview reloads the page', async ({ page }) => {
+  await signInDemo(page);
+  await openSeeded(page);
+  await renderedSource(page);
+  await page.route(
+    previewRoute,
+    (route) =>
+      route.fulfill({
+        status: 409,
+        json: { code: 'conflict', message: 'account', details: [{ field: 'member' }] }
+      }),
+    { times: 1 }
+  );
+  const reloaded = page.waitForEvent('load');
+  await headline(page).fill('Refused');
+  await reloaded;
+  await expect(page.getByTestId('edit-resume')).toBeVisible();
+  await expect(page.getByTestId('resume-editor')).toHaveCount(0);
+});
+
+test('a stored PDF from an older toolchain is noted and still offered', async ({ page }) => {
+  await signInDemo(page);
+  const seeded = JSON.parse(process.env.E2E_RESUME!) as SeededResume;
+  await page.route(`**/api/v1/documents/${seeded.id}`, async (route) => {
+    const response = await route.fetch();
+    const view = (await response.json()) as { revision: { toolchain_stale: boolean } };
+    view.revision.toolchain_stale = true;
+    await route.fulfill({ response, json: view });
+  });
+  await page.goto(`${getBaseURL()}/documents/${seeded.id}`);
+
+  await expect(page.getByTestId('toolchain-stale')).toContainText('older renderer or fonts');
+  await expect(page.getByTestId('download-pdf')).toBeEnabled();
+  await proof(page, 'toolchain-stale');
+});
+
+// A member of its own, so the profile it changes is nobody else's.
+test('a profile change under the draft keeps the pages, and Retry previews it', async ({
+  page
+}) => {
+  const username = `preview${Date.now() % 1e9}`;
+  await enrollActiveMember(page, getBaseURL(), username, 'preview-test-password-1');
+  const saveBasics = async (expected_version: number, name: string) => {
+    const response = await page.request.put(`${getBaseURL()}/api/v1/profile/basics`, {
+      headers: await memberHeaders(page),
+      data: {
+        expected_version,
+        name,
+        title: 'Engineer',
+        email: '',
+        phone: '',
+        location: {},
+        links: [],
+        summary_variants: [],
+        custom: {}
+      }
+    });
+    expect(response.status()).toBe(200);
+  };
+  await saveBasics(0, 'First Name');
+
+  await page.goto(`${getBaseURL()}/documents/new`);
+  await titleInput(page).fill('Conflicted');
+  const good = await renderedSource(page);
+
+  await saveBasics(1, 'Second Name');
+  await page.locator('input[name=company]').fill('Acme');
+  const notice = page.getByTestId('preview-notice');
+  await expect(notice).toContainText('Your profile changed');
+  await expect(notice).toContainText('Contact details');
+  await expect(pageImage(page)).toHaveAttribute('src', good);
+  await expect(page.getByText('Nothing was saved')).toHaveCount(0);
+  await proof(page, 'source-conflict');
+
+  await notice.getByRole('button', { name: 'Retry Preview' }).click();
+  await renderedSource(page, good);
+  await expect(notice).toBeHidden();
+  await expect(page.locator('input[name=company]')).toHaveValue('Acme');
+});

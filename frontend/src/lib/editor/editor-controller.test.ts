@@ -872,3 +872,29 @@ describe('theme edits', () => {
     expect(next.body).not.toHaveProperty('template_version');
   });
 });
+
+describe('a preview refused for a profile change', () => {
+  it('rereads the profile and names what changed, leaving the save notice alone', async () => {
+    const s = setup({ mode: 'create' });
+    s.editor.type('title', { type: 'metadata', changes: { title: 'New' } });
+    const preview = s.editor.buildPreviewBody();
+    if (!preview.ok) throw new Error(preview.reason);
+    const handled = s.editor.previewConflict(['content.basics.introduction'], preview.body);
+    (await s.nextCall()).resolve(reply(200, profile()));
+
+    expect(await handled).toEqual(['Introduction']);
+    expect(s.editor.conflicts).toHaveLength(1);
+    expect(s.editor.message).toBeNull();
+  });
+
+  it('returns nothing when the profile cannot be read', async () => {
+    const s = setup();
+    const preview = s.editor.buildPreviewBody();
+    if (!preview.ok) throw new Error(preview.reason);
+    const handled = s.editor.previewConflict(['content.basics.contact'], preview.body);
+    (await s.nextCall()).resolve(reply(500, {}));
+
+    expect(await handled).toBeNull();
+    expect(s.editor.conflicts).toEqual([]);
+  });
+});

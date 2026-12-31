@@ -1,12 +1,5 @@
-import {
-  expect,
-  test,
-  type Cookie,
-  type Locator,
-  type Page,
-  type Route,
-  type TestInfo
-} from '@playwright/test';
+import { type Cookie, type Locator, type Page, type Route, type TestInfo } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import {
   attachBrowserGuards,
   enrollActiveMember,
