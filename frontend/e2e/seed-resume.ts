@@ -7,6 +7,11 @@ export interface SeededResume {
   latestTitle: string;
 }
 
+export interface AuthSession {
+  id: string;
+  cookieValue: string;
+}
+
 export const seededJobText =
   'Acme Corp is hiring.\n\n<img src="x" onerror="window.__jobTextRan = true"> <b>not bold</b>';
 
@@ -16,7 +21,7 @@ interface ProfileSection {
   entries: { id: string }[];
 }
 
-async function postJSON(url: string, headers: Record<string, string>, body: unknown) {
+export async function postJSON(url: string, headers: Record<string, string>, body: unknown) {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
@@ -25,6 +30,27 @@ async function postJSON(url: string, headers: Record<string, string>, body: unkn
   });
   if (!response.ok) throw new Error(`POST ${new URL(url).pathname} returned ${response.status}`);
   return response;
+}
+
+export async function loginSession(
+  baseURL: string,
+  username: string,
+  password: string
+): Promise<AuthSession> {
+  const origin = new URL(baseURL).origin;
+  const login = await postJSON(
+    `${baseURL}/api/v1/auth/login`,
+    { Origin: origin },
+    { username, password }
+  );
+  const rawCookie = login.headers
+    .getSetCookie()
+    .map((value) => value.split(';')[0])
+    .find((pair) => pair.startsWith('chitragupta_session='));
+  if (!rawCookie) throw new Error('POST /api/v1/auth/login returned no session cookie');
+  const cookieValue = rawCookie.slice('chitragupta_session='.length);
+  const { id } = (await login.json()) as { id: string };
+  return { id, cookieValue };
 }
 
 async function callTool<T>(
@@ -48,20 +74,19 @@ async function callTool<T>(
   return reply.result.structuredContent;
 }
 
-export async function seedResume(baseURL: string, password: string): Promise<SeededResume> {
-  const origin = { Origin: baseURL };
-  const login = await postJSON(`${baseURL}/api/v1/auth/login`, origin, {
-    username: 'demo',
-    password
-  });
-  const cookie = login.headers
-    .getSetCookie()
-    .map((value) => value.split(';')[0])
-    .join('; ');
-  const { id } = (await login.json()) as { id: string };
+export async function seedResume(
+  baseURL: string,
+  password: string
+): Promise<{ resume: SeededResume; demoSession: AuthSession }> {
+  const origin = { Origin: new URL(baseURL).origin };
+  const demoSession = await loginSession(baseURL, 'demo', password);
   const created = await postJSON(
     `${baseURL}/api/v1/tokens`,
-    { ...origin, Cookie: cookie, 'X-Chitragupta-Member': id },
+    {
+      ...origin,
+      Cookie: `chitragupta_session=${demoSession.cookieValue}`,
+      'X-Chitragupta-Member': demoSession.id
+    },
     { name: 'E2E Tailoring', scopes: ['documents:write'] }
   );
   const { plaintext } = (await created.json()) as { plaintext: string };
@@ -96,5 +121,8 @@ export async function seedResume(baseURL: string, password: string): Promise<See
   });
   await save({ document_id: first.document.id, expected_version: 1, title: latestTitle });
 
-  return { id: first.document.id, firstTitle, latestTitle };
+  return {
+    resume: { id: first.document.id, firstTitle, latestTitle },
+    demoSession
+  };
 }

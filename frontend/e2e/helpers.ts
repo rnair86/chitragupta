@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { loginSession, postJSON, type AuthSession } from './seed-resume.ts';
 
 // Measuring a surface during its enter transition reports translated, fractional boxes.
 export async function waitForTransitions(locator: Locator): Promise<void> {
@@ -166,6 +167,55 @@ export function assertCSPHeader(header: string | undefined): void {
 export const adminUsername = process.env.ADMIN_USERNAME || 'e2eadmin';
 export const adminPassword = process.env.ADMIN_PASSWORD || 'e2e-test-password-123';
 
+function readEnvSession(name: 'E2E_DEMO_SESSION' | 'E2E_ADMIN_SESSION'): AuthSession {
+  const raw = process.env[name];
+  if (!raw) throw new Error(`${name} was not set by globalSetup`);
+  return JSON.parse(raw) as AuthSession;
+}
+
+export async function setSessionCookie(
+  page: Page,
+  baseURL: string,
+  cookieValue: string
+): Promise<void> {
+  await page.context().addCookies([
+    {
+      name: 'chitragupta_session',
+      value: cookieValue,
+      url: baseURL,
+      httpOnly: true,
+      sameSite: 'Lax'
+    }
+  ]);
+}
+
+// Reuses the globalSetup demo session without hitting /login or Argon2id.
+// Tests that click Sign Out must use signInByApi instead so they do not revoke this shared session.
+export async function useDemoSession(page: Page, baseURL = getBaseURL()): Promise<void> {
+  const { cookieValue } = readEnvSession('E2E_DEMO_SESSION');
+  await setSessionCookie(page, baseURL, cookieValue);
+}
+
+// Reuses the globalSetup admin session without hitting /login or Argon2id.
+// Tests that click Sign Out as admin must sign in separately.
+export async function useAdminSession(page: Page, baseURL = getBaseURL()): Promise<void> {
+  const { cookieValue } = readEnvSession('E2E_ADMIN_SESSION');
+  await setSessionCookie(page, baseURL, cookieValue);
+}
+
+export async function signInByApi(
+  page: Page,
+  baseURL: string,
+  username: string,
+  password: string
+): Promise<void> {
+  const response = await page.request.post(`${baseURL}/api/v1/auth/login`, {
+    headers: { Origin: new URL(baseURL).origin },
+    data: { username, password }
+  });
+  expect(response.status()).toBe(200);
+}
+
 export async function signIn(page: Page, baseURL: string, username: string, password: string) {
   await page.goto(`${baseURL}/login`);
   await page.getByLabel('Username').fill(username);
@@ -173,31 +223,52 @@ export async function signIn(page: Page, baseURL: string, username: string, pass
   await page.getByRole('button', { name: 'Sign In' }).click();
 }
 
+// Creates a fresh member and clears the forced password change over HTTP using the cached admin session.
+// UI coverage for admin user creation and forced password change lives in member-enrollment.spec.ts.
+export async function enrollActiveMemberViaApi(
+  baseURL: string,
+  username: string,
+  newPassword: string
+): Promise<AuthSession> {
+  const origin = new URL(baseURL).origin;
+  const admin = readEnvSession('E2E_ADMIN_SESSION');
+  const created = await postJSON(
+    `${baseURL}/api/v1/admin/users`,
+    {
+      Origin: origin,
+      Cookie: `chitragupta_session=${admin.cookieValue}`,
+      'X-Chitragupta-Member': admin.id
+    },
+    { username }
+  );
+  const { temporary_password: tempPassword } = (await created.json()) as {
+    temporary_password: string;
+  };
+  const session = await loginSession(baseURL, username, tempPassword);
+  await postJSON(
+    `${baseURL}/api/v1/auth/change-password`,
+    {
+      Origin: origin,
+      Cookie: `chitragupta_session=${session.cookieValue}`,
+      'X-Chitragupta-Member': session.id
+    },
+    { current_password: tempPassword, new_password: newPassword }
+  );
+  return session;
+}
+
 export async function enrollActiveMember(
   page: Page,
   baseURL: string,
   username: string,
-  newPassword: string
+  newPassword: string,
+  options: { navigate?: boolean } = {}
 ) {
-  await signIn(page, baseURL, adminUsername, adminPassword);
-  await expect(page).toHaveURL(`${baseURL}/admin`);
-
-  await page.getByLabel('Username').fill(username);
-  await page.getByRole('button', { name: 'Create User' }).click();
-  const field = page.getByLabel('Temporary password');
-  await expect(field).toBeVisible();
-  const tempPassword = await field.inputValue();
-
-  await page.getByTestId('user-menu-button').click();
-  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
-  await expect(page).toHaveURL(`${baseURL}/login`);
-
-  await signIn(page, baseURL, username, tempPassword);
-  await expect(page).toHaveURL(`${baseURL}/change-password`);
-  await page.getByLabel('Current Password', { exact: true }).fill(tempPassword);
-  await page.getByLabel('New Password', { exact: true }).fill(newPassword);
-  await page.getByLabel('Confirm New Password').fill(newPassword);
-  await page.getByRole('button', { name: 'Change Password' }).click();
-  await expect(page).toHaveURL(`${baseURL}/profile`);
-  await expectBrandLogo(page);
+  const { cookieValue } = await enrollActiveMemberViaApi(baseURL, username, newPassword);
+  await setSessionCookie(page, baseURL, cookieValue);
+  if (options.navigate !== false) {
+    await page.goto(`${baseURL}/profile`);
+    await expect(page).toHaveURL(`${baseURL}/profile`);
+    await expect(page.getByTestId('profile-basics')).toBeVisible();
+  }
 }

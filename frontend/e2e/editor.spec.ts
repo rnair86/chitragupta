@@ -1,14 +1,16 @@
-import { type Browser, type Locator, type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import {
-  adminPassword,
   adminUsername,
   attachBrowserGuards,
   enrollActiveMember,
+  enrollActiveMemberViaApi,
   expectBrandLogo,
   getBaseURL,
   memberHeaders,
-  signIn
+  signIn,
+  useAdminSession,
+  useDemoSession
 } from './helpers.ts';
 import type { SeededResume } from './seed-resume.ts';
 
@@ -66,13 +68,10 @@ async function read(page: Page, id: string): Promise<SavedView> {
 
 // Saves are permanent, so each test edits its own copy and leaves the seeded resume alone.
 async function openCopy(page: Page, title: string): Promise<SavedView> {
-  const password = process.env.E2E_SEED_PASSWORD;
-  if (!password) throw new Error('Missing seeded test credential');
   const baseURL = getBaseURL();
   const seeded = JSON.parse(process.env.E2E_RESUME!) as SeededResume;
 
-  await signIn(page, baseURL, 'demo', password);
-  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await useDemoSession(page, baseURL);
   const source = await read(page, seeded.id);
   const response = await page.request.post(`${baseURL}/api/v1/documents/${seeded.id}/copy`, {
     headers: await memberHeaders(page),
@@ -129,7 +128,9 @@ interface Profile {
 // The seed has one highlight per entry, so reordering needs a member of its own.
 async function openOwnResume(page: Page, username: string): Promise<SavedView> {
   const baseURL = getBaseURL();
-  await enrollActiveMember(page, baseURL, username, 'editor-member-password-9');
+  await enrollActiveMember(page, baseURL, username, 'editor-member-password-9', {
+    navigate: false
+  });
   const headers = await memberHeaders(page);
   const profile = async () =>
     (await (await page.request.get(`${baseURL}/api/v1/profile`, { headers })).json()) as Profile;
@@ -391,10 +392,7 @@ test('an account switch refuses the save and keeps it pending', async ({ page },
   await editor.getByLabel('Title', { exact: true }).fill('Never written');
 
   // Another tab signs in as someone else: same cookie jar, no sign out here.
-  const login = await page.request.post(`${getBaseURL()}/api/v1/auth/login`, {
-    data: { username: adminUsername, password: adminPassword }
-  });
-  expect(login.status()).toBe(200);
+  await useAdminSession(page);
 
   await editor.getByRole('button', { name: 'Save' }).click();
   // The page reloads as the other account, with nothing of this one on it.
@@ -408,10 +406,7 @@ test('an account switch refuses the save and keeps it pending', async ({ page },
   );
   expect(pending).toEqual(['Never written']);
 
-  const password = process.env.E2E_SEED_PASSWORD!;
-  await page.request.post(`${getBaseURL()}/api/v1/auth/login`, {
-    data: { username: 'demo', password }
-  });
+  await useDemoSession(page);
   expect((await read(page, before.document.id)).document.version).toBe(1);
   guards.assertClean();
 });
@@ -1032,18 +1027,8 @@ test('opening the editor drops a pending export of the revision shown', async ({
   await expect(page.getByTestId('download-pdf')).toBeEnabled();
 });
 
-async function enrollSeparateMember(
-  browser: Browser,
-  baseURL: string,
-  username: string,
-  pw: string
-) {
-  const ctx = await browser.newContext();
-  try {
-    await enrollActiveMember(await ctx.newPage(), baseURL, username, pw);
-  } finally {
-    await ctx.close();
-  }
+async function enrollSeparateMember(baseURL: string, username: string, pw: string) {
+  await enrollActiveMemberViaApi(baseURL, username, pw);
 }
 
 for (const viewport of [
@@ -1314,8 +1299,7 @@ test('two tabs keep distinct drafts, stale-save compare allows plain-text bullet
 });
 
 test('explicit sign-out clears drafts, session expiry keeps them, and another member sees none', async ({
-  page,
-  browser
+  page
 }, testInfo) => {
   const baseURL = getBaseURL();
   const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
@@ -1324,7 +1308,7 @@ test('explicit sign-out clears drafts, session expiry keeps them, and another me
   const suffix = `${testInfo.project.name.slice(0, 3)}${Date.now().toString(36)}`;
   const userB = `usrb${suffix}`;
   const passB = 'member-b-password-9';
-  await enrollSeparateMember(browser, baseURL, userB, passB);
+  await enrollSeparateMember(baseURL, userB, passB);
 
   const userA = `usra${suffix}`;
   const passA = 'editor-member-password-9';

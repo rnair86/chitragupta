@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { attachBrowserGuards, getBaseURL, memberHeaders } from './helpers.ts';
+import { attachBrowserGuards, getBaseURL, memberHeaders, useDemoSession } from './helpers.ts';
 import type { SeededResume } from './seed-resume.ts';
 
 const expectedErrors = [
@@ -18,13 +18,7 @@ function seededResume(): SeededResume {
 }
 
 async function openResume(page: Page, baseURL: string, query = '') {
-  const password = process.env.E2E_SEED_PASSWORD;
-  if (!password) throw new Error('Missing seeded test credential');
-  await page.goto(`${baseURL}/login`);
-  await page.getByLabel('Username').fill('demo');
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign In' }).click();
-  await expect(page).not.toHaveURL(`${baseURL}/login`);
+  await useDemoSession(page, baseURL);
   const resume = seededResume();
   await page.goto(`${baseURL}/documents/${resume.id}${query}`);
   const button = page.getByTestId('download-pdf');

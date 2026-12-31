@@ -1,6 +1,6 @@
 import { type Locator, type Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { attachBrowserGuards, getBaseURL, memberHeaders } from './helpers.ts';
+import { attachBrowserGuards, getBaseURL, memberHeaders, useDemoSession } from './helpers.ts';
 import { seededJobText, type SeededResume } from './seed-resume.ts';
 
 const adminUsername = process.env.ADMIN_USERNAME || 'e2eadmin';
@@ -42,15 +42,14 @@ for (const viewport of [
   test(`seeded member finds a saved resume and reads its revisions (${viewport.name})`, async ({
     page
   }) => {
-    const password = process.env.E2E_SEED_PASSWORD;
-    if (!password) throw new Error('Missing seeded test credential');
     const baseURL = getBaseURL();
     const resume = seededResume();
     await page.setViewportSize(viewport);
     const guards = await attachBrowserGuards(page, new URL(baseURL).origin, {
       allowedConsoleErrors: expectedErrors
     });
-    await signIn(page, baseURL, 'demo', password);
+    await useDemoSession(page, baseURL);
+    await page.goto(`${baseURL}/profile`);
 
     const nav = page.getByRole('link', { name: 'Documents', exact: true });
     await expectHitArea(nav);

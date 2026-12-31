@@ -1,15 +1,12 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { getBaseURL, signIn } from './helpers.ts';
+import { getBaseURL, useDemoSession } from './helpers.ts';
 
 // Saves are permanent, so every test names its resume uniquely.
 const unique = (name: string) => `${name} ${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
 async function signInDemo(page: Page) {
-  const password = process.env.E2E_SEED_PASSWORD;
-  if (!password) throw new Error('Missing seeded test credential');
-  await signIn(page, getBaseURL(), 'demo', password);
-  await expect(page).toHaveURL(`${getBaseURL()}/profile`);
+  await useDemoSession(page);
 }
 
 const titleInput = (page: Page) => page.locator('input[name=title]');

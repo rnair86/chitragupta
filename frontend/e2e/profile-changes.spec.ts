@@ -15,7 +15,9 @@ interface Entry {
 // `held` entries share every word, so they share a heading too.
 async function setUp(page: Page, username: string, held = 1) {
   const baseURL = getBaseURL();
-  await enrollActiveMember(page, baseURL, username, 'review-member-password-9');
+  await enrollActiveMember(page, baseURL, username, 'review-member-password-9', {
+    navigate: false
+  });
   const headers = await memberHeaders(page);
   const get = async () =>
     (await (await page.request.get(`${baseURL}/api/v1/profile`, { headers })).json()) as {

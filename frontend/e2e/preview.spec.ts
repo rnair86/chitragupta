@@ -4,7 +4,7 @@ import {
   enrollActiveMember,
   getBaseURL,
   memberHeaders,
-  signIn
+  useDemoSession
 } from './helpers.ts';
 import type { SeededResume } from './seed-resume.ts';
 
@@ -28,10 +28,7 @@ function countPreviews(page: Page) {
 }
 
 async function signInDemo(page: Page) {
-  const password = process.env.E2E_SEED_PASSWORD;
-  if (!password) throw new Error('Missing seeded test credential');
-  await signIn(page, getBaseURL(), 'demo', password);
-  await expect(page).toHaveURL(`${getBaseURL()}/profile`);
+  await useDemoSession(page);
 }
 
 // Nothing is saved, so the seeded resume stays as it was.
