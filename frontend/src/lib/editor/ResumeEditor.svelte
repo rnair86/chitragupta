@@ -44,8 +44,10 @@
   import ProfileChangesPanel from './ProfileChangesPanel.svelte';
   import SectionEditor from './SectionEditor.svelte';
   import StaleSaveCompare from './StaleSaveCompare.svelte';
+  import TemplateUpdateDialog from './TemplateUpdateDialog.svelte';
   import ThemePanel from './ThemePanel.svelte';
-  import { BUILTIN_DEFAULT_THEME, draftTheme, type Font } from './theme.ts';
+  import type { PreviewResult } from './request-builder.ts';
+  import { BUILTIN_DEFAULT_THEME, draftTheme, hasOverrides, type Font } from './theme.ts';
 
   let {
     view = null,
@@ -200,13 +202,15 @@
     build: () => editor.buildPreviewBody(),
     onSourceConflict: (fields, body) => editor.previewConflict(fields, body)
   });
+  let comparing = $state(false);
+  let pendingTemplateTheme = $state.raw<{ version: number; theme: Theme } | null>(null);
   const previewRequest = $derived(editor.buildPreviewBody());
   $effect(() => {
     const request = previewRequest;
     untrack(() => preview.update(request));
   });
   $effect(() => {
-    const open = active;
+    const open = active && !comparing;
     untrack(() => preview.setActive(open));
   });
 
@@ -232,8 +236,42 @@
   }
 
   // Follows the revision the draft is built on, so it is right again after a save.
-  const themeDefaults = $derived(
+  const baseThemeDefaults = $derived(
     (editor.base?.template_default_theme as Theme | undefined) ?? BUILTIN_DEFAULT_THEME
+  );
+  const openedOnLatest = untrack(
+    () =>
+      !opened.copy &&
+      opened.view !== null &&
+      opened.view.revision.version === opened.view.document.version
+  );
+  const savedTemplateVersion = $derived(
+    editor.base?.template.version ?? opened.view?.revision.template.version ?? 0
+  );
+  const selectedTemplateVersion = $derived(
+    editor.draft.draft.templateVersion ?? savedTemplateVersion
+  );
+  const latestTemplateVersion = untrack(() => opened.view?.document.template.latest_version ?? 0);
+  const templateUpdate = $derived(
+    openedOnLatest && latestTemplateVersion > selectedTemplateVersion
+      ? {
+          current: selectedTemplateVersion,
+          latest: latestTemplateVersion,
+          name: opened.view!.document.template.name
+        }
+      : null
+  );
+  const appliedTemplateVersion = $derived(
+    openedOnLatest &&
+      selectedTemplateVersion > savedTemplateVersion &&
+      selectedTemplateVersion >= latestTemplateVersion
+      ? selectedTemplateVersion
+      : null
+  );
+  const themeDefaults = $derived(
+    pendingTemplateTheme && pendingTemplateTheme.version === selectedTemplateVersion
+      ? pendingTemplateTheme.theme
+      : baseThemeDefaults
   );
   const introduction = $derived(introductionValues(editor.draft, editor.live));
   const changes = $derived(reviewRows(editor.draft, editor.live));
@@ -246,6 +284,31 @@
   // those that never reached storage.
   export function hasUnsavedEdits(inMemory = false): boolean {
     return (editor.dirty || editor.pending) && (!inMemory || session.unstored);
+  }
+
+  // Applies an explicit template opt-in from the comparison (or the detail page) to the draft.
+  export function applyTemplateUpdate(version: number, theme: Theme | null = null) {
+    editor.change({ type: 'templateVersion', version });
+    if (theme && !hasOverrides(editor.draft.draft.themeOverrides)) {
+      pendingTemplateTheme = { version, theme };
+    }
+  }
+
+  export function buildTemplatePreview(
+    opts: { templateVersion?: number },
+    draftId: string
+  ): PreviewResult {
+    return editor.buildPreviewBody({ ...opts, draftId });
+  }
+
+  function openCompare() {
+    preview.setActive(false);
+    comparing = true;
+  }
+
+  function confirmTemplateUpdate(version: number, theme: Theme) {
+    comparing = false;
+    applyTemplateUpdate(version, theme);
   }
 
   onMount(() => {
@@ -348,6 +411,34 @@
   <div class="split" data-tab={tab} bind:this={split}>
     <div class="main">
       <div class="cards">
+        {#if templateUpdate && active}
+          <section
+            class="panel update-banner"
+            aria-labelledby="template-update-heading"
+            data-testid="template-update-banner"
+          >
+            <div class="update-banner-text">
+              <h2 id="template-update-heading">Update available</h2>
+              <p>
+                Template {templateUpdate.name} v{templateUpdate.latest} is available. This resume stays
+                on v{templateUpdate.current} unless you update it and save.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="button"
+              data-testid="compare-template-update"
+              onclick={openCompare}
+            >
+              Compare Update
+            </button>
+          </section>
+        {:else if active && appliedTemplateVersion !== null}
+          <p class="update-selected" role="status" data-testid="template-update-selected">
+            Template v{appliedTemplateVersion} will be applied when you save.
+          </p>
+        {/if}
+
         <ProfileChangesPanel
           {changes}
           conflicts={editor.conflicts}
@@ -639,6 +730,17 @@
   />
 {/if}
 
+{#if comparing && templateUpdate && active}
+  <TemplateUpdateDialog
+    memberId={opened.memberId}
+    currentVersion={templateUpdate.current}
+    latestVersion={templateUpdate.latest}
+    build={buildTemplatePreview}
+    onConfirm={confirmTemplateUpdate}
+    onClose={() => (comparing = false)}
+  />
+{/if}
+
 <style>
   .tabs {
     display: none;
@@ -706,6 +808,57 @@
 
     .editor :global(:is(input, textarea, select, button, summary)) {
       scroll-margin-top: calc(var(--topbar-height) + 4rem);
+    }
+  }
+
+  .update-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background-color: var(--accent-soft);
+  }
+
+  .update-banner-text {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+
+  .update-banner h2 {
+    margin: 0 0 var(--space-1);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .update-banner p {
+    margin: 0;
+    max-width: none;
+    font-size: 0.875rem;
+    color: var(--ink-primary);
+  }
+
+  .update-banner .button {
+    flex: 0 0 auto;
+  }
+
+  .update-selected {
+    margin: var(--space-6) 0 0;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-subtle);
+    font-size: 0.875rem;
+  }
+
+  @media (max-width: 600px) {
+    .update-banner {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .update-banner .button {
+      width: 100%;
     }
   }
 

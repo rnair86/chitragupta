@@ -19,6 +19,9 @@
   } from '#lib/documents/resume-view.ts';
   import DocumentHistoryPanel from '#lib/documents/DocumentHistoryPanel.svelte';
   import type { Font } from '#lib/editor/theme.ts';
+  import type { ResumeContent, Theme } from '#lib/editor/draft-state.ts';
+  import { buildCarryPreviewRequest, type PreviewResult } from '#lib/editor/request-builder.ts';
+  import TemplateUpdateDialog from '#lib/editor/TemplateUpdateDialog.svelte';
   import { isRefused } from '#lib/api/refused.svelte.ts';
   import type { DocumentView, ProfileData } from '#lib/api/client.ts';
   import { createMemberClient } from '#lib/api/member-client.ts';
@@ -33,6 +36,21 @@
   const target = $derived(resume ? [resume.role, resume.company].filter(Boolean).join(' · ') : '');
   const latest = $derived(view?.document.version ?? 0);
   const canEdit = $derived(resume !== null && view?.revision.version === latest);
+  const templateUpdate = $derived(
+    view &&
+      resume &&
+      data.profile &&
+      view.revision.version === view.document.version &&
+      view.document.template.latest_version > view.document.template.version
+      ? {
+          current: view.revision.template.version,
+          latest: view.document.template.latest_version,
+          name: view.document.template.name
+        }
+      : null
+  );
+  let comparing = $state(false);
+  let pendingTemplateUpdate = $state.raw<{ version: number; theme: Theme | null } | null>(null);
 
   type Editing = {
     documentId: string;
@@ -152,6 +170,35 @@
   // The editor stays mounted while closed, so it answers for both.
   const unsavedEdits = (inMemory = false) =>
     editor !== null && (resumeEditor?.hasUnsavedEdits(inMemory) ?? false);
+
+  function buildComparison(opts: { templateVersion?: number }, draftId: string): PreviewResult {
+    if (editor && resumeEditor) return resumeEditor.buildTemplatePreview(opts, draftId);
+    if (!view) return { ok: false, reason: 'untitled' };
+    return {
+      ok: true,
+      body: buildCarryPreviewRequest(
+        view.revision.content as ResumeContent,
+        view.document.id,
+        view.revision.version,
+        draftId,
+        opts
+      )
+    };
+  }
+
+  function useTemplateUpdate(version: number, theme: Theme) {
+    comparing = false;
+    pendingTemplateUpdate = { version, theme };
+    if (!editor) openEditor();
+    else showOpened();
+  }
+
+  $effect(() => {
+    if (!pendingTemplateUpdate || !showEditor || !resumeEditor) return;
+    const update = pendingTemplateUpdate;
+    pendingTemplateUpdate = null;
+    resumeEditor.applyTemplateUpdate(update.version, update.theme);
+  });
 
   let navigations = 0;
   beforeNavigate((navigation) => {
@@ -342,6 +389,30 @@
     </p>
   {/if}
 
+  {#if templateUpdate && !showEditor}
+    <section
+      class="update-banner"
+      aria-labelledby="template-update-heading"
+      data-testid="template-update-banner"
+    >
+      <div class="update-banner-text">
+        <h2 id="template-update-heading">Update available</h2>
+        <p>
+          Template {templateUpdate.name} v{templateUpdate.latest} is available. This resume stays on v{templateUpdate.current}
+          unless you choose to update and save.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="button"
+        data-testid="compare-template-update"
+        onclick={() => (comparing = true)}
+      >
+        Compare Update
+      </button>
+    </section>
+  {/if}
+
   {#if !showEditor}
     <DraftRecoveryPicker
       {drafts}
@@ -468,6 +539,17 @@
   </div>
 {/if}
 
+{#if comparing && view && templateUpdate && !showEditor}
+  <TemplateUpdateDialog
+    memberId={data.memberId}
+    currentVersion={templateUpdate.current}
+    latestVersion={templateUpdate.latest}
+    build={buildComparison}
+    onConfirm={useTemplateUpdate}
+    onClose={() => (comparing = false)}
+  />
+{/if}
+
 <style>
   .back-link {
     display: inline-flex;
@@ -567,6 +649,51 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+  }
+
+  .update-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--accent-soft);
+  }
+
+  .update-banner-text {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+
+  .update-banner h2 {
+    margin: 0 0 var(--space-1);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .update-banner p {
+    margin: 0;
+    max-width: none;
+    font-size: 0.875rem;
+    color: var(--ink-primary);
+  }
+
+  .update-banner .button {
+    flex: 0 0 auto;
+  }
+
+  @media (max-width: 600px) {
+    .update-banner {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .update-banner .button {
+      width: 100%;
+    }
   }
 
   .stale-note {

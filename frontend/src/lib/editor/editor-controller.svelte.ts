@@ -393,8 +393,8 @@ export function createEditorController(deps: EditorControllerDeps) {
     return found?.read ? found.names : null;
   }
 
-  function buildPreviewBody(opts?: { templateVersion?: number }): PreviewResult {
-    return buildPreviewRequest(draft, live, previewId, opts);
+  function buildPreviewBody(opts?: { templateVersion?: number; draftId?: string }): PreviewResult {
+    return buildPreviewRequest(draft, live, opts?.draftId ?? previewId, opts);
   }
 
   function dismissLatest() {
