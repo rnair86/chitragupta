@@ -32,7 +32,7 @@ A cover-letter revision is **self-contained and frozen**. It stores the normaliz
 
 ## 2. Front-matter format (`key: value` lines)
 
-Settled by the Phase 12 probe (CHIT-72, design §7.1). Parsed in `internal/app` using only the Go standard library (no YAML library, and not `net/textproto.ReadMIMEHeader`).
+Settled by the Phase 12 probe (CHIT-72, design §7.1). Parsed in `internal/domain` using only the Go standard library (no YAML library, and not `net/textproto.ReadMIMEHeader`).
 
 ### 2.1 Delimiters and line numbering
 

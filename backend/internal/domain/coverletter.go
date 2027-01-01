@@ -449,7 +449,7 @@ func appendCoverText(nodes []CoverLetterInline, text string) []CoverLetterInline
 	return append(nodes, CoverLetterInline{Type: inlineText, Text: text})
 }
 
-// banned returns why the text at i holds a construct that is rejected wherever it appears.
+// bannedCoverInline returns why the text at i holds a construct that is rejected wherever it appears.
 func bannedCoverInline(s string, i int) string {
 	switch {
 	case s[i] == '`':
@@ -560,9 +560,13 @@ func (p *inlineParser) parse(from, to int, ctx inlineContext) ([]CoverLetterInli
 			}
 			i = end
 		default:
-			_, size := utf8.DecodeRuneInString(p.src[i:to])
-			text(p.src[i : i+size])
-			i += size
+			// Take the whole plain run at once: appending rune by rune is quadratic.
+			end := i + 1
+			for end < to && strings.IndexByte("\\`<![*_", p.src[end]) < 0 {
+				end++
+			}
+			text(p.src[i:end])
+			i = end
 		}
 	}
 	if len(stack) > 1 {
