@@ -1,0 +1,10 @@
+{
+  "theme_version": 1,
+  "page": {
+    "paper": "us-letter",
+    "margins_mm": { "top": 20, "right": 22, "bottom": 20, "left": 22 }
+  },
+  "fonts": { "body": "Source Serif 4", "heading": "Source Sans 3", "size_pt": 11 },
+  "colors": { "text": "#1a1a1a", "accent": "#1f4e79" },
+  "layout": { "company_grouping": false }
+}
