@@ -280,7 +280,12 @@ func (b *coverBody) flush() error {
 	if b.paragraph == nil {
 		return nil
 	}
-	inlines, failed, err := parseCoverInlines(b.field, b.paragraph, b.first)
+	// Past the limit the block is read only to learn whether earlier delimiters close.
+	strict := len(b.paragraph)
+	if b.over != 0 {
+		strict = b.over - b.first
+	}
+	inlines, failed, err := parseCoverInlines(b.field, b.paragraph, b.first, strict)
 	// The length limit loses only to a construct on an earlier line.
 	if b.over != 0 && (err == nil || failed >= b.over) {
 		return b.checkLength(b.chars, b.over)
@@ -343,7 +348,7 @@ func (b *coverBody) addItem(kind string, start int, text string, line int) error
 	if err := b.checkLength(utf8.RuneCountInString(text), line); err != nil {
 		return err
 	}
-	inlines, _, err := parseCoverInlines(b.field, []string{text}, line)
+	inlines, _, err := parseCoverInlines(b.field, []string{text}, line, 1)
 	if err != nil {
 		return err
 	}
@@ -420,18 +425,28 @@ type inlineParser struct {
 	src      string
 	lineEnds []int
 	first    int
-	failed   int // line of the error parse returned
+	failed   int  // line of the error parse returned
+	limit    int  // offset from which rejected constructs are read as text
+	noLinks  bool // a link past limit failed; later ones would rescan the block for nothing
 }
 
-// parseCoverInlines parses lines joined by single spaces, starting at line first. On error it also
+// parseCoverInlines parses lines joined by single spaces, starting at line first. Only the first
+// strict lines can hold a rejected construct; in later lines it is read as text. On error it also
 // returns the line at fault.
-func parseCoverInlines(field string, lines []string, first int) ([]CoverLetterInline, int, error) {
+func parseCoverInlines(field string, lines []string, first, strict int) ([]CoverLetterInline, int, error) {
 	src := strings.Join(lines, " ")
 	p := inlineParser{field: field, src: src, first: first}
 	end := 0
 	for _, line := range lines {
 		end += len(line) + 1
 		p.lineEnds = append(p.lineEnds, end)
+	}
+	p.limit = len(src)
+	if strict < len(lines) {
+		p.limit = 0
+		if strict > 0 {
+			p.limit = p.lineEnds[strict-1]
+		}
 	}
 	nodes, err := p.parse(0, len(src), inlineContext{})
 	return nodes, p.failed, err
@@ -486,7 +501,15 @@ func (p *inlineParser) parse(from, to int, ctx inlineContext) ([]CoverLetterInli
 	open := func(kind string, delim byte, at int) error {
 		nested := kind == inlineBold && ctx.bold || kind == inlineItalic && ctx.italic
 		if nested || slices.ContainsFunc(stack[1:], func(e emphasis) bool { return e.kind == kind }) {
-			return p.fail(at, "nested "+kind+" emphasis is not supported")
+			if at < p.limit {
+				return p.fail(at, "nested "+kind+" emphasis is not supported")
+			}
+			width := 1
+			if kind == inlineBold {
+				width = 2
+			}
+			text(strings.Repeat(string(delim), width))
+			return nil
 		}
 		top().endText()
 		stack = append(stack, emphasis{kind: kind, delim: delim, at: at})
@@ -500,7 +523,7 @@ func (p *inlineParser) parse(from, to int, ctx inlineContext) ([]CoverLetterInli
 	}
 
 	for i := from; i < to; {
-		if reason := bannedCoverInline(p.src[:to], i); reason != "" {
+		if reason := bannedCoverInline(p.src[:to], i); reason != "" && i < p.limit {
 			return nil, p.fail(i, reason)
 		}
 		switch c := p.src[i]; c {
@@ -513,12 +536,17 @@ func (p *inlineParser) parse(from, to int, ctx inlineContext) ([]CoverLetterInli
 			text(`\`)
 			i++
 		case '!':
-			if i+1 < to && p.src[i+1] == '[' {
+			if i+1 < to && p.src[i+1] == '[' && i < p.limit {
 				return nil, p.fail(i, "images are not supported in cover letters")
 			}
 			text("!")
 			i++
 		case '[':
+			if p.noLinks && i >= p.limit {
+				text("[")
+				i++
+				continue
+			}
 			inner := ctx
 			for _, e := range stack[1:] {
 				inner.bold = inner.bold || e.kind == inlineBold
@@ -526,7 +554,13 @@ func (p *inlineParser) parse(from, to int, ctx inlineContext) ([]CoverLetterInli
 			}
 			link, next, err := p.parseLink(i, to, inner)
 			if err != nil {
-				return nil, err
+				if i < p.limit {
+					return nil, err
+				}
+				p.noLinks = true
+				text("[")
+				i++
+				continue
 			}
 			top().endText()
 			top().nodes = append(top().nodes, link)
@@ -640,7 +674,7 @@ func (p *inlineParser) parseLink(open, to int, ctx inlineContext) (CoverLetterIn
 	}
 	raw := p.src[labelEnd+2 : urlEnd]
 	for i := range len(raw) {
-		if reason := bannedCoverInline(raw, i); reason != "" {
+		if reason := bannedCoverInline(raw, i); reason != "" && labelEnd+2+i < p.limit {
 			return none, 0, p.fail(labelEnd+2+i, reason)
 		}
 	}

@@ -213,6 +213,21 @@ func TestParseCoverLetterRejects(t *testing.T) {
 	}
 }
 
+// Past the length limit the rest of the block is still read, to learn whether earlier delimiters close.
+func TestParseCoverLetterOverLongBlockReportsEarliestError(t *testing.T) {
+	over := "**a\n" + strings.Repeat("b", 10000) + "\n"
+	const tooLong = "line 2: a paragraph or list item has at most 10000 characters"
+	for _, later := range []string{
+		"`x`", "<b>", "![x](y)", "[a]", "[a](ftp://x.test)", "[a](https://x.test/`)", "*c _d *e* f_ g*", "[[[",
+	} {
+		assertRejected(t, over+later, "line 1: unclosed bold emphasis")
+		assertRejected(t, over+later+" h**", tooLong)
+	}
+	assertRejected(t, over+"**c **d** e", tooLong)
+	// Failed links must not each rescan the rest of the block.
+	assertRejected(t, over+"h** "+strings.Repeat("[", 40000), tooLong)
+}
+
 func TestParseCoverLetterAcceptsUpperBounds(t *testing.T) {
 	block := strings.Repeat("\u00e9", 10000)
 	full := strings.Repeat(strings.Repeat("a", 9998)+"\n\n", 6)
@@ -457,7 +472,12 @@ func FuzzParseCoverLetter(f *testing.F) {
 		readCoverFixture(f, name, &in)
 		f.Add(in.Markdown)
 	}
+	over := "**a\n" + strings.Repeat("b", 10000) + "\n"
 	f.Fuzz(func(t *testing.T, markdown string) {
+		// A block past its length limit is always rejected, whatever follows.
+		if _, err := ParseCoverLetter(over+markdown, ContentDocument{Title: "t"}, "markdown"); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("over-long block: %v", err)
+		}
 		content, err := ParseCoverLetter(markdown, ContentDocument{Title: "t"}, "markdown")
 		if err != nil {
 			var coded *Error
