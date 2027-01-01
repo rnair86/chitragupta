@@ -33,7 +33,7 @@
           "type": "bold",
           "children": [
             { "type": "text", "text": "Senior Data Engineer (" },
-            { "type": "italic", "children": [{ "type": "text", "text": "Streaming Platform" }] },
+            { "type": "italic", "children": [{ "type": "text", "text": "“Streaming Platform”" }] },
             { "type": "text", "text": ")" }
           ]
         },

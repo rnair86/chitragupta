@@ -37,6 +37,13 @@
       "expected_message": "line 3: raw HTML is not supported in cover letters"
     },
     {
+      "name": "raw_html_multiline",
+      "markdown": "Opening paragraph.\n\nHello <img\nsrc=x onerror=alert(1)>",
+      "expected_code": "invalid_input",
+      "expected_line": 3,
+      "expected_message": "line 3: raw HTML is not supported in cover letters"
+    },
+    {
       "name": "fenced_code_block",
       "markdown": "Example snippet:\n\n```go\nfmt.Println(\"hi\")\n```",
       "expected_code": "invalid_input",
@@ -111,7 +118,14 @@
       "markdown": "---\nrecipient_address: |\n  Suite #400\n  Chicago, IL\n---\n\nBody.",
       "expected_code": "invalid_input",
       "expected_line": 2,
-      "expected_message": "line 2: remove YAML block marker and indent continuation lines directly below 'recipient_address:'"
+      "expected_message": "line 2: remove YAML block marker from 'recipient_address' (use indented continuation lines for address fields)"
+    },
+    {
+      "name": "invalid_front_matter_field_name",
+      "markdown": "---\nSender-Name: Jordan Example\n---\n\nBody.",
+      "expected_code": "invalid_input",
+      "expected_line": 2,
+      "expected_message": "line 2: invalid front matter field name"
     },
     {
       "name": "unknown_front_matter_key",

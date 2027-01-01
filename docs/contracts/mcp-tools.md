@@ -16,7 +16,7 @@
 * **Body limit:** shared 1 MB request body cap across `/api/v1` and `/mcp`; larger requests fail with `413 invalid_input`.
 * **Cross-origin protection:** wrapped by the shared `net/http.CrossOriginProtection` trusting `APP_BASE_URL`. Non-browser clients sending neither `Origin` nor `Sec-Fetch-Site` are allowed; a disallowed browser `Origin` or cross-site request fails with `403 forbidden`.
 * **Host check:** `Host` must match `APP_BASE_URL`; a mismatch fails with `421 misdirected_request`.
-* **Observability:** every `/mcp` request is logged with `request_id`, `user_id` and `api_token_id` (once authenticated), JSON-RPC method, tool name (when applicable), outcome and duration, including `initialize`, `tools/list`, HTTP rejections and protocol rejections. Never log raw tokens, cookies, profile text, job descriptions or Markdown bodies.
+* **Observability:** every `/mcp` request is logged with `request_id`, `user_id` and `api_token_id` (once authenticated), JSON-RPC method, registered tool or prompt name (unregistered names logged as `"(unknown)"`), outcome and duration, including `initialize`, `tools/list`, `prompts/list`, `prompts/get`, HTTP rejections and protocol rejections. Never log raw tokens, cookies, profile text, job descriptions, prompt arguments or Markdown bodies.
 
 ## 2. Authentication and HTTP rejection order
 
@@ -97,7 +97,7 @@ These rules apply across all tools as each phase introduces them:
 1. **User isolation:** every tool scopes reads and writes to the authenticated token's `user_id`. Unknown IDs and another user's IDs reject the whole call with `not_found` and list each bad ID identically as `{ "field": "<input name>", "message": "<id> not found" }` (with `index` for list inputs). A tool that resolves IDs in more than one step lists every bad ID of the first failing step; its contract fixes the step order (for `save_resume`, the target before the profile references, `save_resume.v1.md` section 2.7).
 2. **Optimistic concurrency:** updates require `expected_version`; a stale version returns `conflict`.
 3. **Idempotency (Phase 6+ write tools):** optional `idempotency_key` scoped per `(api_token_id, key)` for `IDEMPOTENCY_TTL`, checked before `expected_version`. Reusing a key with a different canonical input returns `idempotency_key_reused`.
-4. **Rate limits (Phase 6+):** all write tools (`save_resume`, and from Phase 9 the two profile write tools) share one per-user `WRITE_RATE` limiter (default 60/min), where one batch call counts once; `render_document` shares the per-user `RENDER_RATE` limiter (default 30/min) with REST export. Throttled calls return `rate_limited` with `details: [{ "retry_after_s": N }]`.
+4. **Rate limits (Phase 6+):** all write tools (`save_resume`, the two Phase 9 profile write tools and Phase 12 `save_cover_letter`) share one per-user `WRITE_RATE` limiter (default 60/min), where one batch call counts once; `render_document` shares the per-user `RENDER_RATE` limiter (default 30/min) with REST export. Throttled calls return `rate_limited` with `details: [{ "retry_after_s": N }]`.
 5. **Audit attribution (Phase 6+):** agent writes record `created_by: "agent"` and `api_token_id`.
 6. **Write order (Phase 6+):** a write re-checks the token inside its transaction, then looks for an idempotency replay, then checks targets and versions.
 

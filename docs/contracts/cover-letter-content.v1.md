@@ -48,11 +48,12 @@ Settled by the Phase 12 probe (CHIT-72, design §7.1). Parsed in `internal/app` 
 * **Key lines** (lines not starting with space or tab):
   * Split on the **first `:`** (`strings.Cut`). Missing `:` -> `line N: expected 'key: value'`.
   * Key name is trimmed of spaces/tabs on both sides; empty key -> `line N: empty field name before ':'`.
-  * Key name must match `^[a-z0-9_]+$` and be one of the 14 allowed keys in section 2.3; otherwise -> `line N: unknown front matter field '<key>'` (only allowed key characters are echoed, capped to 40 characters; raw untrusted values are never echoed).
+  * Key name must match `^[a-z0-9_]+$`; otherwise reject with a static message that echoes no input: `line N: invalid front matter field name`.
+  * If a syntactically valid key is not one of the 14 allowed keys in section 2.3, reject with `line N: unknown front matter field '<key>'` (capped to 40 characters; raw untrusted values are never echoed).
   * Duplicate keys -> `line N: duplicate front matter field '<key>'`.
   * Value after the first `:` is trimmed of leading and trailing spaces/tabs.
-* **Literal text:** `#`, `@`, additional colons (`:`), quotes (`"`, `'`, `“`, `”`), backslashes and Unicode survive unchanged. There are no `#` comments, no escape sequences and no quote unwrapping. A line starting with `#` inside front matter has no valid key and fails on that line (`expected 'key: value'` or unknown key).
-* **YAML block-scalar guard:** if the trimmed inline value on a key line is a bare YAML block-scalar indicator (`|`, `>`, `|-`, `|+`, `>-`, `>+`), reject with `invalid_input`: `line N: remove YAML block marker and indent continuation lines directly below '<key>:'`. (Quotes are kept literal; MCP tool and prompt descriptions instruct agents not to wrap values in YAML quotes.)
+* **Literal text:** `#`, `@`, additional colons (`:`), quotes (`"`, `'`, `“`, `”`), backslashes and Unicode survive unchanged. There are no `#` comments, no escape sequences and no quote unwrapping. A line starting with `#` inside front matter has no valid key and fails on that line (`expected 'key: value'` or `invalid front matter field name`).
+* **YAML block-scalar guard:** if the trimmed inline value on a key line is a bare YAML block-scalar indicator (`|`, `>`, `|-`, `|+`, `>-`, `>+`), reject with `invalid_input`: `line N: remove YAML block marker from '<key>' (use indented continuation lines for address fields)`. (Quotes are kept literal; MCP tool and prompt descriptions instruct agents not to wrap values in YAML quotes.)
 * **Multiline continuation lines** (lines starting with one or more spaces or tabs):
   * Allowed only after a multiline-capable key (`sender_address`, `recipient_address`).
   * Indented line before any key -> `line N: indented continuation line without a preceding key`.
@@ -79,13 +80,13 @@ Every key is optional. Empty values (for example `recipient_title:` with no cont
 | `subject` | no | Single line, trimmed, max 200 chars (for example `Re: Senior C# / Go Engineer: Platform Systems`). |
 | `salutation` | no | Single line, trimmed, max 200 chars (for example `Dear José García,`). |
 | `closing` | no | Single line, trimmed, max 100 chars (for example `Sincerely,`). |
-| `signature` | no | Single line, trimmed, max 200 chars. Optional override for the printed signature line; when omitted, templates fall back to `sender_name` (`template-data.v1.md` section 2.4). |
+| `signature` | no | Single line, trimmed, max 200 chars. Optional override for the printed signature line; when omitted, the Go template-data builder falls back to `sender_name` (`template-data.v1.md` section 2.3). |
 
 Profile `basics.links` are intentionally not pre-populated into cover letters.
 
 ## 3. Markdown subset grammar (`blocks`)
 
-Body parsing begins after the closing `---` (or on line 1 when there is no front matter). Leading and trailing blank lines around the body are skipped. A body with no blocks is rejected with `invalid_input` on the first body line (`line N: cover letter body is required`).
+Body parsing begins after the closing `---` (or on line 1 when there is no front matter). Leading and trailing blank lines around the body are skipped. A body with no blocks is rejected with `invalid_input`: report `line <closingFenceLine>: cover letter body is required` when `markdown` ends immediately on the closing `---` line with no subsequent lines, else the first body line (`closingFenceLine + 1`, or `1` when there is no front matter).
 
 ### 3.1 Size limits
 
@@ -152,12 +153,12 @@ The parser scans top to bottom and rejects the **first** unsupported or malforme
 
 | Construct | Detection | Example message |
 | --- | --- | --- |
-| ATX heading | Line matching `^#{1,6}([ \t]\|$)` | `line 12: headings are not supported in cover letters` |
-| Setext heading | Paragraph line followed by a line of `=+` or `-+` (2+ chars, optional trailing spaces) | `line 14: headings are not supported in cover letters` |
-| Horizontal rule | Standalone line of 3+ `-`, `*` or `_` (with optional spaces between them) | `line 16: horizontal rules are not supported in cover letters` |
-| Pipe table | Line with `\|` followed by a table delimiter row (`^\|?[\s:-]+\|[\s\|:-]*$`), or a line starting and ending with `\|` | `line 18: tables are not supported in cover letters` |
-| Raw HTML | Tag or comment matching `<[A-Za-z/!][^>]*>` anywhere in the body | `line 20: raw HTML is not supported in cover letters` |
-| Fenced code block | Line starting with 3+ `` ` `` or `~` | `line 22: code blocks are not supported in cover letters` |
+| ATX heading | Line matching `^ {0,3}#{1,6}([ \t]\|$)` | `line 12: headings are not supported in cover letters` |
+| Setext heading | Paragraph line followed by a line of `=+` or `-+` (2+ chars, optional up to 3 leading spaces and trailing spaces) | `line 14: headings are not supported in cover letters` |
+| Horizontal rule | Standalone line (optional up to 3 leading spaces) of 3+ `-`, `*` or `_` (with optional spaces between them) | `line 16: horizontal rules are not supported in cover letters` |
+| Pipe table | Line with `\|` followed by a table delimiter row containing at least one `-` (`^ {0,3}\|?[\s:]*-+[\s:-]*\|[\s\|:-]*$`), or a line starting and ending with `\|`; reports the first (header) line of the table | `line 18: tables are not supported in cover letters` |
+| Raw HTML | Tag, comment (`<!--` ... `-->`) or unclosed tag opener matching `<[A-Za-z/!]` checked both per raw line and on joined paragraph/list-item text (reporting the 1-based line where `<` opened) | `line 20: raw HTML is not supported in cover letters` |
+| Fenced code block | Line matching `^ {0,3}(`{3,}\|~{3,})` | `line 22: code blocks are not supported in cover letters` |
 | Indented code block | Line at block start indented by 4+ spaces or a tab (outside a list) | `line 24: code blocks are not supported in cover letters` |
 | Inline code | Backtick `` ` `` anywhere in body text | `line 25: inline code is not supported in cover letters` |
 | Blockquote | Line starting with `>` (with optional up to 3 leading spaces) | `line 26: blockquotes are not supported in cover letters` |
@@ -187,9 +188,9 @@ The parser scans top to bottom and rejects the **first** unsupported or malforme
 
 ## 6. Examples (fixtures)
 
-* `fixtures/cover-letter-content.v1/create.json`: full fictional cover letter (`Jordan Example` applying to `Acme Corp`) exercising all 14 front-matter keys (including multiline `sender_address` and `recipient_address`), Unicode (`José García`), smart quotes, colons, literal `#` (`C#`, `Suite #400`, `jobs#42`) and `@` (`jobs@acme.example`), nested bold+italic (`**strong and *nested* emphasis**`), `***both***`, bullet list, numbered list (`start: 1`), and `https` + `mailto` links.
+* `fixtures/cover-letter-content.v1/create.json`: full fictional cover letter (`Jordan Example` applying to `Acme Corp`) exercising all 14 front-matter keys (including multiline `sender_address` and `recipient_address`), Unicode (`José García`), smart quotes (`“Streaming Platform”`), colons, literal `#` (`C#`, `Suite #400`, `jobs#42`) and `@` (`jobs@acme.example`), nested bold+italic (`**Senior Data Engineer (*“Streaming Platform”*)**`), `***deterministic***`, bullet list, numbered list (`start: 1`), and `https` + `mailto` links.
 * `fixtures/cover-letter-content.v1/minimal.json`: valid minimal cover letter without a `---` block (`front_matter: {}`, single paragraph).
-* `fixtures/cover-letter-content.v1/rejected-cases.json`: 21 rejection examples with exact expected `line`, `field`, `code` (`invalid_input`) and `message` covering headings (ATX and Setext), horizontal rules, tables, raw HTML, fenced and indented code blocks, inline code, blockquotes, images, nested lists, disallowed `javascript:` link scheme, unclosed emphasis, and malformed front matter (unclosed fence, missing colon, YAML `|` guard, unknown key, duplicate key, multiline on single-line key, orphan continuation, empty body).
+* `fixtures/cover-letter-content.v1/rejected-cases.json`: 23 rejection examples (each specifying `expected_code`, `expected_line` and `expected_message`, with the field path documented in the fixture's top-level `description`) covering headings (ATX and Setext), horizontal rules, tables, raw HTML (inline and split across lines), fenced and indented code blocks, inline code, blockquotes, images, nested lists, disallowed `javascript:` link scheme, unclosed emphasis, and malformed front matter (unclosed fence, missing colon, YAML `|` guard, invalid field name, unknown key, duplicate key, multiline on single-line key, orphan continuation, empty body).
 
 ## 7. Rules for implementers
 
