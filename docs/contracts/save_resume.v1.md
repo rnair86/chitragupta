@@ -199,7 +199,7 @@ Unknown keys are `invalid_input` ("Unknown field").
 | Key | Notes |
 | --- | --- |
 | `document` | The head (section 7.1) plus `jd_text` (`""` when unset). |
-| `revision` | The requested revision's metadata (section 7.2) plus `content` (the stored `content_json`, `resume-content.v1`) and `theme` (the stored `theme_snapshot_json`, a complete `theme.json`). |
+| `revision` | The requested revision's metadata (section 7.2) plus `content` (the stored `content_json`: `resume-content.v1` when `document.kind` is `"resume"`, or `cover-letter-content.v1` from Phase 12 when `document.kind` is `"cover_letter"`) and `theme` (the stored `theme_snapshot_json`, a complete `theme.json`). |
 | `revisions` | Metadata of every revision of the document, newest first. No pagination in 1.0. |
 
 `get_document` returns the stored content as saved. It never re-resolves references, so a resume reads the same after any profile edit.
@@ -498,3 +498,4 @@ Proposed together with `resume-content.v1.md`, `template-data.v1.md` and the Pha
 | rnair86 (maintainer) | approved (Phase 10 MCP content overrides activation) | 2026-12-24 |
 | rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-71 contract PR (Phase 11 MCP `theme_overrides` semantics and font check ordering) | |
 | rnair86 (maintainer) | pending — approved when the maintainer merges https://github.com/rnair86/chitragupta/pull/140 (`render_failed` when a save cannot list the installed fonts) | |
+| rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-73 contract PR (Phase 12 `get_document` `revision.content` dispatch by `document.kind`) | |

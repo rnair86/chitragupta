@@ -10,10 +10,10 @@
     },
     {
       "name": "setext_heading",
-      "markdown": "Summary\n=======\n\nBody paragraph.",
+      "markdown": "Summary\n=\n\nBody paragraph.",
       "expected_code": "invalid_input",
-      "expected_line": 2,
-      "expected_message": "line 2: headings are not supported in cover letters"
+      "expected_line": 1,
+      "expected_message": "line 1: headings are not supported in cover letters"
     },
     {
       "name": "horizontal_rule",
@@ -28,6 +28,13 @@
       "expected_code": "invalid_input",
       "expected_line": 3,
       "expected_message": "line 3: tables are not supported in cover letters"
+    },
+    {
+      "name": "single_column_pipe_table",
+      "markdown": "Area\n| --- |\n| Go |",
+      "expected_code": "invalid_input",
+      "expected_line": 1,
+      "expected_message": "line 1: tables are not supported in cover letters"
     },
     {
       "name": "raw_html",
@@ -132,7 +139,7 @@
       "markdown": "---\ndate: 2026-04-15\ncustom_field: value\n---\n\nBody.",
       "expected_code": "invalid_input",
       "expected_line": 3,
-      "expected_message": "line 3: unknown front matter field 'custom_field'"
+      "expected_message": "line 3: unknown front matter field"
     },
     {
       "name": "duplicate_front_matter_key",

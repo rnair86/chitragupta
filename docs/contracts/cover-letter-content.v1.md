@@ -49,7 +49,7 @@ Settled by the Phase 12 probe (CHIT-72, design §7.1). Parsed in `internal/app` 
   * Split on the **first `:`** (`strings.Cut`). Missing `:` -> `line N: expected 'key: value'`.
   * Key name is trimmed of spaces/tabs on both sides; empty key -> `line N: empty field name before ':'`.
   * Key name must match `^[a-z0-9_]+$`; otherwise reject with a static message that echoes no input: `line N: invalid front matter field name`.
-  * If a syntactically valid key is not one of the 14 allowed keys in section 2.3, reject with `line N: unknown front matter field '<key>'` (capped to 40 characters; raw untrusted values are never echoed).
+  * If a syntactically valid key is not one of the 14 allowed keys in section 2.3, reject with a static message echoing no input: `line N: unknown front matter field`.
   * Duplicate keys -> `line N: duplicate front matter field '<key>'`.
   * Value after the first `:` is trimmed of leading and trailing spaces/tabs.
 * **Literal text:** `#`, `@`, additional colons (`:`), quotes (`"`, `'`, `“`, `”`), backslashes and Unicode survive unchanged. There are no `#` comments, no escape sequences and no quote unwrapping. A line starting with `#` inside front matter has no valid key and fails on that line (`expected 'key: value'` or `invalid front matter field name`).
@@ -68,7 +68,7 @@ Every key is optional. Empty values (for example `recipient_title:` with no cont
 | Key | Multiline | Limits and rules |
 | --- | --- | --- |
 | `sender_name` | no | Single line, trimmed, max 200 chars. Pre-populated from profile `basics.name`. |
-| `sender_email` | no | Single line, trimmed, max 254 chars. Non-empty must contain exactly one `@` with non-empty text on both sides (matching `rest-routes.md` section 4.2). Pre-populated from `basics.email`. |
+| `sender_email` | no | Single line, trimmed, max 254 chars, no whitespace or control characters, containing exactly one `@` with non-empty text on both sides. Pre-populated from `basics.email`. |
 | `sender_phone` | no | Single line, trimmed, max 50 chars. Pre-populated from `basics.phone`. |
 | `sender_address` | **yes** | Up to 6 lines, max 500 chars total (including `\n`). Pre-populated from `basics.location` lines (`address`, `city`/`region`/`postalCode`, `countryCode`). |
 | `sender_monogram` | no | Single line, trimmed, max 4 chars. Pre-populated from `basics.custom.monogram`. |
@@ -154,10 +154,10 @@ The parser scans top to bottom and rejects the **first** unsupported or malforme
 | Construct | Detection | Example message |
 | --- | --- | --- |
 | ATX heading | Line matching `^ {0,3}#{1,6}([ \t]\|$)` | `line 12: headings are not supported in cover letters` |
-| Setext heading | Paragraph line followed by a line of `=+` or `-+` (2+ chars, optional up to 3 leading spaces and trailing spaces) | `line 14: headings are not supported in cover letters` |
+| Setext heading | Paragraph line followed by a line of 1+ `=` or `-` characters (`^ {0,3}(=+|-+)[ \t]*$`); reports the heading's first line | `line 1: headings are not supported in cover letters` |
 | Horizontal rule | Standalone line (optional up to 3 leading spaces) of 3+ `-`, `*` or `_` (with optional spaces between them) | `line 16: horizontal rules are not supported in cover letters` |
-| Pipe table | Line with `\|` followed by a table delimiter row containing at least one `-` (`^ {0,3}\|?[\s:]*-+[\s:-]*\|[\s\|:-]*$`), or a line starting and ending with `\|`; reports the first (header) line of the table | `line 18: tables are not supported in cover letters` |
-| Raw HTML | Tag, comment (`<!--` ... `-->`) or unclosed tag opener matching `<[A-Za-z/!]` checked both per raw line and on joined paragraph/list-item text (reporting the 1-based line where `<` opened) | `line 20: raw HTML is not supported in cover letters` |
+| Pipe table | Non-blank header line followed by a table delimiter row containing at least one `\|` and one `-` (`^ {0,3}\|?[\s:]*-+[\s:-]*\|[\s\|:-]*$` or `^ {0,3}\|[\s:]*-+[\s:-]*\|?[ \t]*$`), or a standalone line starting and ending with `\|`; reports the first (header) line of the table | `line 18: tables are not supported in cover letters` |
+| Raw HTML | Any line containing `<[A-Za-z/!]` (rejecting inline tags such as `<script>`, multiline tags such as `<img\nsrc=x>`, and HTML comments such as `<!--` on the 1-based line where `<` opens) | `line 20: raw HTML is not supported in cover letters` |
 | Fenced code block | Line matching `^ {0,3}(`{3,}\|~{3,})` | `line 22: code blocks are not supported in cover letters` |
 | Indented code block | Line at block start indented by 4+ spaces or a tab (outside a list) | `line 24: code blocks are not supported in cover letters` |
 | Inline code | Backtick `` ` `` anywhere in body text | `line 25: inline code is not supported in cover letters` |
@@ -190,7 +190,7 @@ The parser scans top to bottom and rejects the **first** unsupported or malforme
 
 * `fixtures/cover-letter-content.v1/create.json`: full fictional cover letter (`Jordan Example` applying to `Acme Corp`) exercising all 14 front-matter keys (including multiline `sender_address` and `recipient_address`), Unicode (`José García`), smart quotes (`“Streaming Platform”`), colons, literal `#` (`C#`, `Suite #400`, `jobs#42`) and `@` (`jobs@acme.example`), nested bold+italic (`**Senior Data Engineer (*“Streaming Platform”*)**`), `***deterministic***`, bullet list, numbered list (`start: 1`), and `https` + `mailto` links.
 * `fixtures/cover-letter-content.v1/minimal.json`: valid minimal cover letter without a `---` block (`front_matter: {}`, single paragraph).
-* `fixtures/cover-letter-content.v1/rejected-cases.json`: 23 rejection examples (each specifying `expected_code`, `expected_line` and `expected_message`, with the field path documented in the fixture's top-level `description`) covering headings (ATX and Setext), horizontal rules, tables, raw HTML (inline and split across lines), fenced and indented code blocks, inline code, blockquotes, images, nested lists, disallowed `javascript:` link scheme, unclosed emphasis, and malformed front matter (unclosed fence, missing colon, YAML `|` guard, invalid field name, unknown key, duplicate key, multiline on single-line key, orphan continuation, empty body).
+* `fixtures/cover-letter-content.v1/rejected-cases.json`: 24 rejection examples (each specifying `expected_code`, `expected_line` and `expected_message`, with the field path documented in the fixture's top-level `description`) covering headings (ATX, Setext, and single-char Setext), horizontal rules, pipe tables (multi-column and single-column), raw HTML (inline and split across lines), fenced and indented code blocks, inline code, blockquotes, images, nested lists, disallowed `javascript:` link scheme, unclosed emphasis, and malformed front matter (unclosed fence, missing colon, YAML `|` guard, invalid field name, unknown key, duplicate key, multiline on single-line key, orphan continuation, empty body).
 
 ## 7. Rules for implementers
 

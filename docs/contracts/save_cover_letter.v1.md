@@ -167,7 +167,7 @@ Generated message directs the agent to: (1) call `get_profile`, (2) identify wea
 ## 6. Rules for implementers
 
 * Keep `save_cover_letter` validation, parsing, idempotency and storage in `internal/app` and `internal/domain`; the MCP transport only decodes, calls the use case and encodes (`mcp-tools.md` section 7).
-* Extend `scopeRegistry` in `backend/internal/transport/mcp/scopes.go` to register prompt scopes, intercept `prompts/list` and `prompts/get` centrally, and validate required prompt arguments before `next` invokes `Server.getPrompt` so missing arguments return JSON-RPC `-32602` with `data.error`.
+* Extend `scopeRegistry` in `backend/internal/transport/mcp/scopes.go` to register prompt scopes and intercept `prompts/list` and `prompts/get` centrally, and register a separate prompt-validation receiving middleware right after `scopes.middleware()` in `backend/internal/transport/mcp/server.go` so missing or invalid required arguments return JSON-RPC `-32602` with `data.error` without coupling input validation into authorization.
 * Extend `loggingMiddleware` to log `prompts/list` and `prompts/get` with `request_id`, `user_id`, `api_token_id`, registered prompt name (logging unregistered names as `"(unknown)"`, matching `tools/call`), outcome and duration — never argument bodies or `markdown`.
 * Test scope refusal, missing/invalid prompt arguments, untrusted prompt delimiter-breakout payloads (such as fake closing tags inside `job_description`), line-numbered Markdown/front-matter errors, idempotency replay and kind mismatches through `POST /mcp` (`tools/call`, `prompts/list`, `prompts/get`).
 
