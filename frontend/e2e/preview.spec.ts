@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   attachBrowserGuards,
   enrollActiveMember,
@@ -478,3 +478,232 @@ test('theme controls fit a phone with 44px targets', async ({ page }) => {
   await panel(page).scrollIntoViewIfNeeded();
   await proof(page, 'theme-mobile');
 });
+
+// A fresh member with two work entries and a saved resume, so the journey can reorder an entry
+// without touching the shared demo profile or seeded resume.
+async function freshMemberResume(page: Page, label: string) {
+  const baseURL = getBaseURL();
+  const username = `journey${label.slice(-1)}${Date.now() % 1e9}`.toLowerCase();
+  await enrollActiveMember(page, baseURL, username, 'journey-test-password-1');
+  const headers = await memberHeaders(page);
+  const profileResponse = await page.request.get(`${baseURL}/api/v1/profile`, { headers });
+  expect(profileResponse.status()).toBe(200);
+  const profile = (await profileResponse.json()) as {
+    basics: { version: number };
+    sections: { id: string; slug: string }[];
+  };
+  const basics = await page.request.put(`${baseURL}/api/v1/profile/basics`, {
+    headers,
+    data: {
+      expected_version: profile.basics.version,
+      name: 'Journey Member',
+      title: 'Staff Engineer',
+      email: 'journey@example.test',
+      phone: '',
+      location: {},
+      links: [],
+      summary_variants: [],
+      custom: {}
+    }
+  });
+  expect(basics.status()).toBe(200);
+  const work = profile.sections.find((section) => section.slug === 'work');
+  expect(work).toBeDefined();
+  for (const entry of [
+    {
+      name: 'Northstar Labs',
+      position: 'Staff Engineer',
+      startDate: '2021',
+      highlights: [{ text: 'Built reliable data tools.' }]
+    },
+    {
+      name: 'Acme Corp',
+      position: 'Senior Engineer',
+      startDate: '2018',
+      endDate: '2021',
+      highlights: [{ text: 'Led platform migrations.' }]
+    }
+  ]) {
+    const added = await page.request.post(
+      `${baseURL}/api/v1/profile/sections/${work!.id}/entries`,
+      { headers, data: { data: entry } }
+    );
+    expect(added.status()).toBe(201);
+  }
+  const title = `${label} resume ${Date.now()}`;
+  await page.goto(`${baseURL}/documents/new`);
+  const editor = page.getByTestId('resume-editor');
+  await expect(editor).toBeVisible();
+  await editor.locator('input[name=title]').fill(title);
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
+  await expect(editor).toBeHidden();
+  await expect(page.getByTestId('edit-resume')).toBeVisible();
+  return { id: new URL(page.url()).pathname.split('/').pop()!, title };
+}
+
+async function expectEditorHitTargets(scope: Locator) {
+  const boxes = await scope
+    .locator(
+      'button, a, summary, select, textarea, input:not([type=checkbox]), .check-row, .pick, label.group-label'
+    )
+    .evaluateAll((elements) =>
+      elements
+        .filter((element) => element.getClientRects().length > 0)
+        .map((element) => {
+          const { width, height } = element.getBoundingClientRect();
+          return { name: element.outerHTML.slice(0, 100), width, height };
+        })
+    );
+  expect(boxes.length).toBeGreaterThan(20);
+  expect(boxes.filter(({ width, height }) => width < 44 || height < 44)).toEqual([]);
+}
+
+for (const viewport of [
+  { name: 'desktop', width: 1600, height: 900 },
+  { name: 'mobile', width: 390, height: 844 }
+] as const) {
+  test(`the full tailoring journey works with preview (${viewport.name})`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const doc = await freshMemberResume(page, `Journey ${viewport.name}`);
+    const guards = await attachBrowserGuards(page, new URL(getBaseURL()).origin);
+    await page.getByTestId('edit-resume').click();
+    const editor = page.getByTestId('resume-editor');
+    await expect(editor).toBeVisible();
+    const previewImage = page.locator('.preview .paper img').first();
+    await expect(previewImage).toHaveAttribute('src', /^blob:/);
+    await expect
+      .poll(() => previewImage.evaluate((el: HTMLImageElement) => el.naturalWidth))
+      .toBeTruthy();
+    let source = (await previewImage.getAttribute('src'))!;
+
+    const originalTitle = await titleInput(page).inputValue();
+    const highlight = page.getByRole('textbox', { name: 'Highlight 1' }).first();
+    const originalHighlight = await highlight.inputValue();
+    const editedHighlight = `${originalHighlight} Led the migration.`;
+    const highlightId = await highlight.getAttribute('id');
+    expect(highlightId).toBeTruthy();
+    const editedField = page.locator(`#${highlightId}`);
+    await highlight.fill(editedHighlight);
+    await expect(previewImage).not.toHaveAttribute('src', source);
+    await expect
+      .poll(() => previewImage.evaluate((el: HTMLImageElement) => el.naturalWidth))
+      .toBeTruthy();
+    source = (await previewImage.getAttribute('src'))!;
+
+    const entries = page.getByTestId('editor-entry');
+    const labelsBefore = await entries.locator('.check-row.name').allInnerTexts();
+    const moveDown = entries
+      .locator('button[aria-label$=" down"]:not([aria-disabled="true"])')
+      .first();
+    await expect(moveDown).toBeVisible();
+    await moveDown.click();
+    await expect(previewImage).not.toHaveAttribute('src', source);
+    await expect
+      .poll(() => previewImage.evaluate((el: HTMLImageElement) => el.naturalWidth))
+      .toBeTruthy();
+    source = (await previewImage.getAttribute('src'))!;
+    const labelsAfter = await entries.locator('.check-row.name').allInnerTexts();
+    expect(labelsAfter).not.toEqual(labelsBefore);
+
+    if (viewport.name === 'mobile') {
+      await expect(pageImage(page)).toBeHidden();
+      await tab(page, 'Preview').click();
+      await expect(highlight).toBeHidden();
+      await renderedSource(page);
+      await expect(pageImage(page)).toBeVisible();
+      await tab(page, 'Edit').click();
+      await expect(editedField).toHaveValue(editedHighlight);
+      await expect(titleInput(page)).toHaveValue(originalTitle);
+    } else {
+      await expect(tab(page, 'Preview')).toBeHidden();
+      await expect(highlight).toBeVisible();
+    }
+
+    await openTheme(page);
+    await control(page, 'colors-accent').fill('#8b0000');
+    await expect(previewImage).not.toHaveAttribute('src', source);
+    await expect
+      .poll(() => previewImage.evaluate((el: HTMLImageElement) => el.naturalWidth))
+      .toBeTruthy();
+    await expect(resetButton(page, 'accent color')).toBeVisible();
+    await expectEditorHitTargets(editor);
+
+    if (viewport.name === 'mobile') {
+      await tab(page, 'Preview').click();
+      await expect(pageImage(page)).toBeVisible();
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.waitForTimeout(250);
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme');
+    await expect(page.locator('.preview .paper').first()).toHaveCSS(
+      'background-color',
+      'rgb(255, 255, 255)'
+    );
+    const lightChrome = await page
+      .locator('.topbar')
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    await proof(page, `journey-${viewport.name}-light`);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForTimeout(300);
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme');
+    await expect(page.locator('.preview .paper').first()).toHaveCSS(
+      'background-color',
+      'rgb(255, 255, 255)'
+    );
+    const darkChrome = await page
+      .locator('.topbar')
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(darkChrome).not.toBe(lightChrome);
+    await proof(page, `journey-${viewport.name}-dark`);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.waitForTimeout(250);
+
+    if (viewport.name === 'mobile') {
+      await tab(page, 'Edit').click();
+      await expect(editedField).toHaveValue(editedHighlight);
+    }
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(scrollWidth).toBeLessThanOrEqual(viewport.width);
+
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(page.getByTestId('save-status')).toContainText('revision 2');
+    const savedResponse = await page.request.get(`${getBaseURL()}/api/v1/documents/${doc.id}`, {
+      headers: await memberHeaders(page)
+    });
+    expect(savedResponse.status()).toBe(200);
+    const savedView = (await savedResponse.json()) as {
+      revision: { version: number; content: unknown; theme_overrides: unknown };
+    };
+    expect(savedView.revision.version).toBe(2);
+    expect(JSON.stringify(savedView.revision.content)).toContain('Led the migration.');
+    expect(savedView.revision.theme_overrides).toEqual({ colors: { accent: '#8b0000' } });
+
+    const exportURL = `/api/v1/documents/${doc.id}/export`;
+    const exported = page.waitForResponse(
+      (r) => r.url().endsWith(exportURL) && r.request().method() === 'POST'
+    );
+    const download = page.waitForRequest(
+      (r) => new URL(r.url()).pathname.startsWith('/dl/') && r.isNavigationRequest()
+    );
+    const served = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/dl/'));
+    await editor.getByRole('button', { name: 'Download PDF', exact: true }).click();
+    const exportedResponse = await exported;
+    expect(exportedResponse.status(), await exportedResponse.text()).toBe(200);
+    expect(exportedResponse.request().postDataJSON()).toEqual({ version: 2 });
+    const link = (await exportedResponse.json()) as { download_url: string };
+    const request = await download;
+    expect(request.url()).toBe(link.download_url);
+    const pdf = await served;
+    expect(pdf.status()).toBe(200);
+    expect(pdf.headers()['content-type']).toBe('application/pdf');
+    const fetched = await page.request.get(link.download_url);
+    expect(fetched.status()).toBe(200);
+    const bytes = await fetched.body();
+    expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+    guards.assertClean();
+  });
+}

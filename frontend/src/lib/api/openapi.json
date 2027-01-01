@@ -824,11 +824,15 @@
           "template": {
             "$ref": "#/components/schemas/TemplateRef"
           },
+          "template_default_theme": {
+            "$ref": "#/components/schemas/ResolvedThemeShape",
+            "description": "The selected template version's default theme, without document overrides"
+          },
           "theme": {
             "$ref": "#/components/schemas/ResolvedThemeShape"
           }
         },
-        "required": ["pages", "page_count", "theme", "template"],
+        "required": ["pages", "page_count", "theme", "template_default_theme", "template"],
         "type": "object"
       },
       "PreviewDocumentInputBody": {

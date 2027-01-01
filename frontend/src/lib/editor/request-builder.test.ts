@@ -9,6 +9,7 @@ import {
   type Edit
 } from './draft-state.ts';
 import {
+  buildCarryPreviewRequest,
   buildPreviewRequest,
   buildSaveRequest,
   type PreviewBody,
@@ -410,5 +411,111 @@ describe('theme, template version and preview', () => {
       reason: 'missing',
       missing: ['content.sections[0].entries[0]']
     });
+  });
+});
+
+describe('carry-only preview of a saved revision', () => {
+  const content = overridden();
+
+  it('carries the revision without any refresh or profile dependency', () => {
+    const body = buildCarryPreviewRequest(content, 'doc-1', 2, 'draft-1');
+
+    expect(body).toEqual({
+      draft_id: 'draft-1',
+      document_id: 'doc-1',
+      base_version: 2,
+      title: 'Acme Corp - Principal Data Engineer',
+      company: 'Acme Corp',
+      role: 'Principal Data Engineer',
+      content: {
+        basics: {
+          refresh_contact: false,
+          refresh_introduction: false,
+          summary_variant_id: PLATFORM_VARIANT,
+          headline_override: 'Principal Data Engineer'
+        },
+        sections: [
+          {
+            section_id: WORK,
+            refresh_title: false,
+            title_override: 'Experience',
+            entries: [
+              {
+                entry_id: ROBOTICS,
+                refresh: false,
+                field_overrides: { position: 'Staff Data Engineer' },
+                highlight_overrides: [
+                  {
+                    id: BATCH,
+                    text: 'Cut nightly batch runtime by 79% (4 hours to 50 minutes).'
+                  }
+                ]
+              },
+              {
+                entry_id: ANALYTICS,
+                refresh: false,
+                display_style: 'compact'
+              }
+            ]
+          }
+        ]
+      }
+    });
+  });
+
+  it('names another template version only when asked', () => {
+    expect(
+      buildCarryPreviewRequest(content, 'doc-1', 2, 'draft-1', { templateVersion: 3 })
+    ).toMatchObject({ template_version: 3 });
+    expect(buildCarryPreviewRequest(content, 'doc-1', 2, 'draft-1')).not.toHaveProperty(
+      'template_version'
+    );
+  });
+
+  it('copies overrides without sharing their objects', () => {
+    const body = buildCarryPreviewRequest(content, 'doc-1', 1, 'draft-1');
+    const fields = body.content.sections[0].entries[0].field_overrides!;
+    const highlights = body.content.sections[0].entries[0].highlight_overrides!;
+    expect(fields).not.toBe(content.sections[0].entries[0].overrides!.fields);
+    expect(highlights).not.toBe(content.sections[0].entries[0].overrides!.highlights);
+    expect(highlights[0]).not.toBe(content.sections[0].entries[0].overrides!.highlights![0]);
+  });
+
+  it('carries a summary override and omits it when absent', () => {
+    const withSummary = structuredClone(content);
+    withSummary.basics.overrides = {
+      ...withSummary.basics.overrides,
+      summary: 'A tailored summary.'
+    };
+    expect(
+      buildCarryPreviewRequest(withSummary, 'doc-1', 1, 'draft-1').content.basics.summary_override
+    ).toBe('A tailored summary.');
+    expect(
+      buildCarryPreviewRequest(content, 'doc-1', 1, 'draft-1').content.basics
+    ).not.toHaveProperty('summary_override');
+  });
+
+  it('carries both is_featured override values and omits it when absent', () => {
+    const withTrue = structuredClone(content);
+    withTrue.sections[0].entries[0].overrides = {
+      ...withTrue.sections[0].entries[0].overrides,
+      is_featured: true
+    };
+    expect(
+      buildCarryPreviewRequest(withTrue, 'doc-1', 1, 'draft-1').content.sections[0].entries[0]
+    ).toMatchObject({ is_featured: true });
+
+    const withFalse = structuredClone(content);
+    withFalse.sections[0].entries[0].overrides = {
+      ...withFalse.sections[0].entries[0].overrides,
+      is_featured: false
+    };
+    expect(
+      buildCarryPreviewRequest(withFalse, 'doc-1', 1, 'draft-1').content.sections[0].entries[0]
+    ).toMatchObject({ is_featured: false });
+
+    expect(
+      buildCarryPreviewRequest(content, 'doc-1', 1, 'draft-1').content.sections[0].entries[0]
+    ).not.toHaveProperty('is_featured');
   });
 });

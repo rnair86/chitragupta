@@ -846,6 +846,14 @@ describe('theme edits', () => {
     if (!first.ok || !second.ok) throw new Error('expected a preview');
     expect(second.body.theme_overrides).toEqual({ colors: { accent: '#1e3a5f' } });
     expect(second.body.draft_id).toBe(first.body.draft_id);
+
+    const ephemeral = s.editor.buildPreviewBody({ draftId: 'ephemeral', templateVersion: 2 });
+    if (!ephemeral.ok) throw new Error('expected a preview');
+    expect(ephemeral.body).toMatchObject({
+      draft_id: 'ephemeral',
+      template_version: 2,
+      theme_overrides: { colors: { accent: '#1e3a5f' } }
+    });
   });
 
   it('measures later edits against the theme of the saved revision', async () => {

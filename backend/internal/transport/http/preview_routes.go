@@ -71,10 +71,11 @@ type resolvedThemeShape struct {
 }
 
 type previewDocumentBody struct {
-	Pages     []string           `json:"pages" nullable:"false" doc:"One SVG document per page, in page order"`
-	PageCount int                `json:"page_count"`
-	Theme     resolvedTheme      `json:"theme"`
-	Template  domain.TemplateRef `json:"template"`
+	Pages                []string           `json:"pages" nullable:"false" doc:"One SVG document per page, in page order"`
+	PageCount            int                `json:"page_count"`
+	Theme                resolvedTheme      `json:"theme"`
+	TemplateDefaultTheme resolvedTheme      `json:"template_default_theme" doc:"The selected template version's default theme, without document overrides"`
+	Template             domain.TemplateRef `json:"template"`
 }
 
 func registerPreviewRoutes(api huma.API, deps apiDeps) {
@@ -116,7 +117,8 @@ func registerPreviewRoutes(api huma.API, deps apiDeps) {
 			hctx.SetHeader("Cache-Control", "no-store")
 			// A failed write means the reader has gone, so there is no one left to tell.
 			_ = writeJSONBody(hctx.BodyWriter(), previewDocumentBody{
-				Pages: result.Pages, PageCount: result.PageCount, Theme: resolvedTheme(result.Theme), Template: result.Template,
+				Pages: result.Pages, PageCount: result.PageCount, Theme: resolvedTheme(result.Theme),
+				TemplateDefaultTheme: resolvedTheme(result.TemplateDefaultTheme), Template: result.Template,
 			})
 		}}, nil
 	})

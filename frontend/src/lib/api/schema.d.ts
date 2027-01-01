@@ -766,6 +766,8 @@ export interface components {
       /** @description One SVG document per page, in page order */
       pages: string[];
       template: components['schemas']['TemplateRef'];
+      /** @description The selected template version's default theme, without document overrides */
+      template_default_theme: components['schemas']['ResolvedThemeShape'];
       theme: components['schemas']['ResolvedThemeShape'];
     };
     PreviewDocumentInputBody: {

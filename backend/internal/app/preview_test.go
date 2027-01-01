@@ -65,7 +65,8 @@ func TestPreviewResumeMatchesSaveAndExport(t *testing.T) {
 	}
 	if result.PageCount != 2 || !slices.Equal(result.Pages, []string{"<svg>1</svg>", "<svg>2</svg>"}) ||
 		result.Template.Version != 1 || result.Template.BuiltinKey == nil || result.Template.Name != "Classic" ||
-		string(result.Theme) != string(input.Theme) || input.RequestID != "req" {
+		string(result.Theme) != string(input.Theme) || string(result.TemplateDefaultTheme) != themeA ||
+		input.RequestID != "req" {
 		t.Errorf("result = %+v", result)
 	}
 
@@ -109,8 +110,13 @@ func TestPreviewResumeOfASavedRevision(t *testing.T) {
 			if !reflect.DeepEqual(before, env.store.storedState()) {
 				t.Error("preview wrote rows")
 			}
-			if result.Template.Version != tt.version || !strings.Contains(string(input.Theme), `"paper":"`+tt.paper+`"`) {
-				t.Errorf("template %d, theme %s", result.Template.Version, input.Theme)
+			wantDefault := themeA
+			if tt.version == 2 {
+				wantDefault = themeB
+			}
+			if result.Template.Version != tt.version || !strings.Contains(string(input.Theme), `"paper":"`+tt.paper+`"`) ||
+				string(result.TemplateDefaultTheme) != wantDefault {
+				t.Errorf("template %d, theme %s, default %s", result.Template.Version, input.Theme, result.TemplateDefaultTheme)
 			}
 
 			saved := must(t)(env.copy(id, `{"request_key":"k2","base_version":1,"title":"Acme",`+tt.extra+keptContent()+`}`))

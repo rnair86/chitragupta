@@ -17,7 +17,8 @@ import {
   type DraftEntry,
   type DraftState,
   type Highlight,
-  type Operation
+  type Operation,
+  type ResumeContent
 } from './draft-state.ts';
 import { canonical } from '../history/diff.ts';
 import { contactOf, resolveIntroduction, type Introduction } from './profile-changes.ts';
@@ -235,6 +236,63 @@ export function buildSaveRequest(
     documentId: state.documentId ?? state.sourceDocumentId,
     body,
     unsavedJdText: stale && jdChanged
+  };
+}
+
+// A saved revision previewed without a live profile: every unit is carried from the base and
+// nothing is refreshed (rest-routes.md 11.1). `templateVersion` previews another template version.
+export function buildCarryPreviewRequest(
+  content: ResumeContent,
+  documentId: string,
+  baseVersion: number,
+  draftId: string,
+  opts: { templateVersion?: number } = {}
+): PreviewBody {
+  const basics: DraftContent['basics'] = {
+    refresh_contact: false,
+    refresh_introduction: false,
+    ...(content.basics.summary_variant_id !== undefined && {
+      summary_variant_id: content.basics.summary_variant_id
+    }),
+    ...(content.basics.overrides?.headline !== undefined && {
+      headline_override: content.basics.overrides.headline
+    }),
+    ...(content.basics.overrides?.summary !== undefined && {
+      summary_override: content.basics.overrides.summary
+    })
+  };
+  const sections: SectionRequest[] = content.sections.map((section) => ({
+    section_id: section.section_id,
+    refresh_title: false,
+    ...(section.overrides?.title !== undefined && { title_override: section.overrides.title }),
+    entries: section.entries.map((entry) => ({
+      entry_id: entry.entry_id,
+      refresh: false,
+      ...(entry.overrides?.display_style !== undefined && {
+        display_style: entry.overrides.display_style as DisplayStyle
+      }),
+      ...(entry.overrides?.is_featured !== undefined && {
+        is_featured: entry.overrides.is_featured
+      }),
+      ...(entry.overrides?.fields &&
+        Object.keys(entry.overrides.fields).length > 0 && {
+          field_overrides: { ...entry.overrides.fields }
+        }),
+      ...(entry.overrides?.highlights &&
+        entry.overrides.highlights.length > 0 && {
+          highlight_overrides: entry.overrides.highlights.map((highlight) => ({ ...highlight }))
+        })
+    }))
+  }));
+  return {
+    draft_id: draftId,
+    document_id: documentId,
+    base_version: baseVersion,
+    title: content.document.title,
+    company: content.document.company,
+    role: content.document.role,
+    ...(opts.templateVersion !== undefined && { template_version: opts.templateVersion }),
+    content: { basics, sections }
   };
 }
 

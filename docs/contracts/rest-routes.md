@@ -1174,6 +1174,13 @@ Compiles an unsaved browser resume draft (or an existing revision with proposed 
     "colors": { "text": "#1a1c1e", "accent": "#1e3a5f" },
     "layout": { "company_grouping": true }
   },
+  "template_default_theme": {
+    "theme_version": 1,
+    "page": { "paper": "us-letter", "margins_mm": { "top": 15, "right": 16, "bottom": 15, "left": 16 } },
+    "fonts": { "body": "Source Sans 3", "heading": "Source Sans 3", "size_pt": 10.5 },
+    "colors": { "text": "#1a1a1a", "accent": "#1f4e79" },
+    "layout": { "company_grouping": false }
+  },
   "template": {
     "id": "01960a3f-1000-7000-8000-000000000a01",
     "builtin_key": "resume-classic",
@@ -1184,6 +1191,7 @@ Compiles an unsaved browser resume draft (or an existing revision with proposed 
 ```
 
 * `pages` holds raw UTF-8 SVG strings (not base64) in page order; `page_count` equals `len(pages)`.
+* `theme` is the complete resolved theme the preview compiled with. `template_default_theme` is the selected template version's complete default theme (`template_versions.default_theme_json`) independent of the document's `theme_overrides`, so the browser theme panel can show and reset inherited defaults for a pending opt-in before it is saved.
 * **Browser rendering rule (`AGENTS.md`, Never):** the SPA converts each SVG string into a `Blob` (`image/svg+xml`) and renders it solely through `<img src={blobUrl}>` on white paper, revoking previous `blob:` URLs on update or unmount. Never inject SVG via `{@html}`, inline `<svg>`, `<object>` or `<iframe>`.
 * **Failure UX:** on `503 busy`, `500 render_failed`, `409` source conflict or network error, the editor keeps the last good preview pages marked out of date with a Retry action (or lists changed profile items on source conflict) and never discards draft edits.
 

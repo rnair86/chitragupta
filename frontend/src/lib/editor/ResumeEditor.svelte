@@ -44,7 +44,10 @@
   import ProfileChangesPanel from './ProfileChangesPanel.svelte';
   import SectionEditor from './SectionEditor.svelte';
   import StaleSaveCompare from './StaleSaveCompare.svelte';
+  import TemplateUpdateBanner from './TemplateUpdateBanner.svelte';
+  import TemplateUpdateDialog from './TemplateUpdateDialog.svelte';
   import ThemePanel from './ThemePanel.svelte';
+  import type { PreviewResult } from './request-builder.ts';
   import { BUILTIN_DEFAULT_THEME, draftTheme, type Font } from './theme.ts';
 
   let {
@@ -195,10 +198,24 @@
     onReload: () => onReload()
   });
 
+  let comparing = $state(false);
+  let pendingTemplateTheme = $state.raw<{ version: number; theme: Theme } | null>(null);
   const preview = createPreviewController({
     client,
     build: () => editor.buildPreviewBody(),
-    onSourceConflict: (fields, body) => editor.previewConflict(fields, body)
+    onSourceConflict: (fields, body) => editor.previewConflict(fields, body),
+    onAnswer: (answer) => {
+      // A restored draft or an opted-in draft previews the selected version's actual defaults.
+      if (
+        answer.templateVersion === selectedTemplateVersion &&
+        selectedTemplateVersion > savedTemplateVersion
+      ) {
+        pendingTemplateTheme = {
+          version: answer.templateVersion,
+          theme: answer.templateDefaultTheme
+        };
+      }
+    }
   });
   const previewRequest = $derived(editor.buildPreviewBody());
   $effect(() => {
@@ -206,7 +223,7 @@
     untrack(() => preview.update(request));
   });
   $effect(() => {
-    const open = active;
+    const open = active && !comparing;
     untrack(() => preview.setActive(open));
   });
 
@@ -232,8 +249,46 @@
   }
 
   // Follows the revision the draft is built on, so it is right again after a save.
-  const themeDefaults = $derived(
+  const baseThemeDefaults = $derived(
     (editor.base?.template_default_theme as Theme | undefined) ?? BUILTIN_DEFAULT_THEME
+  );
+  const openedOnLatest = untrack(
+    () =>
+      !opened.copy &&
+      opened.view !== null &&
+      opened.view.revision.version === opened.view.document.version
+  );
+  const savedTemplateVersion = $derived(
+    editor.base?.template.version ?? opened.view?.revision.template.version ?? 0
+  );
+  const selectedTemplateVersion = $derived(
+    editor.draft.draft.templateVersion ?? savedTemplateVersion
+  );
+  const latestTemplateVersion = untrack(() => opened.view?.document.template.latest_version ?? 0);
+  const templateUpdate = $derived(
+    openedOnLatest && latestTemplateVersion > selectedTemplateVersion
+      ? {
+          current: selectedTemplateVersion,
+          latest: latestTemplateVersion,
+          name: opened.view!.document.template.name
+        }
+      : null
+  );
+  const appliedTemplateVersion = $derived(
+    openedOnLatest &&
+      selectedTemplateVersion > savedTemplateVersion &&
+      selectedTemplateVersion >= latestTemplateVersion
+      ? selectedTemplateVersion
+      : null
+  );
+  const themeDefaults = $derived(
+    pendingTemplateTheme && pendingTemplateTheme.version === selectedTemplateVersion
+      ? pendingTemplateTheme.theme
+      : baseThemeDefaults
+  );
+  const defaultsPending = $derived(
+    selectedTemplateVersion > savedTemplateVersion &&
+      pendingTemplateTheme?.version !== selectedTemplateVersion
   );
   const introduction = $derived(introductionValues(editor.draft, editor.live));
   const changes = $derived(reviewRows(editor.draft, editor.live));
@@ -246,6 +301,29 @@
   // those that never reached storage.
   export function hasUnsavedEdits(inMemory = false): boolean {
     return (editor.dirty || editor.pending) && (!inMemory || session.unstored);
+  }
+
+  // Applies an explicit template opt-in from the comparison (or the detail page) to the draft.
+  export function applyTemplateUpdate(version: number, defaults: Theme | null = null) {
+    editor.change({ type: 'templateVersion', version });
+    if (defaults) pendingTemplateTheme = { version, theme: defaults };
+  }
+
+  function buildTemplatePreview(
+    opts: { templateVersion?: number },
+    draftId: string
+  ): PreviewResult {
+    return editor.buildPreviewBody({ ...opts, draftId });
+  }
+
+  function openCompare() {
+    preview.setActive(false);
+    comparing = true;
+  }
+
+  function confirmTemplateUpdate(version: number, defaults: Theme) {
+    comparing = false;
+    applyTemplateUpdate(version, defaults);
   }
 
   onMount(() => {
@@ -348,6 +426,21 @@
   <div class="split" data-tab={tab} bind:this={split}>
     <div class="main">
       <div class="cards">
+        {#if templateUpdate && active}
+          <div class="update-banner-slot">
+            <TemplateUpdateBanner
+              current={templateUpdate.current}
+              latest={templateUpdate.latest}
+              name={templateUpdate.name}
+              onCompare={openCompare}
+            />
+          </div>
+        {:else if active && appliedTemplateVersion !== null}
+          <p class="update-selected" role="status" data-testid="template-update-selected">
+            Template v{appliedTemplateVersion} will be applied when you save.
+          </p>
+        {/if}
+
         <ProfileChangesPanel
           {changes}
           conflicts={editor.conflicts}
@@ -486,6 +579,7 @@
           overrides={editor.draft.draft.themeOverrides}
           defaults={themeDefaults}
           {fonts}
+          {defaultsPending}
           onEdit={editor.change}
           onType={editor.type}
         />
@@ -639,6 +733,17 @@
   />
 {/if}
 
+{#if comparing && templateUpdate && active}
+  <TemplateUpdateDialog
+    memberId={opened.memberId}
+    currentVersion={templateUpdate.current}
+    latestVersion={templateUpdate.latest}
+    build={buildTemplatePreview}
+    onConfirm={confirmTemplateUpdate}
+    onClose={() => (comparing = false)}
+  />
+{/if}
+
 <style>
   .tabs {
     display: none;
@@ -707,6 +812,19 @@
     .editor :global(:is(input, textarea, select, button, summary)) {
       scroll-margin-top: calc(var(--topbar-height) + 4rem);
     }
+  }
+
+  .update-banner-slot {
+    margin-top: var(--space-6);
+  }
+
+  .update-selected {
+    margin: var(--space-6) 0 0;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-subtle);
+    font-size: 0.875rem;
   }
 
   .kept-jd {
