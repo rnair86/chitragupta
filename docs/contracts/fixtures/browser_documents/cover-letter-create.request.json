@@ -1,0 +1,11 @@
+{
+  "request_key": "req-cl-create-01",
+  "kind": "cover_letter",
+  "title": "Acme Corp - Senior Data Engineer Cover Letter",
+  "company": "Acme Corp",
+  "role": "Senior Data Engineer",
+  "jd_text": "Acme Corp is hiring a Senior Data Engineer to own streaming ingestion.",
+  "content": {
+    "markdown": "---\nsender_name: Jordan Example\nsender_email: jordan@example.com\nsender_phone: +1 555 0100\nsender_address:\n  100 Main St\n  Springfield, IL 62701\n  United States\nsender_monogram: JE\ndate: 2026-04-15\nrecipient_name: José García\nrecipient_org: Acme Corp\nsubject: Re: Senior C# / Go Data Engineer: https://acme.example/jobs#42\nsalutation: Dear José García,\nclosing: Sincerely,\n---\n\nI am excited to apply for the **Senior Data Engineer** role at Acme Corp (team@acme.example)."
+  }
+}

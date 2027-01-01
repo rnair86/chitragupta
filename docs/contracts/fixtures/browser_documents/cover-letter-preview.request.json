@@ -1,0 +1,14 @@
+{
+  "draft_id": "c1d2e3f4a5b60718293a4b5c6d7e8f90",
+  "kind": "cover_letter",
+  "title": "Acme Corp - Senior Data Engineer Cover Letter",
+  "company": "Acme Corp",
+  "role": "Senior Data Engineer",
+  "theme_overrides": {
+    "fonts": { "body": "Source Serif 4", "heading": "Source Sans 3", "size_pt": 11 },
+    "colors": { "accent": "#1e3a5f" }
+  },
+  "content": {
+    "markdown": "---\nsender_name: Jordan Example\nsender_email: jordan@example.com\ndate: 2026-04-15\nrecipient_org: Acme Corp\nsalutation: Dear Hiring Manager,\nclosing: Sincerely,\n---\n\nI bring six years of experience building **C# and Go** telemetry pipelines."
+  }
+}

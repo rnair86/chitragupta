@@ -1,0 +1,10 @@
+{
+  "code": "invalid_input",
+  "message": "Some fields are not valid",
+  "details": [
+    {
+      "field": "content.markdown",
+      "message": "line 5: headings are not supported in cover letters"
+    }
+  ]
+}
