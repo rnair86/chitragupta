@@ -66,7 +66,7 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 254,
-          "pattern": "^[^\\u0000-\\u0020\\u007f@]+@[^\\u0000-\\u0020\\u007f@]+$"
+          "pattern": "^[^\u0000-\u0020\u007f@]+@[^\u0000-\u0020\u007f@]+$"
         },
         "sender_phone": {
           "type": "string",
@@ -167,7 +167,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 2048,
-      "pattern": "^([Hh][Tt][Tt][Pp][Ss]?://[^\\u0000-\\u0020\\u007f/?#]+[^\\u0000-\\u0020\\u007f]*|[Mm][Aa][Ii][Ll][Tt][Oo]:[^\\u0000-\\u0020\\u007f@]+@[^\\u0000-\\u0020\\u007f@]+)$"
+      "pattern": "^([Hh][Tt][Tt][Pp][Ss]?://[^\u0000-\u0020\u007f/?#]+[^\u0000-\u0020\u007f]*|[Mm][Aa][Ii][Ll][Tt][Oo]:[^\u0000-\u0020\u007f@]+@[^\u0000-\u0020\u007f@]+)$"
     },
     "inline_text": {
       "type": "object",
