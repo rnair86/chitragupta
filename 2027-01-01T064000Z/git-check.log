@@ -1,0 +1,32 @@
+=== git rev-parse HEAD ===
+a377fa76d78db9f8cf95832486abc524701fe95a
+=== git status --short ===
+=== git diff --check origin/main a377fa76d78db9f8cf95832486abc524701fe95a (exit=0) ===
+=== git diff --stat origin/main a377fa76d78db9f8cf95832486abc524701fe95a ===
+ docs/contracts/cover-letter-content.v1.md          | 208 +++++++++++
+ docs/contracts/errors.v1.md                        |   7 +-
+ .../cover-letter-create.request.json               |  11 +
+ .../cover-letter-invalid-markdown.error.json       |  10 +
+ .../cover-letter-preview.request.json              |  14 +
+ .../fixtures/cover-letter-content.v1/create.json   | 104 ++++++
+ .../fixtures/cover-letter-content.v1/minimal.json  |  18 +
+ .../cover-letter-content.v1/rejected-cases.json    | 173 +++++++++
+ .../fixtures/save_cover_letter/append.json         |  11 +
+ .../fixtures/save_cover_letter/create.json         |   9 +
+ .../fixtures/save_cover_letter/create.result.json  |  32 ++
+ .../fixtures/save_cover_letter/scope-refusal.json  |  53 +++
+ .../template-data.v1/cover-letter-data.json        | 106 ++++++
+ .../template-data.v1/cover-letter-theme.json       |  10 +
+ docs/contracts/mcp-tools.md                        |  21 +-
+ docs/contracts/render_document.v1.md               |   7 +-
+ docs/contracts/rest-routes.md                      |  41 ++-
+ docs/contracts/save_cover_letter.v1.md             | 180 ++++++++++
+ docs/contracts/save_resume.v1.md                   |   3 +-
+ .../schemas/cover-letter-content.v1.schema.json    | 399 +++++++++++++++++++++
+ .../schemas/save_cover_letter.v1.input.schema.json | 108 ++++++
+ .../save_cover_letter.v1.outputs.schema.json       |  14 +
+ .../schemas/save_resume.v1.outputs.schema.json     |   7 +-
+ .../template-data.v1.cover-letter.data.schema.json |  87 +++++
+ docs/contracts/template-data.v1.md                 |  47 ++-
+ docs/system_design.md                              |   8 +-
+ 26 files changed, 1654 insertions(+), 34 deletions(-)

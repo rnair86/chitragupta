@@ -1,0 +1,28 @@
+PASS cover-letter-content.v1/create.json
+PASS cover-letter-content.v1/minimal.json
+PASS template-data.v1/cover-letter-data.json
+PASS template-data.v1/cover-letter-theme.json
+PASS save_cover_letter/create.json
+PASS save_cover_letter/append.json
+PASS save_cover_letter/create.result.json
+PASS save_resume.v1.outputs revision_detail with cover-letter content
+PASS save_cover_letter/scope-refusal.json (tool error)
+PASS save_cover_letter/scope-refusal.json (prompt_get_read_token_refusal)
+PASS save_cover_letter/scope-refusal.json (prompt_get_tailoring_token_refuses_improve_profile)
+PASS browser_documents/cover-letter-create.request.json
+PASS browser_documents/cover-letter-preview.request.json
+PASS browser_documents/cover-letter-invalid-markdown.error.json
+PASS cover-letter-content.v1/rejected-cases.json (24 cases verified)
+PASS negative: save_cover_letter both document_id and base_document_id (rejected as expected)
+PASS negative: save_cover_letter missing title on create (rejected as expected)
+PASS negative: javascript link rejected (rejected as expected)
+PASS negative: hostless https:///path rejected (rejected as expected)
+PASS negative: port-only https://:443/path rejected (rejected as expected)
+PASS negative: control char in link rejected (rejected as expected)
+PASS negative: C1 control char in link rejected (rejected as expected)
+PASS negative: C1 control char in sender_email rejected (rejected as expected)
+PASS negative: 7-line address rejected (rejected as expected)
+PASS negative: depth-4 inline nesting rejected (rejected as expected)
+PASS negative: unknown front_matter key rejected (rejected as expected)
+
+ALL CONTRACT SCHEMA AND FIXTURE CHECKS PASSED
