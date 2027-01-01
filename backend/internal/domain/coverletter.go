@@ -226,7 +226,7 @@ func parseCoverFrontMatter(lines []string, fieldPath string) (CoverLetterFrontMa
 func (k coverKey) check(value string) string {
 	lines := strings.Split(value, "\n")
 	switch {
-	case strings.Contains(value, "\r") || slices.Contains(lines, "") || !k.multiline && len(lines) > 1:
+	case strings.Contains(value, "\r") || slices.ContainsFunc(lines, untrimmedCoverLine) || !k.multiline && len(lines) > 1:
 		return "'" + k.name + "' has an invalid line break"
 	case len(lines) > maxCoverAddressLines:
 		return fmt.Sprintf("'%s' must be at most %d lines", k.name, maxCoverAddressLines)
@@ -236,6 +236,11 @@ func (k coverKey) check(value string) string {
 		return "'" + k.name + "' must be a valid email address"
 	}
 	return ""
+}
+
+// untrimmedCoverLine reports a line the parser could not have stored.
+func untrimmedCoverLine(line string) bool {
+	return line == "" || line != strings.Trim(line, " \t")
 }
 
 func hasSpaceOrControl(s string) bool {
@@ -274,7 +279,7 @@ func (b *coverBody) flush() error {
 	if b.paragraph == nil {
 		return nil
 	}
-	inlines, err := parseCoverInlines(b.field, strings.Join(b.paragraph, " "), b.paragraph, b.first)
+	inlines, err := parseCoverInlines(b.field, b.paragraph, b.first)
 	if err != nil {
 		return err
 	}
@@ -299,16 +304,18 @@ func (b *coverBody) checkLength(chars, line int) error {
 
 func (b *coverBody) addLine(text string, line int) error {
 	if b.paragraph == nil {
-		if err := b.flush(); err != nil {
-			return err
-		}
+		b.inList = false
 		b.first, b.chars = line, -1
 	}
 	b.chars += utf8.RuneCountInString(text) + 1
+	b.paragraph = append(b.paragraph, text)
 	if err := b.checkLength(b.chars, line); err != nil {
+		// An unsupported construct in the lines read so far comes before the length limit.
+		if _, inline := parseCoverInlines(b.field, b.paragraph, b.first); inline != nil {
+			return inline
+		}
 		return err
 	}
-	b.paragraph = append(b.paragraph, text)
 	return nil
 }
 
@@ -334,7 +341,7 @@ func (b *coverBody) addItem(kind string, start int, text string, line int) error
 	if err := b.checkLength(utf8.RuneCountInString(text), line); err != nil {
 		return err
 	}
-	inlines, err := parseCoverInlines(b.field, text, []string{text}, line)
+	inlines, err := parseCoverInlines(b.field, []string{text}, line)
 	if err != nil {
 		return err
 	}
@@ -358,7 +365,7 @@ func parseCoverBody(lines []string, start int, fieldPath string) ([]CoverLetterB
 		number := 0
 		if marker != nil && marker[2] != "-" && marker[2] != "*" {
 			number, _ = strconv.Atoi(strings.TrimSuffix(marker[2], "."))
-			if number < 1 || number > maxCoverListStart {
+			if marker[1] == "" && (number < 1 || number > maxCoverListStart) {
 				marker = nil
 			}
 		}
@@ -413,8 +420,9 @@ type inlineParser struct {
 	first    int
 }
 
-// parseCoverInlines parses src, which is lines joined by single spaces, starting at line first.
-func parseCoverInlines(field, src string, lines []string, first int) ([]CoverLetterInline, error) {
+// parseCoverInlines parses lines joined by single spaces, starting at line first.
+func parseCoverInlines(field string, lines []string, first int) ([]CoverLetterInline, error) {
+	src := strings.Join(lines, " ")
 	p := inlineParser{field: field, src: src, first: first}
 	end := 0
 	for _, line := range lines {
@@ -439,14 +447,14 @@ type emphasis struct {
 	delim byte
 	at    int
 	nodes []CoverLetterInline
+	text  []byte // literal text not yet added to nodes
 }
 
-func appendCoverText(nodes []CoverLetterInline, text string) []CoverLetterInline {
-	if last := len(nodes) - 1; last >= 0 && nodes[last].Type == inlineText {
-		nodes[last].Text += text
-		return nodes
+func (e *emphasis) endText() {
+	if len(e.text) > 0 {
+		e.nodes = append(e.nodes, CoverLetterInline{Type: inlineText, Text: string(e.text)})
+		e.text = nil
 	}
-	return append(nodes, CoverLetterInline{Type: inlineText, Text: text})
 }
 
 // bannedCoverInline returns why the text at i holds a construct that is rejected wherever it appears.
@@ -467,17 +475,19 @@ func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r)
 func (p *inlineParser) parse(from, to int, ctx inlineContext) ([]CoverLetterInline, error) {
 	stack := []emphasis{{}} // the bottom holds the result
 	top := func() *emphasis { return &stack[len(stack)-1] }
-	text := func(s string) { top().nodes = appendCoverText(top().nodes, s) }
+	text := func(s string) { top().text = append(top().text, s...) }
 
 	open := func(kind string, delim byte, at int) error {
 		nested := kind == inlineBold && ctx.bold || kind == inlineItalic && ctx.italic
 		if nested || slices.ContainsFunc(stack[1:], func(e emphasis) bool { return e.kind == kind }) {
 			return p.fail(at, "nested "+kind+" emphasis is not supported")
 		}
+		top().endText()
 		stack = append(stack, emphasis{kind: kind, delim: delim, at: at})
 		return nil
 	}
 	closeTop := func() {
+		top().endText()
 		done := *top()
 		stack = stack[:len(stack)-1]
 		top().nodes = append(top().nodes, CoverLetterInline{Type: done.kind, Children: done.nodes})
@@ -512,6 +522,7 @@ func (p *inlineParser) parse(from, to int, ctx inlineContext) ([]CoverLetterInli
 			if err != nil {
 				return nil, err
 			}
+			top().endText()
 			top().nodes = append(top().nodes, link)
 			i = next
 		case '*', '_':
@@ -570,8 +581,9 @@ func (p *inlineParser) parse(from, to int, ctx inlineContext) ([]CoverLetterInli
 		}
 	}
 	if len(stack) > 1 {
-		return nil, p.fail(top().at, "unclosed "+top().kind+" emphasis")
+		return nil, p.fail(stack[1].at, "unclosed "+stack[1].kind+" emphasis")
 	}
+	stack[0].endText()
 	return stack[0].nodes, nil
 }
 
@@ -652,6 +664,10 @@ func checkCoverURL(target string) string {
 		if err != nil || u.Hostname() == "" || u.User != nil {
 			return invalid
 		}
+		// url.Parse leaves the query's percent escapes unchecked.
+		if _, err := url.QueryUnescape(u.RawQuery); err != nil {
+			return invalid
+		}
 	}
 	return ""
 }
@@ -677,22 +693,18 @@ func DecodeCoverLetterContent(raw []byte, columnSchemaVersion int) (CoverLetterC
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return bad("malformed json")
 	}
-	// Re-encoding must give back what was stored, which rejects unknown, missing, null, empty and
-	// misplaced keys in one comparison.
-	stored, err := canonicalJSON(json.RawMessage(raw))
-	if err != nil {
-		return bad("not canonicalizable")
-	}
-	decoded, err := canonicalJSON(c)
-	if err != nil || !bytes.Equal(stored, decoded) {
-		return bad("unexpected shape")
+	// The stored bytes are canonical, so re-encoding must give them back. This rejects unknown,
+	// duplicate, missing, null, empty and misplaced keys and invalid UTF-8 in one comparison.
+	canonical, err := canonicalJSON(c)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return bad("not the canonical form")
 	}
 	switch {
 	case c.SchemaVersion != CoverLetterSchemaVersion || columnSchemaVersion != CoverLetterSchemaVersion:
 		return bad("unknown or mismatched schema version")
 	case !validCoverDocument(c.Document):
 		return bad("invalid document")
-	case c.Markdown == "" || len(c.Markdown) > maxCoverMarkdownBytes:
+	case c.Markdown == "" || len(c.Markdown) > maxCoverMarkdownBytes || strings.Contains(c.Markdown, "\r"):
 		return bad("invalid markdown")
 	case !validCoverFrontMatter(c.FrontMatter):
 		return bad("invalid front matter")
@@ -730,6 +742,11 @@ func invalidCoverBlock(b CoverLetterBlock) bool {
 }
 
 func validCoverInlines(nodes []CoverLetterInline, ctx inlineContext) bool {
+	for i := 1; i < len(nodes); i++ {
+		if nodes[i].Type == inlineText && nodes[i-1].Type == inlineText {
+			return false
+		}
+	}
 	return len(nodes) > 0 && !slices.ContainsFunc(nodes, func(n CoverLetterInline) bool {
 		inner := ctx
 		switch n.Type {

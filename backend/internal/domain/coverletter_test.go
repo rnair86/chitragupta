@@ -149,7 +149,11 @@ func TestParseCoverLetterRejects(t *testing.T) {
 		{"a\n\nfine\n*broken", 4, italic},
 		{"_id field", 1, italic},
 		{"**a*", 1, bold},
-		{"***a", 1, italic},
+		{"***a", 1, bold},
+		{"**a\n*b", 1, bold},
+		{"a `x`\n" + long(10000), 1, inline},
+		{"- a\n  10000. b", 2, nested},
+		{"[a](https://x.test/?q=%zz)", 1, badURL},
 		{"**a _b** c_", 1, bold},
 		{"**a\n# b", 1, bold},
 		{"- ok\n- **no", 2, bold},
@@ -202,6 +206,25 @@ func TestParseCoverLetterRejects(t *testing.T) {
 		t.Run(fmt.Sprintf("%d %s", i, tc.reason), func(t *testing.T) {
 			assertRejected(t, tc.markdown, fmt.Sprintf("line %d: %s", tc.line, tc.reason))
 		})
+	}
+}
+
+func TestParseCoverLetterAcceptsUpperBounds(t *testing.T) {
+	block := strings.Repeat("\u00e9", 10000)
+	full := strings.Repeat(strings.Repeat("a", 9998)+"\n\n", 6)
+	full += strings.Repeat("a", 65536-len(full))
+	for name, markdown := range map[string]string{
+		"paragraph":         block,
+		"joined paragraph":  block[:len(block)/2] + "\n" + block[:len(block)/2-2],
+		"list item":         "- " + block,
+		"65536 bytes":       full,
+		"100 blocks":        strings.Repeat("a\n\n", 100),
+		"50 items":          strings.Repeat("- a\n", 50),
+		"bold across lines": "**a\nb**",
+	} {
+		if _, err := ParseCoverLetter(markdown, ContentDocument{Title: "t"}, "markdown"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 
@@ -269,6 +292,7 @@ func TestParseCoverLetterBlocksAndInlines(t *testing.T) {
 		"[**a** _b_](HTTPS://x.test/(1))": "p:a(b(a) i(b)|HTTPS://x.test/(1))",
 		"**_[x](http://[::1]:80/p)_**":    "p:b(i(a(x|http://[::1]:80/p)))",
 		"[a](MailTo:a@x.test)":            "p:a(a|MailTo:a@x.test)",
+		"a ! b \\* c":                     "p:a ! b * c",
 		"[a]( https://x.test )":           "p:a(a|https://x.test)",
 		"*a**":                            "p:i(a)*",
 	} {
@@ -316,7 +340,27 @@ func TestDecodeCoverLetterContentRejects(t *testing.T) {
 		return `[{"type":"` + kind + `"` + extra + `,"items":[` + items + `]}]`
 	}
 
-	if _, err := DecodeCoverLetterContent([]byte(withBlocks(para(text))), 1); err != nil {
+	canonical := func(raw string) []byte {
+		out, err := canonicalJSON(json.RawMessage(raw))
+		if err != nil {
+			return []byte(raw)
+		}
+		return out
+	}
+	base := string(canonical(withBlocks(para(text))))
+	for name, raw := range map[string]string{
+		"key order":     withBlocks(para(text)),
+		"whitespace":    base + "\n",
+		"duplicate key": strings.Replace(base, `"front_matter":{}`, `"front_matter":{"date":"a","date":"b"}`, 1),
+		"invalid UTF-8": strings.Replace(base, `"markdown":"a"`, "\"markdown\":\"\xff\"", 1),
+	} {
+		_, err := DecodeCoverLetterContent([]byte(raw), 1)
+		var coded *Error
+		if !errors.As(err, &coded) || coded.Code != "internal_error" {
+			t.Errorf("%s: got %v, want internal_error", name, err)
+		}
+	}
+	if _, err := DecodeCoverLetterContent(canonical(withBlocks(para(text))), 1); err != nil {
 		t.Fatalf("the base document must decode: %v", err)
 	}
 	for name, raw := range map[string]string{
@@ -343,6 +387,10 @@ func TestDecodeCoverLetterContentRejects(t *testing.T) {
 		"blank address line":   withFront(`{"sender_address":"a\n\nb"}`),
 		"seven address lines":  withFront(`{"sender_address":"a\na\na\na\na\na\na"}`),
 		"bad email":            withFront(`{"sender_email":"a"}`),
+		"blank value":          withFront(`{"subject":"   "}`),
+		"untrimmed line":       withFront(`{"sender_address":"a\n b"}`),
+		"markdown with CR":     body("1", doc, `"a\r\nb"`, `{}`, para(text)),
+		"adjacent text":        withBlocks(para(text + "," + text)),
 		"no blocks":            withBlocks(`[]`),
 		"null blocks":          withBlocks(`null`),
 		"101 blocks":           withBlocks("[" + strings.TrimSuffix(strings.Repeat(strings.Trim(para(text), "[]")+",", 101), ",") + "]"),
@@ -371,7 +419,7 @@ func TestDecodeCoverLetterContentRejects(t *testing.T) {
 		"bad url":              withBlocks(para(link(text, "javascript:alert(1)"))),
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := DecodeCoverLetterContent([]byte(raw), 1)
+			_, err := DecodeCoverLetterContent(canonical(raw), 1)
 			var coded *Error
 			if !errors.As(err, &coded) || coded.Code != "internal_error" {
 				t.Fatalf("got %v, want internal_error", err)
@@ -379,7 +427,7 @@ func TestDecodeCoverLetterContentRejects(t *testing.T) {
 		})
 	}
 	for _, column := range []int{0, 2} {
-		_, err := DecodeCoverLetterContent([]byte(withBlocks(para(text))), column)
+		_, err := DecodeCoverLetterContent(canonical(withBlocks(para(text))), column)
 		var coded *Error
 		if !errors.As(err, &coded) || coded.Code != "internal_error" {
 			t.Fatalf("column %d: got %v, want internal_error", column, err)
