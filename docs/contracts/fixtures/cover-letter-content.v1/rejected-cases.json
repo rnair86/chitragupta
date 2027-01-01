@@ -1,0 +1,173 @@
+{
+  "description": "Worked rejection fixtures for cover-letter-content.v1 (all return invalid_input with 1-based line numbers; field is 'markdown' on MCP and 'content.markdown' on REST).",
+  "cases": [
+    {
+      "name": "atx_heading",
+      "markdown": "---\ndate: 2026-04-15\n---\n\n# Why Acme Corp\n\nBody paragraph.",
+      "expected_code": "invalid_input",
+      "expected_line": 5,
+      "expected_message": "line 5: headings are not supported in cover letters"
+    },
+    {
+      "name": "setext_heading",
+      "markdown": "Summary\n=\n\nBody paragraph.",
+      "expected_code": "invalid_input",
+      "expected_line": 1,
+      "expected_message": "line 1: headings are not supported in cover letters"
+    },
+    {
+      "name": "horizontal_rule",
+      "markdown": "Opening paragraph.\n\n---\n\nClosing paragraph.",
+      "expected_code": "invalid_input",
+      "expected_line": 3,
+      "expected_message": "line 3: horizontal rules are not supported in cover letters"
+    },
+    {
+      "name": "pipe_table",
+      "markdown": "Experience comparison:\n\n| Area | Years |\n| --- | --- |\n| Go | 6 |",
+      "expected_code": "invalid_input",
+      "expected_line": 3,
+      "expected_message": "line 3: tables are not supported in cover letters"
+    },
+    {
+      "name": "single_column_pipe_table",
+      "markdown": "Area\n| --- |\n| Go |",
+      "expected_code": "invalid_input",
+      "expected_line": 1,
+      "expected_message": "line 1: tables are not supported in cover letters"
+    },
+    {
+      "name": "raw_html",
+      "markdown": "Opening paragraph.\n\n<script>alert(1)</script>",
+      "expected_code": "invalid_input",
+      "expected_line": 3,
+      "expected_message": "line 3: raw HTML is not supported in cover letters"
+    },
+    {
+      "name": "raw_html_multiline",
+      "markdown": "Opening paragraph.\n\nHello <img\nsrc=x onerror=alert(1)>",
+      "expected_code": "invalid_input",
+      "expected_line": 3,
+      "expected_message": "line 3: raw HTML is not supported in cover letters"
+    },
+    {
+      "name": "fenced_code_block",
+      "markdown": "Example snippet:\n\n```go\nfmt.Println(\"hi\")\n```",
+      "expected_code": "invalid_input",
+      "expected_line": 3,
+      "expected_message": "line 3: code blocks are not supported in cover letters"
+    },
+    {
+      "name": "indented_code_block",
+      "markdown": "Opening paragraph.\n\n    indented code line",
+      "expected_code": "invalid_input",
+      "expected_line": 3,
+      "expected_message": "line 3: code blocks are not supported in cover letters"
+    },
+    {
+      "name": "inline_code",
+      "markdown": "I built `kafka-consumer` pipelines.",
+      "expected_code": "invalid_input",
+      "expected_line": 1,
+      "expected_message": "line 1: inline code is not supported in cover letters"
+    },
+    {
+      "name": "blockquote",
+      "markdown": "Opening paragraph.\n\n> Quoted engineering principle.",
+      "expected_code": "invalid_input",
+      "expected_line": 3,
+      "expected_message": "line 3: blockquotes are not supported in cover letters"
+    },
+    {
+      "name": "image",
+      "markdown": "See ![diagram](https://acme.example/diagram.png).",
+      "expected_code": "invalid_input",
+      "expected_line": 1,
+      "expected_message": "line 1: images are not supported in cover letters"
+    },
+    {
+      "name": "nested_list",
+      "markdown": "- Top item\n  - Nested item",
+      "expected_code": "invalid_input",
+      "expected_line": 2,
+      "expected_message": "line 2: nested lists are not supported in cover letters"
+    },
+    {
+      "name": "disallowed_link_scheme",
+      "markdown": "Read my [portfolio](javascript:alert(1)).",
+      "expected_code": "invalid_input",
+      "expected_line": 1,
+      "expected_message": "line 1: link URL must use http, https, or mailto"
+    },
+    {
+      "name": "unclosed_bold",
+      "markdown": "I am **excited to apply.",
+      "expected_code": "invalid_input",
+      "expected_line": 1,
+      "expected_message": "line 1: unclosed bold emphasis"
+    },
+    {
+      "name": "unclosed_front_matter",
+      "markdown": "---\ndate: 2026-04-15\nBody without closing fence.",
+      "expected_code": "invalid_input",
+      "expected_line": 1,
+      "expected_message": "line 1: front matter block opened with '---' is not closed"
+    },
+    {
+      "name": "missing_colon_front_matter",
+      "markdown": "---\ndate: 2026-04-15\nrecipient_org: Acme Corp\nline without colon\n---\n\nBody.",
+      "expected_code": "invalid_input",
+      "expected_line": 4,
+      "expected_message": "line 4: expected 'key: value'"
+    },
+    {
+      "name": "yaml_block_scalar_guard",
+      "markdown": "---\nrecipient_address: |\n  Suite #400\n  Chicago, IL\n---\n\nBody.",
+      "expected_code": "invalid_input",
+      "expected_line": 2,
+      "expected_message": "line 2: remove YAML block marker from 'recipient_address' (use indented continuation lines for address fields)"
+    },
+    {
+      "name": "invalid_front_matter_field_name",
+      "markdown": "---\nSender-Name: Jordan Example\n---\n\nBody.",
+      "expected_code": "invalid_input",
+      "expected_line": 2,
+      "expected_message": "line 2: invalid front matter field name"
+    },
+    {
+      "name": "unknown_front_matter_key",
+      "markdown": "---\ndate: 2026-04-15\ncustom_field: value\n---\n\nBody.",
+      "expected_code": "invalid_input",
+      "expected_line": 3,
+      "expected_message": "line 3: unknown front matter field"
+    },
+    {
+      "name": "duplicate_front_matter_key",
+      "markdown": "---\ndate: 2026-04-15\nrecipient_org: Acme Corp\ndate: 2026-04-16\n---\n\nBody.",
+      "expected_code": "invalid_input",
+      "expected_line": 4,
+      "expected_message": "line 4: duplicate front matter field 'date'"
+    },
+    {
+      "name": "multiline_on_single_line_key",
+      "markdown": "---\nsubject: Line one\n  Line two\n---\n\nBody.",
+      "expected_code": "invalid_input",
+      "expected_line": 3,
+      "expected_message": "line 3: 'subject' does not allow multiple lines"
+    },
+    {
+      "name": "orphan_continuation_line",
+      "markdown": "---\n  indented first\ndate: 2026-04-15\n---\n\nBody.",
+      "expected_code": "invalid_input",
+      "expected_line": 2,
+      "expected_message": "line 2: indented continuation line without a preceding key"
+    },
+    {
+      "name": "empty_body",
+      "markdown": "---\ndate: 2026-04-15\n---\n\n   ",
+      "expected_code": "invalid_input",
+      "expected_line": 4,
+      "expected_message": "line 4: cover letter body is required"
+    }
+  ]
+}

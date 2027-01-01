@@ -6,7 +6,7 @@
 
 ## 1. Body
 
-Every error carries one object. REST routes and pre-MCP HTTP rejections return it as the response body; MCP `tools/call` errors return it as `structuredContent.error` with `isError: true` and the same `{"error": ...}` object serialized as compact JSON in `content[0].text` (see `mcp-tools.md` section 5 for the `outputSchema` `oneOf` rule and the probe-gated compatibility fallback).
+Every error carries one object. REST routes and pre-MCP HTTP rejections return it as the response body; MCP `tools/call` errors return it as `structuredContent.error` with `isError: true` and the same `{"error": ...}` object serialized as compact JSON in `content[0].text` (see `mcp-tools.md` section 5 for the `outputSchema` `oneOf` rule and the probe-gated compatibility fallback); from Phase 12, MCP `prompts/get` errors return a JSON-RPC error carrying `{ "error": <errors.v1 body> }` in `error.data` (`-32003` for `forbidden`, `-32602` for `invalid_input`; `save_cover_letter.v1.md` section 4.4), because `GetPromptResult` has no `isError` flag.
 
 ```json
 {
@@ -43,7 +43,7 @@ The body has no other fields. A response never sets `details` to an object, a st
 | `unsupported_schema_version` | 400 | Phase 6 and later. | | `field`, `message` |
 | `unsupported_field` | 400 | Phase 4 and later. A key outside an entry's field definition and outside `custom` (rest-routes section 4.3); from Phase 6 also a field for a phase not yet built. | | `field`, `message` |
 | `unauthorized` | 401 | No valid credentials: missing, expired or revoked session, bad login; or on `/mcp`, missing, malformed, unknown, revoked or expired API token, cookie-only auth, disabled user or admin account. | | none |
-| `forbidden` | 403 | Not allowed: a failed cross-origin check (made before credentials are checked), the `must_change_password` gate, or the wrong role; or on `/mcp` `tools/call`, a registered tool outside the token's scopes (returned as an MCP tool error with `isError: true`, not HTTP 403). | | see section 4 for the gate |
+| `forbidden` | 403 | Not allowed: a failed cross-origin check (made before credentials are checked), the `must_change_password` gate, or the wrong role; on `/mcp` `tools/call`, a registered tool outside the token's scopes (returned as an MCP tool error with `isError: true`, not HTTP 403); or from Phase 12 on `/mcp` `prompts/get`, a registered prompt outside the token's scopes (returned as JSON-RPC error `-32003` with `data.error`). | | see section 4 for the gate |
 | `not_found` | 404 | Unknown ID, another user's ID, or an unmatched `/api/*` path. Unknown and foreign IDs are indistinguishable. | | none for REST. An MCP call that rejects bad IDs (design §9.2 rule 1) lists each one as `{ "field": "<input name>", "message": "<id> not found" }`, with `index` for list input, worded the same for unknown and foreign IDs |
 | `method_not_allowed` | 405 | Known path, wrong method. | `Allow` | none |
 | `conflict` | 409 | Version mismatch (`expected_version`), a stale restore preview, a browser save or preview whose newly added or refreshed profile source changed since displayed (`rest-routes.md` section 10.4), a live preview superseded by a newer request for the same `draft_id` (`rest-routes.md` section 11.1), a uniqueness clash such as a duplicate username, or a member header that does not match the session (section 5.16). | | `field` and `message` for each field or item at fault |
@@ -59,7 +59,7 @@ Notes:
 * `Retry-After` is whole seconds and equals `retry_after_s`.
 * Sentinel mapping is fixed by design §9.2: `ErrNotFound` 404, `ErrConflict` 409, `ErrInvalidInput` 400, `ErrForbidden` 403, `ErrUnauthorized` 401. Every other code is a coded `domain.Error`.
 * Every response carries `X-Request-ID`. For `internal_error` the client can quote it; the server logs the cause against it.
-* Error responses are `application/json`. On `/mcp`, transport rejections (Host 421, cross-origin 403, non-`POST` 405 with `Allow: POST`, body cap 413, and bad/missing/revoked/expired/disabled/admin Bearer token 401) happen before MCP handling and return the plain HTTP error body. MCP has no tool-level `unauthorized` code. Scope denials and application failures inside `tools/call` return HTTP 200 with `isError: true`, `structuredContent.error` and a matching JSON text block (`mcp-tools.md` section 5).
+* Error responses are `application/json`. On `/mcp`, transport rejections (Host 421, cross-origin 403, non-`POST` 405 with `Allow: POST`, body cap 413, and bad/missing/revoked/expired/disabled/admin Bearer token 401) happen before MCP handling and return the plain HTTP error body. MCP has no tool-level `unauthorized` code. Scope denials and application failures inside `tools/call` return HTTP 200 with `isError: true`, `structuredContent.error` and a matching JSON text block (`mcp-tools.md` section 5). From Phase 12, scope denials and argument validation failures on `prompts/get` return HTTP 200 with a JSON-RPC error (`-32003` for `forbidden`, `-32602` for `invalid_input`) carrying `{ "error": <errors.v1 body> }` in `error.data` (`save_cover_letter.v1.md` section 4.4).
 
 ## 3. Rejection order
 
@@ -315,3 +315,4 @@ Phase 3 baseline approved together with `rest-routes.md`. Phase 5 MCP extension 
 | rnair86 (maintainer) | pending (Phase 8 member check and rejection order) | |
 | rnair86 (maintainer) | approved (Phase 10 browser source conflict and retry-key reuse wording) | 2026-12-24 |
 | rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-71 contract PR (Phase 11 superseded preview conflict wording) | |
+| rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-73 contract PR (Phase 12 `prompts/get` JSON-RPC `-32003` / `-32602` `data.error` envelope) | |

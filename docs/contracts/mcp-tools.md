@@ -3,8 +3,8 @@
 * **Status:** Approved (see Approval).
 * **Binding source:** `docs/system_design.md` §9.1 (scopes), §9.2 (contract rules), §9.3 (contract files), §10 (security), §11.3 (observability), §11.5 (limits) and §16 (open items). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** HTTP transport rejections and MCP tool errors both use the object shape in `errors.v1.md`.
-* **Scope:** Transport, authentication, scopes, output-schema rules, error handling and tool registration for Phase 5 (`get_profile.v1.md`), Phase 6 (`save_resume.v1.md`), Phase 7 (`render_document.v1.md`) and Phase 9 (`profile-write.v1.md`) are binding detail. Later tools and prompts are listed by phase for planning only; each phase's own contract fixes their schemas and rules.
-* **Out of scope:** API token REST routes and CLI (`rest-routes.md`, CHIT-21), MCP server implementation (CHIT-22), and Phase 12+ tools and prompts.
+* **Scope:** Transport, authentication, scopes, output-schema rules, error handling and tool/prompt registration for Phase 5 (`get_profile.v1.md`), Phase 6 (`save_resume.v1.md`), Phase 7 (`render_document.v1.md`), Phase 9 (`profile-write.v1.md`) and Phase 12 (`save_cover_letter.v1.md`) are binding detail. Later tools are listed by phase for planning only; each phase's own contract fixes their schemas and rules.
+* **Out of scope:** API token REST routes and CLI (`rest-routes.md`, CHIT-21), MCP server implementation (CHIT-22), and Phase 14+ search tools.
 
 ## 1. Endpoint and transport
 
@@ -16,7 +16,7 @@
 * **Body limit:** shared 1 MB request body cap across `/api/v1` and `/mcp`; larger requests fail with `413 invalid_input`.
 * **Cross-origin protection:** wrapped by the shared `net/http.CrossOriginProtection` trusting `APP_BASE_URL`. Non-browser clients sending neither `Origin` nor `Sec-Fetch-Site` are allowed; a disallowed browser `Origin` or cross-site request fails with `403 forbidden`.
 * **Host check:** `Host` must match `APP_BASE_URL`; a mismatch fails with `421 misdirected_request`.
-* **Observability:** every `/mcp` request is logged with `request_id`, `user_id` and `api_token_id` (once authenticated), JSON-RPC method, tool name (when applicable), outcome and duration, including `initialize`, `tools/list`, HTTP rejections and protocol rejections. Never log raw tokens, cookies, profile text, job descriptions or Markdown bodies.
+* **Observability:** every `/mcp` request is logged with `request_id`, `user_id` and `api_token_id` (once authenticated), JSON-RPC method, registered tool or prompt name (unregistered names logged as `"(unknown)"`), outcome and duration, including `initialize`, `tools/list`, `prompts/list`, `prompts/get`, HTTP rejections and protocol rejections. Never log raw tokens, cookies, profile text, job descriptions, prompt arguments or Markdown bodies.
 
 ## 2. Authentication and HTTP rejection order
 
@@ -68,11 +68,11 @@ API tokens carry a non-empty set of scopes drawn from three names. Write scopes 
 * **`tools/list`:** filters registered tools to those whose required scope is present in the authenticated token's normalized scope set. Out-of-scope tools are omitted from the list.
 * **`tools/call`:** intercepts every call before the tool handler executes. If the named tool is registered on the server and its required scope is not in the token's scope set, the interceptor immediately returns a tool result with `isError: true` and `code: "forbidden"` (section 5) without running the tool handler.
 * **Unknown tools:** calling a tool name that is not registered on the server at all (for example, a tool planned for a later phase) is not a scope denial and is handled as an MCP JSON-RPC protocol error by the SDK.
-* **`prompts/list` and `prompts/get` (Phase 12+):** follow the same scope matrix once prompts are registered.
+* **`prompts/list` and `prompts/get` (Phase 12+):** `prompts/list` filters registered prompts to those whose required scope is present in the token's normalized scope set. `prompts/get` intercepts disallowed prompts before handler execution and returns a JSON-RPC error (`code: -32003`, `data: { "error": { "code": "forbidden", "message": "This token does not have the required scope for this prompt" } }`) because `GetPromptResult` has no `isError` flag (`save_cover_letter.v1.md` section 4.4). Unregistered prompt names fall through to the SDK's standard JSON-RPC invalid-params error (`-32602`).
 
 ## 4. Tools and prompts matrix by phase
 
-Each row is registered from its phase on; Phase 5, Phase 6, Phase 7 and Phase 9 rows are binding. Later rows are listed for planning and scope alignment; each tool's input and output schemas are fixed by its own contract before its phase.
+Each row is registered from its phase on; Phase 5, Phase 6, Phase 7, Phase 9 and Phase 12 rows are binding. Later rows are listed for planning and scope alignment; each tool's input and output schemas are fixed by its own contract before its phase.
 
 | Name | Kind | Required scope | Phase | Contract | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -83,10 +83,10 @@ Each row is registered from its phase on; Phase 5, Phase 6, Phase 7 and Phase 9 
 | `render_document` | tool | `read` | 7 | `render_document.v1.md` | Renders or reuses stored PDF; returns signed link (and optional `include_file`); subject to `RENDER_RATE` |
 | `add_or_update_profile_entry` | tool | `profile:write` | 9 | `profile-write.v1.md` | Adds or updates one profile entry; requires `expected_version` on update; idempotent; subject to `WRITE_RATE` |
 | `batch_upsert_profile_entries` | tool | `profile:write` | 9 | `profile-write.v1.md` | Upserts `basics`, `sections` and `entries`, all or nothing, in at most one revision; idempotent; subject to `WRITE_RATE` |
-| `save_cover_letter` | tool | `documents:write` | 12 | `save_cover_letter.v1` | Saves a Markdown-subset cover letter revision; idempotent |
-| `tailor_resume_for_jd` | prompt | `documents:write` | 12 | `save_cover_letter.v1` | Prompt workflow for tailoring a resume to a job description |
-| `write_cover_letter` | prompt | `documents:write` | 12 | `save_cover_letter.v1` | Prompt workflow for writing a cover letter |
-| `improve_profile` | prompt | `profile:write` | 12 | `save_cover_letter.v1` | Prompt workflow for improving Master Profile entries |
+| `save_cover_letter` | tool | `documents:write` | 12 | `save_cover_letter.v1.md` | Saves a Markdown-subset cover letter revision; idempotent; subject to `WRITE_RATE` |
+| `tailor_resume_for_jd` | prompt | `documents:write` | 12 | `save_cover_letter.v1.md` | Prompt workflow for tailoring a resume to a job description |
+| `write_cover_letter` | prompt | `documents:write` | 12 | `save_cover_letter.v1.md` | Prompt workflow for writing a cover letter |
+| `improve_profile` | prompt | `profile:write` | 12 | `save_cover_letter.v1.md` | Prompt workflow for improving Master Profile entries |
 | `search_profile` | tool | `read` | 14 | `search_profile.v1` | Keyword search over `profile_chunks` |
 | `match_job_description` | tool | `read` | 15 | `match_job_description.v1` | Hybrid keyword + vector matching with `mode` and `coverage` |
 
@@ -97,7 +97,7 @@ These rules apply across all tools as each phase introduces them:
 1. **User isolation:** every tool scopes reads and writes to the authenticated token's `user_id`. Unknown IDs and another user's IDs reject the whole call with `not_found` and list each bad ID identically as `{ "field": "<input name>", "message": "<id> not found" }` (with `index` for list inputs). A tool that resolves IDs in more than one step lists every bad ID of the first failing step; its contract fixes the step order (for `save_resume`, the target before the profile references, `save_resume.v1.md` section 2.7).
 2. **Optimistic concurrency:** updates require `expected_version`; a stale version returns `conflict`.
 3. **Idempotency (Phase 6+ write tools):** optional `idempotency_key` scoped per `(api_token_id, key)` for `IDEMPOTENCY_TTL`, checked before `expected_version`. Reusing a key with a different canonical input returns `idempotency_key_reused`.
-4. **Rate limits (Phase 6+):** all write tools (`save_resume`, and from Phase 9 the two profile write tools) share one per-user `WRITE_RATE` limiter (default 60/min), where one batch call counts once; `render_document` shares the per-user `RENDER_RATE` limiter (default 30/min) with REST export. Throttled calls return `rate_limited` with `details: [{ "retry_after_s": N }]`.
+4. **Rate limits (Phase 6+):** all write tools (`save_resume`, the two Phase 9 profile write tools and Phase 12 `save_cover_letter`) share one per-user `WRITE_RATE` limiter (default 60/min), where one batch call counts once; `render_document` shares the per-user `RENDER_RATE` limiter (default 30/min) with REST export. Throttled calls return `rate_limited` with `details: [{ "retry_after_s": N }]`.
 5. **Audit attribution (Phase 6+):** agent writes record `created_by: "agent"` and `api_token_id`.
 6. **Write order (Phase 6+):** a write re-checks the token inside its transaction, then looks for an idempotency replay, then checks targets and versions.
 
@@ -267,3 +267,4 @@ Approved together with `get_profile.v1.md` and the Phase 5 update to `errors.v1.
 | rnair86 (maintainer) | approved, by merging https://github.com/rnair86/chitragupta/pull/45 | 2026-12-12 |
 | rnair86 (maintainer) | pending (Phase 7 `render_document` and additional content blocks, together with `render_document.v1.md`) | |
 | rnair86 (maintainer) | approved (Phase 9 profile write tools, together with `profile-write.v1.md`) | 2026-12-22 |
+| rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-73 contract PR (Phase 12 `save_cover_letter` and scoped MCP prompts) | |

@@ -1,0 +1,53 @@
+{
+  "description": "Worked scope-refusal examples for Phase 12 MCP tools and prompts.",
+  "tool_call_read_token_refusal": {
+    "token_scopes": ["read"],
+    "method": "tools/call",
+    "tool": "save_cover_letter",
+    "response": {
+      "isError": true,
+      "structuredContent": {
+        "error": {
+          "code": "forbidden",
+          "message": "This token does not have the required scope for this tool"
+        }
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"error\":{\"code\":\"forbidden\",\"message\":\"This token does not have the required scope for this tool\"}}"
+        }
+      ]
+    }
+  },
+  "prompt_get_read_token_refusal": {
+    "token_scopes": ["read"],
+    "method": "prompts/get",
+    "prompt": "write_cover_letter",
+    "jsonrpc_error": {
+      "code": -32003,
+      "message": "This token does not have the required scope for this prompt",
+      "data": {
+        "error": {
+          "code": "forbidden",
+          "message": "This token does not have the required scope for this prompt"
+        }
+      }
+    }
+  },
+  "prompt_get_tailoring_token_refuses_improve_profile": {
+    "token_scopes": ["read", "documents:write"],
+    "method": "prompts/get",
+    "prompt": "improve_profile",
+    "jsonrpc_error": {
+      "code": -32003,
+      "message": "This token does not have the required scope for this prompt",
+      "data": {
+        "error": {
+          "code": "forbidden",
+          "message": "This token does not have the required scope for this prompt"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "save_cover_letter.v1.input.schema.json",
+  "title": "save_cover_letter input (schema_version 1)",
+  "description": "Shape only: types, required keys, targeting combinations, ID and key formats. String lengths after trimming, front-matter and Markdown-subset parsing, and target resolution are checked in save_cover_letter.v1.md section 2.3. tools/list advertises this schema made self-contained; the handler, not the SDK, validates arguments.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "markdown"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "idempotency_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "document_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "expected_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "base_document_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "title": {
+      "type": "string"
+    },
+    "company": {
+      "type": "string"
+    },
+    "role": {
+      "type": "string"
+    },
+    "jd_text": {
+      "type": "string"
+    },
+    "theme_overrides": {
+      "description": "Partial theme overriding the template defaults for this cover letter. Whole-object semantics: omitted keeps existing overrides on append or copies the base document's overrides on copy; {} clears all overrides; a non-empty object replaces the entire object.",
+      "$ref": "template-data.v1.theme.schema.json#/$defs/partial_theme"
+    },
+    "markdown": {
+      "description": "Cover letter in optional '---' key: value front matter (no YAML quotes or | / > block markers; indent continuation lines for sender_address and recipient_address) followed by allowed Markdown body (paragraphs, bold, italic, flat bullet/numbered lists, http/https/mailto links; no headings, tables, code blocks, blockquotes, images or raw HTML). Max 65536 UTF-8 bytes.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536
+    }
+  },
+  "allOf": [
+    {
+      "not": {
+        "required": [
+          "document_id",
+          "base_document_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "document_id"
+        ]
+      },
+      "then": {
+        "required": [
+          "expected_version"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "expected_version"
+        ]
+      },
+      "then": {
+        "required": [
+          "document_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "required": [
+            "document_id"
+          ]
+        }
+      },
+      "then": {
+        "required": [
+          "title"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    }
+  }
+}

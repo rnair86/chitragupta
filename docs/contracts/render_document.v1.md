@@ -190,15 +190,15 @@ Every successful `GET /dl/<payload>.<signature>` response sends stored PDF bytes
 
 ### 5.2 Server-built filename
 
-Built on the server from the **frozen `title` of revision `(d, v)`** (`resume-content.v1.md` section 1, design §7.4), so later edits to the document's head title never alter an older revision's download filename:
+Built on the server from the **frozen `title` of revision `(d, v)`** (`resume-content.v1.md` section 1, `cover-letter-content.v1.md` section 1, design §7.4), so later edits to the document's head title never alter an older revision's download filename:
 
 1. Replace runs of ASCII whitespace with `-`.
 2. Keep only ASCII letters (`A-Z`, `a-z`), digits (`0-9`), `-` and `_`; drop all other characters.
 3. Collapse consecutive `-` into a single `-` and trim leading and trailing `-` and `_`.
 4. Truncate to at most 80 characters and trim any trailing `-` or `_`.
-5. If empty, use `resume`; append `.pdf`.
+5. If empty, use `cover-letter` for `kind: "cover_letter"` (Phase 12) and `resume` for `kind: "resume"`; append `.pdf`.
 
-Example: `"Acme Corp - Senior Data Engineer"` becomes `Acme-Corp-Senior-Data-Engineer.pdf`; `"   / !? "` becomes `resume.pdf`.
+Example: `"Acme Corp - Senior Data Engineer"` becomes `Acme-Corp-Senior-Data-Engineer.pdf`; `"   / !? "` becomes `resume.pdf` for a resume or `cover-letter.pdf` for a cover letter.
 
 ### 5.3 Download CSP compatibility probe and fallback (design §16)
 
@@ -461,3 +461,4 @@ Proposed together with the Phase 7 updates to `rest-routes.md`, `mcp-tools.md` a
 | --- | --- | --- |
 | rnair86 (maintainer) | pending | |
 | rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-71 contract PR (Phase 11 `missing_font` category and SVG `output_too_large` wording) | |
+| rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-73 contract PR (Phase 12 `cover-letter.pdf` fallback filename for `kind: "cover_letter"`) | |

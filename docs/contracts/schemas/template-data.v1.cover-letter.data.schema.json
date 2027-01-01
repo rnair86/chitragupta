@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "template-data.v1.cover-letter.data.schema.json",
+  "title": "data.json for cover-letter templates (template_data_version 1)",
+  "description": "Projection of cover-letter-content.v1 for kind: cover_letter templates. Build rules are in template-data.v1.md section 2.3.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "template_data_version",
+    "kind",
+    "document",
+    "sender",
+    "letter",
+    "blocks"
+  ],
+  "properties": {
+    "template_data_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "kind": {
+      "const": "cover_letter"
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "company", "role"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "company": { "$ref": "#/$defs/nullable_string" },
+        "role": { "$ref": "#/$defs/nullable_string" }
+      }
+    },
+    "sender": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "email", "phone", "address", "monogram"],
+      "properties": {
+        "name": { "$ref": "#/$defs/nullable_string" },
+        "email": { "$ref": "#/$defs/nullable_string" },
+        "phone": { "$ref": "#/$defs/nullable_string" },
+        "address": { "$ref": "#/$defs/nullable_string" },
+        "monogram": { "$ref": "#/$defs/nullable_string" }
+      }
+    },
+    "letter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "date",
+        "recipient_name",
+        "recipient_title",
+        "recipient_org",
+        "recipient_address",
+        "subject",
+        "salutation",
+        "closing",
+        "signature"
+      ],
+      "properties": {
+        "date": { "$ref": "#/$defs/nullable_string" },
+        "recipient_name": { "$ref": "#/$defs/nullable_string" },
+        "recipient_title": { "$ref": "#/$defs/nullable_string" },
+        "recipient_org": { "$ref": "#/$defs/nullable_string" },
+        "recipient_address": { "$ref": "#/$defs/nullable_string" },
+        "subject": { "$ref": "#/$defs/nullable_string" },
+        "salutation": { "$ref": "#/$defs/nullable_string" },
+        "closing": { "$ref": "#/$defs/nullable_string" },
+        "signature": { "$ref": "#/$defs/nullable_string" }
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": { "$ref": "cover-letter-content.v1.schema.json#/$defs/block" }
+    }
+  },
+  "$defs": {
+    "nullable_string": {
+      "anyOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "null" }
+      ]
+    }
+  }
+}

@@ -3,7 +3,7 @@
 * **Status:** Approved through Phase 10 (see Approval).
 * **Binding source:** `docs/system_design.md` §4 (core rules), §9.2 and §9.3 (contract rules and files), §10 (security), §11.5 (limits) and §11.6 (user lifecycle). If this file and the design disagree, the design wins and this file is corrected.
 * **Errors:** every failure uses the body in `errors.v1.md`. This file says which status and code a route returns; that file defines the shape.
-* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10 (section 10) and Phase 11 (section 11, awaiting approval) routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
+* **Scope:** Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10 (section 10), Phase 11 (section 11, awaiting approval) and Phase 12 (section 12, awaiting approval) routes are binding detail. Later routes are listed by phase for planning only; the contract that introduces each phase fixes its paths and DTOs.
 
 ## 1. Conventions
 
@@ -864,7 +864,7 @@ Browser resume create, copy, append and restore, plus the `localStorage` draft c
 | `POST /documents/{document_id}/revisions` | 200 | 400, 401, 403, 404, 409 |
 | `POST /documents/{document_id}/revisions/{version}/restore` | 200 | 400, 401, 403, 404, 409 |
 
-Every route can also return 413, 421, 500 and a cross-origin 403. A signed-in `admin` gets 403 `forbidden`. An unknown, malformed or another member's `document_id`, or a missing `base_version` or restore `version`, is 404 `not_found`. A document whose `kind` is not `resume` is 400 `invalid_input` on `field: document_id` ("is not a resume").
+Every route can also return 413, 421, 500 and a cross-origin 403. A signed-in `admin` gets 403 `forbidden`. An unknown, malformed or another member's `document_id`, or a missing `base_version` or restore `version`, is 404 `not_found`. Before Phase 12, a document whose `kind` is not `resume` is 400 `invalid_input` on `field: document_id` ("is not a resume"); from Phase 12 all four routes also handle `kind: "cover_letter"` (section 12).
 
 ### 10.1 Storage additions (Phase 10)
 
@@ -887,7 +887,7 @@ Every browser document write requires `request_key`: a string of 1 to 128 charac
   2. Look up `request_key` across the signed-in member's `document_revisions` (joined through `documents.user_id`):
      * Same `request_key` and `request_hash`: rebuild and return `{ outcome, document, revision }` from the originally created revision and the current document head with the operation's success status (201 or 200), and write nothing, even if another revision was appended since.
      * Same `request_key` with a different `request_hash`: 409 `idempotency_key_reused` and write nothing.
-  3. Target document exists, belongs to the member and has `kind: "resume"` (copy, append, restore).
+  3. Target document exists, belongs to the member and has `kind: "resume"` (before Phase 12; from Phase 12 `copy`, `append` and `restore` also accept `kind: "cover_letter"` per section 12).
   4. `expected_version` equals `documents.version` (append, restore); mismatch is 409 `conflict` on `field: expected_version`.
   5. `base_version` (copy, append) or path `{version}` (restore) exists on the target document (404).
   6. Resolve draft against `base_version` and the signed-in member's live profile, enforcing ownership (404 for unknown/foreign IDs) and source-change checks (section 10.4).
@@ -1140,7 +1140,7 @@ Compiles an unsaved browser resume draft (or an existing revision with proposed 
 ```
 
 * `draft_id` (string, required): 1 to 128 characters from `A-Z a-z 0-9 . _ : -`. Identifies the browser tab's active draft so latest-wins cancellation scopes to `(user_id, draft_id)` only and never cancels another tab's preview.
-* `document_id` (UUID, optional) and `base_version` (integer >= 1, optional): must be supplied together or both omitted (supplying only one is 400 `invalid_input` on the missing or unexpected field). Omit both when previewing a new unsaved resume. When supplied, `document_id` must name one of the member's `resume` documents (unknown or foreign is 404 `not_found`; another document kind is 400 `invalid_input` on `document_id`), and `base_version` must exist on it (404 `not_found`).
+* `document_id` (UUID, optional) and `base_version` (integer >= 1, optional): must be supplied together or both omitted (supplying only one is 400 `invalid_input` on the missing or unexpected field). Omit both when previewing a new unsaved document. When supplied, `document_id` must name one of the member's `resume` documents (before Phase 12; from Phase 12 `kind: "cover_letter"` is also supported per section 12; unknown or foreign is 404 `not_found`), and `base_version` must exist on it (404 `not_found`).
 * `title` (string, required): trimmed single line, 1 to 200 characters. `company` and `role` (optional strings): trimmed single lines, at most 200 characters, defaulting to `""`. `jd_text` is never accepted on preview (unknown key is 400 `invalid_input`).
 * `template_version` (integer >= 1, optional): allowed only when `document_id` (and `base_version`) is supplied; supplying `template_version` without `document_id` is 400 `invalid_input` on `template_version`. When omitted, uses `base_version`'s template version (when `document_id` is set) or the latest built-in `resume-classic` version (when creating). When supplied, selects that version of the same template (allowing before/after preview when a template update is available); an unknown version is 404 `not_found`.
 * `theme_overrides` (object, optional): partial theme (`template-data.v1.theme.schema.json#/$defs/partial_theme`). When omitted, uses `base_version`'s `theme_overrides_json` (falling back to head `theme_overrides_json` if `NULL`) or `{}` for a new resume. When supplied, `{}` clears overrides to the template default and a non-empty object replaces the entire overrides object. Merged with the selected template version's default theme and validated against the full theme schema and available font families (`template-data.v1.md` section 3.2–3.3). One exception to the merge: with `document_id` set and both `theme_overrides` and `template_version` omitted, the preview keeps `base_version`'s frozen theme snapshot, as a copy or stale save does. Both `fonts.body` and `fonts.heading` of the **merged** theme are checked even when `theme_overrides` is omitted (catching a custom font removed from `CUSTOM_FONTS_DIR` after an earlier save); a missing font family returns 400 `invalid_input` on `theme_overrides.fonts.body`/`heading` (or `theme.fonts.body`/`heading` when inherited) naming the missing font.
@@ -1296,11 +1296,37 @@ Returns the font families installed on the server's Typst font path (`BUNDLED_FO
 * **Parity, fonts and caps:** SVG preview and PDF export use the same resolve output and match page count; supplying `theme_overrides` or `template_version` on `create`, `copy`, normal `append` or stale save re-merges `theme_snapshot_json`; missing custom font (supplied or inherited after removal from `CUSTOM_FONTS_DIR`) returns 400 naming the missing font on preview and save, and `render_failed` (`missing_font`) naming the font on uncached PDF export; multi-page SVG output exceeding 20 MB returns 500 `render_failed` (`output_too_large`) without reading files into memory; temp directories are removed after success, error, timeout and cancellation.
 * **CI timing benchmark:** runs in its own CI step on the `arm64` runner **without `-race`**, with default `RENDER_WORKERS` (2) and nothing else running or queued, compiling a fictional 3-page resume from preview request receipt to complete JSON SVG response: 1 warm-up run followed by 20 sequential runs, asserting **p95 < 500 ms**. Contention, export priority and tight-loop `draft_id` churn are verified in separate unit/integration tests and Phase 11 measurement.
 
-## 12. Test-only route
+## 12. Phase 12 extensions (cover letters on `/documents`)
+
+Browser cover-letter create, copy, append, restore, preview and local drafts reuse the existing `/documents` routes (sections 10 and 11) and share one retry (`request_key`), theme, template-version, admission and export pipeline across both document kinds. Auth (`session`, role `user`), `X-Chitragupta-Member`, `CrossOriginProtection`, `Cache-Control: no-store` and `documents.kind` dispatch (`cover-letter-content.v1.md` section 4) apply identically.
+
+### 12.1 Kind selection and browser cover-letter `content` shape
+
+* **Cover-letter `content` object:** `{ "markdown": "<string>" }` (`additionalProperties: false`, required `markdown`, UTF-8 up to 65,536 bytes). Because sender contact details are pre-populated into front matter on creation and edited per letter (never bound to live Master Profile rows), cover letters carry no `refresh*` or `expected_*` fields and never return profile source conflicts.
+* **Route dispatch by kind:**
+  * **`POST /documents` (create, 201):** adds optional `kind` (`"resume"` or `"cover_letter"`, defaulting to `"resume"` when omitted so existing resume callers stay unchanged). Any other value is 400 `invalid_input` on `field: kind`. `request_hash` (section 10.2) covers the full request body without `request_key`, so `kind` is included automatically. When `kind: "cover_letter"`, `content` must match `{ "markdown" }`, the new document uses built-in `cover-letter-classic` latest version, `source_profile_revision_id` is `null`, and the response returns `outcome: "created"` with `document.kind: "cover_letter"`.
+  * **`POST /documents/{document_id}/copy` (copy, 201) and `POST /documents/{document_id}/revisions` (append, 200):** dispatch automatically by the stored `documents.kind` (`"resume"` -> section 10.3 `content`; `"cover_letter"` -> `{ "markdown" }`; neither route accepts a `kind` body field). Sending a resume-shaped `content` for a cover letter (or vice versa) returns 400 `invalid_input`. `base_version`, `expected_version`, stale-save compare (`base_version < expected_version` with `jd_text` omitted so head `jd_text` stays unchanged), `request_key` exact-request replay (section 10.2 unchanged), `template_version`, `theme_overrides` and font checks all follow sections 10.2, 10.5 and 11.3 unchanged. `source_profile_revision_id` is `null`.
+  * **`POST /documents/{document_id}/revisions/{version}/restore` (restore, 200):** works for both `resume` and `cover_letter`. Copies `content_json`, `content_schema_version`, `template_id`, `template_version`, `theme_overrides_json`, `theme_snapshot_json` and `source_profile_revision_id` verbatim, updates head `title`, `company` and `role` from frozen `content.document`, and leaves head `jd_text` unchanged.
+  * **`POST /documents/preview` (preview, 200):** adds optional `kind` (`"resume"` or `"cover_letter"`, defaulting to `"resume"` when `document_id` is omitted; any other value is 400 `invalid_input` on `field: kind`). When `document_id` is omitted and `kind` is `"cover_letter"`, preview uses built-in `cover-letter-classic` latest version. When `document_id` is supplied, dispatches by stored `documents.kind` (if `kind` is also supplied and differs from stored `documents.kind`, returns 400 `invalid_input` on `field: kind`). When `kind` is `"cover_letter"`, parses `content.markdown` with the exact same parser (`cover-letter-content.v1.md`) and `template-data.v1` mapper used by saves and PDF export, compiles SVG pages through `sandbox-exec` under the same per-`(user_id, draft_id)` admission control, and returns `{ pages, page_count, theme, template_default_theme, template }`.
+* **Markdown and front-matter rejection errors:** on both save and preview, any invalid front matter or unsupported Markdown construct (`cover-letter-content.v1.md` sections 2 and 3) returns 400 `invalid_input` with `details: [{ "field": "content.markdown", "message": "line <N>: <reason>" }]`. On preview, the editor keeps the last good SVG pages marked out of date and preserves the draft.
+* **Unknown stored kind or schema version:** if a stored cover letter has an unrecognized `documents.kind` or `content_schema_version`, read, preview, restore and export return 500 `internal_error`.
+
+### 12.2 Browser editor pre-population and local draft storage
+
+* **New Cover Letter pre-population:** when a member starts a new cover letter in the browser, the SPA reads `GET /profile` and seeds the plain Markdown text box with an initial `---` front-matter block built from `basics` (`sender_name`, `sender_email`, `sender_phone`, `sender_address` from `basics.location`, `sender_monogram` from `basics.custom.monogram`, omitting empty keys and never copying `basics.links`) plus starter `date`, `salutation` and `closing` lines. The member can edit or delete any line without affecting the Master Profile.
+* **Local draft record (`localStorage`, section 10.7):** adds optional `kind` (`"resume"` when omitted, or `"cover_letter"`). For `"cover_letter"` drafts, `content` holds `{ markdown }`. Per-tab `writer_tab_id`, fork-on-Open, recovery picker (labelled as Cover Letter vs Resume), `pending_request` replay, sign-out clearing, session-expiry retention and storage-blocked fallback apply identically.
+* **Export from the editor:** uses the same two-step flow as resumes (save unsaved edits first, stop on any refusal or line-numbered Markdown error, then `POST /documents/{id}/export` with the exact returned `revision.version`). Download filenames follow `render_document.v1.md` section 5.2 (empty-title fallback `cover-letter.pdf` for cover letters, `resume.pdf` for resumes).
+
+### 12.3 Worked fixtures and required checks
+
+* Fixtures: `fixtures/browser_documents/cover-letter-create.request.json`, `cover-letter-preview.request.json` and `cover-letter-invalid-markdown.error.json`.
+* Required checks: auth/role/member/cross-origin matrix on all unified `/documents` routes with `kind: "cover_letter"`; unknown `kind` (400); kind mismatch on preview or wrong `content` shape on copy/append (400); line-numbered rejections (heading, table, raw HTML, malformed front matter, YAML `|`) on save and preview; literal `#`, `@`, colons and Unicode round-trip to SVG and PDF with matching page count; stale-save compare (`base_version < expected_version`), lost-response `request_key` replay, `restore`, `export` and mobile-viewport J4 flow (including storage-blocked and multi-tab draft isolation).
+
+## 13. Test-only route
 
 Phase 3's exit requires "admin gets 403 on a user-only test route". That route is registered only in test builds, is not part of this contract, and never appears in `openapi.json`.
 
-## 13. Later routes by phase (planned, not binding)
+## 14. Later routes by phase (planned, not binding)
 
 Paths are fixed by each phase's own contract. Every route here follows the conventions in section 1.
 
@@ -1311,7 +1337,7 @@ Paths are fixed by each phase's own contract. Every route here follows the conve
 
 `/mcp` is not a REST route: `POST` only, `bearer` only, every other method is 405 with `Allow: POST` (design §10). Its tools are defined in `mcp-tools.md` (Phase 5).
 
-## 14. Rules for implementers
+## 15. Rules for implementers
 
 * Handlers are registered with Huma; the OpenAPI document and the TypeScript client are generated from these types and a CI diff check fails when they drift.
 * Role checks and the gate run in middleware before handlers; no handler repeats them.
@@ -1332,3 +1358,4 @@ Approved together with `errors.v1.md`. Phase 3 implementation may begin. Any lat
 | rnair86 (maintainer) | approved (deselecting an overridden highlight needs no refresh, together with `resume-content.v1.md`; by merging https://github.com/rnair86/chitragupta/pull/116) | 2026-12-25 |
 | rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-71 contract PR (Phase 11 preview, fonts, theme overrides and template update routes, together with `template-data.v1.md`, `save_resume.v1.md`, `render_document.v1.md` and `errors.v1.md`) | |
 | rnair86 (maintainer) | pending — approved when the maintainer merges https://github.com/rnair86/chitragupta/pull/140 (`render_failed` when a browser save cannot list the installed fonts) | |
+| rnair86 (maintainer) | pending — approved when the maintainer merges the CHIT-73 contract PR (Phase 12 unified `/documents` cover-letter create/copy/append/restore/preview and draft storage) | |

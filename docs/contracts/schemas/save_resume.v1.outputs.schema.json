@@ -97,7 +97,12 @@
         "api_token_id": { "anyOf": [{ "$ref": "#/$defs/uuid" }, { "type": "null" }] },
         "api_token_name": { "type": ["string", "null"] },
         "created_at": { "$ref": "#/$defs/timestamp" },
-        "content": { "$ref": "resume-content.v1.schema.json" },
+        "content": {
+          "oneOf": [
+            { "$ref": "resume-content.v1.schema.json" },
+            { "$ref": "cover-letter-content.v1.schema.json" }
+          ]
+        },
         "theme": { "$ref": "template-data.v1.theme.schema.json" }
       }
     },

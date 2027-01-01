@@ -1,0 +1,106 @@
+{
+  "template_data_version": 1,
+  "kind": "cover_letter",
+  "document": {
+    "title": "Acme Corp - Senior Data Engineer Cover Letter",
+    "company": "Acme Corp",
+    "role": "Senior Data Engineer"
+  },
+  "sender": {
+    "name": "Jordan Example",
+    "email": "jordan@example.com",
+    "phone": "+1 555 0100",
+    "address": "100 Main St\nSpringfield, IL 62701\nUnited States",
+    "monogram": "JE"
+  },
+  "letter": {
+    "date": "2026-04-15",
+    "recipient_name": "José García",
+    "recipient_title": "VP, Engineering & Platform",
+    "recipient_org": "Acme Corp",
+    "recipient_address": "Platform Engineering, Suite #400\n200 Market St, Chicago, IL 60601\nUnited States",
+    "subject": "Re: Senior C# / Go Data Engineer: https://acme.example/jobs#42",
+    "salutation": "Dear José García,",
+    "closing": "Sincerely,",
+    "signature": "Jordan Example"
+  },
+  "blocks": [
+    {
+      "type": "paragraph",
+      "inlines": [
+        { "type": "text", "text": "I am applying for the " },
+        {
+          "type": "bold",
+          "children": [
+            { "type": "text", "text": "Senior Data Engineer (" },
+            { "type": "italic", "children": [{ "type": "text", "text": "“Streaming Platform”" }] },
+            { "type": "text", "text": ")" }
+          ]
+        },
+        { "type": "text", "text": " role at Acme Corp after reviewing your " },
+        {
+          "type": "link",
+          "label": [{ "type": "text", "text": "architecture notes" }],
+          "url": "https://acme.example/blog#streaming"
+        },
+        { "type": "text", "text": " and emailing " },
+        {
+          "type": "link",
+          "label": [{ "type": "text", "text": "jobs@acme.example" }],
+          "url": "mailto:jobs@acme.example"
+        },
+        { "type": "text", "text": "." }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "inlines": [
+        { "type": "text", "text": "Highlights relevant to your C# and Go systems (ref #42, team@acme.example):" }
+      ]
+    },
+    {
+      "type": "bullet_list",
+      "items": [
+        {
+          "inlines": [
+            { "type": "text", "text": "Cut nightly batch runtime from 4 hours to 50 minutes using " },
+            {
+              "type": "bold",
+              "children": [
+                { "type": "italic", "children": [{ "type": "text", "text": "deterministic" }] }
+              ]
+            },
+            { "type": "text", "text": " backfill pipelines." }
+          ]
+        },
+        {
+          "inlines": [
+            { "type": "text", "text": "Migrated 40 telemetry feeds (uses snake_case_jobs literally) with zero data loss." }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "numbered_list",
+      "start": 1,
+      "items": [
+        {
+          "inlines": [
+            { "type": "text", "text": "Reliability under load across multi-region clusters." }
+          ]
+        },
+        {
+          "inlines": [
+            { "type": "text", "text": "Mentorship and clear runbooks for on-call engineers." }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "inlines": [
+        { "type": "text", "text": "Thank you for your time and consideration." }
+      ]
+    }
+  ]
+}

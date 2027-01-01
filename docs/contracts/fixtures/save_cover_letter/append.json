@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "idempotency_key": "acme-cl-2",
+  "document_id": "01960a40-2000-7000-8000-000000000811",
+  "expected_version": 1,
+  "theme_overrides": {
+    "fonts": { "body": "Inter", "heading": "Inter", "size_pt": 10.5 },
+    "colors": { "accent": "#1e3a5f" }
+  },
+  "markdown": "---\nsender_name: Jordan Example\nsender_email: jordan@example.com\ndate: 2026-04-16\nrecipient_name: José García\nrecipient_org: Acme Corp\nsalutation: Dear José García,\nclosing: Sincerely,\n---\n\nUpdated paragraph emphasizing **Kafka streaming** and *on-call reliability*."
+}

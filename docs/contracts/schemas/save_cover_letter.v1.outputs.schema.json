@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "save_cover_letter.v1.outputs.schema.json",
+  "title": "save_cover_letter tool result",
+  "description": "Reuses the shared document write result and error envelopes from save_resume.v1.outputs.schema.json (cover-letter value rules are in save_cover_letter.v1.md section 3). tools/list advertises { \"type\": \"object\", \"oneOf\": [save_cover_letter_result, error] } made self-contained.",
+  "$defs": {
+    "save_cover_letter_result": {
+      "$ref": "save_resume.v1.outputs.schema.json#/$defs/save_resume_result"
+    },
+    "error": {
+      "$ref": "save_resume.v1.outputs.schema.json#/$defs/error"
+    }
+  }
+}
