@@ -16,6 +16,9 @@ const (
 // BuiltinResumeKey is the built-in template new resumes use in 1.0 (design 7.1).
 const BuiltinResumeKey = "resume-classic"
 
+// BuiltinCoverLetterKey is the built-in template new cover letters use in 1.0 (design 7.1).
+const BuiltinCoverLetterKey = "cover-letter-classic"
+
 // CreatedByAgent marks revisions written through an API token, CreatedByUser those saved in the browser.
 const (
 	CreatedByAgent = "agent"
