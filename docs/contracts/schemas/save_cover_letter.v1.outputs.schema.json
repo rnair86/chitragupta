@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "save_cover_letter.v1.outputs.schema.json",
+  "title": "save_cover_letter tool result",
+  "description": "Success shape for save_cover_letter and reference to the shared error envelope. tools/list advertises { \"type\": \"object\", \"oneOf\": [save_cover_letter_result, error] } made self-contained.",
+  "$defs": {
+    "save_cover_letter_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "document", "revision"],
+      "properties": {
+        "outcome": { "type": "string", "enum": ["created", "appended", "copied"] },
+        "document": { "$ref": "save_resume.v1.outputs.schema.json#/$defs/document" },
+        "revision": { "$ref": "save_resume.v1.outputs.schema.json#/$defs/revision" }
+      }
+    },
+    "error": {
+      "$ref": "save_resume.v1.outputs.schema.json#/$defs/error"
+    }
+  }
+}
