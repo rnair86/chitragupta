@@ -262,6 +262,7 @@ type coverBody struct {
 	paragraph []string // trimmed lines of the pending paragraph
 	first     int      // line number of paragraph[0]
 	chars     int
+	over      int  // line on which the paragraph passed its length limit, or 0
 	inList    bool // the last block is a list that the next item may join
 }
 
@@ -279,7 +280,11 @@ func (b *coverBody) flush() error {
 	if b.paragraph == nil {
 		return nil
 	}
-	inlines, err := parseCoverInlines(b.field, b.paragraph, b.first)
+	inlines, failed, err := parseCoverInlines(b.field, b.paragraph, b.first)
+	// The length limit loses only to a construct on an earlier line.
+	if b.over != 0 && (err == nil || failed >= b.over) {
+		return b.checkLength(b.chars, b.over)
+	}
 	if err != nil {
 		return err
 	}
@@ -309,12 +314,9 @@ func (b *coverBody) addLine(text string, line int) error {
 	}
 	b.chars += utf8.RuneCountInString(text) + 1
 	b.paragraph = append(b.paragraph, text)
-	if err := b.checkLength(b.chars, line); err != nil {
-		// An unsupported construct in the lines read so far comes before the length limit.
-		if _, inline := parseCoverInlines(b.field, b.paragraph, b.first); inline != nil {
-			return inline
-		}
-		return err
+	// Keep reading past the limit: inline syntax can only be judged on the whole paragraph.
+	if b.over == 0 && b.chars > maxCoverBlockChars {
+		b.over = line
 	}
 	return nil
 }
@@ -341,7 +343,7 @@ func (b *coverBody) addItem(kind string, start int, text string, line int) error
 	if err := b.checkLength(utf8.RuneCountInString(text), line); err != nil {
 		return err
 	}
-	inlines, err := parseCoverInlines(b.field, []string{text}, line)
+	inlines, _, err := parseCoverInlines(b.field, []string{text}, line)
 	if err != nil {
 		return err
 	}
@@ -418,10 +420,12 @@ type inlineParser struct {
 	src      string
 	lineEnds []int
 	first    int
+	failed   int // line of the error parse returned
 }
 
-// parseCoverInlines parses lines joined by single spaces, starting at line first.
-func parseCoverInlines(field string, lines []string, first int) ([]CoverLetterInline, error) {
+// parseCoverInlines parses lines joined by single spaces, starting at line first. On error it also
+// returns the line at fault.
+func parseCoverInlines(field string, lines []string, first int) ([]CoverLetterInline, int, error) {
 	src := strings.Join(lines, " ")
 	p := inlineParser{field: field, src: src, first: first}
 	end := 0
@@ -429,12 +433,14 @@ func parseCoverInlines(field string, lines []string, first int) ([]CoverLetterIn
 		end += len(line) + 1
 		p.lineEnds = append(p.lineEnds, end)
 	}
-	return p.parse(0, len(src), inlineContext{})
+	nodes, err := p.parse(0, len(src), inlineContext{})
+	return nodes, p.failed, err
 }
 
 func (p *inlineParser) fail(at int, reason string) error {
 	line, _ := slices.BinarySearch(p.lineEnds, at+1)
-	return coverError(p.field, p.first+line, reason)
+	p.failed = p.first + line
+	return coverError(p.field, p.failed, reason)
 }
 
 // inlineContext names the styles around the text being parsed. None may nest in itself, which also
