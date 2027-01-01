@@ -425,9 +425,9 @@ type inlineParser struct {
 	src      string
 	lineEnds []int
 	first    int
-	failed   int  // line of the error parse returned
-	limit    int  // offset from which rejected constructs are read as text
-	noLinks  bool // a link past limit failed; later ones would rescan the block for nothing
+	failed   int         // line of the error parse returned
+	limit    int         // offset from which rejected constructs are read as text
+	pairs    map[int]int // offset of each opening bracket to the one closing it
 }
 
 // parseCoverInlines parses lines joined by single spaces, starting at line first. Only the first
@@ -542,9 +542,14 @@ func (p *inlineParser) parse(from, to int, ctx inlineContext) ([]CoverLetterInli
 			text("!")
 			i++
 		case '[':
-			if p.noLinks && i >= p.limit {
-				text("[")
-				i++
+			// Past the limit only delimiters matter: skip a link whole, without judging it.
+			if i >= p.limit {
+				if end := p.linkEnd(i, to); end >= 0 {
+					i = end + 1
+				} else {
+					text("[")
+					i++
+				}
 				continue
 			}
 			inner := ctx
@@ -554,13 +559,7 @@ func (p *inlineParser) parse(from, to int, ctx inlineContext) ([]CoverLetterInli
 			}
 			link, next, err := p.parseLink(i, to, inner)
 			if err != nil {
-				if i < p.limit {
-					return nil, err
-				}
-				p.noLinks = true
-				text("[")
-				i++
-				continue
+				return nil, err
 			}
 			top().endText()
 			top().nodes = append(top().nodes, link)
@@ -627,23 +626,46 @@ func (p *inlineParser) parse(from, to int, ctx inlineContext) ([]CoverLetterInli
 	return stack[0].nodes, nil
 }
 
-// closing returns the offset of the bracket that closes the one at open, or -1.
-func (p *inlineParser) closing(open, to int, left, right byte) int {
-	depth := 0
-	for i := open; i < to; i++ {
-		switch p.src[i] {
-		case '\\':
-			i++
-		case left:
-			depth++
-		case right:
-			depth--
-			if depth == 0 {
-				return i
+// closing returns the offset of the bracket that closes the one at open, or -1. The pairs are
+// matched once, so that many unclosed brackets do not each scan the rest of the block.
+func (p *inlineParser) closing(open, to int) int {
+	if p.pairs == nil {
+		p.pairs = map[int]int{}
+		var square, round []int
+		match := func(stack *[]int, at int) {
+			if last := len(*stack) - 1; last >= 0 {
+				p.pairs[(*stack)[last]] = at
+				*stack = (*stack)[:last]
+			}
+		}
+		for i := 0; i < len(p.src); i++ {
+			switch p.src[i] {
+			case '\\':
+				i++
+			case '[':
+				square = append(square, i)
+			case ']':
+				match(&square, i)
+			case '(':
+				round = append(round, i)
+			case ')':
+				match(&round, i)
 			}
 		}
 	}
+	if end, ok := p.pairs[open]; ok && end < to {
+		return end
+	}
 	return -1
+}
+
+// linkEnd returns the offset of the ")" ending a "[label](url)" shape at open, or -1.
+func (p *inlineParser) linkEnd(open, to int) int {
+	label := p.closing(open, to)
+	if label < 0 || label+1 >= to || p.src[label+1] != '(' {
+		return -1
+	}
+	return p.closing(label+1, to)
 }
 
 // parseLink reads "[label](url)" at open and returns the offset after it.
@@ -653,14 +675,14 @@ func (p *inlineParser) parseLink(open, to int, ctx inlineContext) (CoverLetterIn
 	if ctx.link {
 		return fail("nested links are not supported")
 	}
-	labelEnd := p.closing(open, to, '[', ']')
+	labelEnd := p.closing(open, to)
 	if labelEnd < 0 {
 		return fail("unclosed link")
 	}
 	if labelEnd+1 >= to || p.src[labelEnd+1] != '(' {
 		return fail("link is missing a URL")
 	}
-	urlEnd := p.closing(labelEnd+1, to, '(', ')')
+	urlEnd := p.closing(labelEnd+1, to)
 	if urlEnd < 0 {
 		return fail("unclosed link")
 	}

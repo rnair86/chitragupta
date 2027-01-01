@@ -224,6 +224,13 @@ func TestParseCoverLetterOverLongBlockReportsEarliestError(t *testing.T) {
 		assertRejected(t, over+later+" h**", tooLong)
 	}
 	assertRejected(t, over+"**c **d** e", tooLong)
+	// A later link is skipped whole, so emphasis marks in its URL change nothing.
+	assertRejected(t, over+"[a] [y](https://x.test/**)", "line 1: unclosed bold emphasis")
+	assertRejected(t, over+"[a] [y](https://x.test/**) h**", tooLong)
+	assertRejected(t, over+"h** "+strings.Repeat("[a](", 5000)+strings.Repeat(")", 5000), tooLong)
+	assertRejected(t, over+"[broken] [ok](https://example.test/*a) h**", tooLong)
+	// The limit wins over an unclosed delimiter on the line that crosses it.
+	assertRejected(t, strings.Repeat("b", 10000)+" *c", "line 1: a paragraph or list item has at most 10000 characters")
 	// Failed links must not each rescan the rest of the block.
 	assertRejected(t, over+"h** "+strings.Repeat("[", 40000), tooLong)
 }
