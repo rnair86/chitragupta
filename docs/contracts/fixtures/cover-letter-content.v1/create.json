@@ -1,0 +1,104 @@
+{
+  "content_schema_version": 1,
+  "document": {
+    "title": "Acme Corp - Senior Data Engineer Cover Letter",
+    "company": "Acme Corp",
+    "role": "Senior Data Engineer"
+  },
+  "markdown": "---\nsender_name: Jordan Example\nsender_email: jordan@example.com\nsender_phone: +1 555 0100\nsender_address:\n  100 Main St\n  Springfield, IL 62701\n  United States\nsender_monogram: JE\ndate: 2026-04-15\nrecipient_name: José García\nrecipient_title: VP, Engineering & Platform\nrecipient_org: Acme Corp\nrecipient_address:\n  Platform Engineering, Suite #400\n  200 Market St, Chicago, IL 60601\n  United States\nsubject: Re: Senior C# / Go Data Engineer: https://acme.example/jobs#42\nsalutation: Dear José García,\nclosing: Sincerely,\nsignature: Jordan Example\n---\n\nI am applying for the **Senior Data Engineer (*Streaming Platform*)** role at Acme Corp after reviewing your [architecture notes](https://acme.example/blog#streaming) and emailing [jobs@acme.example](mailto:jobs@acme.example).\n\nHighlights relevant to your C# and Go systems (ref #42, team@acme.example):\n\n- Cut nightly batch runtime from 4 hours to 50 minutes using ***deterministic*** backfill pipelines.\n- Migrated 40 telemetry feeds (uses snake_case_jobs literally) with zero data loss.\n\n1. Reliability under load across multi-region clusters.\n2. Mentorship and clear runbooks for on-call engineers.\n\nThank you for your time and consideration.",
+  "front_matter": {
+    "sender_name": "Jordan Example",
+    "sender_email": "jordan@example.com",
+    "sender_phone": "+1 555 0100",
+    "sender_address": "100 Main St\nSpringfield, IL 62701\nUnited States",
+    "sender_monogram": "JE",
+    "date": "2026-04-15",
+    "recipient_name": "José García",
+    "recipient_title": "VP, Engineering & Platform",
+    "recipient_org": "Acme Corp",
+    "recipient_address": "Platform Engineering, Suite #400\n200 Market St, Chicago, IL 60601\nUnited States",
+    "subject": "Re: Senior C# / Go Data Engineer: https://acme.example/jobs#42",
+    "salutation": "Dear José García,",
+    "closing": "Sincerely,",
+    "signature": "Jordan Example"
+  },
+  "blocks": [
+    {
+      "type": "paragraph",
+      "inlines": [
+        { "type": "text", "text": "I am applying for the " },
+        {
+          "type": "bold",
+          "children": [
+            { "type": "text", "text": "Senior Data Engineer (" },
+            { "type": "italic", "children": [{ "type": "text", "text": "Streaming Platform" }] },
+            { "type": "text", "text": ")" }
+          ]
+        },
+        { "type": "text", "text": " role at Acme Corp after reviewing your " },
+        {
+          "type": "link",
+          "label": [{ "type": "text", "text": "architecture notes" }],
+          "url": "https://acme.example/blog#streaming"
+        },
+        { "type": "text", "text": " and emailing " },
+        {
+          "type": "link",
+          "label": [{ "type": "text", "text": "jobs@acme.example" }],
+          "url": "mailto:jobs@acme.example"
+        },
+        { "type": "text", "text": "." }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "inlines": [
+        { "type": "text", "text": "Highlights relevant to your C# and Go systems (ref #42, team@acme.example):" }
+      ]
+    },
+    {
+      "type": "bullet_list",
+      "items": [
+        {
+          "inlines": [
+            { "type": "text", "text": "Cut nightly batch runtime from 4 hours to 50 minutes using " },
+            {
+              "type": "bold",
+              "children": [
+                { "type": "italic", "children": [{ "type": "text", "text": "deterministic" }] }
+              ]
+            },
+            { "type": "text", "text": " backfill pipelines." }
+          ]
+        },
+        {
+          "inlines": [
+            { "type": "text", "text": "Migrated 40 telemetry feeds (uses snake_case_jobs literally) with zero data loss." }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "numbered_list",
+      "start": 1,
+      "items": [
+        {
+          "inlines": [
+            { "type": "text", "text": "Reliability under load across multi-region clusters." }
+          ]
+        },
+        {
+          "inlines": [
+            { "type": "text", "text": "Mentorship and clear runbooks for on-call engineers." }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "inlines": [
+        { "type": "text", "text": "Thank you for your time and consideration." }
+      ]
+    }
+  ]
+}

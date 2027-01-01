@@ -1,0 +1,18 @@
+{
+  "content_schema_version": 1,
+  "document": {
+    "title": "Acme Corp - Brief Note",
+    "company": "Acme Corp",
+    "role": ""
+  },
+  "markdown": "Thank you for considering my application for the C# platform team at team@acme.example.",
+  "front_matter": {},
+  "blocks": [
+    {
+      "type": "paragraph",
+      "inlines": [
+        { "type": "text", "text": "Thank you for considering my application for the C# platform team at team@acme.example." }
+      ]
+    }
+  ]
+}
