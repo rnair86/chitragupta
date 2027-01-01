@@ -1,0 +1,21 @@
+PASS JSON valid full sample                               -> fields=8, unicode/#/@/colons/multiline preserved
+PASS KV valid full sample                                 -> fields=8, unicode/#/@/colons/multiline preserved
+PASS net/textproto.ReadMIMEHeader limitation              -> folded multiline address to "Suite #400 100 Market St, San Francisco, CA 94105 United States" (disqualifies MIME)
+PASS KV CRLF sample                                       -> CRLF normalized cleanly
+PASS Both: missing front matter block                     -> HasFrontMatter=false, BodyStartLine=1
+PASS KV indented continuation with '---' and ':'          -> literal '---' and ':' preserved in continuation
+PASS JSON iOS smart quotes (fails syntax)                 -> line 3: invalid character '“' looking for beginning of value
+PASS KV iOS smart quotes                                  -> smart quotes preserved verbatim
+PASS JSON unclosed fence                                  -> line 1: front matter block opened with '---' is not closed
+PASS KV unclosed fence                                    -> line 1: front matter block opened with '---' is not closed
+PASS JSON trailing comma                                  -> line 4: invalid character ',' looking for beginning of value
+PASS JSON missing comma                                   -> line 4: invalid character '"' after object key:value pair
+PASS JSON raw newline inside string                       -> line 3: invalid character '\n' in string
+PASS KV missing colon                                     -> line 4: expected 'key: value'
+PASS KV orphan continuation line                          -> line 2: indented continuation line without a preceding key
+PASS KV unknown key                                       -> line 3 (bogus_key): unknown front matter field
+PASS KV duplicate key                                     -> line 4 (date): duplicate front matter field
+PASS KV leading '#' line rejected cleanly                 -> line 2: expected 'key: value'
+PASS net/textproto.ReadMIMEHeader error lacks line        -> malformed MIME header: missing colon: "missing colon" (no line number)
+
+ALL PROBE ASSERTIONS PASSED
