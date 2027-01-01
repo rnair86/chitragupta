@@ -1,0 +1,24 @@
+$ docker run --rm ... golang:1.27-bookworm sh -c "install -m 0755 /tools/typst /usr/local/bin/typst && go test -race -covermode=atomic -coverprofile=/tmp/cover.out ./... && go vet ./... && sh ../scripts/check-coverage.sh /tmp/cover.out"
+ok  	github.com/rnair86/chitragupta/backend/cmd/chitragupta	29.059s	coverage: 88.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/argon2	2.238s	coverage: 92.7% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	35.850s	coverage: 85.6% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	54.880s	coverage: 88.2% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/app	7.075s	coverage: 97.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	2.798s	coverage: 98.5% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	9.890s	coverage: 22.2% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	194.671s	coverage: 88.8% of statements
+?   	github.com/rnair86/chitragupta/backend/internal/transport/http/web	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	69.974s	coverage: 87.3% of statements
+?   	github.com/rnair86/chitragupta/backend/seeddata	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/templates	49.798s	coverage: 100.0% of statements
+ok   cmd/chitragupta                 88.03% (412/468), minimum 85%
+ok   internal/adapters/argon2        92.73% (51/55), minimum 90%
+ok   internal/adapters/sqlite        85.62% (1143/1335), minimum 76%
+ok   internal/adapters/typst         88.19% (254/288), minimum 85%
+ok   internal/app                    97.02% (2543/2621), minimum 95%
+ok   internal/domain                 98.51% (2112/2144), minimum 95%
+ok   internal/sandbox                22.22% (18/81), minimum 20%
+ok   internal/transport/http         88.80% (880/991), minimum 85%
+ok   internal/transport/mcp          87.27% (425/487), minimum 85%
+ok   total                           92.54% (7838/8470), minimum 90%
+GO_LINUX_EXIT=0

@@ -1,0 +1,7 @@
+CHIT-128 final gate summary (commit 9cad17a39a66d514a68ecd4b094dc269717568de)
+pnpm check: 0 errors (svelte-check 0 errors, 37 pre-existing warnings in 10 files; tsc e2e pass)
+pnpm lint: pass (prettier --check and eslint)
+pnpm test --coverage: 34 files, 595 tests passed; statements 95.52%, branches 90.78%, functions 96.84%, lines 96.41% (thresholds 92/83/95/92)
+Backend Linux container gate (Docker golang:1.27-bookworm, Typst 0.15.1, bundled fonts): go test -race all packages PASS, go vet PASS, check-coverage PASS (total 92.54%; app 97.02%, domain 98.51%, http 88.80%, sandbox 22.22%) -- see backend-gate.txt
+Frontend full Playwright run (workers=3, retries=2, timeout=60000): EXIT 0; 519 passed, 2 flaky (retried passed), 1 skipped -- see full-suite-summary.txt and chit128-new-tests.txt
+Windows-native Go run pre-existing failures (not in Linux CI gate): internal/adapters/typst TestTimeoutKillsTheWholeTree and internal/sandbox coverage 19.57% <20 floor; local Windows e2e temp-dir teardown intermittently EPERM after passed runs.
