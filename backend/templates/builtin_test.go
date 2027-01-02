@@ -1111,3 +1111,72 @@ func TestCoverLetterClassicCompilesEveryBundledFontAndPaper(t *testing.T) {
 		})
 	}
 }
+
+func TestCoverLetterClassicWrapsUnbrokenTokensAndHonorsEnumStart(t *testing.T) {
+	b := coverLetterClassic(t)
+	long := strings.Repeat("W", 120)
+	// A token slightly narrower than full text-width (~487 pt) but wider than indented list/enum items.
+	edge := strings.Repeat("W", 44)
+	content := domain.CoverLetterContent{
+		SchemaVersion: domain.CoverLetterSchemaVersion,
+		Document:      domain.ContentDocument{Title: "Overflow and Enum Start"},
+		Markdown:      "placeholder",
+		FrontMatter: domain.CoverLetterFrontMatter{
+			SenderName:       "Jordan" + hostile,
+			SenderEmail:      "jordan@example.com",
+			RecipientName:    "Alex" + hostile,
+			RecipientAddress: "Line 1" + hostile + "\nLine 2" + hostile,
+			Subject:          "Subject" + hostile,
+			Salutation:       "Dear Alex" + hostile + ",",
+			Closing:          "Best" + hostile + ",",
+			Signature:        "Jordan" + hostile,
+		},
+		Blocks: []domain.CoverLetterBlock{
+			{Type: "paragraph", Inlines: []domain.CoverLetterInline{{Type: "text", Text: long + " " + hostile}}},
+			{Type: "bullet_list", Items: []domain.CoverLetterListItem{
+				{Inlines: []domain.CoverLetterInline{{Type: "text", Text: edge}}},
+				{Inlines: []domain.CoverLetterInline{{Type: "text", Text: long}}},
+			}},
+			{Type: "numbered_list", Start: 7, Items: []domain.CoverLetterListItem{
+				{Inlines: []domain.CoverLetterInline{{Type: "text", Text: edge}}},
+			}},
+			{Type: "numbered_list", Start: 9999, Items: []domain.CoverLetterListItem{
+				{Inlines: []domain.CoverLetterInline{{Type: "text", Text: edge}}},
+			}},
+		},
+	}
+	data, err := domain.CoverLetterTemplateData(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	validate(t, "template-data.v1.cover-letter.data.schema.json", data)
+
+	r := newTemplateRoot(t, b.Source, data, b.DefaultTheme)
+	// Default right margin is 22 mm (~62 pt).
+	assertRightMarginClear(t, r, 60)
+
+	// Verify numbered_list start values are preserved in the laid-out document.
+	out := r.run(t, "eval", `query(enum).map(it => it.start)`, "--in", "main.typ")
+	var starts []int
+	if err := json.Unmarshal(out, &starts); err != nil {
+		t.Fatalf("decoding enum starts: %v", err)
+	}
+	if !slices.Equal(starts, []int{7, 9999}) {
+		t.Errorf("enum starts = %v, want [7 9999]", starts)
+	}
+
+	// Verify hostile Typst syntax prints literally across front matter and body.
+	rendered := r.allText(t)
+	for _, want := range []string{
+		"Alex" + hostile,
+		"Line 1" + hostile,
+		"Line 2" + hostile,
+		"Subject" + hostile,
+		"Dear Alex" + hostile + ",",
+		hostile,
+	} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("hostile string %q missing from rendered cover letter", want)
+		}
+	}
+}

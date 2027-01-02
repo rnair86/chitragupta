@@ -47,10 +47,7 @@
 
 #let present(values) = values.filter(v => v != none)
 
-#let multiline-text(value) = {
-  if value == none { return none }
-  value.split("\n").map(line => text(line)).join(linebreak())
-}
+#let multiline-text(value) = value.split("\n").map(line => text(line)).join(linebreak())
 
 #let render-inline(node) = {
   let kind = node.type
@@ -67,13 +64,17 @@
 
 #let render-inlines(nodes) = nodes.map(render-inline).join()
 
+// Inside list/enum items, subtract indent, body-indent, and widest marker width from text-width.
 #let render-block(b) = {
   let kind = b.type
   if kind == "paragraph" {
     par(render-inlines(b.inlines))
   } else if kind == "bullet_list" {
+    show unbreakable: it => context fit(it, text-width - 1.1 * body-size - measure([•]).width)
     list(..b.items.map(item => render-inlines(item.inlines)))
   } else if kind == "numbered_list" {
+    let last = str(b.start + b.items.len() - 1) + "."
+    show unbreakable: it => context fit(it, text-width - 1.1 * body-size - measure(last).width)
     enum(start: b.start, ..b.items.map(item => render-inlines(item.inlines)))
   }
 }
@@ -134,9 +135,7 @@
   recipient-lines.push(text(letter.recipient_org))
 }
 #if letter.recipient_address != none {
-  for line in letter.recipient_address.split("\n") {
-    recipient-lines.push(text(line))
-  }
+  recipient-lines.push(multiline-text(letter.recipient_address))
 }
 #if recipient-lines.len() > 0 {
   block(below: 1.1em, par(recipient-lines.join(linebreak())))

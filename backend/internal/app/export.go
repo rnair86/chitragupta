@@ -70,7 +70,7 @@ func decodeExportContent(kind domain.DocumentKind, rev domain.DocumentRevision) 
 			return exportContent{}, exportInternalError("unsupported resume content schema version")
 		}
 		if err := checkContentVersion(rev); err != nil {
-			return exportContent{}, fmt.Errorf("%w: %w", err, &domain.Error{Code: "internal_error", Message: "An unexpected error occurred"})
+			return exportContent{}, exportInternalError("mismatched resume content schema version")
 		}
 		var content domain.ResumeContent
 		if err := json.Unmarshal([]byte(rev.ContentJSON), &content); err != nil {
