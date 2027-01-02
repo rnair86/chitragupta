@@ -205,6 +205,17 @@ func TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter(t *testing.T) {
 		})
 	}
 
+	// A resume revision with an unsupported column version is refused the same way.
+	resumeEnv := newSaveEnv(t, Options{})
+	resume, _ := resumeEnv.mustSave(createInput(""))
+	resumeKey := documentVersionKey{resume.Document.ID, 1}
+	storedResume := resumeEnv.store.revisions[resumeKey]
+	storedResume.ContentSchemaVersion = 2
+	storedResume.ContentJSON = strings.Replace(storedResume.ContentJSON, `"content_schema_version":1`, `"content_schema_version":2`, 1)
+	resumeEnv.store.revisions[resumeKey] = storedResume
+	_, err = resumeEnv.app.GetDocument(t.Context(), resumeEnv.auth.User.ID, resume.Document.ID, 0)
+	wantInternalError(t, err)
+
 	// Both the column and the body schema versions must be 1.
 	for name, rev := range map[string]domain.DocumentRevision{
 		"column version 2": func() domain.DocumentRevision {

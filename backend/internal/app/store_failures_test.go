@@ -221,6 +221,28 @@ func TestEveryStoreFailureReachesTheCallerAndWritesNothing(t *testing.T) {
 				return discard(env.app.SaveResume(t.Context(), env.auth, []byte(createInput(`"idempotency_key":"k1",`))))
 			}}
 		}},
+		{name: "SaveCoverLetter create", except: exceptions{unwrapped: []string{"TemplateByBuiltinKey", "LatestTemplateVersion", "TemplateByID", "TemplateVersion"}}, prepare: func(t *testing.T) operation {
+			env := newCoverLetterEnv(t, Options{})
+			return operation{env.store, func() error {
+				return discard(env.app.SaveCoverLetter(t.Context(), env.auth, []byte(coverCreate(`"idempotency_key":"k1",`))))
+			}}
+		}},
+		{name: "SaveCoverLetter append", except: exceptions{unwrapped: []string{"TemplateByBuiltinKey", "LatestTemplateVersion", "TemplateByID", "TemplateVersion"}}, prepare: func(t *testing.T) operation {
+			env := newCoverLetterEnv(t, Options{})
+			created, _ := env.mustSaveCoverLetter(coverCreate(""))
+			input := coverAppend(created.Document.ID, 1, `"idempotency_key":"k2",`)
+			return operation{env.store, func() error {
+				return discard(env.app.SaveCoverLetter(t.Context(), env.auth, []byte(input)))
+			}}
+		}},
+		{name: "SaveCoverLetter copy", except: exceptions{unwrapped: []string{"TemplateByBuiltinKey", "LatestTemplateVersion", "TemplateByID", "TemplateVersion"}}, prepare: func(t *testing.T) operation {
+			env := newCoverLetterEnv(t, Options{})
+			created, _ := env.mustSaveCoverLetter(coverCreate(""))
+			input := `{"schema_version":1,"base_document_id":"` + created.Document.ID + `","title":"Globex","idempotency_key":"k3","markdown":"Hello."}`
+			return operation{env.store, func() error {
+				return discard(env.app.SaveCoverLetter(t.Context(), env.auth, []byte(input)))
+			}}
+		}},
 		{name: "ListDocuments", except: exceptions{unwrapped: []string{"TemplateByID"}}, prepare: func(t *testing.T) operation {
 			env := newExportEnv(t, Options{})
 			env.newDocument("Acme")
