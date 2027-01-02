@@ -67,13 +67,18 @@ func NewHandler(cfg Config, opts ...Option) http.Handler {
 
 	scopes := newScopeRegistry(cfg.Logger)
 	server.AddReceivingMiddleware(
-		loggingMiddleware(cfg.Logger, scopes.isRegistered),
+		loggingMiddleware(cfg.Logger, scopes.isRegistered, scopes.isRegisteredPrompt),
 		scopes.middleware(),
+		promptValidationMiddleware(),
 	)
 
 	addScopedTool := func(tool *mcp.Tool, requiredScope domain.TokenScope, handler mcp.ToolHandler) {
 		scopes.register(tool.Name, requiredScope)
 		server.AddTool(tool, handler)
+	}
+	addScopedPrompt := func(prompt *mcp.Prompt, requiredScope domain.TokenScope, handler mcp.PromptHandler) {
+		scopes.registerPrompt(prompt.Name, requiredScope)
+		server.AddPrompt(prompt, handler)
 	}
 
 	registerProfileTools(addScopedTool, cfg)
@@ -81,6 +86,7 @@ func NewHandler(cfg Config, opts ...Option) http.Handler {
 	registerDocumentTools(addScopedTool, cfg)
 	registerDocumentReadTools(addScopedTool, cfg)
 	registerRenderTools(addScopedTool, cfg)
+	registerPrompts(addScopedPrompt)
 	for _, extra := range o.extraTools {
 		addScopedTool(extra.tool, extra.requiredScope, extra.handler)
 	}
