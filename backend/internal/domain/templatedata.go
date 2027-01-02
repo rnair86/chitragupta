@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 )
@@ -161,4 +162,76 @@ func nullable(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+type coverLetterTemplateData struct {
+	Version  int                `json:"template_data_version"`
+	Kind     string             `json:"kind"`
+	Document templateDocument   `json:"document"`
+	Sender   coverLetterSender  `json:"sender"`
+	Letter   coverLetterLetter  `json:"letter"`
+	Blocks   []CoverLetterBlock `json:"blocks"`
+}
+
+type coverLetterSender struct {
+	Name     *string `json:"name"`
+	Email    *string `json:"email"`
+	Phone    *string `json:"phone"`
+	Address  *string `json:"address"`
+	Monogram *string `json:"monogram"`
+}
+
+type coverLetterLetter struct {
+	Date             *string `json:"date"`
+	RecipientName    *string `json:"recipient_name"`
+	RecipientTitle   *string `json:"recipient_title"`
+	RecipientOrg     *string `json:"recipient_org"`
+	RecipientAddress *string `json:"recipient_address"`
+	Subject          *string `json:"subject"`
+	Salutation       *string `json:"salutation"`
+	Closing          *string `json:"closing"`
+	Signature        *string `json:"signature"`
+}
+
+// CoverLetterTemplateData projects a frozen cover letter into the data.json a template reads
+// (template-data.v1 section 2.3). It uses nothing but the frozen content and omits markdown and jd_text.
+func CoverLetterTemplateData(content CoverLetterContent) ([]byte, error) {
+	fm := content.FrontMatter
+	blocks := content.Blocks
+	if blocks == nil {
+		blocks = []CoverLetterBlock{}
+	}
+	out := coverLetterTemplateData{
+		Version: TemplateDataVersion,
+		Kind:    string(DocumentCoverLetter),
+		Document: templateDocument{
+			Title:   content.Document.Title,
+			Company: nullable(content.Document.Company),
+			Role:    nullable(content.Document.Role),
+		},
+		Sender: coverLetterSender{
+			Name:     nullable(fm.SenderName),
+			Email:    nullable(fm.SenderEmail),
+			Phone:    nullable(fm.SenderPhone),
+			Address:  nullable(fm.SenderAddress),
+			Monogram: nullable(fm.SenderMonogram),
+		},
+		Letter: coverLetterLetter{
+			Date:             nullable(fm.Date),
+			RecipientName:    nullable(fm.RecipientName),
+			RecipientTitle:   nullable(fm.RecipientTitle),
+			RecipientOrg:     nullable(fm.RecipientOrg),
+			RecipientAddress: nullable(fm.RecipientAddress),
+			Subject:          nullable(fm.Subject),
+			Salutation:       nullable(fm.Salutation),
+			Closing:          nullable(fm.Closing),
+			Signature:        nullable(cmp.Or(fm.Signature, fm.SenderName)),
+		},
+		Blocks: blocks,
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return nil, fmt.Errorf("encoding cover letter template data: %w", err)
+	}
+	return raw, nil
 }

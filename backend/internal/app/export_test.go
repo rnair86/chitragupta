@@ -801,3 +801,220 @@ func TestSaturatedSlotsDoNotTellRejectedLinksFromForgedOnes(t *testing.T) {
 		wantErrorCode(t, err, "busy")
 	})
 }
+
+func (e *exportEnv) newCoverLetter(title, markdown string) string {
+	e.t.Helper()
+	if _, err := e.app.SyncBuiltinTemplates(e.t.Context(), []domain.BuiltinTemplate{{
+		Key: domain.BuiltinCoverLetterKey, Kind: domain.DocumentCoverLetter, Name: "Classic",
+		Source: []byte("cover-letter-v1"), DefaultTheme: []byte(themeA),
+	}}); err != nil {
+		e.t.Fatal(err)
+	}
+	tmpl, err := e.store.TemplateByBuiltinKey(e.t.Context(), domain.BuiltinCoverLetterKey)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	content, err := domain.ParseCoverLetter(markdown, domain.ContentDocument{
+		Title: title, Company: "Acme Corp", Role: "Senior Engineer",
+	}, "markdown")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	encoded, err := domain.EncodeCoverLetterContent(content)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	docID := domain.NewID()
+	revID := domain.NewID()
+	e.store.documents[docID] = domain.Document{
+		ID: docID, UserID: e.auth.User.ID, Kind: domain.DocumentCoverLetter,
+		Title: title, Company: "Acme Corp", Role: "Senior Engineer", JDText: "secret jd text",
+		TemplateID: tmpl.ID, TemplateVersion: 1, ThemeOverridesJSON: "{}", Version: 1, UpdatedAt: e.now,
+	}
+	e.store.revisions[documentVersionKey{docID, 1}] = domain.DocumentRevision{
+		ID: revID, DocumentID: docID, Version: 1, ContentJSON: encoded,
+		ContentSchemaVersion: domain.CoverLetterSchemaVersion, TemplateID: tmpl.ID, TemplateVersion: 1,
+		ThemeSnapshotJSON: themeA, CreatedBy: domain.CreatedByAgent, CreatedAt: e.now,
+	}
+	return docID
+}
+
+func TestExportAndDownloadCoverLetter(t *testing.T) {
+	env := newExportEnv(t, Options{})
+	md := "---\nsender_name: Jordan Example\nclosing: Sincerely,\n---\n\nHello C# team at jobs@acme.example."
+	id := env.newCoverLetter("Acme Corp - Cover Letter", md)
+
+	first, err := env.export(id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Filename != "Acme-Corp-Cover-Letter.pdf" {
+		t.Errorf("filename = %q, want Acme-Corp-Cover-Letter.pdf", first.Filename)
+	}
+	if env.renderer.callCount() != 1 {
+		t.Fatalf("compiled %d times, want 1", env.renderer.callCount())
+	}
+	in := env.renderer.inputs[0]
+	if string(in.Source) != "cover-letter-v1" {
+		t.Errorf("source = %q, want cover-letter-v1", in.Source)
+	}
+	data := string(in.Data)
+	if !strings.Contains(data, `"kind":"cover_letter"`) || !strings.Contains(data, `"signature":"Jordan Example"`) {
+		t.Errorf("cover letter template data = %s", data)
+	}
+	if strings.Contains(data, `"markdown"`) || strings.Contains(data, "secret jd text") {
+		t.Errorf("cover letter template data leaked markdown or jd_text: %s", data)
+	}
+
+	// Cached export reuses stored artifact without recompiling.
+	second, err := env.export(id, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env.renderer.callCount() != 1 || second.SHA256 != first.SHA256 || second.Filename != first.Filename {
+		t.Errorf("cached export = %+v, compiles = %d", second, env.renderer.callCount())
+	}
+
+	// Renaming the head does not change the frozen filename of revision 1 on Download.
+	doc := env.store.documents[id]
+	doc.Title = "Renamed Head Title"
+	env.store.documents[id] = doc
+
+	dl, err := env.app.Download(t.Context(), tokenOf(t, first.DownloadURL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dl.Release()
+	if dl.Filename != "Acme-Corp-Cover-Letter.pdf" {
+		t.Errorf("download filename after head rename = %q, want Acme-Corp-Cover-Letter.pdf", dl.Filename)
+	}
+}
+
+func TestExportAndDownloadCoverLetterEmptyTitleFallback(t *testing.T) {
+	env := newExportEnv(t, Options{})
+	id := env.newCoverLetter("   / !? ", "Hello team.")
+
+	first, err := env.export(id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Filename != "cover-letter.pdf" {
+		t.Errorf("uncached filename = %q, want cover-letter.pdf", first.Filename)
+	}
+	second, err := env.export(id, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Filename != "cover-letter.pdf" {
+		t.Errorf("cached filename = %q, want cover-letter.pdf", second.Filename)
+	}
+	dl, err := env.app.Download(t.Context(), tokenOf(t, first.DownloadURL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dl.Release()
+	if dl.Filename != "cover-letter.pdf" {
+		t.Errorf("download filename = %q, want cover-letter.pdf", dl.Filename)
+	}
+}
+
+func TestExportRefusesUnknownKindAndBadSchemaVersionEvenWhenCached(t *testing.T) {
+	for _, cached := range []bool{false, true} {
+		mode := "uncached"
+		if cached {
+			mode = "cached"
+		}
+		t.Run(mode, func(t *testing.T) {
+			cases := []struct {
+				name   string
+				mutate func(env *exportEnv, docID string)
+				cover  bool
+			}{
+				{
+					name: "unknown document kind",
+					mutate: func(env *exportEnv, docID string) {
+						d := env.store.documents[docID]
+						d.Kind = "portfolio"
+						env.store.documents[docID] = d
+					},
+				},
+				{
+					name: "resume bad column schema version",
+					mutate: func(env *exportEnv, docID string) {
+						r := env.store.revisions[documentVersionKey{docID, 1}]
+						r.ContentSchemaVersion = 2
+						env.store.revisions[documentVersionKey{docID, 1}] = r
+					},
+				},
+				{
+					name: "resume unsupported matching schema version 2",
+					mutate: func(env *exportEnv, docID string) {
+						r := env.store.revisions[documentVersionKey{docID, 1}]
+						r.ContentSchemaVersion = 2
+						r.ContentJSON = strings.Replace(r.ContentJSON, `"content_schema_version":1`, `"content_schema_version":2`, 1)
+						env.store.revisions[documentVersionKey{docID, 1}] = r
+					},
+				},
+				{
+					name: "resume malformed content json",
+					mutate: func(env *exportEnv, docID string) {
+						r := env.store.revisions[documentVersionKey{docID, 1}]
+						r.ContentJSON = `{bad`
+						env.store.revisions[documentVersionKey{docID, 1}] = r
+					},
+				},
+				{
+					name:  "cover letter bad column schema version",
+					cover: true,
+					mutate: func(env *exportEnv, docID string) {
+						r := env.store.revisions[documentVersionKey{docID, 1}]
+						r.ContentSchemaVersion = 2
+						env.store.revisions[documentVersionKey{docID, 1}] = r
+					},
+				},
+				{
+					name:  "cover letter unsupported matching schema version 2",
+					cover: true,
+					mutate: func(env *exportEnv, docID string) {
+						r := env.store.revisions[documentVersionKey{docID, 1}]
+						r.ContentSchemaVersion = 2
+						r.ContentJSON = strings.Replace(r.ContentJSON, `"content_schema_version":1`, `"content_schema_version":2`, 1)
+						env.store.revisions[documentVersionKey{docID, 1}] = r
+					},
+				},
+				{
+					name:  "cover letter non-canonical json",
+					cover: true,
+					mutate: func(env *exportEnv, docID string) {
+						r := env.store.revisions[documentVersionKey{docID, 1}]
+						r.ContentJSON = " " + r.ContentJSON
+						env.store.revisions[documentVersionKey{docID, 1}] = r
+					},
+				},
+			}
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					env := newExportEnv(t, Options{})
+					var id string
+					if tc.cover {
+						id = env.newCoverLetter("Acme Letter", "Hello team.")
+					} else {
+						id = env.newDocument("Acme Resume")
+					}
+					if cached {
+						if _, err := env.export(id, 0); err != nil {
+							t.Fatalf("seed cached export: %v", err)
+						}
+					}
+					callsBefore := env.renderer.callCount()
+					tc.mutate(env, id)
+					_, err := env.export(id, 0)
+					wantErrorCode(t, err, "internal_error")
+					if env.renderer.callCount() != callsBefore {
+						t.Errorf("renderer called on invalid %s export", tc.name)
+					}
+				})
+			}
+		})
+	}
+}

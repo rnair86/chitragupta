@@ -3,6 +3,7 @@ package domain_test
 import (
 	"encoding/json"
 	"math"
+	"os"
 	"reflect"
 	"testing"
 
@@ -150,4 +151,131 @@ func TestTemplateDataRefusesContentItWouldHaveToGuess(t *testing.T) {
 			t.Errorf("%s: TemplateData = %q, %v; want a failure", label, got, err)
 		}
 	}
+}
+
+func TestCoverLetterTemplateDataMatchesContractFixture(t *testing.T) {
+	inRaw, err := os.ReadFile("../../../docs/contracts/fixtures/cover-letter-content.v1/create.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var content domain.CoverLetterContent
+	if err := json.Unmarshal(inRaw, &content); err != nil {
+		t.Fatal(err)
+	}
+	gotRaw, err := domain.CoverLetterTemplateData(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRaw, err := os.ReadFile("../../../docs/contracts/fixtures/template-data.v1/cover-letter-data.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want map[string]any
+	if err := json.Unmarshal(gotRaw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(wantRaw, &want); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CoverLetterTemplateData mismatch:\ngot:  %s\nwant: %s", gotRaw, wantRaw)
+	}
+	if _, ok := got["markdown"]; ok {
+		t.Error("CoverLetterTemplateData must omit markdown")
+	}
+	if _, ok := got["jd_text"]; ok {
+		t.Error("CoverLetterTemplateData must omit jd_text")
+	}
+	doc := got["document"].(map[string]any)
+	if _, ok := doc["jd_text"]; ok {
+		t.Error("CoverLetterTemplateData document must omit jd_text")
+	}
+	again, err := domain.CoverLetterTemplateData(content)
+	if err != nil || string(again) != string(gotRaw) {
+		t.Errorf("CoverLetterTemplateData is not stable: %v", err)
+	}
+}
+
+func TestCoverLetterTemplateDataMinimalAndSignatureFallback(t *testing.T) {
+	inRaw, err := os.ReadFile("../../../docs/contracts/fixtures/cover-letter-content.v1/minimal.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var content domain.CoverLetterContent
+	if err := json.Unmarshal(inRaw, &content); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := domain.CoverLetterTemplateData(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	wantDoc := map[string]any{"title": "Acme Corp - Brief Note", "company": "Acme Corp", "role": nil}
+	if !reflect.DeepEqual(got["document"], wantDoc) {
+		t.Errorf("document = %v, want %v", got["document"], wantDoc)
+	}
+	wantSender := map[string]any{"name": nil, "email": nil, "phone": nil, "address": nil, "monogram": nil}
+	if !reflect.DeepEqual(got["sender"], wantSender) {
+		t.Errorf("sender = %v, want %v", got["sender"], wantSender)
+	}
+	wantLetter := map[string]any{
+		"date": nil, "recipient_name": nil, "recipient_title": nil, "recipient_org": nil,
+		"recipient_address": nil, "subject": nil, "salutation": nil, "closing": nil, "signature": nil,
+	}
+	if !reflect.DeepEqual(got["letter"], wantLetter) {
+		t.Errorf("letter = %v, want %v", got["letter"], wantLetter)
+	}
+
+	t.Run("signature falls back to sender_name", func(t *testing.T) {
+		c := content
+		c.FrontMatter.SenderName = "Jordan Example"
+		c.FrontMatter.Signature = ""
+		out, err := domain.CoverLetterTemplateData(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(out, &m); err != nil {
+			t.Fatal(err)
+		}
+		if sig := m["letter"].(map[string]any)["signature"]; sig != "Jordan Example" {
+			t.Errorf("signature = %v, want Jordan Example", sig)
+		}
+	})
+
+	t.Run("explicit signature overrides sender_name", func(t *testing.T) {
+		c := content
+		c.FrontMatter.SenderName = "Jordan Example"
+		c.FrontMatter.Signature = "J. Example"
+		out, err := domain.CoverLetterTemplateData(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(out, &m); err != nil {
+			t.Fatal(err)
+		}
+		if sig := m["letter"].(map[string]any)["signature"]; sig != "J. Example" {
+			t.Errorf("signature = %v, want J. Example", sig)
+		}
+	})
+
+	t.Run("nil blocks encodes as empty array", func(t *testing.T) {
+		c := content
+		c.Blocks = nil
+		out, err := domain.CoverLetterTemplateData(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(out, &m); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(m["blocks"], []any{}) {
+			t.Errorf("blocks = %v, want []", m["blocks"])
+		}
+	})
 }

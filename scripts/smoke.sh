@@ -5,6 +5,7 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1 # keep Git Bash from rewriting container paths
 
 image=${1:?usage: scripts/smoke.sh <image>}
+repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 port=${SMOKE_PORT:-18080}
 name=chitragupta-smoke-$$
 volume=chitragupta-smoke-data-$$
@@ -121,6 +122,29 @@ else
 	source_date_epoch="not equivalent to the flag"
 fi
 
+# Phase 12 standalone cover-letter compile probe (design §14.2, independent of MCP tools).
+mkdir -p "$work/cover-letter-probe"
+cp "$repo_root/backend/templates/cover-letter-classic/main.typ" "$work/cover-letter-probe/main.typ"
+cp "$repo_root/docs/contracts/fixtures/template-data.v1/cover-letter-data.json" "$work/cover-letter-probe/data.json"
+cp "$repo_root/docs/contracts/fixtures/template-data.v1/cover-letter-theme.json" "$work/cover-letter-probe/theme.json"
+chmod 755 "$work/cover-letter-probe"
+chmod 644 "$work/cover-letter-probe/main.typ" "$work/cover-letter-probe/data.json" "$work/cover-letter-probe/theme.json"
+tar -c -C "$work" cover-letter-probe | docker cp - "$name:/data"
+docker exec "$name" "$typst" compile \
+	--root /data/cover-letter-probe \
+	--ignore-system-fonts --ignore-embedded-fonts \
+	--font-path "$fonts" \
+	--creation-timestamp 1000000000 \
+	/data/cover-letter-probe/main.typ /data/cover-letter.pdf \
+	2>"$work/cover-letter.log" || fail "Cover-letter Typst compile failed: $(cat "$work/cover-letter.log")"
+if grep -q 'unknown font family' "$work/cover-letter.log"; then
+	fail "Cover-letter compile could not find a bundled font: $(cat "$work/cover-letter.log")"
+fi
+docker cp "$name:/data/cover-letter.pdf" - | tar -x -C "$work"
+[ "$(head -c 5 "$work/cover-letter.pdf")" = '%PDF-' ] || fail "cover-letter compile did not produce a PDF"
+tail -c 64 "$work/cover-letter.pdf" | tr '\r\n' '  ' | grep -aqE 'startxref +[0-9]+ +%%EOF *$' || fail "cover-letter PDF does not end with startxref and %%EOF"
+cover_letter_bytes=$(wc -c <"$work/cover-letter.pdf" | tr -d ' ')
+
 # Phase 5 MCP smoke checks (design §12.4): seed must run before any admin create-user.
 docker exec "$name" /usr/local/bin/chitragupta seed >/dev/null || fail "seed command failed"
 docker exec -i "$name" /usr/local/bin/chitragupta admin create-user smokeuser <<<'smoke-user-password-123' >/dev/null || fail "admin create-user failed"
@@ -215,6 +239,7 @@ report="### Smoke test: linux/$arch
 | PDF from bundled fonts | ok, 5 families in 4 styles |
 | \`--creation-timestamp\` | byte-identical for one value, differs between values |
 | \`SOURCE_DATE_EPOCH\` | $source_date_epoch |
+| Cover letter (\`cover-letter-classic\`) | ok, $cover_letter_bytes-byte PDF (\`%PDF-\` .. \`%%EOF\`) |
 | MCP HTTP gates | 401 unauth, 403 bad Origin, 405 GET, 421 bad Host |
 | MCP \`initialize\`, \`tools/list\`, \`get_profile\` | 200 with \`get_profile\` full view (CLI token, no Origin) |
 | MCP \`save_resume\` then \`render_document\` | signed link, $pdf_bytes-byte PDF, sha256 matches |
