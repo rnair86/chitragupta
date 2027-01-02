@@ -117,21 +117,116 @@ func TestGetDocumentRejectsMismatchedContentVersion(t *testing.T) {
 	env := newSaveEnv(t, Options{})
 	created, _ := env.mustSave(createInput(""))
 	for _, stored := range []string{`{"content_schema_version":2}`, `{"CONTENT_SCHEMA_VERSION":1}`, `{}`,
-		`{"content_schema_version":"STORED-TEXT"}`} {
+		`{"content_schema_version":"STORED-TEXT"}`, `{"content_schema_version":1,"sections":"not-a-list"}`, `{bad`} {
 		for key, rev := range env.store.revisions {
 			rev.ContentJSON = stored
 			env.store.revisions[key] = rev
 		}
 
 		_, err := env.app.GetDocument(t.Context(), env.auth.User.ID, created.Document.ID, 0)
-		var coded *domain.Error
-		if err == nil || errors.As(err, &coded) || errors.Is(err, domain.ErrNotFound) {
-			t.Errorf("%s: err = %v, want an uncoded error", stored, err)
-		}
+		wantInternalError(t, err)
 		// The error is logged, so it must not repeat what was stored.
 		if err != nil && strings.Contains(err.Error(), "STORED-TEXT") {
 			t.Errorf("error repeats stored content: %v", err)
 		}
+	}
+}
+
+func wantInternalError(t *testing.T, err error) *domain.Error {
+	t.Helper()
+	var coded *domain.Error
+	if err == nil || !errors.As(err, &coded) || coded.Code != "internal_error" ||
+		coded.Message != "An unexpected error occurred" || len(coded.Details) != 0 {
+		t.Fatalf("err = %v, want internal_error", err)
+	}
+	return coded
+}
+
+func TestGetDocumentReturnsCoverLetterContent(t *testing.T) {
+	env := newCoverLetterEnv(t, Options{})
+	created, _ := env.mustSaveCoverLetter(coverCreate(""))
+	id := created.Document.ID
+	view, err := env.app.GetDocument(t.Context(), env.auth.User.ID, id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Document.Kind != domain.DocumentCoverLetter || view.Document.Title != "Acme Cover" ||
+		view.Document.Role != "Engineer" || view.Revision.Version != 1 ||
+		view.Revision.ContentSchemaVersion != domain.CoverLetterSchemaVersion || len(view.Revisions) != 1 {
+		t.Errorf("view = %+v", view)
+	}
+	content, err := domain.DecodeCoverLetterContent(view.Revision.Content, view.Revision.ContentSchemaVersion)
+	if err != nil {
+		t.Fatalf("content = %s: %v", view.Revision.Content, err)
+	}
+	if content.Markdown != "Hello **team**." || content.Document.Title != "Acme Cover" ||
+		content.FrontMatter.SenderName != "" || len(content.Blocks) != 1 {
+		t.Errorf("content = %+v", content)
+	}
+	if !json.Valid(view.Revision.Theme) || string(view.Revision.Theme) == "" {
+		t.Errorf("theme = %s", view.Revision.Theme)
+	}
+}
+
+func TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter(t *testing.T) {
+	env := newCoverLetterEnv(t, Options{})
+	created, _ := env.mustSaveCoverLetter(coverCreate(""))
+	id := created.Document.ID
+	key := documentVersionKey{id, 1}
+
+	// A kind other than resume or cover_letter is never decoded as either.
+	doc := env.store.documents[id]
+	doc.Kind = "portfolio"
+	env.store.documents[id] = doc
+	_, err := env.app.GetDocument(t.Context(), env.auth.User.ID, id, 0)
+	wantInternalError(t, err)
+	if strings.Contains(err.Error(), "portfolio") {
+		t.Errorf("error repeats the stored kind: %v", err)
+	}
+	doc.Kind = domain.DocumentCoverLetter
+	env.store.documents[id] = doc
+
+	original := env.store.revisions[key]
+	for name, stored := range map[string]string{
+		"malformed json":         `{bad`,
+		"non-canonical json":     " " + original.ContentJSON,
+		"wrong shape":            `{"content_schema_version":1}`,
+		"unknown key":            strings.Replace(original.ContentJSON, `"markdown":`, `"leak":"SECRET-VALUE","markdown":`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			rev := original
+			rev.ContentJSON = stored
+			env.store.revisions[key] = rev
+			_, err := env.app.GetDocument(t.Context(), env.auth.User.ID, id, 0)
+			wantInternalError(t, err)
+			if strings.Contains(err.Error(), "SECRET-VALUE") {
+				t.Errorf("error repeats stored content: %v", err)
+			}
+		})
+	}
+
+	// Both the column and the body schema versions must be 1.
+	for name, rev := range map[string]domain.DocumentRevision{
+		"column version 2": func() domain.DocumentRevision {
+			r := original
+			r.ContentSchemaVersion = 2
+			return r
+		}(),
+		"body version 2": func() domain.DocumentRevision {
+			r := original
+			r.ContentJSON = strings.Replace(r.ContentJSON, `"content_schema_version":1`, `"content_schema_version":2`, 1)
+			return r
+		}(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			env.store.revisions[key] = rev
+			_, err := env.app.GetDocument(t.Context(), env.auth.User.ID, id, 0)
+			wantInternalError(t, err)
+		})
+	}
+	env.store.revisions[key] = original
+	if _, err := env.app.GetDocument(t.Context(), env.auth.User.ID, id, 0); err != nil {
+		t.Errorf("restored revision = %v", err)
 	}
 }
 
