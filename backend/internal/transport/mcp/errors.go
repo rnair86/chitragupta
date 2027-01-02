@@ -7,10 +7,13 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/rnair86/chitragupta/backend/internal/domain"
 )
+
+const jsonrpcCodeForbidden int64 = -32003
 
 type errorBody struct {
 	Code    string          `json:"code"`
@@ -33,7 +36,7 @@ func toolSuccess(payload any) (*mcp.CallToolResult, error) {
 	}, nil
 }
 
-func toolError(code, message string, details ...domain.Detail) *mcp.CallToolResult {
+func marshalErrorEnvelope(code, message string, details ...domain.Detail) (errorEnvelope, []byte) {
 	body := errorBody{
 		Code:    code,
 		Message: message,
@@ -46,10 +49,24 @@ func toolError(code, message string, details ...domain.Detail) *mcp.CallToolResu
 	if err != nil {
 		raw = []byte(`{"error":{"code":"internal_error","message":"An unexpected error occurred"}}`)
 	}
+	return env, raw
+}
+
+func toolError(code, message string, details ...domain.Detail) *mcp.CallToolResult {
+	env, raw := marshalErrorEnvelope(code, message, details...)
 	return &mcp.CallToolResult{
 		IsError:           true,
 		StructuredContent: env,
 		Content:           []mcp.Content{&mcp.TextContent{Text: string(raw)}},
+	}
+}
+
+func promptJSONRPCError(rpcCode int64, code, message string, details ...domain.Detail) error {
+	_, raw := marshalErrorEnvelope(code, message, details...)
+	return &jsonrpc.Error{
+		Code:    rpcCode,
+		Message: message,
+		Data:    raw,
 	}
 }
 
