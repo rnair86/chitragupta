@@ -95,7 +95,7 @@ func validatePromptArguments(rules []promptArgRule, args map[string]string) *dom
 	for _, r := range rules {
 		raw, present := args[r.name]
 		if r.isUUID {
-			if !present || raw == "" {
+			if !present {
 				continue
 			}
 			if !domain.IsUUID(strings.TrimSpace(raw)) {

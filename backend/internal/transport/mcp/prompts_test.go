@@ -320,6 +320,13 @@ func TestMCPPromptArgumentValidation(t *testing.T) {
 			wantField: "base_document_id",
 		},
 		{
+			name:      "tailor_resume_for_jd empty base_document_id",
+			token:     docsToken,
+			prompt:    "tailor_resume_for_jd",
+			args:      map[string]string{"job_description": "Build Go services", "base_document_id": ""},
+			wantField: "base_document_id",
+		},
+		{
 			name:      "write_cover_letter missing job_description",
 			token:     docsToken,
 			prompt:    "write_cover_letter",
@@ -331,6 +338,13 @@ func TestMCPPromptArgumentValidation(t *testing.T) {
 			token:     docsToken,
 			prompt:    "write_cover_letter",
 			args:      map[string]string{"job_description": "Build Go services", "resume_document_id": "12345"},
+			wantField: "resume_document_id",
+		},
+		{
+			name:      "write_cover_letter empty resume_document_id",
+			token:     docsToken,
+			prompt:    "write_cover_letter",
+			args:      map[string]string{"job_description": "Build Go services", "resume_document_id": ""},
 			wantField: "resume_document_id",
 		},
 		{
