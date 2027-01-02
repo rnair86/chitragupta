@@ -188,10 +188,10 @@ func TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter(t *testing.T) {
 
 	original := env.store.revisions[key]
 	for name, stored := range map[string]string{
-		"malformed json":         `{bad`,
-		"non-canonical json":     " " + original.ContentJSON,
-		"wrong shape":            `{"content_schema_version":1}`,
-		"unknown key":            strings.Replace(original.ContentJSON, `"markdown":`, `"leak":"SECRET-VALUE","markdown":`, 1),
+		"malformed json":     `{bad`,
+		"non-canonical json": " " + original.ContentJSON,
+		"wrong shape":        `{"content_schema_version":1}`,
+		"unknown key":        strings.Replace(original.ContentJSON, `"markdown":`, `"leak":"SECRET-VALUE","markdown":`, 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			rev := original
