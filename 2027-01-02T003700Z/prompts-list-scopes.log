@@ -1,0 +1,8 @@
+=== prompts/list (read token) ===
+{"jsonrpc":"2.0","id":1,"result":{"ttlMs":0,"cacheScope":"public","prompts":[]}}
+
+=== prompts/list (documents:write token) ===
+{"jsonrpc":"2.0","id":2,"result":{"ttlMs":0,"cacheScope":"public","prompts":[{"arguments":[{"name":"job_description","description":"Target job posting text","required":true},{"name":"company","description":"Target company name"},{"name":"role","description":"Target role title"},{"name":"base_document_id","description":"Existing resume document UUID to copy from"}],"description":"Tailor a resume for a target job description grounded strictly in the Master Profile.","name":"tailor_resume_for_jd"},{"arguments":[{"name":"job_description","description":"Target job posting text","required":true},{"name":"company","description":"Target company name"},{"name":"role","description":"Target role title"},{"name":"resume_document_id","description":"Tailored resume document UUID to align talking points with"},{"name":"tone","description":"Desired voice (for example concise, formal, warm)"}],"description":"Draft and save a cover letter in the supported front-matter and Markdown subset.","name":"write_cover_letter"}]}}
+
+=== prompts/list (profile:write token) ===
+{"jsonrpc":"2.0","id":3,"result":{"ttlMs":0,"cacheScope":"public","prompts":[{"arguments":[{"name":"focus","description":"Section slug, entry ID, or improvement goal"},{"name":"target_role","description":"Role direction to sharpen phrasing toward"}],"description":"Audit and improve Master Profile entries with the member's approval.","name":"improve_profile"}]}}

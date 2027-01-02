@@ -1,0 +1,5 @@
+=== prompts/get write_cover_letter with read token and missing job_description ===
+{"jsonrpc":"2.0","id":4,"error":{"code":-32003,"message":"This token does not have the required scope for this prompt","data":{"error":{"code":"forbidden","message":"This token does not have the required scope for this prompt"}}}}
+
+=== prompts/get improve_profile with documents:write token ===
+{"jsonrpc":"2.0","id":5,"error":{"code":-32003,"message":"This token does not have the required scope for this prompt","data":{"error":{"code":"forbidden","message":"This token does not have the required scope for this prompt"}}}}
