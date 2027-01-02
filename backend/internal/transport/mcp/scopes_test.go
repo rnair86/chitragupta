@@ -111,8 +111,8 @@ func TestMCPScopeEnforcementWithTestOnlyWriteProbe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("tailor ListTools: %v", err)
 	}
-	if len(tailorListed.Tools) != 6 {
-		t.Fatalf("tailor token tools count = %d, want the four read tools, save_resume and test_write_probe", len(tailorListed.Tools))
+	if len(tailorListed.Tools) != 7 {
+		t.Fatalf("tailor token tools count = %d, want the four read tools, save_resume, save_cover_letter and test_write_probe", len(tailorListed.Tools))
 	}
 	okRes, err := tailorSession.CallTool(ctx, &mcp.CallToolParams{Name: "test_write_probe", Arguments: map[string]any{}})
 	if err != nil || okRes.IsError || !probeExecuted {
