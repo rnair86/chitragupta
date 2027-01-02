@@ -1,0 +1,28 @@
+=== RUN   TestSaveCoverLetterToolSchemasMatchContracts
+--- PASS: TestSaveCoverLetterToolSchemasMatchContracts (0.24s)
+=== RUN   TestSaveCoverLetterToolCreateAppendCopyAndReplay
+--- PASS: TestSaveCoverLetterToolCreateAppendCopyAndReplay (0.30s)
+=== RUN   TestSaveCoverLetterToolScopeFilteringAndRateLimit
+--- PASS: TestSaveCoverLetterToolScopeFilteringAndRateLimit (0.65s)
+=== RUN   TestSaveCoverLetterToolContractErrors
+--- PASS: TestSaveCoverLetterToolContractErrors (0.74s)
+=== RUN   TestSaveCoverLetterToolReadBackAndRender
+--- PASS: TestSaveCoverLetterToolReadBackAndRender (0.42s)
+=== RUN   TestSaveResumeToolSavesReplaysAndFreezes
+--- PASS: TestSaveResumeToolSavesReplaysAndFreezes (0.31s)
+=== RUN   TestSaveResumeToolContractErrors
+--- PASS: TestSaveResumeToolContractErrors (0.34s)
+=== RUN   TestSaveResumeToolOverrides
+--- PASS: TestSaveResumeToolOverrides (0.37s)
+=== RUN   TestSaveResumeToolThemeOverrides
+--- PASS: TestSaveResumeToolThemeOverrides (0.33s)
+=== RUN   TestSaveResumeToolConcurrentRetries
+--- PASS: TestSaveResumeToolConcurrentRetries (0.22s)
+=== RUN   TestSaveResumeToolScopeAndRateLimit
+--- PASS: TestSaveResumeToolScopeAndRateLimit (0.36s)
+=== RUN   TestSaveResumeOutputSchemaMatchesTheContract
+--- PASS: TestSaveResumeOutputSchemaMatchesTheContract (0.32s)
+=== RUN   TestSaveResumeInputSchemaMatchesTheContract
+--- PASS: TestSaveResumeInputSchemaMatchesTheContract (0.20s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	5.241s

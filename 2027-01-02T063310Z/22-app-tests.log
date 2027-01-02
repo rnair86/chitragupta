@@ -1,0 +1,84 @@
+=== RUN   TestSaveResumeChecksInheritedFonts
+--- PASS: TestSaveResumeChecksInheritedFonts (0.01s)
+=== RUN   TestSaveResumeReplaysWithoutTheFontList
+--- PASS: TestSaveResumeReplaysWithoutTheFontList (0.00s)
+=== RUN   TestSaveCoverLetterCreateFromFixture
+--- PASS: TestSaveCoverLetterCreateFromFixture (0.00s)
+=== RUN   TestSaveCoverLetterAppendKeepsAndClearsMetadata
+--- PASS: TestSaveCoverLetterAppendKeepsAndClearsMetadata (0.00s)
+=== RUN   TestSaveCoverLetterCopyInheritsTemplateAndThemeDefaults
+--- PASS: TestSaveCoverLetterCopyInheritsTemplateAndThemeDefaults (0.00s)
+=== RUN   TestSaveCoverLetterIdempotencyAndCrossToolReuse
+--- PASS: TestSaveCoverLetterIdempotencyAndCrossToolReuse (0.00s)
+=== RUN   TestSaveCoverLetterRechecksTheTokenBeforeReplay
+=== RUN   TestSaveCoverLetterRechecksTheTokenBeforeReplay/owner_disabled
+=== RUN   TestSaveCoverLetterRechecksTheTokenBeforeReplay/revoked
+=== RUN   TestSaveCoverLetterRechecksTheTokenBeforeReplay/scope_missing
+--- PASS: TestSaveCoverLetterRechecksTheTokenBeforeReplay (0.00s)
+    --- PASS: TestSaveCoverLetterRechecksTheTokenBeforeReplay/owner_disabled (0.00s)
+    --- PASS: TestSaveCoverLetterRechecksTheTokenBeforeReplay/revoked (0.00s)
+    --- PASS: TestSaveCoverLetterRechecksTheTokenBeforeReplay/scope_missing (0.00s)
+=== RUN   TestSaveCoverLetterRateLimitIsSharedWithWrites
+--- PASS: TestSaveCoverLetterRateLimitIsSharedWithWrites (0.00s)
+=== RUN   TestSaveCoverLetterTargetErrors
+--- PASS: TestSaveCoverLetterTargetErrors (0.00s)
+=== RUN   TestSaveCoverLetterThemeOverridesWholeObjectAndFonts
+--- PASS: TestSaveCoverLetterThemeOverridesWholeObjectAndFonts (0.00s)
+=== RUN   TestSaveCoverLetterFontListFailureWritesNothing
+--- PASS: TestSaveCoverLetterFontListFailureWritesNothing (0.00s)
+=== RUN   TestSaveCoverLetterRejectsMarkdownWithLineNumbers
+=== RUN   TestSaveCoverLetterRejectsMarkdownWithLineNumbers/heading
+=== RUN   TestSaveCoverLetterRejectsMarkdownWithLineNumbers/table
+=== RUN   TestSaveCoverLetterRejectsMarkdownWithLineNumbers/yaml
+--- PASS: TestSaveCoverLetterRejectsMarkdownWithLineNumbers (0.00s)
+    --- PASS: TestSaveCoverLetterRejectsMarkdownWithLineNumbers/heading (0.00s)
+    --- PASS: TestSaveCoverLetterRejectsMarkdownWithLineNumbers/table (0.00s)
+    --- PASS: TestSaveCoverLetterRejectsMarkdownWithLineNumbers/yaml (0.00s)
+=== RUN   TestSaveCoverLetterRollsBackWhenTheLastWriteFails
+--- PASS: TestSaveCoverLetterRollsBackWhenTheLastWriteFails (0.00s)
+=== RUN   TestSaveCoverLetterConcurrentSameKey
+--- PASS: TestSaveCoverLetterConcurrentSameKey (0.00s)
+=== RUN   TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter
+=== RUN   TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter/wrong_shape
+=== RUN   TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter/non-canonical_json
+=== RUN   TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter/unknown_key
+=== RUN   TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter/malformed_json
+=== RUN   TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter/body_version_2
+=== RUN   TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter/column_version_2
+--- PASS: TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter (0.00s)
+    --- PASS: TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter/wrong_shape (0.00s)
+    --- PASS: TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter/non-canonical_json (0.00s)
+    --- PASS: TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter/unknown_key (0.00s)
+    --- PASS: TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter/malformed_json (0.00s)
+    --- PASS: TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter/body_version_2 (0.00s)
+    --- PASS: TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter/column_version_2 (0.00s)
+=== RUN   TestSaveResumeCreateAppendAndCopy
+--- PASS: TestSaveResumeCreateAppendAndCopy (0.00s)
+=== RUN   TestSaveResumeStoresTheHeadsThemeOverridesOnTheRevision
+--- PASS: TestSaveResumeStoresTheHeadsThemeOverridesOnTheRevision (0.00s)
+=== RUN   TestSaveResumeAppliesThemeOverridesWholeObject
+--- PASS: TestSaveResumeAppliesThemeOverridesWholeObject (0.00s)
+=== RUN   TestSaveResumeValidatesMergedFontsAfterReplayAndBeforeReferences
+--- PASS: TestSaveResumeValidatesMergedFontsAfterReplayAndBeforeReferences (0.00s)
+=== RUN   TestSaveResumeTargetErrors
+--- PASS: TestSaveResumeTargetErrors (0.00s)
+=== RUN   TestSaveResumeIdempotency
+--- PASS: TestSaveResumeIdempotency (0.00s)
+=== RUN   TestSaveResumeConcurrentSameKey
+--- PASS: TestSaveResumeConcurrentSameKey (0.00s)
+=== RUN   TestSaveResumeRollsBackWhenTheLastWriteFails
+--- PASS: TestSaveResumeRollsBackWhenTheLastWriteFails (0.00s)
+=== RUN   TestSaveResumeRateLimit
+--- PASS: TestSaveResumeRateLimit (0.00s)
+=== RUN   TestSaveResumeRechecksTheToken
+=== RUN   TestSaveResumeRechecksTheToken/revoked
+=== RUN   TestSaveResumeRechecksTheToken/scope_missing
+=== RUN   TestSaveResumeRechecksTheToken/owner_disabled
+--- PASS: TestSaveResumeRechecksTheToken (0.00s)
+    --- PASS: TestSaveResumeRechecksTheToken/revoked (0.00s)
+    --- PASS: TestSaveResumeRechecksTheToken/scope_missing (0.00s)
+    --- PASS: TestSaveResumeRechecksTheToken/owner_disabled (0.00s)
+=== RUN   TestSaveResumeFreezesOverridesWithTheirSource
+--- PASS: TestSaveResumeFreezesOverridesWithTheirSource (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/app	1.498s

@@ -1,0 +1,13 @@
+revision=03201238e347a082b95f2d32931d2811af5ef3a7
+command=sh ../scripts/check-coverage.sh cover-r2.out
+exit=1 (only untouched internal/sandbox below floor; all changed packages and total pass)
+ok   cmd/chitragupta                 88.03% (412/468), minimum 85%
+ok   internal/adapters/argon2        92.73% (51/55), minimum 90%
+ok   internal/adapters/sqlite        85.39% (1140/1335), minimum 76%
+ok   internal/adapters/typst         88.19% (254/288), minimum 85%
+ok   internal/app                    97.02% (2572/2651), minimum 95%
+ok   internal/domain                 98.58% (2563/2600), minimum 95%
+ok   internal/transport/http         88.82% (882/993), minimum 85%
+ok   internal/transport/mcp          88.50% (577/652), minimum 85%
+ok   total                           93.09% (8460/9088), minimum 90%
+FAIL internal/sandbox                19.57% (9/46), minimum 20%

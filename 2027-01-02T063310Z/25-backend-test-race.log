@@ -1,0 +1,17 @@
+revision=03201238e347a082b95f2d32931d2811af5ef3a7
+command=go test -race -covermode=atomic -coverprofile=cover-r2.out ./...
+exit=0
+ok  	github.com/rnair86/chitragupta/backend/cmd/chitragupta	34.722s	coverage: 88.0% of statements
+	github.com/rnair86/chitragupta/backend/cmd/gen-openapi		coverage: 0.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/argon2	6.412s	coverage: 92.7% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/sqlite	56.844s	coverage: 85.4% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/adapters/typst	56.217s	coverage: 88.2% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/app	7.751s	coverage: 97.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	7.508s	coverage: 98.6% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/sandbox	(cached)	coverage: 19.6% of statements
+	github.com/rnair86/chitragupta/backend/internal/sandbox/testhelper		coverage: 0.0% of statements
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/http	199.392s	coverage: 88.8% of statements
+?   	github.com/rnair86/chitragupta/backend/internal/transport/http/web	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/internal/transport/mcp	90.818s	coverage: 88.5% of statements
+?   	github.com/rnair86/chitragupta/backend/seeddata	[no test files]
+ok  	github.com/rnair86/chitragupta/backend/templates	9.638s	coverage: 100.0% of statements
