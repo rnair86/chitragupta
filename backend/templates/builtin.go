@@ -13,15 +13,28 @@ var (
 	classicSource []byte
 	//go:embed resume-classic/theme.json
 	classicTheme []byte
+	//go:embed cover-letter-classic/main.typ
+	coverLetterClassicSource []byte
+	//go:embed cover-letter-classic/theme.json
+	coverLetterClassicTheme []byte
 )
 
 // Builtins returns the templates this binary ships, keyed by their stable builtin_key.
 func Builtins() []domain.BuiltinTemplate {
-	return []domain.BuiltinTemplate{{
-		Key:          "resume-classic",
-		Kind:         domain.DocumentResume,
-		Name:         "Classic",
-		Source:       classicSource,
-		DefaultTheme: classicTheme,
-	}}
+	return []domain.BuiltinTemplate{
+		{
+			Key:          domain.BuiltinResumeKey,
+			Kind:         domain.DocumentResume,
+			Name:         "Classic",
+			Source:       classicSource,
+			DefaultTheme: classicTheme,
+		},
+		{
+			Key:          domain.BuiltinCoverLetterKey,
+			Kind:         domain.DocumentCoverLetter,
+			Name:         "Classic",
+			Source:       coverLetterClassicSource,
+			DefaultTheme: coverLetterClassicTheme,
+		},
+	}
 }

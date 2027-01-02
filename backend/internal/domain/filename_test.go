@@ -25,3 +25,25 @@ func TestPDFFilename(t *testing.T) {
 		}
 	}
 }
+
+func TestPDFFilenameForKind(t *testing.T) {
+	cases := []struct {
+		kind  domain.DocumentKind
+		title string
+		want  string
+	}{
+		{domain.DocumentResume, "", "resume.pdf"},
+		{domain.DocumentResume, "   / !? ", "resume.pdf"},
+		{domain.DocumentResume, "日本語", "resume.pdf"},
+		{domain.DocumentResume, "Acme Corp - Eng", "Acme-Corp-Eng.pdf"},
+		{domain.DocumentCoverLetter, "", "cover-letter.pdf"},
+		{domain.DocumentCoverLetter, "   / !? ", "cover-letter.pdf"},
+		{domain.DocumentCoverLetter, "日本語", "cover-letter.pdf"},
+		{domain.DocumentCoverLetter, "Acme Corp - Cover Letter", "Acme-Corp-Cover-Letter.pdf"},
+	}
+	for _, c := range cases {
+		if got := domain.PDFFilenameForKind(c.kind, c.title); got != c.want {
+			t.Errorf("PDFFilenameForKind(%q, %q) = %q, want %q", c.kind, c.title, got, c.want)
+		}
+	}
+}

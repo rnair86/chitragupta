@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"image/png"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -126,13 +127,29 @@ func TestFindToolchainSaysWhatIsMissing(t *testing.T) {
 	}
 }
 
-func classic(t *testing.T) domain.BuiltinTemplate {
+func builtinByKey(t *testing.T, key string) domain.BuiltinTemplate {
 	t.Helper()
 	builtins := templates.Builtins()
-	if len(builtins) != 1 {
-		t.Fatalf("%d built-ins, want 1", len(builtins))
+	if len(builtins) != 2 {
+		t.Fatalf("%d built-ins, want 2", len(builtins))
 	}
-	return builtins[0]
+	for _, b := range builtins {
+		if b.Key == key {
+			return b
+		}
+	}
+	t.Fatalf("built-in %q not found", key)
+	return domain.BuiltinTemplate{}
+}
+
+func classic(t *testing.T) domain.BuiltinTemplate {
+	t.Helper()
+	return builtinByKey(t, domain.BuiltinResumeKey)
+}
+
+func coverLetterClassic(t *testing.T) domain.BuiltinTemplate {
+	t.Helper()
+	return builtinByKey(t, domain.BuiltinCoverLetterKey)
 }
 
 func readFile(t *testing.T, path string) []byte {
@@ -144,7 +161,7 @@ func readFile(t *testing.T, path string) []byte {
 	return data
 }
 
-func validate(t *testing.T, schemaFile string, document []byte) {
+func loadSchema(t *testing.T, schemaFile string) *jsonschema.Schema {
 	t.Helper()
 	var raw map[string]any
 	if err := json.Unmarshal(readFile(t, contracts+"schemas/"+schemaFile), &raw); err != nil {
@@ -159,7 +176,18 @@ func validate(t *testing.T, schemaFile string, document []byte) {
 	if err := json.Unmarshal(encoded, &schema); err != nil {
 		t.Fatal(err)
 	}
-	resolved, err := schema.Resolve(nil)
+	return &schema
+}
+
+func validate(t *testing.T, schemaFile string, document []byte) {
+	t.Helper()
+	schema := loadSchema(t, schemaFile)
+	resolved, err := schema.Resolve(&jsonschema.ResolveOptions{
+		Loader: func(u *url.URL) (*jsonschema.Schema, error) {
+			name := filepath.Base(u.Path)
+			return loadSchema(t, name), nil
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,11 +244,16 @@ type compileRoot struct {
 	dir   string
 }
 
-// newRoot lays out the compile root of template-data.v1 section 1.
+// newRoot lays out the compile root of template-data.v1 section 1 for resume-classic.
 func newRoot(t *testing.T, data, theme []byte) compileRoot {
 	t.Helper()
+	return newTemplateRoot(t, classic(t).Source, data, theme)
+}
+
+func newTemplateRoot(t *testing.T, source, data, theme []byte) compileRoot {
+	t.Helper()
 	r := compileRoot{tools: requireToolchain(t), dir: t.TempDir()}
-	for name, content := range map[string][]byte{"main.typ": classic(t).Source, "data.json": data, "theme.json": theme} {
+	for name, content := range map[string][]byte{"main.typ": source, "data.json": data, "theme.json": theme} {
 		if err := os.WriteFile(filepath.Join(r.dir, name), content, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -896,6 +929,273 @@ func assertRightMarginClear(t *testing.T, r compileRoot, margin int) {
 					t.Fatalf("%s has ink in the right margin at %d,%d", filepath.Base(page), x, y)
 				}
 			}
+		}
+	}
+}
+
+func TestCoverLetterClassicBuiltinMatchesTheContract(t *testing.T) {
+	b := coverLetterClassic(t)
+	if b.Key != domain.BuiltinCoverLetterKey || b.Kind != domain.DocumentCoverLetter || b.Name != "Classic" {
+		t.Errorf("built-in = %q %q %q", b.Key, b.Kind, b.Name)
+	}
+	validate(t, "template-data.v1.theme.schema.json", b.DefaultTheme)
+	got, err := domain.CanonicalTheme(b.DefaultTheme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := domain.CanonicalTheme(readFile(t, contracts+"fixtures/template-data.v1/cover-letter-theme.json"))
+	if err != nil || got != want {
+		t.Errorf("default theme = %s\nwant the contract fixture %s (%v)", got, want, err)
+	}
+	validate(t, "template-data.v1.cover-letter.data.schema.json", readFile(t, contracts+"fixtures/template-data.v1/cover-letter-data.json"))
+
+	source := string(b.Source)
+	for _, banned := range []string{`\beval\(`, `\bread\(`, `\bimage\(`, `\bplugin\(`, `#import\b`, `#include\b`} {
+		if regexp.MustCompile(banned).MatchString(source) {
+			t.Errorf("cover-letter template source matches %s", banned)
+		}
+	}
+	var loads []string
+	for _, m := range regexp.MustCompile(`json\(([^)]*)\)`).FindAllStringSubmatch(source, -1) {
+		loads = append(loads, m[1])
+	}
+	if !slices.Equal(loads, []string{`"data.json"`, `"theme.json"`}) {
+		t.Errorf("json() calls = %v", loads)
+	}
+	for _, family := range domain.BundledFontFamilies {
+		if strings.Contains(source, `"`+family+`"`) {
+			t.Errorf("cover-letter template source names the font %q", family)
+		}
+	}
+}
+
+func (r compileRoot) compileSVG(t *testing.T) [][]byte {
+	t.Helper()
+	r.run(t, "compile", "main.typ", "page-{p}.svg")
+	matches, err := filepath.Glob(filepath.Join(r.dir, "page-*.svg"))
+	if err != nil || len(matches) == 0 {
+		t.Fatalf("no SVG pages produced: %v", err)
+	}
+	slices.Sort(matches)
+	pages := make([][]byte, 0, len(matches))
+	for _, p := range matches {
+		b := readFile(t, p)
+		if !bytes.Contains(b, []byte("<svg")) {
+			t.Fatalf("%s is not an SVG", filepath.Base(p))
+		}
+		pages = append(pages, b)
+	}
+	return pages
+}
+
+func (r compileRoot) allText(t *testing.T) string {
+	t.Helper()
+	out := r.run(t, "eval", `query(selector.or(par, list, enum))`, "--in", "main.typ")
+	var elements []any
+	if err := json.Unmarshal(out, &elements); err != nil {
+		t.Fatalf("decoding query result: %v", err)
+	}
+	var b strings.Builder
+	for _, el := range elements {
+		b.WriteString(plainText(el))
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func TestCoverLetterClassicCompilesTheContractFixture(t *testing.T) {
+	b := coverLetterClassic(t)
+	data := readFile(t, contracts+"fixtures/template-data.v1/cover-letter-data.json")
+	theme := readFile(t, contracts+"fixtures/template-data.v1/cover-letter-theme.json")
+
+	r := newTemplateRoot(t, b.Source, data, theme)
+	r.compile(t)
+	r.compileSVG(t)
+	// Default right margin is 22 mm (~62 pt).
+	assertRightMarginClear(t, r, 60)
+
+	rendered := r.allText(t)
+	for _, want := range []string{
+		"Jordan Example",
+		"jordan@example.com",
+		"+1 555 0100",
+		"100 Main St",
+		"Springfield, IL 62701",
+		"2026-04-15",
+		"José García",
+		"VP, Engineering & Platform",
+		"Platform Engineering, Suite #400",
+		"200 Market St, Chicago, IL 60601",
+		"Re: Senior C# / Go Data Engineer: https://acme.example/jobs#42",
+		"Dear José García,",
+		"“Streaming Platform”",
+		"architecture notes",
+		"jobs@acme.example",
+		"C# and Go systems (ref #42, team@acme.example):",
+		"deterministic",
+		"snake_case_jobs",
+		"Reliability under load across multi-region clusters.",
+		"Mentorship and clear runbooks for on-call engineers.",
+		"Sincerely,",
+	} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("rendered cover letter is missing %q", want)
+		}
+	}
+
+	// Verify inline link destinations, bold, and italic elements are emitted (template-data.v1 §2.4).
+	linkOut := r.run(t, "eval", `query(link).map(it => it.dest)`, "--in", "main.typ")
+	var dests []string
+	if err := json.Unmarshal(linkOut, &dests); err != nil {
+		t.Fatalf("decoding links: %v", err)
+	}
+	wantDests := []string{"https://acme.example/blog#streaming", "mailto:jobs@acme.example"}
+	if !slices.Equal(dests, wantDests) {
+		t.Errorf("link dests = %v, want %v", dests, wantDests)
+	}
+	if strongs := r.texts(t, "strong"); len(strongs) < 2 {
+		t.Errorf("strong elements = %q, want at least 2", strongs)
+	}
+	if emphs := r.texts(t, "emph"); len(emphs) < 2 {
+		t.Errorf("emph elements = %q, want at least 2", emphs)
+	}
+}
+
+func TestCoverLetterClassicCompilesMinimalNullFrontMatter(t *testing.T) {
+	b := coverLetterClassic(t)
+	inRaw := readFile(t, contracts+"fixtures/cover-letter-content.v1/minimal.json")
+	var content domain.CoverLetterContent
+	if err := json.Unmarshal(inRaw, &content); err != nil {
+		t.Fatal(err)
+	}
+	data, err := domain.CoverLetterTemplateData(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	validate(t, "template-data.v1.cover-letter.data.schema.json", data)
+
+	r := newTemplateRoot(t, b.Source, data, b.DefaultTheme)
+	r.compile(t)
+	r.compileSVG(t)
+
+	rendered := r.allText(t)
+	if !strings.Contains(rendered, "C# platform team at team@acme.example.") {
+		t.Errorf("minimal cover letter text = %q", rendered)
+	}
+	if strings.Contains(rendered, "·") {
+		t.Errorf("minimal cover letter left stray contact separator: %q", rendered)
+	}
+}
+
+func TestCoverLetterClassicIgnoresCompanyGroupingAndUnknownKeys(t *testing.T) {
+	b := coverLetterClassic(t)
+	baseData := readFile(t, contracts+"fixtures/template-data.v1/cover-letter-data.json")
+	baseTheme := b.DefaultTheme
+
+	render := func(data, theme []byte) []byte {
+		r := newTemplateRoot(t, b.Source, data, theme)
+		r.run(t, "compile", "main.typ", "out.pdf")
+		return readFile(t, filepath.Join(r.dir, "out.pdf"))
+	}
+
+	var modifiedData map[string]any
+	if err := json.Unmarshal(baseData, &modifiedData); err != nil {
+		t.Fatal(err)
+	}
+	modifiedData["added_later"] = "ignored"
+	encodedData, err := json.Marshal(modifiedData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changedTheme := bytes.Replace(baseTheme, []byte(`"company_grouping": false`), []byte(`"company_grouping": true`), 1)
+	changedTheme = bytes.Replace(changedTheme, []byte("{"), []byte(`{"added_later": 1,`), 1)
+
+	if !bytes.Equal(render(encodedData, changedTheme), render(baseData, baseTheme)) {
+		t.Error("company_grouping or unknown keys changed the rendered cover letter")
+	}
+}
+
+func TestCoverLetterClassicCompilesEveryBundledFontAndPaper(t *testing.T) {
+	b := coverLetterClassic(t)
+	data := readFile(t, contracts+"fixtures/template-data.v1/cover-letter-data.json")
+	theme := string(b.DefaultTheme)
+	for _, family := range domain.BundledFontFamilies {
+		t.Run(family, func(t *testing.T) {
+			changed := strings.ReplaceAll(theme, "Source Serif 4", family)
+			changed = strings.ReplaceAll(changed, "Source Sans 3", family)
+			changed = strings.Replace(changed, "us-letter", "a4", 1)
+			newTemplateRoot(t, b.Source, data, []byte(changed)).compile(t)
+		})
+	}
+}
+
+func TestCoverLetterClassicWrapsUnbrokenTokensAndHonorsEnumStart(t *testing.T) {
+	b := coverLetterClassic(t)
+	long := strings.Repeat("W", 120)
+	// A token slightly narrower than full text-width (~487 pt) but wider than indented list/enum items.
+	edge := strings.Repeat("W", 44)
+	content := domain.CoverLetterContent{
+		SchemaVersion: domain.CoverLetterSchemaVersion,
+		Document:      domain.ContentDocument{Title: "Overflow and Enum Start"},
+		Markdown:      "placeholder",
+		FrontMatter: domain.CoverLetterFrontMatter{
+			SenderName:       "Jordan" + hostile,
+			SenderEmail:      "jordan@example.com",
+			RecipientName:    "Alex" + hostile,
+			RecipientAddress: "Line 1" + hostile + "\nLine 2" + hostile,
+			Subject:          "Subject" + hostile,
+			Salutation:       "Dear Alex" + hostile + ",",
+			Closing:          "Best" + hostile + ",",
+			Signature:        "Jordan" + hostile,
+		},
+		Blocks: []domain.CoverLetterBlock{
+			{Type: "paragraph", Inlines: []domain.CoverLetterInline{{Type: "text", Text: long + " Body" + hostile}}},
+			{Type: "bullet_list", Items: []domain.CoverLetterListItem{
+				{Inlines: []domain.CoverLetterInline{{Type: "text", Text: edge}}},
+				{Inlines: []domain.CoverLetterInline{{Type: "text", Text: long}}},
+			}},
+			{Type: "numbered_list", Start: 7, Items: []domain.CoverLetterListItem{
+				{Inlines: []domain.CoverLetterInline{{Type: "text", Text: edge}}},
+			}},
+			{Type: "numbered_list", Start: 9999, Items: []domain.CoverLetterListItem{
+				{Inlines: []domain.CoverLetterInline{{Type: "text", Text: edge}}},
+			}},
+		},
+	}
+	data, err := domain.CoverLetterTemplateData(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	validate(t, "template-data.v1.cover-letter.data.schema.json", data)
+
+	r := newTemplateRoot(t, b.Source, data, b.DefaultTheme)
+	// Default right margin is 22 mm (~62 pt).
+	assertRightMarginClear(t, r, 60)
+
+	// Verify numbered_list start values are preserved in the laid-out document.
+	out := r.run(t, "eval", `query(enum).map(it => it.start)`, "--in", "main.typ")
+	var starts []int
+	if err := json.Unmarshal(out, &starts); err != nil {
+		t.Fatalf("decoding enum starts: %v", err)
+	}
+	if !slices.Equal(starts, []int{7, 9999}) {
+		t.Errorf("enum starts = %v, want [7 9999]", starts)
+	}
+
+	// Verify hostile Typst syntax prints literally across front matter and body.
+	rendered := r.allText(t)
+	for _, want := range []string{
+		"Jordan" + hostile,
+		"Alex" + hostile,
+		"Line 1" + hostile,
+		"Line 2" + hostile,
+		"Subject" + hostile,
+		"Dear Alex" + hostile + ",",
+		"Body" + hostile,
+		"Best" + hostile + ",",
+	} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("hostile string %q missing from rendered cover letter", want)
 		}
 	}
 }

@@ -48,9 +48,44 @@ type Download struct {
 type exportSource struct {
 	document domain.Document
 	revision domain.DocumentRevision
+	content  exportContent
 	artifact domain.Artifact
 	stored   bool
 	template string
+}
+
+type exportContent struct {
+	resume      *domain.ResumeContent
+	coverLetter *domain.CoverLetterContent
+}
+
+func exportInternalError(cause string) error {
+	return fmt.Errorf("%s: %w", cause, &domain.Error{Code: "internal_error", Message: "An unexpected error occurred"})
+}
+
+func decodeExportContent(kind domain.DocumentKind, rev domain.DocumentRevision) (exportContent, error) {
+	switch kind {
+	case domain.DocumentResume:
+		if rev.ContentSchemaVersion != domain.ContentSchemaVersion {
+			return exportContent{}, exportInternalError("unsupported resume content schema version")
+		}
+		if err := checkContentVersion(rev); err != nil {
+			return exportContent{}, exportInternalError("mismatched resume content schema version")
+		}
+		var content domain.ResumeContent
+		if err := json.Unmarshal([]byte(rev.ContentJSON), &content); err != nil {
+			return exportContent{}, exportInternalError("reading stored resume content")
+		}
+		return exportContent{resume: &content}, nil
+	case domain.DocumentCoverLetter:
+		content, err := domain.DecodeCoverLetterContent([]byte(rev.ContentJSON), rev.ContentSchemaVersion)
+		if err != nil {
+			return exportContent{}, err
+		}
+		return exportContent{coverLetter: &content}, nil
+	default:
+		return exportContent{}, exportInternalError("unsupported document kind")
+	}
 }
 
 // Export runs render_document.v1 section 1 steps 2 and 4 to 8. The caller has already passed
@@ -89,7 +124,7 @@ func (a *App) ExportAdmitted(ctx context.Context, req ExportRequest) (ExportResu
 	result := ExportResult{
 		DocumentID: src.document.ID, Version: src.revision.Version, Format: domain.FormatPDF,
 		DownloadURL: a.baseURL + "/dl/" + token, ExpiresAt: time.Unix(expires.Unix(), 0).UTC(),
-		SizeBytes: artifact.Size, SHA256: artifact.SHA256, Filename: revisionFilename(src.revision),
+		SizeBytes: artifact.Size, SHA256: artifact.SHA256, Filename: revisionFilename(src.document.Kind, src.revision),
 	}
 	if req.IncludeFile {
 		if len(artifact.Bytes) > domain.MaxArtifactBytes {
@@ -121,6 +156,9 @@ func (a *App) exportSource(ctx context.Context, req ExportRequest) (exportSource
 			if errors.Is(err, domain.ErrNotFound) {
 				return missingDocument("version", fmt.Sprintf("version %d not found", version), err)
 			}
+			return err
+		}
+		if src.content, err = decodeExportContent(src.document.Kind, src.revision); err != nil {
 			return err
 		}
 		src.artifact, err = r.ArtifactByRevision(ctx, src.revision.ID, domain.FormatPDF)
@@ -175,14 +213,18 @@ func (a *App) compile(ctx context.Context, src exportSource, requestID string) (
 	if err := a.checkFrozenThemeFonts(ctx, src.revision.ThemeSnapshotJSON); err != nil {
 		return domain.Artifact{}, fmt.Errorf("exporting: %w", err)
 	}
-	if err := checkContentVersion(src.revision); err != nil {
-		return domain.Artifact{}, fmt.Errorf("exporting: %w", err)
+	var (
+		data []byte
+		err  error
+	)
+	switch src.document.Kind {
+	case domain.DocumentResume:
+		data, err = domain.TemplateData(*src.content.resume)
+	case domain.DocumentCoverLetter:
+		data, err = domain.CoverLetterTemplateData(*src.content.coverLetter)
+	default:
+		err = exportInternalError("unsupported document kind")
 	}
-	var content domain.ResumeContent
-	if err := json.Unmarshal([]byte(src.revision.ContentJSON), &content); err != nil {
-		return domain.Artifact{}, fmt.Errorf("exporting: reading stored content: %w", err)
-	}
-	data, err := domain.TemplateData(content)
 	if err != nil {
 		return domain.Artifact{}, fmt.Errorf("exporting: %w", err)
 	}
@@ -232,6 +274,7 @@ func (a *App) Download(ctx context.Context, token string) (Download, error) {
 	}
 	// The live checks come first and read no PDF, so a link that fails them is a 404 whether or not
 	// every slot is taken. Only an eligible download takes a slot, and the bytes load behind it.
+	var doc domain.Document
 	var revision domain.DocumentRevision
 	err = a.store.View(ctx, func(r domain.Reader) error {
 		user, err := r.UserByID(ctx, claims.User)
@@ -240,6 +283,9 @@ func (a *App) Download(ctx context.Context, token string) (Download, error) {
 		}
 		if user.DisabledAt != nil {
 			return domain.ErrNotFound
+		}
+		if doc, err = r.DocumentByID(ctx, claims.User, claims.Document); err != nil {
+			return err
 		}
 		if revision, err = r.DocumentRevision(ctx, claims.User, claims.Document, claims.Version); err != nil {
 			return err
@@ -268,18 +314,18 @@ func (a *App) Download(ctx context.Context, token string) (Download, error) {
 		release()
 		return Download{}, fmt.Errorf("serving a download: %w", err)
 	}
-	return Download{PDF: artifact.Bytes, Filename: revisionFilename(revision), Release: release}, nil
+	return Download{PDF: artifact.Bytes, Filename: revisionFilename(doc.Kind, revision), Release: release}, nil
 }
 
 // revisionFilename names the file from the revision's frozen title, never the head's.
-func revisionFilename(revision domain.DocumentRevision) string {
+func revisionFilename(kind domain.DocumentKind, revision domain.DocumentRevision) string {
 	var content struct {
 		Document struct {
 			Title string `json:"title"`
 		} `json:"document"`
 	}
 	_ = json.Unmarshal([]byte(revision.ContentJSON), &content)
-	return domain.PDFFilename(content.Document.Title)
+	return domain.PDFFilenameForKind(kind, content.Document.Title)
 }
 
 // AllowRender spends one export token for the member (render_document.v1 section 1 step 2).
