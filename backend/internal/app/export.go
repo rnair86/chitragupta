@@ -54,7 +54,7 @@ type exportSource struct {
 	template string
 }
 
-func exportInternalError(cause string) error {
+func internalError(cause string) error {
 	return fmt.Errorf("%s: %w", cause, &domain.Error{Code: "internal_error", Message: "An unexpected error occurred"})
 }
 
@@ -193,7 +193,7 @@ func (a *App) compile(ctx context.Context, src exportSource, requestID string) (
 	case domain.DocumentCoverLetter:
 		data, err = domain.CoverLetterTemplateData(*src.content.coverLetter)
 	default:
-		err = exportInternalError("unsupported document kind")
+		err = internalError("unsupported document kind")
 	}
 	if err != nil {
 		return domain.Artifact{}, fmt.Errorf("exporting: %w", err)

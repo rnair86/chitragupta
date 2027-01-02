@@ -44,9 +44,10 @@ type documentSave struct {
 	Freeze func(ctx context.Context, tx domain.Tx, userID string, doc domain.Document) (contentJSON, sourceRevision string, err error)
 }
 
-// saveDocument runs steps 2 to 9 shared by the MCP document write tools: the font list read, the
-// transaction around the token re-check, idempotency, target resolution, metadata merge, theme
-// merge, content freeze, revision and head writes and the result encoding.
+// saveDocument runs the steps shared by the MCP document write tools from step 6 of their check
+// order: the font list read, the transaction around the token re-check, idempotency, target
+// resolution, metadata merge, theme merge, content freeze, revision and head writes and the result
+// encoding. Steps 2 to 5 (rate limit, schema version, keys and values) run in the tool's parser.
 func (a *App) saveDocument(ctx context.Context, auth AuthToken, s documentSave) ([]byte, error) {
 	// Read before the transaction, which must not wait on a subprocess. A failure is reported only
 	// if the key is new, so a replay does not depend on the renderer.
@@ -78,7 +79,7 @@ func (a *App) saveDocument(ctx context.Context, auth AuthToken, s documentSave) 
 			doc.Version++
 			doc.UpdatedAt = now.Truncate(time.Millisecond)
 
-			// Step 8: validate merged theme fonts before storing anything.
+			// Validate the merged theme's fonts before storing anything.
 			theme, err := themeSnapshot(ctx, tx, doc, fonts, s.ThemeOverrides != nil)
 			if err != nil {
 				return nil, err

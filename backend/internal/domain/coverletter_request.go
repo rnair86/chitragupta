@@ -2,11 +2,8 @@ package domain
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/json"
 	"encoding/json/jsontext"
-	"maps"
-	"slices"
 )
 
 // SaveCoverLetterSchemaVersion is the save_cover_letter input version this server accepts
@@ -43,7 +40,7 @@ func ParseSaveCoverLetter(raw []byte) (SaveCoverLetterRequest, error) {
 	if err := checkSchemaVersion(args, SaveCoverLetterSchemaVersion); err != nil {
 		return SaveCoverLetterRequest{}, err
 	}
-	if err := checkCoverLetterKeys(args); err != nil {
+	if err := checkKeys(args, coverLetterTopKeys); err != nil {
 		return SaveCoverLetterRequest{}, err
 	}
 	req, err := parseCoverLetterValues(args, raw)
@@ -54,17 +51,6 @@ func ParseSaveCoverLetter(raw []byte) (SaveCoverLetterRequest, error) {
 		return SaveCoverLetterRequest{}, err
 	}
 	return req, nil
-}
-
-// checkCoverLetterKeys reports the first unknown top-level key in UTF-8 byte order.
-func checkCoverLetterKeys(args map[string]any) error {
-	for _, name := range slices.Sorted(maps.Keys(args)) {
-		if !slices.Contains(coverLetterTopKeys, name) {
-			// An empty name would leave the error's field empty, so it is shown quoted.
-			return InvalidField(cmp.Or(name, `""`), nil, "Unknown field")
-		}
-	}
-	return nil
 }
 
 func parseCoverLetterValues(args map[string]any, raw []byte) (SaveCoverLetterRequest, error) {
@@ -84,17 +70,9 @@ func parseCoverLetterValues(args map[string]any, raw []byte) (SaveCoverLetterReq
 	if !ok {
 		return req, InvalidField("markdown", nil, "must be text")
 	}
-	var metadata ContentDocument
-	if req.Title != nil {
-		metadata.Title = *req.Title
-	}
-	if req.Company != nil {
-		metadata.Company = *req.Company
-	}
-	if req.Role != nil {
-		metadata.Role = *req.Role
-	}
-	if req.Content, err = ParseCoverLetter(markdown, metadata, "markdown"); err != nil {
+	// The document metadata is filled from the resolved head when saving, because an append may
+	// keep title, company or role that this request left out.
+	if req.Content, err = ParseCoverLetter(markdown, ContentDocument{}, "markdown"); err != nil {
 		return req, err
 	}
 	return req, nil

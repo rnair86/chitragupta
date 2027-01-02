@@ -152,8 +152,9 @@ type DocumentViewWithTheme struct {
 	Revisions []RevisionMeta          `json:"revisions"`
 }
 
-// SaveResumeResult is the save_resume answer (save_resume.v1 section 4) and the browser document
-// write result (rest-routes.md section 10.5).
+// SaveResumeResult is the save_resume answer (save_resume.v1 section 4), the save_cover_letter
+// answer (save_cover_letter.v1 section 3) and the browser document write result (rest-routes.md
+// section 10.5).
 type SaveResumeResult struct {
 	Outcome  SaveOutcome  `json:"outcome"`
 	Document DocumentHead `json:"document"`

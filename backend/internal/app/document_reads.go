@@ -208,14 +208,14 @@ func decodeStoredContent(kind domain.DocumentKind, revision domain.DocumentRevis
 	switch kind {
 	case domain.DocumentResume:
 		if revision.ContentSchemaVersion != domain.ContentSchemaVersion {
-			return decodedContent{}, exportInternalError("unsupported resume content schema version")
+			return decodedContent{}, internalError("unsupported resume content schema version")
 		}
 		if err := checkContentVersion(revision); err != nil {
 			return decodedContent{}, err
 		}
 		var content domain.ResumeContent
 		if err := json.Unmarshal([]byte(revision.ContentJSON), &content); err != nil {
-			return decodedContent{}, exportInternalError("reading stored resume content")
+			return decodedContent{}, internalError("reading stored resume content")
 		}
 		return decodedContent{resume: &content}, nil
 	case domain.DocumentCoverLetter:
@@ -225,7 +225,7 @@ func decodeStoredContent(kind domain.DocumentKind, revision domain.DocumentRevis
 		}
 		return decodedContent{coverLetter: &content}, nil
 	default:
-		return decodedContent{}, exportInternalError("unsupported document kind")
+		return decodedContent{}, internalError("unsupported document kind")
 	}
 }
 
@@ -235,11 +235,11 @@ func checkContentVersion(revision domain.DocumentRevision) error {
 	// A map, because a struct field would also match a key that differs only in case.
 	var content map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(revision.ContentJSON), &content); err != nil {
-		return exportInternalError("reading stored content")
+		return internalError("reading stored content")
 	}
 	if string(content["content_schema_version"]) != strconv.Itoa(revision.ContentSchemaVersion) {
 		// The stored value is left out: this error is logged.
-		return exportInternalError(fmt.Sprintf("stored content does not have its revision's schema version %d",
+		return internalError(fmt.Sprintf("stored content does not have its revision's schema version %d",
 			revision.ContentSchemaVersion))
 	}
 	return nil

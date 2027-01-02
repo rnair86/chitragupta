@@ -29,10 +29,8 @@ func TestParseSaveCoverLetterFixtures(t *testing.T) {
 		!strings.HasPrefix(create.Content.Markdown, "---\nsender_name: Jordan Example\n") {
 		t.Errorf("create content = %+v", create.Content)
 	}
-	if create.Content.Document != (domain.ContentDocument{
-		Title: "Acme Corp - Senior Data Engineer Cover Letter", Company: "Acme Corp", Role: "Senior Data Engineer",
-	}) {
-		t.Errorf("create content document = %+v", create.Content.Document)
+	if create.Content.Document != (domain.ContentDocument{}) {
+		t.Errorf("create content document = %+v, want metadata filled at save", create.Content.Document)
 	}
 
 	appendReq, err := domain.ParseSaveCoverLetter(fixture(t, "save_cover_letter/append.json"))
@@ -48,7 +46,7 @@ func TestParseSaveCoverLetterFixtures(t *testing.T) {
 	if appendReq.ThemeOverrides == nil || *appendReq.ThemeOverrides != wantOverrides {
 		t.Errorf("append ThemeOverrides = %v, want %s", appendReq.ThemeOverrides, wantOverrides)
 	}
-	if len(appendReq.Content.Blocks) == 0 || appendReq.Content.Document.Title != "" {
+	if len(appendReq.Content.Blocks) == 0 || appendReq.Content.Document != (domain.ContentDocument{}) {
 		t.Errorf("append content = %+v", appendReq.Content)
 	}
 }
