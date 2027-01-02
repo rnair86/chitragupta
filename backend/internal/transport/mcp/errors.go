@@ -36,7 +36,7 @@ func toolSuccess(payload any) (*mcp.CallToolResult, error) {
 	}, nil
 }
 
-func toolError(code, message string, details ...domain.Detail) *mcp.CallToolResult {
+func marshalErrorEnvelope(code, message string, details ...domain.Detail) (errorEnvelope, []byte) {
 	body := errorBody{
 		Code:    code,
 		Message: message,
@@ -49,6 +49,11 @@ func toolError(code, message string, details ...domain.Detail) *mcp.CallToolResu
 	if err != nil {
 		raw = []byte(`{"error":{"code":"internal_error","message":"An unexpected error occurred"}}`)
 	}
+	return env, raw
+}
+
+func toolError(code, message string, details ...domain.Detail) *mcp.CallToolResult {
+	env, raw := marshalErrorEnvelope(code, message, details...)
 	return &mcp.CallToolResult{
 		IsError:           true,
 		StructuredContent: env,
@@ -57,17 +62,7 @@ func toolError(code, message string, details ...domain.Detail) *mcp.CallToolResu
 }
 
 func promptJSONRPCError(rpcCode int64, code, message string, details ...domain.Detail) error {
-	body := errorBody{
-		Code:    code,
-		Message: message,
-	}
-	if len(details) > 0 {
-		body.Details = details
-	}
-	raw, err := json.Marshal(errorEnvelope{Error: body})
-	if err != nil {
-		raw = []byte(`{"error":{"code":"internal_error","message":"An unexpected error occurred"}}`)
-	}
+	_, raw := marshalErrorEnvelope(code, message, details...)
 	return &jsonrpc.Error{
 		Code:    rpcCode,
 		Message: message,

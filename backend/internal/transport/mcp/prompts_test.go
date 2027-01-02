@@ -184,6 +184,7 @@ func TestMCPPromptGetScopeRefusalAndUnknown(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			env.logs.Reset()
 			rpcErr := decodeRPCError(t, postPromptGet(t, env.handler, tc.token, tc.prompt, tc.args))
 			if rpcErr.Error.Code != -32003 {
 				t.Fatalf("error.code = %d, want -32003", rpcErr.Error.Code)
@@ -199,6 +200,9 @@ func TestMCPPromptGetScopeRefusalAndUnknown(t *testing.T) {
 			}
 			if rpcErr.Error.Data.Error.Message != wantMsg {
 				t.Fatalf("data.error.message = %q, want %q", rpcErr.Error.Data.Error.Message, wantMsg)
+			}
+			if !strings.Contains(env.logs.String(), `"outcome":"protocol_error:forbidden"`) {
+				t.Fatalf("expected protocol_error:forbidden in logs, got %s", env.logs.String())
 			}
 		})
 	}
@@ -375,6 +379,7 @@ func TestMCPPromptArgumentValidation(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			env.logs.Reset()
 			rpcErr := decodeRPCError(t, postPromptGet(t, env.handler, tc.token, tc.prompt, tc.args))
 			if rpcErr.Error.Code != -32602 {
 				t.Fatalf("error.code = %d, want -32602", rpcErr.Error.Code)
@@ -391,7 +396,42 @@ func TestMCPPromptArgumentValidation(t *testing.T) {
 			if got := rpcErr.Error.Data.Error.Details[0].Field; got != tc.wantField {
 				t.Fatalf("details[0].field = %q, want %q", got, tc.wantField)
 			}
+			if !strings.Contains(env.logs.String(), `"outcome":"protocol_error:invalid_input"`) {
+				t.Fatalf("expected protocol_error:invalid_input in logs, got %s", env.logs.String())
+			}
 		})
+	}
+
+	// Exact upper-boundary values must be accepted (bytes for job_description, multi-byte UTF-8 runes for char limits).
+	docsSession := connectMCPClient(t, env.handler, docsToken)
+	if _, err := docsSession.GetPrompt(ctx, &mcp.GetPromptParams{
+		Name: "tailor_resume_for_jd",
+		Arguments: map[string]string{
+			"job_description": strings.Repeat("a", 65536),
+			"company":         strings.Repeat("é", 200),
+			"role":            strings.Repeat("é", 200),
+		},
+	}); err != nil {
+		t.Fatalf("tailor_resume_for_jd at exact upper limits failed: %v", err)
+	}
+	if _, err := docsSession.GetPrompt(ctx, &mcp.GetPromptParams{
+		Name: "write_cover_letter",
+		Arguments: map[string]string{
+			"job_description": strings.Repeat("b", 65536),
+			"tone":            strings.Repeat("é", 100),
+		},
+	}); err != nil {
+		t.Fatalf("write_cover_letter at exact upper limits failed: %v", err)
+	}
+	profileSession := connectMCPClient(t, env.handler, profileToken)
+	if _, err := profileSession.GetPrompt(ctx, &mcp.GetPromptParams{
+		Name: "improve_profile",
+		Arguments: map[string]string{
+			"focus":       strings.Repeat("é", 500),
+			"target_role": strings.Repeat("é", 200),
+		},
+	}); err != nil {
+		t.Fatalf("improve_profile at exact upper limits failed: %v", err)
 	}
 }
 

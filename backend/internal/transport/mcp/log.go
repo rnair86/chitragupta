@@ -2,9 +2,12 @@ package mcptransport
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"log/slog"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -40,7 +43,11 @@ func loggingMiddleware(logger *slog.Logger, isKnownTool, isKnownPrompt func(stri
 			if logger != nil {
 				outcome := "ok"
 				if err != nil {
-					outcome = "protocol_error"
+					if code := extractJSONRPCErrorCode(err); code != "" {
+						outcome = "protocol_error:" + code
+					} else {
+						outcome = "protocol_error"
+					}
 				} else if callRes, ok := res.(*mcp.CallToolResult); ok && callRes.IsError {
 					if code := extractToolErrorCode(callRes); code != "" {
 						outcome = "tool_error:" + code
@@ -89,4 +96,16 @@ func extractToolErrorCode(res *mcp.CallToolResult) string {
 		return env.Error.Code
 	}
 	return ""
+}
+
+func extractJSONRPCErrorCode(err error) string {
+	var rpcErr *jsonrpc.Error
+	if !errors.As(err, &rpcErr) || len(rpcErr.Data) == 0 {
+		return ""
+	}
+	var env errorEnvelope
+	if json.Unmarshal(rpcErr.Data, &env) != nil {
+		return ""
+	}
+	return env.Error.Code
 }
