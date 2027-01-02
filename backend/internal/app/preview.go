@@ -90,11 +90,11 @@ func resolvePreview(ctx context.Context, r domain.Reader, userID string, req dom
 	var baseContent *domain.ResumeContent
 	var err error
 	if req.DocumentID == "" {
-		if doc.TemplateID, doc.TemplateVersion, err = builtinResumeTemplate(ctx, r); err != nil {
+		if doc.TemplateID, doc.TemplateVersion, err = builtinTemplate(ctx, r, domain.BuiltinResumeKey, "resume"); err != nil {
 			return none, err
 		}
 	} else {
-		if doc, err = ownedResume(ctx, r, userID, "document_id", req.DocumentID); err != nil {
+		if doc, err = ownedDocument(ctx, r, userID, domain.DocumentResume, "resume", "document_id", req.DocumentID); err != nil {
 			return none, err
 		}
 		base, err = r.DocumentRevision(ctx, userID, doc.ID, req.BaseVersion)

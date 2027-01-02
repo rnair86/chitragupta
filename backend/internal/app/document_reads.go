@@ -164,7 +164,7 @@ func (a *App) readDocument(ctx context.Context, userID, documentID string, versi
 		if err != nil {
 			return err
 		}
-		if err := decodeStoredContent(doc.Kind, revision); err != nil {
+		if _, err := decodeStoredContent(doc.Kind, revision); err != nil {
 			return err
 		}
 		revisions, err := r.ListDocumentRevisions(ctx, userID, doc.ID)
@@ -195,28 +195,37 @@ func (a *App) readDocument(ctx context.Context, userID, documentID string, versi
 	return view, nil
 }
 
+// decodedContent is a revision's frozen content decoded by the document's kind.
+type decodedContent struct {
+	resume      *domain.ResumeContent
+	coverLetter *domain.CoverLetterContent
+}
+
 // decodeStoredContent holds stored content to its revision row and decodes it by the document's
 // kind (cover-letter-content.v1 section 4). Any disagreement is a fault of the data, so it is
 // internal_error and never repeats stored content.
-func decodeStoredContent(kind domain.DocumentKind, revision domain.DocumentRevision) error {
+func decodeStoredContent(kind domain.DocumentKind, revision domain.DocumentRevision) (decodedContent, error) {
 	switch kind {
 	case domain.DocumentResume:
 		if revision.ContentSchemaVersion != domain.ContentSchemaVersion {
-			return storedContentError("unsupported resume content schema version")
+			return decodedContent{}, exportInternalError("unsupported resume content schema version")
 		}
 		if err := checkContentVersion(revision); err != nil {
-			return err
+			return decodedContent{}, err
 		}
 		var content domain.ResumeContent
 		if err := json.Unmarshal([]byte(revision.ContentJSON), &content); err != nil {
-			return storedContentError("reading stored resume content")
+			return decodedContent{}, exportInternalError("reading stored resume content")
 		}
-		return nil
+		return decodedContent{resume: &content}, nil
 	case domain.DocumentCoverLetter:
-		_, err := domain.DecodeCoverLetterContent([]byte(revision.ContentJSON), revision.ContentSchemaVersion)
-		return err
+		content, err := domain.DecodeCoverLetterContent([]byte(revision.ContentJSON), revision.ContentSchemaVersion)
+		if err != nil {
+			return decodedContent{}, err
+		}
+		return decodedContent{coverLetter: &content}, nil
 	default:
-		return storedContentError("unsupported document kind")
+		return decodedContent{}, exportInternalError("unsupported document kind")
 	}
 }
 
@@ -226,18 +235,14 @@ func checkContentVersion(revision domain.DocumentRevision) error {
 	// A map, because a struct field would also match a key that differs only in case.
 	var content map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(revision.ContentJSON), &content); err != nil {
-		return storedContentError("reading stored content")
+		return exportInternalError("reading stored content")
 	}
 	if string(content["content_schema_version"]) != strconv.Itoa(revision.ContentSchemaVersion) {
 		// The stored value is left out: this error is logged.
-		return storedContentError(fmt.Sprintf("stored content does not have its revision's schema version %d",
+		return exportInternalError(fmt.Sprintf("stored content does not have its revision's schema version %d",
 			revision.ContentSchemaVersion))
 	}
 	return nil
-}
-
-func storedContentError(reason string) error {
-	return fmt.Errorf("%s: %w", reason, &domain.Error{Code: "internal_error", Message: "An unexpected error occurred"})
 }
 
 // documentTemplate reads the template a head is on. A missing one is a fault, not the caller's

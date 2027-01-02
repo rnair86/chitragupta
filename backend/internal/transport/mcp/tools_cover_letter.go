@@ -47,52 +47,7 @@ var saveCoverLetterInputSchema = json.RawMessage(`{
       "type": "string",
       "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
     },
-    "color": {"type": "string", "pattern": "^#[0-9a-f]{6}$"},
-    "margin": {"type": "number", "minimum": 5, "maximum": 40},
-    "family": {"type": "string", "minLength": 1, "maxLength": 100},
-    "partial_theme": {
-      "description": "Document theme overrides (Phase 11): the theme's keys, every one optional, without theme_version.",
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "page": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "paper": {"type": "string", "enum": ["us-letter", "a4"]},
-            "margins_mm": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "top": {"$ref": "#/$defs/margin"},
-                "right": {"$ref": "#/$defs/margin"},
-                "bottom": {"$ref": "#/$defs/margin"},
-                "left": {"$ref": "#/$defs/margin"}
-              }
-            }
-          }
-        },
-        "fonts": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "body": {"$ref": "#/$defs/family"},
-            "heading": {"$ref": "#/$defs/family"},
-            "size_pt": {"type": "number", "minimum": 8, "maximum": 14}
-          }
-        },
-        "colors": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {"text": {"$ref": "#/$defs/color"}, "accent": {"$ref": "#/$defs/color"}}
-        },
-        "layout": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {"company_grouping": {"type": "boolean"}}
-        }
-      }
-    }
+    ` + themeInputDefs + `
   }
 }`)
 

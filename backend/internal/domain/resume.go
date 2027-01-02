@@ -68,19 +68,9 @@ type HighlightOverride struct {
 }
 
 // SaveResumeRequest is a save_resume input that passed every check that needs no stored data.
-// Title, Company, Role, JDText and ThemeOverrides are nil when the caller left them out.
 type SaveResumeRequest struct {
-	IdempotencyKey  string
-	RequestHash     string
-	DocumentID      string
-	ExpectedVersion int
-	BaseDocumentID  string
-	Title           *string
-	Company         *string
-	Role            *string
-	JDText          *string
-	ThemeOverrides  *string
-	Content         ResumeSelection
+	DocumentWrite
+	Content ResumeSelection
 }
 
 // Key orders of save_resume.v1 sections 2.1 and 2.3. A later-phase key maps to true.
@@ -237,67 +227,14 @@ func checkResumeKeys(args map[string]any) error {
 func parseResumeValues(args map[string]any, raw []byte) (SaveResumeRequest, error) {
 	var req SaveResumeRequest
 	var err error
-	if req.IdempotencyKey, err = idempotencyKey(args); err != nil {
-		return req, err
-	}
-	// The targeting table (section 2.2) refuses two targets before looking at any of their values.
-	_, hasDocument := args["document_id"]
-	if _, hasBase := args["base_document_id"]; hasDocument && hasBase {
-		return req, InvalidField("base_document_id", nil, "Use document_id or base_document_id, not both")
-	}
-	if v, present := args["document_id"]; present {
-		if req.DocumentID, err = uuidValue("document_id", v); err != nil {
-			return req, err
-		}
-	}
-	if v, present := args["expected_version"]; present {
-		if req.ExpectedVersion, err = positiveInt("expected_version", v); err != nil {
-			return req, err
-		}
-	}
-	if v, present := args["base_document_id"]; present {
-		if req.BaseDocumentID, err = uuidValue("base_document_id", v); err != nil {
-			return req, err
-		}
-	}
-	switch {
-	case req.DocumentID != "" && req.ExpectedVersion == 0:
-		return req, InvalidField("expected_version", nil, "is required with document_id")
-	case req.DocumentID == "" && req.ExpectedVersion != 0:
-		return req, InvalidField("expected_version", nil, "is only allowed with document_id")
-	}
-
-	if req.Title, err = documentLine(args, "title"); err != nil {
-		return req, err
-	}
-	switch {
-	case req.Title == nil && req.DocumentID == "":
-		return req, InvalidField("title", nil, "is required")
-	case req.Title != nil && *req.Title == "":
-		return req, InvalidField("title", nil, "is required")
-	}
-	if req.Company, err = documentLine(args, "company"); err != nil {
-		return req, err
-	}
-	if req.Role, err = documentLine(args, "role"); err != nil {
-		return req, err
-	}
-	if req.JDText, err = jdText(args); err != nil {
+	if req.DocumentWrite, err = parseDocumentWrite(args); err != nil {
 		return req, err
 	}
 	if req.Content, err = parseSelection(args); err != nil {
 		return req, err
 	}
-	if _, present := args["theme_overrides"]; present {
-		var fields map[string]jsontext.Value
-		if err := json.Unmarshal(raw, &fields); err != nil {
-			return req, fmt.Errorf("reading the request fields: %w", err)
-		}
-		overrides, err := ValidatePartialTheme(fields["theme_overrides"])
-		if err != nil {
-			return req, err
-		}
-		req.ThemeOverrides = &overrides
+	if req.ThemeOverrides, err = parseThemeOverrides(args, raw); err != nil {
+		return req, err
 	}
 	return req, nil
 }
