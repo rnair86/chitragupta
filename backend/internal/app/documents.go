@@ -21,29 +21,96 @@ func (a *App) SaveResume(ctx context.Context, auth AuthToken, args []byte) ([]by
 	if err != nil {
 		return nil, err
 	}
+	return a.saveDocument(ctx, auth, documentSave{
+		Tool: domain.SaveResumeTool, Noun: "resume", Kind: domain.DocumentResume,
+		BuiltinKey: domain.BuiltinResumeKey, SchemaVersion: domain.ContentSchemaVersion,
+		DocumentWrite: req.DocumentWrite,
+		Freeze: func(ctx context.Context, tx domain.Tx, userID string, doc domain.Document) (string, string, error) {
+			return freezeResumeContent(ctx, tx, userID, req.Content, doc)
+		},
+	})
+}
 
+// documentSave is one MCP document write (save_resume or save_cover_letter) run through the shared
+// check order. Freeze turns the tool's selection into the revision's canonical content and its
+// source profile revision ("" when none).
+type documentSave struct {
+	Tool          string
+	Noun          string
+	Kind          domain.DocumentKind
+	BuiltinKey    string
+	SchemaVersion int
+	domain.DocumentWrite
+	Freeze func(ctx context.Context, tx domain.Tx, userID string, doc domain.Document) (contentJSON, sourceRevision string, err error)
+}
+
+// saveDocument runs the steps shared by the MCP document write tools from step 6 of their check
+// order: the font list read, the transaction around the token re-check, idempotency, target
+// resolution, metadata merge, theme merge, content freeze, revision and head writes and the result
+// encoding. Steps 2 to 5 (rate limit, schema version, keys and values) run in the tool's parser.
+func (a *App) saveDocument(ctx context.Context, auth AuthToken, s documentSave) ([]byte, error) {
 	// Read before the transaction, which must not wait on a subprocess. A failure is reported only
 	// if the key is new, so a replay does not depend on the renderer.
 	fonts, fontsErr := a.fontFamilies(ctx)
 	var response []byte
-	err = a.store.InTx(ctx, func(tx domain.Tx) error {
+	err := a.store.InTx(ctx, func(tx domain.Tx) error {
 		now := a.now().UTC()
 		token, err := a.verifyWriter(ctx, tx, auth, domain.ScopeDocumentsWrite, now)
 		if err != nil {
 			return err
 		}
 		record := domain.IdempotencyRecord{
-			APITokenID: token.ID, Key: req.IdempotencyKey, Tool: domain.SaveResumeTool, RequestHash: req.RequestHash,
+			APITokenID: token.ID, Key: s.IdempotencyKey, Tool: s.Tool, RequestHash: s.RequestHash,
 		}
 		response, err = a.keyedWrite(ctx, tx, record, now, func() ([]byte, error) {
 			if fontsErr != nil {
 				return nil, fontsErr
 			}
-			result, err := a.appendResume(ctx, tx, token, req, fonts, now)
+			doc, outcome, err := documentTarget(ctx, tx, token.UserID, s)
 			if err != nil {
 				return nil, err
 			}
-			encoded, err := json.Marshal(result)
+			// An omitted field keeps the head's value, which is "" ({} for theme overrides) on a new document.
+			replace(&doc.Title, s.Title)
+			replace(&doc.Company, s.Company)
+			replace(&doc.Role, s.Role)
+			replace(&doc.JDText, s.JDText)
+			replace(&doc.ThemeOverridesJSON, s.ThemeOverrides)
+			doc.Version++
+			doc.UpdatedAt = now.Truncate(time.Millisecond)
+
+			// Validate the merged theme's fonts before storing anything.
+			theme, err := themeSnapshot(ctx, tx, doc, fonts, s.ThemeOverrides != nil)
+			if err != nil {
+				return nil, err
+			}
+			contentJSON, sourceRevision, err := s.Freeze(ctx, tx, token.UserID, doc)
+			if err != nil {
+				return nil, err
+			}
+			template, err := tx.TemplateByID(ctx, doc.TemplateID)
+			if err != nil {
+				return nil, fmt.Errorf("reading the document's template: %v", err)
+			}
+			revision := domain.DocumentRevision{
+				ID: domain.NewID(), DocumentID: doc.ID, Version: doc.Version,
+				ContentJSON: contentJSON, ContentSchemaVersion: s.SchemaVersion,
+				TemplateID: doc.TemplateID, TemplateVersion: doc.TemplateVersion, ThemeSnapshotJSON: theme,
+				SourceProfileRevisionID: sourceRevision, CreatedBy: domain.CreatedByAgent,
+				APITokenID: token.ID, CreatedAt: doc.UpdatedAt,
+				ThemeOverridesJSON: doc.ThemeOverridesJSON,
+			}
+			write := tx.CreateDocument
+			if outcome == domain.OutcomeAppended {
+				write = tx.UpdateDocument
+			}
+			if err := write(ctx, doc); err != nil {
+				return nil, err
+			}
+			if err := tx.CreateDocumentRevision(ctx, revision); err != nil {
+				return nil, err
+			}
+			encoded, err := json.Marshal(saveResult(outcome, doc, revision, template, token))
 			if err != nil {
 				return nil, fmt.Errorf("encoding the result: %w", err)
 			}
@@ -52,9 +119,34 @@ func (a *App) SaveResume(ctx context.Context, auth AuthToken, args []byte) ([]by
 		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("saving resume: %w", err)
+		return nil, fmt.Errorf("saving %s: %w", s.Noun, err)
 	}
 	return response, nil
+}
+
+// freezeResumeContent resolves the selection against the live profile and freezes it with the
+// document's metadata. The source profile revision is the latest one at this moment, or "" if none.
+func freezeResumeContent(ctx context.Context, tx domain.Tx, userID string, selection domain.ResumeSelection, doc domain.Document) (string, string, error) {
+	profile, err := loadProfile(ctx, tx, userID)
+	if err != nil {
+		return "", "", err
+	}
+	content, err := domain.FreezeResume(profile, selection, domain.ContentDocument{Title: doc.Title, Company: doc.Company, Role: doc.Role})
+	if err != nil {
+		return "", "", err
+	}
+	contentJSON, err := content.CanonicalJSON()
+	if err != nil {
+		return "", "", err
+	}
+	sourceRevision := ""
+	switch latest, err := tx.LatestProfileRevision(ctx, userID); {
+	case err == nil:
+		sourceRevision = latest.ID
+	case !errors.Is(err, domain.ErrNotFound):
+		return "", "", fmt.Errorf("reading the latest profile revision: %w", err)
+	}
+	return string(contentJSON), sourceRevision, nil
 }
 
 // allowWrite takes one call from the member's WRITE_RATE allowance, which every MCP write shares.
@@ -80,90 +172,21 @@ func (a *App) verifyWriter(ctx context.Context, tx domain.Tx, auth AuthToken, sc
 	return token, err
 }
 
-// appendResume resolves the target and the selection, freezes the content and writes one revision
-// with its head.
-func (a *App) appendResume(ctx context.Context, tx domain.Tx, token domain.APIToken, req domain.SaveResumeRequest, fonts []string, now time.Time) (domain.SaveResumeResult, error) {
-	var none domain.SaveResumeResult
-	doc, outcome, err := resumeTarget(ctx, tx, token.UserID, req)
-	if err != nil {
-		return none, err
-	}
-	// An omitted field keeps the head's value, which is "" ({} for theme overrides) on a new document.
-	replace(&doc.Title, req.Title)
-	replace(&doc.Company, req.Company)
-	replace(&doc.Role, req.Role)
-	replace(&doc.JDText, req.JDText)
-	replace(&doc.ThemeOverridesJSON, req.ThemeOverrides)
-	doc.Version++
-	doc.UpdatedAt = now.Truncate(time.Millisecond)
-
-	// Step 7: validate merged theme fonts before step 8 reference resolution.
-	theme, err := themeSnapshot(ctx, tx, doc, fonts, req.ThemeOverrides != nil)
-	if err != nil {
-		return none, err
-	}
-
-	profile, err := loadProfile(ctx, tx, token.UserID)
-	if err != nil {
-		return none, err
-	}
-	content, err := domain.FreezeResume(profile, req.Content, domain.ContentDocument{Title: doc.Title, Company: doc.Company, Role: doc.Role})
-	if err != nil {
-		return none, err
-	}
-	contentJSON, err := content.CanonicalJSON()
-	if err != nil {
-		return none, err
-	}
-	sourceRevision := ""
-	switch latest, err := tx.LatestProfileRevision(ctx, token.UserID); {
-	case err == nil:
-		sourceRevision = latest.ID
-	case !errors.Is(err, domain.ErrNotFound):
-		return none, fmt.Errorf("reading the latest profile revision: %w", err)
-	}
-
-	template, err := tx.TemplateByID(ctx, doc.TemplateID)
-	if err != nil {
-		return none, fmt.Errorf("reading the document's template: %v", err)
-	}
-
-	revision := domain.DocumentRevision{
-		ID: domain.NewID(), DocumentID: doc.ID, Version: doc.Version,
-		ContentJSON: string(contentJSON), ContentSchemaVersion: domain.ContentSchemaVersion,
-		TemplateID: doc.TemplateID, TemplateVersion: doc.TemplateVersion, ThemeSnapshotJSON: theme,
-		SourceProfileRevisionID: sourceRevision, CreatedBy: domain.CreatedByAgent,
-		APITokenID: token.ID, CreatedAt: doc.UpdatedAt,
-		ThemeOverridesJSON: doc.ThemeOverridesJSON,
-	}
-	write := tx.CreateDocument
-	if outcome == domain.OutcomeAppended {
-		write = tx.UpdateDocument
-	}
-	if err := write(ctx, doc); err != nil {
-		return none, err
-	}
-	if err := tx.CreateDocumentRevision(ctx, revision); err != nil {
-		return none, err
-	}
-	return saveResult(outcome, doc, revision, template, token), nil
-}
-
-// resumeTarget returns the head the new revision goes on, at the version it has now (0 when new).
-func resumeTarget(ctx context.Context, tx domain.Tx, userID string, req domain.SaveResumeRequest) (domain.Document, domain.SaveOutcome, error) {
-	fresh := domain.Document{ID: domain.NewID(), UserID: userID, Kind: domain.DocumentResume, ThemeOverridesJSON: "{}"}
+// documentTarget returns the head the new revision goes on, at the version it has now (0 when new).
+func documentTarget(ctx context.Context, tx domain.Tx, userID string, s documentSave) (domain.Document, domain.SaveOutcome, error) {
+	fresh := domain.Document{ID: domain.NewID(), UserID: userID, Kind: s.Kind, ThemeOverridesJSON: "{}"}
 	switch {
-	case req.DocumentID != "":
-		doc, err := ownedResume(ctx, tx, userID, "document_id", req.DocumentID)
+	case s.DocumentID != "":
+		doc, err := ownedDocument(ctx, tx, userID, s.Kind, s.Noun, "document_id", s.DocumentID)
 		if err != nil {
 			return domain.Document{}, "", err
 		}
-		if doc.Version != req.ExpectedVersion {
+		if doc.Version != s.ExpectedVersion {
 			return domain.Document{}, "", staleDocument(doc.Version)
 		}
 		return doc, domain.OutcomeAppended, nil
-	case req.BaseDocumentID != "":
-		base, err := ownedResume(ctx, tx, userID, "base_document_id", req.BaseDocumentID)
+	case s.BaseDocumentID != "":
+		base, err := ownedDocument(ctx, tx, userID, s.Kind, s.Noun, "base_document_id", s.BaseDocumentID)
 		if err != nil {
 			return domain.Document{}, "", err
 		}
@@ -172,23 +195,23 @@ func resumeTarget(ctx context.Context, tx domain.Tx, userID string, req domain.S
 		return fresh, domain.OutcomeCopied, nil
 	default:
 		var err error
-		if fresh.TemplateID, fresh.TemplateVersion, err = builtinResumeTemplate(ctx, tx); err != nil {
+		if fresh.TemplateID, fresh.TemplateVersion, err = builtinTemplate(ctx, tx, s.BuiltinKey, s.Noun); err != nil {
 			return domain.Document{}, "", err
 		}
 		return fresh, domain.OutcomeCreated, nil
 	}
 }
 
-// builtinResumeTemplate is the template and latest version a new resume starts on. A missing row
-// is a broken install, so its cause is not wrapped into a 404.
-func builtinResumeTemplate(ctx context.Context, r domain.Reader) (string, int, error) {
-	template, err := r.TemplateByBuiltinKey(ctx, domain.BuiltinResumeKey)
+// builtinTemplate is the template and latest version a new document of a kind starts on. A missing
+// row is a broken install, so its cause is not wrapped into a 404.
+func builtinTemplate(ctx context.Context, r domain.Reader, key, noun string) (string, int, error) {
+	template, err := r.TemplateByBuiltinKey(ctx, key)
 	if err != nil {
-		return "", 0, fmt.Errorf("reading the built-in resume template: %v", err)
+		return "", 0, fmt.Errorf("reading the built-in %s template: %v", noun, err)
 	}
 	latest, err := r.LatestTemplateVersion(ctx, template.ID)
 	if err != nil {
-		return "", 0, fmt.Errorf("reading the built-in resume template version: %v", err)
+		return "", 0, fmt.Errorf("reading the built-in %s template version: %v", noun, err)
 	}
 	return template.ID, latest.Version, nil
 }
@@ -235,8 +258,8 @@ func replace(field, value *string) {
 	}
 }
 
-// ownedResume reads one of the member's resumes. Unknown and foreign IDs read the same.
-func ownedResume(ctx context.Context, r domain.Reader, userID, field, id string) (domain.Document, error) {
+// ownedDocument reads one of the member's documents of kind. Unknown and foreign IDs read the same.
+func ownedDocument(ctx context.Context, r domain.Reader, userID string, kind domain.DocumentKind, noun, field, id string) (domain.Document, error) {
 	doc, err := r.DocumentByID(ctx, userID, strings.ToLower(id))
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.Document{}, fmt.Errorf("reading the target document: %w %w", err, &domain.Error{
@@ -248,8 +271,8 @@ func ownedResume(ctx context.Context, r domain.Reader, userID, field, id string)
 	if err != nil {
 		return domain.Document{}, fmt.Errorf("reading the target document: %w", err)
 	}
-	if doc.Kind != domain.DocumentResume {
-		return domain.Document{}, domain.InvalidField(field, nil, "is not a resume")
+	if doc.Kind != kind {
+		return domain.Document{}, domain.InvalidField(field, nil, "is not a %s", noun)
 	}
 	return doc, nil
 }

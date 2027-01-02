@@ -121,7 +121,7 @@ func (a *App) writeBrowserResume(ctx context.Context, tx domain.Tx, userID strin
 	var baseContent *domain.ResumeContent
 	if req.Operation != domain.BrowserCreate {
 		var err error
-		if doc, err = ownedResume(ctx, tx, userID, "document_id", req.DocumentID); err != nil {
+		if doc, err = ownedDocument(ctx, tx, userID, domain.DocumentResume, "resume", "document_id", req.DocumentID); err != nil {
 			return none, err
 		}
 		if req.Operation == domain.BrowserAppend && doc.Version != req.ExpectedVersion {
@@ -174,7 +174,7 @@ func (a *App) writeBrowserResume(ctx context.Context, tx domain.Tx, userID strin
 		}
 	}
 	if req.Operation == domain.BrowserCreate {
-		if doc.TemplateID, doc.TemplateVersion, err = builtinResumeTemplate(ctx, tx); err != nil {
+		if doc.TemplateID, doc.TemplateVersion, err = builtinTemplate(ctx, tx, domain.BuiltinResumeKey, "resume"); err != nil {
 			return none, err
 		}
 		doc.ThemeOverridesJSON = "{}"
@@ -233,7 +233,7 @@ func (a *App) writeBrowserResume(ctx context.Context, tx domain.Tx, userID strin
 // the next revision. The head keeps its job description.
 func (a *App) restoreBrowserRevision(ctx context.Context, tx domain.Tx, userID string, req domain.BrowserWrite) (domain.SaveResumeResult, error) {
 	var none domain.SaveResumeResult
-	doc, err := ownedResume(ctx, tx, userID, "document_id", req.DocumentID)
+	doc, err := ownedDocument(ctx, tx, userID, domain.DocumentResume, "resume", "document_id", req.DocumentID)
 	if err != nil {
 		return none, err
 	}

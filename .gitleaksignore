@@ -30,3 +30,7 @@ aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:34
 aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:36
 aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:38
 aac8203a198b61b1f144d398e5eda203ac9c9b53:server.log:generic-api-key:40
+
+# False positives: CHIT-132 test log-redaction sentinel constants were named secret* in an early commit;
+# the commit that introduced them is allowlisted here and the constants were renamed in a follow-up.
+357cd9117867a0436642a0807e8b88b58699357e:backend/internal/transport/mcp/tools_cover_letter_test.go:generic-api-key:231

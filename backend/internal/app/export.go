@@ -48,44 +48,14 @@ type Download struct {
 type exportSource struct {
 	document domain.Document
 	revision domain.DocumentRevision
-	content  exportContent
+	content  decodedContent
 	artifact domain.Artifact
 	stored   bool
 	template string
 }
 
-type exportContent struct {
-	resume      *domain.ResumeContent
-	coverLetter *domain.CoverLetterContent
-}
-
-func exportInternalError(cause string) error {
+func internalError(cause string) error {
 	return fmt.Errorf("%s: %w", cause, &domain.Error{Code: "internal_error", Message: "An unexpected error occurred"})
-}
-
-func decodeExportContent(kind domain.DocumentKind, rev domain.DocumentRevision) (exportContent, error) {
-	switch kind {
-	case domain.DocumentResume:
-		if rev.ContentSchemaVersion != domain.ContentSchemaVersion {
-			return exportContent{}, exportInternalError("unsupported resume content schema version")
-		}
-		if err := checkContentVersion(rev); err != nil {
-			return exportContent{}, exportInternalError("mismatched resume content schema version")
-		}
-		var content domain.ResumeContent
-		if err := json.Unmarshal([]byte(rev.ContentJSON), &content); err != nil {
-			return exportContent{}, exportInternalError("reading stored resume content")
-		}
-		return exportContent{resume: &content}, nil
-	case domain.DocumentCoverLetter:
-		content, err := domain.DecodeCoverLetterContent([]byte(rev.ContentJSON), rev.ContentSchemaVersion)
-		if err != nil {
-			return exportContent{}, err
-		}
-		return exportContent{coverLetter: &content}, nil
-	default:
-		return exportContent{}, exportInternalError("unsupported document kind")
-	}
 }
 
 // Export runs render_document.v1 section 1 steps 2 and 4 to 8. The caller has already passed
@@ -158,7 +128,7 @@ func (a *App) exportSource(ctx context.Context, req ExportRequest) (exportSource
 			}
 			return err
 		}
-		if src.content, err = decodeExportContent(src.document.Kind, src.revision); err != nil {
+		if src.content, err = decodeStoredContent(src.document.Kind, src.revision); err != nil {
 			return err
 		}
 		src.artifact, err = r.ArtifactByRevision(ctx, src.revision.ID, domain.FormatPDF)
@@ -223,7 +193,7 @@ func (a *App) compile(ctx context.Context, src exportSource, requestID string) (
 	case domain.DocumentCoverLetter:
 		data, err = domain.CoverLetterTemplateData(*src.content.coverLetter)
 	default:
-		err = exportInternalError("unsupported document kind")
+		err = internalError("unsupported document kind")
 	}
 	if err != nil {
 		return domain.Artifact{}, fmt.Errorf("exporting: %w", err)

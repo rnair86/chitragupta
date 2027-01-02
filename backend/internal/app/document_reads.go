@@ -164,7 +164,7 @@ func (a *App) readDocument(ctx context.Context, userID, documentID string, versi
 		if err != nil {
 			return err
 		}
-		if err := checkContentVersion(revision); err != nil {
+		if _, err := decodeStoredContent(doc.Kind, revision); err != nil {
 			return err
 		}
 		revisions, err := r.ListDocumentRevisions(ctx, userID, doc.ID)
@@ -195,18 +195,52 @@ func (a *App) readDocument(ctx context.Context, userID, documentID string, versi
 	return view, nil
 }
 
+// decodedContent is a revision's frozen content decoded by the document's kind.
+type decodedContent struct {
+	resume      *domain.ResumeContent
+	coverLetter *domain.CoverLetterContent
+}
+
+// decodeStoredContent holds stored content to its revision row and decodes it by the document's
+// kind (cover-letter-content.v1 section 4). Any disagreement is a fault of the data, so it is
+// internal_error and never repeats stored content.
+func decodeStoredContent(kind domain.DocumentKind, revision domain.DocumentRevision) (decodedContent, error) {
+	switch kind {
+	case domain.DocumentResume:
+		if revision.ContentSchemaVersion != domain.ContentSchemaVersion {
+			return decodedContent{}, internalError("unsupported resume content schema version")
+		}
+		if err := checkContentVersion(revision); err != nil {
+			return decodedContent{}, err
+		}
+		var content domain.ResumeContent
+		if err := json.Unmarshal([]byte(revision.ContentJSON), &content); err != nil {
+			return decodedContent{}, internalError("reading stored resume content")
+		}
+		return decodedContent{resume: &content}, nil
+	case domain.DocumentCoverLetter:
+		content, err := domain.DecodeCoverLetterContent([]byte(revision.ContentJSON), revision.ContentSchemaVersion)
+		if err != nil {
+			return decodedContent{}, err
+		}
+		return decodedContent{coverLetter: &content}, nil
+	default:
+		return decodedContent{}, internalError("unsupported document kind")
+	}
+}
+
 // checkContentVersion holds stored content to its revision row (resume-content.v1 section 3). A
-// disagreement is a fault of the data, so the error carries no code.
+// disagreement is a fault of the data, so the error carries internal_error.
 func checkContentVersion(revision domain.DocumentRevision) error {
 	// A map, because a struct field would also match a key that differs only in case.
 	var content map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(revision.ContentJSON), &content); err != nil {
-		return fmt.Errorf("reading stored content: %w", err)
+		return internalError("reading stored content")
 	}
 	if string(content["content_schema_version"]) != strconv.Itoa(revision.ContentSchemaVersion) {
 		// The stored value is left out: this error is logged.
-		return fmt.Errorf("stored content does not have its revision's schema version %d",
-			revision.ContentSchemaVersion)
+		return internalError(fmt.Sprintf("stored content does not have its revision's schema version %d",
+			revision.ContentSchemaVersion))
 	}
 	return nil
 }
