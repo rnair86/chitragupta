@@ -227,17 +227,17 @@ func TestSaveCoverLetterToolCreateAppendCopyAndReplay(t *testing.T) {
 
 	// Logs never contain markdown, job description or title text.
 	const (
-		secretTitle = "SECRET-TITLE-9182"
-		secretJD    = "SECRET-JD-9182"
-		secretMD    = "SECRET-MARKDOWN-9182"
+		logMarkerTitle = "LOG-MARKER-TITLE"
+		logMarkerJD    = "LOG-MARKER-JD"
+		logMarkerMD    = "LOG-MARKER-MD"
 	)
 	if _, isError := env.readCover(t, env.session, map[string]any{
-		"schema_version": 1, "title": secretTitle, "jd_text": secretJD, "markdown": secretMD,
+		"schema_version": 1, "title": logMarkerTitle, "jd_text": logMarkerJD, "markdown": logMarkerMD,
 	}); isError {
 		t.Fatal("sentinel create failed")
 	}
 	logs := env.logs.String()
-	for _, leaked := range []string{secretTitle, secretJD, secretMD, "Acme Corp is hiring", "I am applying"} {
+	for _, leaked := range []string{logMarkerTitle, logMarkerJD, logMarkerMD, "Acme Corp is hiring", "I am applying"} {
 		if strings.Contains(logs, leaked) {
 			t.Errorf("logs contain %q", leaked)
 		}

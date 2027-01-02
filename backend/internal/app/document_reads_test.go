@@ -191,7 +191,7 @@ func TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter(t *testing.T) {
 		"malformed json":     `{bad`,
 		"non-canonical json": " " + original.ContentJSON,
 		"wrong shape":        `{"content_schema_version":1}`,
-		"unknown key":        strings.Replace(original.ContentJSON, `"markdown":`, `"leak":"SECRET-VALUE","markdown":`, 1),
+		"unknown key":        strings.Replace(original.ContentJSON, `"markdown":`, `"leak":"LEAK-MARKER","markdown":`, 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			rev := original
@@ -199,7 +199,7 @@ func TestGetDocumentRejectsUnknownKindAndCorruptCoverLetter(t *testing.T) {
 			env.store.revisions[key] = rev
 			_, err := env.app.GetDocument(t.Context(), env.auth.User.ID, id, 0)
 			wantInternalError(t, err)
-			if strings.Contains(err.Error(), "SECRET-VALUE") {
+			if strings.Contains(err.Error(), "LEAK-MARKER") {
 				t.Errorf("error repeats stored content: %v", err)
 			}
 		})
