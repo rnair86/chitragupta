@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -66,6 +67,7 @@ func TestToolErrorAndMapping(t *testing.T) {
 			{domain.ErrInvalidInput, "invalid_input"},
 			{domain.ErrForbidden, "forbidden"},
 			{errors.New("sqlite-secret-detail"), "internal_error"},
+			{fmt.Errorf("exporting: unsupported-kind-detail: %w", &domain.Error{Code: "internal_error", Message: "An unexpected error occurred"}), "internal_error"},
 		}
 		for _, tc := range cases {
 			res := mapToolError(ctx, logger, "req-123", tc.err)
@@ -76,12 +78,14 @@ func TestToolErrorAndMapping(t *testing.T) {
 			if !strings.Contains(txt, `"code":"`+tc.code+`"`) {
 				t.Errorf("%v: got %s, want code %q", tc.err, txt, tc.code)
 			}
-			if strings.Contains(txt, "sqlite-secret-detail") {
+			if strings.Contains(txt, "sqlite-secret-detail") || strings.Contains(txt, "unsupported-kind-detail") {
 				t.Errorf("internal error leaked cause: %s", txt)
 			}
 		}
-		if !strings.Contains(logs.String(), "sqlite-secret-detail") || !strings.Contains(logs.String(), "req-123") {
-			t.Errorf("expected internal error cause and request_id in logs, got %s", &logs)
+		if !strings.Contains(logs.String(), "sqlite-secret-detail") ||
+			!strings.Contains(logs.String(), "unsupported-kind-detail") ||
+			!strings.Contains(logs.String(), "req-123") {
+			t.Errorf("expected internal error causes and request_id in logs, got %s", &logs)
 		}
 	})
 }

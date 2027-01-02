@@ -1042,6 +1042,23 @@ func TestCoverLetterClassicCompilesTheContractFixture(t *testing.T) {
 			t.Errorf("rendered cover letter is missing %q", want)
 		}
 	}
+
+	// Verify inline link destinations, bold, and italic elements are emitted (template-data.v1 §2.4).
+	linkOut := r.run(t, "eval", `query(link).map(it => it.dest)`, "--in", "main.typ")
+	var dests []string
+	if err := json.Unmarshal(linkOut, &dests); err != nil {
+		t.Fatalf("decoding links: %v", err)
+	}
+	wantDests := []string{"https://acme.example/blog#streaming", "mailto:jobs@acme.example"}
+	if !slices.Equal(dests, wantDests) {
+		t.Errorf("link dests = %v, want %v", dests, wantDests)
+	}
+	if strongs := r.texts(t, "strong"); len(strongs) < 2 {
+		t.Errorf("strong elements = %q, want at least 2", strongs)
+	}
+	if emphs := r.texts(t, "emph"); len(emphs) < 2 {
+		t.Errorf("emph elements = %q, want at least 2", emphs)
+	}
 }
 
 func TestCoverLetterClassicCompilesMinimalNullFrontMatter(t *testing.T) {
@@ -1132,7 +1149,7 @@ func TestCoverLetterClassicWrapsUnbrokenTokensAndHonorsEnumStart(t *testing.T) {
 			Signature:        "Jordan" + hostile,
 		},
 		Blocks: []domain.CoverLetterBlock{
-			{Type: "paragraph", Inlines: []domain.CoverLetterInline{{Type: "text", Text: long + " " + hostile}}},
+			{Type: "paragraph", Inlines: []domain.CoverLetterInline{{Type: "text", Text: long + " Body" + hostile}}},
 			{Type: "bullet_list", Items: []domain.CoverLetterListItem{
 				{Inlines: []domain.CoverLetterInline{{Type: "text", Text: edge}}},
 				{Inlines: []domain.CoverLetterInline{{Type: "text", Text: long}}},
@@ -1168,12 +1185,14 @@ func TestCoverLetterClassicWrapsUnbrokenTokensAndHonorsEnumStart(t *testing.T) {
 	// Verify hostile Typst syntax prints literally across front matter and body.
 	rendered := r.allText(t)
 	for _, want := range []string{
+		"Jordan" + hostile,
 		"Alex" + hostile,
 		"Line 1" + hostile,
 		"Line 2" + hostile,
 		"Subject" + hostile,
 		"Dear Alex" + hostile + ",",
-		hostile,
+		"Body" + hostile,
+		"Best" + hostile + ",",
 	} {
 		if !strings.Contains(rendered, want) {
 			t.Errorf("hostile string %q missing from rendered cover letter", want)

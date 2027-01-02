@@ -122,7 +122,7 @@ else
 	source_date_epoch="not equivalent to the flag"
 fi
 
-# Phase 12 standalone cover-letter compile probe (design §14.2, independent of MCP tools).
+# Phase 12 standalone cover-letter compile probe (design §12.4, independent of MCP tools).
 mkdir -p "$work/cover-letter-probe"
 cp "$repo_root/backend/templates/cover-letter-classic/main.typ" "$work/cover-letter-probe/main.typ"
 cp "$repo_root/docs/contracts/fixtures/template-data.v1/cover-letter-data.json" "$work/cover-letter-probe/data.json"

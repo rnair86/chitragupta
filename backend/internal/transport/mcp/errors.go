@@ -73,6 +73,12 @@ func promptJSONRPCError(rpcCode int64, code, message string, details ...domain.D
 func mapToolError(ctx context.Context, logger *slog.Logger, requestID string, err error) *mcp.CallToolResult {
 	var domErr *domain.Error
 	if errors.As(err, &domErr) {
+		if domErr.Code == "internal_error" && logger != nil {
+			logger.LogAttrs(ctx, slog.LevelError, "mcp internal error",
+				slog.String("request_id", requestID),
+				slog.Any("error", err),
+			)
+		}
 		return toolError(domErr.Code, domErr.Message, domErr.Details...)
 	}
 	switch {

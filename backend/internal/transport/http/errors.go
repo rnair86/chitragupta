@@ -243,6 +243,12 @@ func mapDomainError(ctx context.Context, logger *slog.Logger, err error, unautho
 
 	var domErr *domain.Error
 	if errors.As(err, &domErr) {
+		if domErr.Code == "internal_error" && logger != nil {
+			logger.LogAttrs(ctx, slog.LevelError, "internal error",
+				slog.String("request_id", requestIDFromContext(ctx)),
+				slog.Any("error", err),
+			)
+		}
 		apiErr := &APIError{
 			status:  statusForCode(domErr.Code),
 			Code:    domErr.Code,
