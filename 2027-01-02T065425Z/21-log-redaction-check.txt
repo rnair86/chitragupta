@@ -1,0 +1,1 @@
+checked=4 secrets; no token/admin password and no markdown/jd_text/title content found in server.log

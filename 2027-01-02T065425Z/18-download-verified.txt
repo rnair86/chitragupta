@@ -1,0 +1,5 @@
+status=200
+content_type=application/pdf
+size_bytes=28679
+sha256=3a1c60afa2841cae8c8c25133b1c4ca766fe126106de0f8c16035c0f07b37c28
+magic=%PDF-1.7

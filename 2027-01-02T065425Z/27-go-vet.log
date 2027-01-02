@@ -1,0 +1,3 @@
+revision=dd4d7206d466b971d690b9f48c93bf6455590551
+command=go vet ./...
+exit=0

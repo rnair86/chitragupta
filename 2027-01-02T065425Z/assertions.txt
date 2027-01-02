@@ -1,0 +1,48 @@
+PASS [server health] GET /health returned status ok
+PASS [mcp initialize] HTTP 200
+PASS [mcp initialized notification] HTTP 202
+PASS [writer tools/list] contains save_cover_letter: get_document,get_profile,list_documents,render_document,save_cover_letter,save_resume
+PASS [save_cover_letter advertised input schema] required schema_version and markdown
+PASS [save_cover_letter advertised output schema] has oneOf result/error
+PASS [read tools/list omits write tools] tools: get_document,get_profile,list_documents,render_document
+PASS [profile:write tools/list omits save_cover_letter] tools: add_or_update_profile_entry,batch_upsert_profile_entries,get_document,get_profile,list_documents,render_document
+PASS [read token refusal] isError true, code forbidden
+PASS [profile:write token refusal] isError true, code forbidden
+PASS [create HTTP] 200
+PASS [create not error] isError false
+PASS [create outcome] created kind=cover_letter version=1
+PASS [create template] builtin_key=cover-letter-classic
+PASS [create revision] v1, source_profile_revision_id null, created_by agent
+PASS [create result JSON] contains source_profile_revision_id:null and kind:cover_letter
+PASS [idempotency replay] response bytes identical to original
+PASS [get_document not error] isError false
+PASS [get_document cover letter] kind=cover_letter, version=1, content_schema_version=1
+PASS [get_document frozen content] sender_name=Jordan Example, recipient_name=José García, 5 blocks
+PASS [list_documents includes cover letter] id=01a2d52d-b50b-7ee3-9d69-4e4ac439d3b4 kind=cover_letter builtin_key=cover-letter-classic
+PASS [append outcome] appended version=2
+PASS [append keeps omitted metadata] title/company/role unchanged
+PASS [append revision] source null, template version 1
+PASS [append head metadata] version=2, jd_text kept
+PASS [append theme overrides merged] fonts Inter/Inter/10.5, accent #1e3a5f
+PASS [append clears metadata] version=3 title kept company='' role=''
+PASS [append clear stored] jd_text='' company='' role='' title kept
+PASS [copy outcome] copied new document version=1
+PASS [copy clears omitted metadata] company='' role='' template version=1
+PASS [copy stored metadata cleared] jd_text='' content.company='' content.role=''
+PASS [copy inherits base theme overrides] body=Inter accent=#1e3a5f
+PASS [markdown rejection 13-invalid-markdown-heading.json] line 3: headings are not supported in cover letters
+PASS [markdown rejection 13b-invalid-markdown-table.json] line 1: tables are not supported in cover letters
+PASS [markdown rejection 13c-invalid-markdown-yaml-marker.json] line 2: remove YAML block marker from 'sender_name' (use indented continuation lines for address fields)
+PASS [invalid Markdown wrote nothing] 2 documents still listed
+PASS [stale expected_version] conflict on expected_version
+PASS [reused idempotency key] idempotency_key_reused
+PASS [save_resume setup] created resume for kind mismatch check
+PASS [resume document_id refused] invalid_input is not a cover letter
+PASS [render_document not error] isError false
+PASS [render_document result] pdf, filename=Acme-Corp-Senior-Data-Engineer-Cover-Letter.pdf, size=28679 bytes, sha256=3a1c60afa2841cae8c8c25133b1c4ca766fe126106de0f8c16035c0f07b37c28
+PASS [render_document download link] signed link under http://127.0.0.1:18090/dl/
+PASS [PDF download] HTTP 200 Content-Type=application/pdf
+PASS [PDF bytes match result] size=28679, sha256=3a1c60afa2841cae8c8c25133b1c4ca766fe126106de0f8c16035c0f07b37c28
+PASS [PDF header] magic=%PDF-1.7
+PASS [final document count] cover base, cover copy, resume = 3 documents
+PASS [server logs tool call] save_cover_letter logged without document content

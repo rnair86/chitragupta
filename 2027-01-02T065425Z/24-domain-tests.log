@@ -1,0 +1,268 @@
+=== RUN   TestParseSaveCoverLetterFixtures
+--- PASS: TestParseSaveCoverLetterFixtures (0.01s)
+=== RUN   TestParseSaveCoverLetterNormalizesTextAndParsesMarkdown
+--- PASS: TestParseSaveCoverLetterNormalizesTextAndParsesMarkdown (0.00s)
+=== RUN   TestSaveCoverLetterRequestHash
+--- PASS: TestSaveCoverLetterRequestHash (0.00s)
+=== RUN   TestParseSaveCoverLetterFailures
+=== RUN   TestParseSaveCoverLetterFailures/not_an_object
+=== RUN   TestParseSaveCoverLetterFailures/trailing_data
+=== RUN   TestParseSaveCoverLetterFailures/duplicate_key
+=== RUN   TestParseSaveCoverLetterFailures/lone_surrogate
+=== RUN   TestParseSaveCoverLetterFailures/no_schema_version
+=== RUN   TestParseSaveCoverLetterFailures/future_schema_version_wins_over_everything
+=== RUN   TestParseSaveCoverLetterFailures/fractional_schema_version
+=== RUN   TestParseSaveCoverLetterFailures/fraction_that_float64_rounds_away
+=== RUN   TestParseSaveCoverLetterFailures/schema_version_beyond_float64
+=== RUN   TestParseSaveCoverLetterFailures/schema_version_below_float64
+=== RUN   TestParseSaveCoverLetterFailures/string_schema_version
+=== RUN   TestParseSaveCoverLetterFailures/unknown_keys_in_byte_order
+=== RUN   TestParseSaveCoverLetterFailures/unknown_key_wins_over_a_bad_value
+=== RUN   TestParseSaveCoverLetterFailures/empty_unknown_key
+=== RUN   TestParseSaveCoverLetterFailures/unknown_theme_override
+=== RUN   TestParseSaveCoverLetterFailures/theme_margin_too_small
+=== RUN   TestParseSaveCoverLetterFailures/null_theme_overrides
+=== RUN   TestParseSaveCoverLetterFailures/bad_idempotency_key
+=== RUN   TestParseSaveCoverLetterFailures/long_idempotency_key
+=== RUN   TestParseSaveCoverLetterFailures/document_id_not_a_uuid
+=== RUN   TestParseSaveCoverLetterFailures/base_document_id_not_a_uuid
+=== RUN   TestParseSaveCoverLetterFailures/both_targets
+=== RUN   TestParseSaveCoverLetterFailures/both_targets_with_a_bad_version
+=== RUN   TestParseSaveCoverLetterFailures/both_targets,_one_null
+=== RUN   TestParseSaveCoverLetterFailures/document_id_alone
+=== RUN   TestParseSaveCoverLetterFailures/version_alone
+=== RUN   TestParseSaveCoverLetterFailures/version_zero
+=== RUN   TestParseSaveCoverLetterFailures/fractional_expected_version
+=== RUN   TestParseSaveCoverLetterFailures/create_without_title
+=== RUN   TestParseSaveCoverLetterFailures/blank_title
+=== RUN   TestParseSaveCoverLetterFailures/long_title
+=== RUN   TestParseSaveCoverLetterFailures/two_line_company
+=== RUN   TestParseSaveCoverLetterFailures/null_role
+=== RUN   TestParseSaveCoverLetterFailures/long_jd
+=== RUN   TestParseSaveCoverLetterFailures/job_description_not_text
+=== RUN   TestParseSaveCoverLetterFailures/no_markdown
+=== RUN   TestParseSaveCoverLetterFailures/markdown_not_text
+=== RUN   TestParseSaveCoverLetterFailures/long_markdown
+=== RUN   TestParseSaveCoverLetterFailures/empty_markdown
+=== RUN   TestParseSaveCoverLetterFailures/heading_in_markdown
+=== RUN   TestParseSaveCoverLetterFailures/heading_after_CRLF_reports_normalized_line
+=== RUN   TestParseSaveCoverLetterFailures/table_in_markdown
+=== RUN   TestParseSaveCoverLetterFailures/YAML_block_marker_in_front_matter
+--- PASS: TestParseSaveCoverLetterFailures (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/not_an_object (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/trailing_data (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/duplicate_key (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/lone_surrogate (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/no_schema_version (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/future_schema_version_wins_over_everything (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/fractional_schema_version (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/fraction_that_float64_rounds_away (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/schema_version_beyond_float64 (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/schema_version_below_float64 (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/string_schema_version (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/unknown_keys_in_byte_order (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/unknown_key_wins_over_a_bad_value (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/empty_unknown_key (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/unknown_theme_override (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/theme_margin_too_small (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/null_theme_overrides (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/bad_idempotency_key (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/long_idempotency_key (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/document_id_not_a_uuid (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/base_document_id_not_a_uuid (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/both_targets (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/both_targets_with_a_bad_version (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/both_targets,_one_null (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/document_id_alone (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/version_alone (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/version_zero (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/fractional_expected_version (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/create_without_title (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/blank_title (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/long_title (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/two_line_company (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/null_role (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/long_jd (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/job_description_not_text (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/no_markdown (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/markdown_not_text (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/long_markdown (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/empty_markdown (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/heading_in_markdown (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/heading_after_CRLF_reports_normalized_line (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/table_in_markdown (0.00s)
+    --- PASS: TestParseSaveCoverLetterFailures/YAML_block_marker_in_front_matter (0.00s)
+=== RUN   TestParseSaveResumeReadsOverrides
+--- PASS: TestParseSaveResumeReadsOverrides (0.00s)
+=== RUN   TestParseSaveResumeRejectsBadOverrides
+=== RUN   TestParseSaveResumeRejectsBadOverrides/null_headline
+=== RUN   TestParseSaveResumeRejectsBadOverrides/two_line_headline
+=== RUN   TestParseSaveResumeRejectsBadOverrides/long_headline
+=== RUN   TestParseSaveResumeRejectsBadOverrides/summary_not_text
+=== RUN   TestParseSaveResumeRejectsBadOverrides/long_summary
+=== RUN   TestParseSaveResumeRejectsBadOverrides/blank_title
+=== RUN   TestParseSaveResumeRejectsBadOverrides/null_title
+=== RUN   TestParseSaveResumeRejectsBadOverrides/long_title
+=== RUN   TestParseSaveResumeRejectsBadOverrides/unknown_style
+=== RUN   TestParseSaveResumeRejectsBadOverrides/null_style
+=== RUN   TestParseSaveResumeRejectsBadOverrides/featured_not_a_bool
+=== RUN   TestParseSaveResumeRejectsBadOverrides/fields_not_an_object
+=== RUN   TestParseSaveResumeRejectsBadOverrides/field_not_text
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlights_not_a_list
+=== RUN   TestParseSaveResumeRejectsBadOverrides/too_many_highlights
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_not_an_object
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_without_id
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_bad_id
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_twice
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_without_text
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_blank_text
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_text_not_text
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_two_lines
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_too_long
+=== RUN   TestParseSaveResumeRejectsBadOverrides/highlight_unknown_key
+=== RUN   TestParseSaveResumeRejectsBadOverrides/unknown_highlight_key_before_theme
+--- PASS: TestParseSaveResumeRejectsBadOverrides (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/null_headline (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/two_line_headline (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/long_headline (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/summary_not_text (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/long_summary (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/blank_title (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/null_title (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/long_title (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/unknown_style (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/null_style (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/featured_not_a_bool (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/fields_not_an_object (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/field_not_text (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlights_not_a_list (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/too_many_highlights (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_not_an_object (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_without_id (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_bad_id (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_twice (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_without_text (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_blank_text (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_text_not_text (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_two_lines (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_too_long (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/highlight_unknown_key (0.00s)
+    --- PASS: TestParseSaveResumeRejectsBadOverrides/unknown_highlight_key_before_theme (0.00s)
+=== RUN   TestParseSaveResumeAcceptsTheContractFixtures
+--- PASS: TestParseSaveResumeAcceptsTheContractFixtures (0.01s)
+=== RUN   TestParseSaveResumeNormalizesText
+--- PASS: TestParseSaveResumeNormalizesText (0.00s)
+=== RUN   TestParseSaveResumeFailures
+=== RUN   TestParseSaveResumeFailures/not_an_object
+=== RUN   TestParseSaveResumeFailures/trailing_data
+=== RUN   TestParseSaveResumeFailures/duplicate_key
+=== RUN   TestParseSaveResumeFailures/duplicate_nested_key
+=== RUN   TestParseSaveResumeFailures/lone_surrogate
+=== RUN   TestParseSaveResumeFailures/no_schema_version
+=== RUN   TestParseSaveResumeFailures/future_schema_version_wins_over_everything
+=== RUN   TestParseSaveResumeFailures/fractional_schema_version
+=== RUN   TestParseSaveResumeFailures/fraction_that_float64_rounds_away
+=== RUN   TestParseSaveResumeFailures/fractional_expected_version
+=== RUN   TestParseSaveResumeFailures/both_targets_with_a_bad_version
+=== RUN   TestParseSaveResumeFailures/schema_version_beyond_float64
+=== RUN   TestParseSaveResumeFailures/schema_version_below_float64
+=== RUN   TestParseSaveResumeFailures/both_targets,_one_null
+=== RUN   TestParseSaveResumeFailures/string_schema_version
+=== RUN   TestParseSaveResumeFailures/unknown_keys_in_byte_order
+=== RUN   TestParseSaveResumeFailures/unknown_key_in_content
+=== RUN   TestParseSaveResumeFailures/unknown_nested
+=== RUN   TestParseSaveResumeFailures/unknown_theme_override
+=== RUN   TestParseSaveResumeFailures/theme_margin_too_small
+=== RUN   TestParseSaveResumeFailures/null_theme_overrides
+=== RUN   TestParseSaveResumeFailures/bad_idempotency_key
+=== RUN   TestParseSaveResumeFailures/long_idempotency_key
+=== RUN   TestParseSaveResumeFailures/document_id_not_a_uuid
+=== RUN   TestParseSaveResumeFailures/both_targets
+=== RUN   TestParseSaveResumeFailures/document_id_alone
+=== RUN   TestParseSaveResumeFailures/version_alone
+=== RUN   TestParseSaveResumeFailures/version_zero
+=== RUN   TestParseSaveResumeFailures/create_without_title
+=== RUN   TestParseSaveResumeFailures/blank_title
+=== RUN   TestParseSaveResumeFailures/long_title
+=== RUN   TestParseSaveResumeFailures/two_line_company
+=== RUN   TestParseSaveResumeFailures/null_role
+=== RUN   TestParseSaveResumeFailures/long_jd
+=== RUN   TestParseSaveResumeFailures/no_content
+=== RUN   TestParseSaveResumeFailures/no_sections
+=== RUN   TestParseSaveResumeFailures/bad_variant_id
+=== RUN   TestParseSaveResumeFailures/too_many_sections
+=== RUN   TestParseSaveResumeFailures/section_twice
+=== RUN   TestParseSaveResumeFailures/entry_twice
+=== RUN   TestParseSaveResumeFailures/highlight_twice
+=== RUN   TestParseSaveResumeFailures/highlights_not_a_list
+=== RUN   TestParseSaveResumeFailures/missing_entries
+--- PASS: TestParseSaveResumeFailures (0.01s)
+    --- PASS: TestParseSaveResumeFailures/not_an_object (0.00s)
+    --- PASS: TestParseSaveResumeFailures/trailing_data (0.00s)
+    --- PASS: TestParseSaveResumeFailures/duplicate_key (0.00s)
+    --- PASS: TestParseSaveResumeFailures/duplicate_nested_key (0.00s)
+    --- PASS: TestParseSaveResumeFailures/lone_surrogate (0.00s)
+    --- PASS: TestParseSaveResumeFailures/no_schema_version (0.00s)
+    --- PASS: TestParseSaveResumeFailures/future_schema_version_wins_over_everything (0.00s)
+    --- PASS: TestParseSaveResumeFailures/fractional_schema_version (0.00s)
+    --- PASS: TestParseSaveResumeFailures/fraction_that_float64_rounds_away (0.00s)
+    --- PASS: TestParseSaveResumeFailures/fractional_expected_version (0.00s)
+    --- PASS: TestParseSaveResumeFailures/both_targets_with_a_bad_version (0.00s)
+    --- PASS: TestParseSaveResumeFailures/schema_version_beyond_float64 (0.00s)
+    --- PASS: TestParseSaveResumeFailures/schema_version_below_float64 (0.00s)
+    --- PASS: TestParseSaveResumeFailures/both_targets,_one_null (0.00s)
+    --- PASS: TestParseSaveResumeFailures/string_schema_version (0.00s)
+    --- PASS: TestParseSaveResumeFailures/unknown_keys_in_byte_order (0.00s)
+    --- PASS: TestParseSaveResumeFailures/unknown_key_in_content (0.00s)
+    --- PASS: TestParseSaveResumeFailures/unknown_nested (0.00s)
+    --- PASS: TestParseSaveResumeFailures/unknown_theme_override (0.00s)
+    --- PASS: TestParseSaveResumeFailures/theme_margin_too_small (0.00s)
+    --- PASS: TestParseSaveResumeFailures/null_theme_overrides (0.00s)
+    --- PASS: TestParseSaveResumeFailures/bad_idempotency_key (0.00s)
+    --- PASS: TestParseSaveResumeFailures/long_idempotency_key (0.00s)
+    --- PASS: TestParseSaveResumeFailures/document_id_not_a_uuid (0.00s)
+    --- PASS: TestParseSaveResumeFailures/both_targets (0.00s)
+    --- PASS: TestParseSaveResumeFailures/document_id_alone (0.00s)
+    --- PASS: TestParseSaveResumeFailures/version_alone (0.00s)
+    --- PASS: TestParseSaveResumeFailures/version_zero (0.00s)
+    --- PASS: TestParseSaveResumeFailures/create_without_title (0.00s)
+    --- PASS: TestParseSaveResumeFailures/blank_title (0.00s)
+    --- PASS: TestParseSaveResumeFailures/long_title (0.00s)
+    --- PASS: TestParseSaveResumeFailures/two_line_company (0.00s)
+    --- PASS: TestParseSaveResumeFailures/null_role (0.00s)
+    --- PASS: TestParseSaveResumeFailures/long_jd (0.00s)
+    --- PASS: TestParseSaveResumeFailures/no_content (0.00s)
+    --- PASS: TestParseSaveResumeFailures/no_sections (0.00s)
+    --- PASS: TestParseSaveResumeFailures/bad_variant_id (0.00s)
+    --- PASS: TestParseSaveResumeFailures/too_many_sections (0.00s)
+    --- PASS: TestParseSaveResumeFailures/section_twice (0.00s)
+    --- PASS: TestParseSaveResumeFailures/entry_twice (0.00s)
+    --- PASS: TestParseSaveResumeFailures/highlight_twice (0.00s)
+    --- PASS: TestParseSaveResumeFailures/highlights_not_a_list (0.00s)
+    --- PASS: TestParseSaveResumeFailures/missing_entries (0.00s)
+=== RUN   TestParseSaveResumeThemeOverrides
+--- PASS: TestParseSaveResumeThemeOverrides (0.00s)
+=== RUN   TestParseSaveResumeRejectsAnEmptyKey
+--- PASS: TestParseSaveResumeRejectsAnEmptyKey (0.00s)
+=== RUN   TestParseSaveResumeReadsWholeNumbers
+--- PASS: TestParseSaveResumeReadsWholeNumbers (0.00s)
+=== RUN   TestParseSaveResumeReadsALongNumberCheaply
+--- PASS: TestParseSaveResumeReadsALongNumberCheaply (0.01s)
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/base_document_not_a_UUID
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/job_description_not_text
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/content_not_an_object
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/section_not_an_object
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/null_section_ID
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/section_ID_not_a_UUID
+=== RUN   TestParseSaveResumeRejectsValuesOfTheWrongShape/entry_not_an_object
+--- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/base_document_not_a_UUID (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/job_description_not_text (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/content_not_an_object (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/section_not_an_object (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/null_section_ID (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/section_ID_not_a_UUID (0.00s)
+    --- PASS: TestParseSaveResumeRejectsValuesOfTheWrongShape/entry_not_an_object (0.00s)
+PASS
+ok  	github.com/rnair86/chitragupta/backend/internal/domain	1.319s

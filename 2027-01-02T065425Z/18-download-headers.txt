@@ -1,0 +1,9 @@
+Cache-Control: no-store, private
+Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
+Referrer-Policy: no-referrer
+X-Content-Type-Options: nosniff
+X-Request-ID: KVY5QO5SLUWNUQJZQOTHBRXUYA
+Date: Sat, 02 Jan 2027 06:54:32 GMT
+Content-Disposition: inline; filename="Acme-Corp-Senior-Data-Engineer-Cover-Letter.pdf"
+Content-Length: 28679
+Content-Type: application/pdf
